@@ -8,6 +8,7 @@ import { scanTools, scanToolSet } from "../harnesses/code-scanning/tools";
 import { createEnvelopeSchema, inspectEvent, parseAnswer, parseToolArguments, createClaudeProtocolMonitor, ClaudeSourceRequest, ClaudeSourceCorrection, type Envelope } from "./cli-protocol";
 import { anthropicOutputSchema } from "./anthropic";
 import { runCli, subscriptionEnvironment, type CliRunner } from "./cli-process";
+import { frameParts } from "./data-frame";
 
 export type SubscriptionProvider = "codex" | "claude";
 export interface SubscriptionReadiness { installed: boolean; authenticated: boolean; subscription: boolean; ready: boolean; authentication?: "chatgpt" | "api-key" | "claude-subscription"; message: string }
@@ -150,7 +151,11 @@ abstract class SubscriptionClient implements AgentClient {
             try { result = await options.onTool(call.name, args); }
             catch { throw new Error("Subscription source tool could not complete; this pass is incomplete."); }
             options.signal.throwIfAborted();
-            transcript.push({role: "tool", name: call.name, args, result});
+            if (options.frameToolResults) {
+              // The transcript is one JSON list: the marker lines are entries of it, one on each side of the result's entry.
+              const { open, close, body } = frameParts(JSON.stringify(result ?? null), "tool-result");
+              transcript.push(open, {role: "tool", name: call.name, args, result: JSON.parse(body)}, close);
+            } else transcript.push({role: "tool", name: call.name, args, result});
           }
           continue;
         }

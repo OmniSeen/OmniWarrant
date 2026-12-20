@@ -4,6 +4,7 @@ import { systemPrompt } from "../harnesses/code-scanning/prompts";
 import { scanToolSet } from "../harnesses/code-scanning/tools";
 import { agentFraming } from "../harnesses/code-scanning/openai";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
+import { toolResultText } from "./data-frame";
 import { isOutboundRefusal } from "../shared/outbound";
 
 type Request = (url: string, init: RequestInit) => Promise<Response>;
@@ -152,7 +153,7 @@ export class AnthropicClient implements AgentClient {
             result = await options.onTool(call.name, args);
           } catch (error) { result = { error: options.tools && error instanceof Error ? error.message : "Invalid tool arguments or unavailable source" }; failed = true; }
           options.signal.throwIfAborted();
-          results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(result ?? null), ...(failed ? { is_error: true } : {}) });
+          results.push({ type: "tool_result", tool_use_id: call.id, content: toolResultText(result, options.frameToolResults), ...(failed ? { is_error: true } : {}) });
         }
         messages.push({ role: "user", content: results });
         continue;
