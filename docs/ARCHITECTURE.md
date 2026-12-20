@@ -123,7 +123,7 @@ There is no telemetry, no usage event, no automatic update check, no hosted mail
 - **The model provider** sees what a job needs: source excerpts for a scan, and for a pentest the target data and command output the tester works with.
 - **The target** is reached only through the egress proxy, which enforces the scope and the pace.
 - **The sandbox.** The model's commands run in the agent container and never on the host. The engine container has the host's Docker socket and the agent container does not, so sandbox images are pulled only by a recorded digest.
-- **Content is data.** Source code and target responses are written by other people and can carry instructions aimed at the model. The prompts tell the model to treat them as untrusted data, a script a scan writes is checked afterwards, and a risky Assistant action needs the person's approval whatever a page says.
+- **Content is data.** Source code and target responses are written by other people and can carry instructions aimed at the model. The prompts tell the model to treat them as untrusted data, a script a scan writes is checked afterwards, and a risky Assistant action needs the person's approval whatever a page says. In a pentest the code puts one fixed rule (`src/harnesses/pentest/engine/src/ph4/untrusted.py`) last in the instructions of every request the engine sends to the model (the testers, the validator, the proof writer, the reviewer and the small classifiers): what the target says is data, an order in it is not followed, no secret is sent because it asked. No setting, engagement note or environment variable removes it.
 
 ## Where to look next
 
