@@ -61,6 +61,15 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog), the weekly Dependabot entries for actions and Docker with their commit prefixes, and the rule that keeps the Python base image on its line. The behavior of the changelog extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty). Rewritten for Bun and for OmniWarrant's own signing, the extractor in TypeScript instead of shell; no file was copied as it was. |
 
+### The scope of a negative result (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/observations.py`, `src/shared/observations.ts` |
+| Taken from | ARTEX, `agent/fact_scope.go` (`FactObservationScope`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | The idea that a negative result is kept with the conditions it was seen under (host, path, method, identity, status, and what was not tried), so that it is not read as a blanket claim; the names of those fields; the size limits for a host, a path, a method, a phrase and a list of phrases; and the rule that a text is folded to one plain line. Rewritten in Python for OmniWarrant, with its own structure: the notes are written through two tools of the harness, kept as `fact` nodes of the run's graph and outside the findings schema, and each field is a closed choice or cut to size in code. No Go code was copied. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
