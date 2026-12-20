@@ -45,7 +45,7 @@ test("who a result was tested as is said in words", () => {
   expect(testedAs(["a_new_kind"])).toBe("tested as a new kind only"); // a name this file does not know is shown as written
   expect(IDENTITIES.map(identityWords)).toEqual(["anonymous", "an ordinary user", "a second user", "an administrator", "another identity"]);
   // The identities a note can name are the engine's: the same list, read from the file the engine's tests read.
-  expect([...IDENTITIES]).toEqual(example.identities);
+  expect(IDENTITIES.map((name): string => name)).toEqual(example.identities);
 });
 
 test("what was not tested is named, with the rest counted", () => {
