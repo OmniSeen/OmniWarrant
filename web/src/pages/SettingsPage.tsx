@@ -18,7 +18,7 @@ import { routeHash } from "../App";
 import { ErrorBanner, Loading, Spinner } from "../components/ui";
 import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
-import { updateSummary } from "../../../src/shared/updates";
+import { signatureSummary, updateSummary, type UpdateView } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
 import { PrivacyTab } from "./PrivacyTab";
@@ -330,8 +330,27 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
 }
 
 /**
- * The installed version, where updates would come from and which key signs them, and the one thing OmniWarrant may do
- * on its own, off until it is turned on. A copy with no update source or no key never asks anyone.
+ * The row of the Updates card that says whether this copy's signature was checked, and by which key. A signature is checked
+ * when an update is installed, so it says "Signed version" only for a copy that has a record of that, and otherwise says that
+ * it has none. It says nothing while updates are off.
+ */
+export function UpdateSignature({ view }: { view: UpdateView | undefined }) {
+  const line = signatureSummary(view);
+  if (!line) return null;
+  return (
+    <div className="settings-row">
+      <div className="settings-row-text">
+        <span className="settings-row-title">{line.title}</span>
+        <span className="settings-row-desc">{line.detail}</span>
+        {line.key && <code className="settings-fingerprint">{line.key}</code>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The installed version and whether its signature was checked, where updates would come from and which key signs them, and the
+ * one thing OmniWarrant may do on its own, off until it is turned on. A copy with no update source or no key never asks anyone.
  */
 function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange: (next: SettingsView) => void }) {
   const { view, target, error, checking } = useUpdate();
@@ -377,6 +396,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
             </div>
           )}
         </div>
+        <UpdateSignature view={view} />
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-title">Update source</span>

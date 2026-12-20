@@ -57,6 +57,7 @@ const RAW: Record<string, string> = {
   "src/providers/chat-completions.ts": "Same: the client's fallback when built without the gate.",
   "src/providers/models.ts": "Same: the model list and the price list take the gate as a parameter, and fall back to fetch when called without one (tests).",
   "src/harnesses/code-scanning/scanner.ts": "Text only: advice shown to the reviewer, which names fetch calls; the scanner makes no request.",
+  "src/harnesses/code-scanning/gates.ts": "Text only: a pattern that recognizes fetch calls in the source under review, to ask the reviewer who calls them; it makes no request.",
   "src/core/doctor-install.ts": "Names the updater's fetch option in a type only. The updater it builds never checks (it has no automatic check), so it makes no request; a test below pins that.",
   "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, and a check of whether a port is open there.",
   "src/server/index.ts": "The dashboard's own server, which listens on 127.0.0.1 only.",

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, lstat, open, realpath, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -40,14 +40,19 @@ export function updatesConfigured(repository: string | undefined = RELEASE_REPOS
   try { return !!releaseSource(repository) && keys.some(isReleaseKey); } catch { return false; }
 }
 
-/** True when one of the keys signed this archive name and digest. */
-export function signedByOmniWarrant(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
-  if (!/^[A-Za-z0-9+/]{86}==$/.test(signature.trim())) return false;
+/** The key (base64 DER) among `keys` that signed this archive name and digest, or undefined when none of them did. */
+export function signingKey(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): string | undefined {
+  if (!/^[A-Za-z0-9+/]{86}==$/.test(signature.trim())) return undefined;
   const bytes = Buffer.from(signature.trim(), "base64");
-  return keys.some(key => {
+  return keys.find(key => {
     try { return verify(null, signedMessage(archive, sha256), createPublicKey({ key: Buffer.from(key, "base64"), format: "der", type: "spki" }), bytes); }
     catch { return false; }
   });
+}
+
+/** True when one of the keys signed this archive name and digest. */
+export function signedByOmniWarrant(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
+  return signingKey(archive, sha256, signature, keys) !== undefined;
 }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -55,6 +60,15 @@ const MAX_ARCHIVE_BYTES = 400 * 1024 * 1024;
 const stable = /^(\d+)\.(\d+)\.(\d+)$/;
 // The repository is saved with the answer: an answer is only reused for the repository it came from.
 const cacheSchema = z.object({ checkedAt: z.string(), latest: z.string().regex(stable).optional(), repository: z.string().optional() }).strict();
+// What an update leaves behind once it has checked a release's signature, for Settings to show as "Signed version": which version, the
+// key (its fingerprint) whose signature held, the SHA-256 of the executable it installed, and when. The executable's digest ties the note
+// to those bytes: an executable that was replaced afterwards is not the one that was checked, so it does not carry the label.
+const installedSchema = z.object({
+  version: z.string().regex(stable),
+  key: z.string().regex(/^[0-9a-f]{64}$/),
+  executable: z.string().regex(/^[0-9a-f]{64}$/),
+  at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/),
+}).strict();
 
 /** True when `candidate` is a later stable release than `current`. */
 export function newer(candidate: string, current: string): boolean {
@@ -132,6 +146,9 @@ export class Updater {
   }
 
   private get cachePath(): string { return join(this.home, "updates.json"); }
+  private get installedPath(): string { return join(this.home, "installed-update.json"); }
+  /** The SHA-256 of the running executable, worked out once and only when a note names this very version. */
+  private executableDigest?: Promise<string | undefined>;
 
   /** The fetch for one kind of connection: recorded, and refused in strict offline mode, when there is a record to write to. */
   private request(reason: "update-check" | "update-download"): Fetcher {
@@ -212,6 +229,7 @@ export class Updater {
     const allowed = !this.outbound || !this.source || await this.outbound.permits({ host: hostnameOf(this.source.latestUrl) ?? "", via: "app" });
     if (this.configured && !this.busy && (options.check || (automatic && due && allowed))) await this.check();
     const installable = await this.installable();
+    const verified = await this.verifiedInstall();
     return {
       current: this.current,
       ...(this.latest ? { latest: this.latest } : {}),
@@ -219,6 +237,7 @@ export class Updater {
       configured: this.configured,
       ...(this.source ? { repository: this.source.repository } : {}),
       keys: this.keys.map(keyFingerprint),
+      ...(verified ? { verified } : {}),
       canInstall: installable.ok,
       ...(installable.ok ? {} : { reason: installable.reason }),
       ...(this.checkedAt ? { checkedAt: this.checkedAt } : {}),
@@ -227,6 +246,35 @@ export class Updater {
       ...(this.progress !== undefined ? { progress: this.progress } : {}),
       ...(this.error ? { error: this.error } : {}),
     };
+  }
+
+  /**
+   * Writes the note that this executable came from an update whose signature was checked, just before it is swapped in (a rename
+   * keeps its bytes, so the digest taken here is the installed file's). It is only something for Settings to show: if it cannot be
+   * written the update still goes ahead, and the copy then has no record, which is what Settings says of a copy it knows nothing about.
+   */
+  private async remember(version: string, key: string, staged: string): Promise<void> {
+    try {
+      const note = { version, key: keyFingerprint(key), executable: await digestOf(staged), at: new Date().toISOString() };
+      await privateDirectory(this.home);
+      await atomicJson(this.installedPath, note);
+    } catch { /* no note: nothing is shown as signed */ }
+  }
+
+  /**
+   * The check of the update this executable came from, when this copy has a note of it and the note is about this very version and
+   * these very bytes. Anything else gives nothing: a source checkout, a version the note is not about, a note that is not exactly what
+   * is written above, or an executable that has changed since. Nothing is asked of anyone.
+   */
+  private async verifiedInstall(): Promise<UpdateView["verified"]> {
+    if (!this.standalone || !this.configured) return undefined;
+    try {
+      const note = installedSchema.parse(JSON.parse(await readRegular(this.installedPath, 4096)));
+      if (note.version !== this.current) return undefined;
+      this.executableDigest ??= realpath(this.execPath).then(digestOf).catch(() => undefined);
+      if (note.executable !== await this.executableDigest) return undefined;
+      return { version: note.version, key: note.key, at: note.at };
+    } catch { return undefined; }
   }
 
   get busy(): boolean { return this.state === "downloading" || this.state === "installing" || this.state === "restarting"; }
@@ -265,7 +313,8 @@ export class Updater {
       // says OmniWarrant published it.
       const signed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
       if (!signed.ok) { await signed.body?.cancel(); throw new Error("This release has no OmniWarrant signature, so it was not installed."); }
-      if (!signedByOmniWarrant(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
+      const signer = signingKey(`${name}.tar.gz`, actual, await small(signed, 512), this.keys);
+      if (signer === undefined) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
       this.state = "installing"; this.progress = undefined;
       // Only named members are read out of the archive; nothing is extracted by its own path.
       const staged = join(work, "omniwarrant");
@@ -279,6 +328,7 @@ export class Updater {
       if (existing?.isSymbolicLink()) throw new Error("The license folder must not be a link.");
       await mkdir(notices, { recursive: true });
       for (const notice of NOTICES) await rename(join(work, notice), join(notices, notice));
+      await this.remember(latest, signer, staged);
       await rename(staged, executable);
       this.state = this.afterInstall ? "restarting" : "installed";
     } catch (error) {
@@ -312,6 +362,13 @@ export class Updater {
     } finally { await file.close(); }
     return hash.digest("hex");
   }
+}
+
+/** The SHA-256 (hex) of a file, read in pieces. */
+async function digestOf(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 /**

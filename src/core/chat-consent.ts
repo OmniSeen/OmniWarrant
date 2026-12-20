@@ -18,7 +18,7 @@ export const CONSENT_MISMATCH = "Invalid consent: it does not name this card's t
 /** The tools whose cards always open the consent dialog: they create a pentest, or start or resume a run. */
 const alwaysAsk = new Set(["create_pentest", "start_pentest_run", "resume_pentest_run"]);
 /** The edits that move what a test may reach or who authorized it; the dashboard asks for consent again for them too. */
-const moving = ["targetUrl", "scope", "authorization"];
+const moving = ["targetUrl", "scope", "deny", "authorization"];
 
 /** Whether this card may only run once the person has consented in the dialog. Decided by what it does, not by what the card says. */
 export function needsConsent(card: Pick<ChatAction, "tool" | "payload">): boolean {
@@ -50,6 +50,8 @@ export interface CardConsent {
   card: string;
   /** The hosts the dialog listed. */
   targets: string[];
+  /** The excluded hosts it listed in red; absent when the pentest excluded none. */
+  excluded?: string[];
   authorizedBy: string;
   reference: string;
 }
@@ -69,14 +71,21 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   const request = action.consent;
   if (lapsed(action, nowMs) || !request) return { ok: false, expired: true, message: EXPIRED_ERROR };
   if (!given) return { ok: false, expired: false, message: CONSENT_REQUIRED };
-  if (!sameTargets(given.targets, request.targets)) return { ok: false, expired: false, message: CONSENT_MISMATCH };
+  // The dialog must have listed the exclusions as well: consenting to a test is consenting to what it may and may not reach.
+  if (!sameTargets(given.targets, request.targets) || !sameTargets(given.excluded ?? [], request.excluded ?? [])) return { ok: false, expired: false, message: CONSENT_MISMATCH };
   // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
   const authorizedBy = typeof given.authorizedBy === "string" ? given.authorizedBy.trim() : "";
   if (!authorizedBy) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
-  return { ok: true, consent: { at: new Date(nowMs).toISOString(), chat, card: action.id, targets: [...given.targets], authorizedBy, reference: request.reference } };
+  return {
+    ok: true,
+    consent: { at: new Date(nowMs).toISOString(), chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}), authorizedBy, reference: request.reference },
+  };
 }
 
 /** What a run keeps of an approval given in the Assistant. */
 export function runApproval(consent: CardConsent, action: PentestRunApproval["action"]): AssistantRunApproval {
-  return { via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets], chat: consent.chat, card: consent.card };
+  return {
+    via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets],
+    ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), chat: consent.chat, card: consent.card,
+  };
 }
