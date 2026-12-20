@@ -4,6 +4,7 @@ import { systemPrompt } from "../harnesses/code-scanning/prompts";
 import { scanTools, scanToolSet } from "../harnesses/code-scanning/tools";
 import type { CustomEndpoint } from "../shared/providers";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
+import { isOutboundRefusal } from "../shared/outbound";
 
 export type Request = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -89,6 +90,8 @@ export class ChatCompletionsClient implements AgentClient {
         if (response.ok) return completionSchema.parse(await readJsonLimited(response, MAX_COMPLETION_BYTES, this.label ?? "The endpoint"));
       } catch (error: any) {
         if (signal.aborted) throw signal.reason;
+        // Strict offline mode refused this connection: say so, instead of calling it a bad answer.
+        if (isOutboundRefusal(error)) throw error;
         const transient = error instanceof TypeError || ["TimeoutError", "AbortError"].includes(error?.name) || ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE"].includes(error?.code);
         if (!transient) throw new Error(`${this.label} returned an invalid response; this pass is incomplete.`);
         if (attempt === 2) throw new Error(`${this.label} request failed after 3 attempts (timeout or connection failure). The task can be resumed.`);

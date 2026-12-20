@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
 import { createClient, defaultModel, providerStatuses, requireProvider } from "../providers";
-import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices } from "../providers/models";
+import { runCli } from "../providers/cli-process";
+import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
 import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
 import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } from "../harnesses/code-scanning/scanner";
@@ -15,6 +16,10 @@ import { stateFor, type Report } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { LocalChats } from "./chats";
+import { Outbound } from "./outbound";
+import { automaticChecksOn, updatesConfigured } from "./updates";
+import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
+import { privacyChannels, type PrivacyView } from "../shared/privacy";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
@@ -45,6 +50,8 @@ export class LocalWorkspace {
   private readonly checkEndpointKey?: typeof checkEndpointKey;
   private operations: Promise<unknown> = Promise.resolve();
   private closing = false;
+  /** Every connection OmniWarrant itself makes goes through this: recorded, and refused in strict offline mode. */
+  readonly outbound: Outbound;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
 
@@ -69,7 +76,8 @@ export class LocalWorkspace {
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
-    this.clientFactory = options.clientFactory ?? createClient;
+    this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy() });
+    this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
@@ -77,6 +85,7 @@ export class LocalWorkspace {
       home: this.home,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
+      outbound: this.outbound,
       ...options.pentests,
     });
     this.chats = new LocalChats({
@@ -118,6 +127,7 @@ export class LocalWorkspace {
     const keepReasoning = !switched && chosen === current.model;
     this.requireModel(provider, chosen, current);
     const settings = settingsSchema.parse({...current, provider, model: chosen, ...(keepReasoning ? {} : {reasoning: undefined})});
+    await this.allowProvider(settings);
     const credentials = await readCredentials(this.home);
     if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
     return {client: this.clientFactory(settings, effectiveCredentials(credentials)), settings};
@@ -142,6 +152,19 @@ export class LocalWorkspace {
     return listed[0]?.id ?? (isCustomRef(provider) ? "" : defaultModel(provider));
   }
   private modelCache = new Map<ProviderRef, {expires: number; pending: Promise<ProviderModel[]>}>();
+  private priceCache?: {expires: number; pending: Promise<MorphModelInfo[]>};
+  /**
+   * Morph's public price list. It is read each time the pentest page checks its setup and each time a scan starts, so it is asked
+   * for at most once in ten minutes: every request out of this machine is on the record, and prices do not change by the minute.
+   */
+  private morphPriceList(): Promise<MorphModelInfo[]> {
+    if (!this.priceCache || this.priceCache.expires < Date.now()) {
+      const pending = morphCatalog(this.outbound.fetch("model-list"));
+      this.priceCache = {expires: Date.now() + 10 * 60_000, pending};
+      pending.catch(() => { if (this.priceCache?.pending === pending) this.priceCache = undefined; });
+    }
+    return this.priceCache.pending;
+  }
   /** Live model list for a provider (API, or the signed-in CLI), cached for five minutes. */
   async listModels(provider: ProviderRef, refresh = false, settings?: Settings): Promise<ProviderModel[]> {
     const cached = this.modelCache.get(provider);
@@ -149,7 +172,7 @@ export class LocalWorkspace {
     const credentials = effectiveCredentials(await readCredentials(this.home));
     const key = this.keyForRef(provider, credentials);
     const endpoint = this.endpointForRef(provider, settings ?? await this.getConfiguration());
-    const pending = this.modelLister(provider, {key, endpoint});
+    const pending = this.modelLister(provider, {key, endpoint, request: this.outbound.fetch("model-list"), runner: this.outbound.cliRunner("model-list", runCli)});
     this.modelCache.set(provider, {expires: Date.now() + 5 * 60_000, pending});
     pending.catch(() => { if (this.modelCache.get(provider)?.pending === pending) this.modelCache.delete(provider); });
     return pending;
@@ -193,13 +216,38 @@ export class LocalWorkspace {
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
-      const prices = await morphCatalog().then(catalog => morphPrices(catalog, model)).catch(() => undefined);
+      const prices = await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined);
       return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, ...(prices ? {prices} : {})};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
       ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "",
       ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}),
+    };
+  }
+  /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
+  private async outboundPolicy(): Promise<OutboundPolicy> {
+    const settings = await this.getConfiguration();
+    return { strict: settings.strictOffline === true, provider: providerHosts(settings.provider, settings.customEndpoints ?? []) };
+  }
+  /**
+   * With strict offline mode on, a scan or a chat may only use the provider chosen in Settings. Refused here, with the reason,
+   * before anything is sent; a refusal is recorded. With the mode off this does nothing.
+   */
+  private async allowProvider(settings: Pick<Settings, "provider" | "customEndpoints">): Promise<void> {
+    const target = providerHosts(settings.provider, settings.customEndpoints ?? []);
+    await this.outbound.require("model", target.cli
+      ? { host: target.cli === "codex" ? "codex" : "claude", via: "cli", cli: target.cli }
+      : { host: target.hosts[0] ?? target.label, via: "app" });
+  }
+  /** The record of connections and the choices around it, as the Privacy screen shows them. */
+  async privacy(): Promise<PrivacyView> {
+    const settings = await this.getConfiguration();
+    const provider = providerHosts(settings.provider, settings.customEndpoints ?? []);
+    return {
+      strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured() }),
+      ...await this.outbound.log(),
     };
   }
   listChats() { return this.chats.list(); }
@@ -310,6 +358,8 @@ export class LocalWorkspace {
       const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints};
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
+      // Strict offline mode, or a different default provider, changes which lists may be asked for.
+      if (valid.strictOffline !== undefined || switched) this.modelCache.clear();
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
       await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
       return this.settingsView(settings);
@@ -329,10 +379,11 @@ export class LocalWorkspace {
   async verifyCredential(provider: CredentialProvider, key: string): Promise<void> {
     const endpoint = this.endpointForRef(provider as ProviderRef, await this.getConfiguration());
     if (isCustomRef(provider) && (!endpoint || endpoint.auth === "none")) return;
-    try { await this.modelLister(provider as ProviderRef, {key, endpoint}); }
+    const request = this.outbound.fetch("key-check");
+    try { await this.modelLister(provider as ProviderRef, {key, endpoint, request}); }
     catch (failure) { if (failure instanceof KeyRejectedError) throw failure; }
     // A public model list (OpenRouter) says nothing about the key: check it where the provider can.
-    if (endpoint && this.checkEndpointKey) await this.checkEndpointKey(endpoint, key);
+    if (endpoint && this.checkEndpointKey) await this.checkEndpointKey(endpoint, key, request).catch(failure => { if (!isOutboundRefusal(failure)) throw failure; });
   }
   async configureCredential(provider: CredentialProvider, key: string): Promise<SettingsView> {
     await saveCredential(this.home, provider, key);
@@ -416,6 +467,7 @@ export class LocalWorkspace {
       const merged = {...current, ...(switched ? {model: await this.modelFor(valid.provider!, current), reasoning: undefined} : {}), ...valid};
       this.requireModel(merged.provider, merged.model, merged);
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
+      await this.allowProvider(settings);
       const credentials = await readCredentials(this.home);
       if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
       const client = this.clientFactory(settings, effectiveCredentials(credentials));
@@ -437,6 +489,7 @@ export class LocalWorkspace {
       if (report.state === "complete") throw new Error("This scan is already complete. Start a new scan to review changes.");
       if (!report.execution || report.execution.planVersion !== 2) throw new Error("This scan has no resumable checkpoint. Start a new scan.");
       const settings = settingsSchema.parse({...await this.getConfiguration(), ...report.execution, provider: report.provider ?? "openai", model: report.model, reasoning: report.execution.reasoning, steps: valid.steps ?? report.execution.steps});
+      await this.allowProvider(settings);
       const credentials = await readCredentials(this.home);
       if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
       const client = this.clientFactory(settings, effectiveCredentials(credentials));
@@ -453,7 +506,7 @@ export class LocalWorkspace {
   private async scanLimits(settings: Settings): Promise<ScanLimits> {
     const cli = settings.provider === "codex" || settings.provider === "claude-code";
     let prices: ScanLimits["prices"];
-    if (settings.provider === "morph") prices = await morphCatalog().then(catalog => morphPrices(catalog, settings.model)).catch(() => undefined);
+    if (settings.provider === "morph") prices = await this.morphPriceList().then(catalog => morphPrices(catalog, settings.model)).catch(() => undefined);
     else if (!cli) prices = await this.pentests.priceFor(settings.model);
     return {...(cli ? {maxConcurrent: 8} : {}), spendUsd: settings.maxScanUsd ?? DEFAULT_SCAN_USD, ...(prices ? {prices} : {})};
   }
@@ -493,5 +546,7 @@ export class LocalWorkspace {
     const entries = [...this.active.values()];
     for (const entry of entries) entry.abort.abort(new Error("Scanner shutting down."));
     await Promise.allSettled([...entries.map(entry => entry.done), this.chats.shutdown(), this.pentests.shutdown()]);
+    // The last connections are on the record before the process ends.
+    await this.outbound.flush();
   }
 }
