@@ -14,7 +14,7 @@ Each image is built from a Dockerfile in `src/harnesses/pentest/engine/docker/`.
 | agent | `src/harnesses/pentest/engine/docker/agent.Dockerfile` | The sandbox the model's commands run in: a browser, an HTTP client, the tools below. |
 | proxy | `src/harnesses/pentest/engine/docker/proxy.Dockerfile` | The egress proxy, `src/harnesses/pentest/engine/docker/egress_proxy.py`. |
 
-The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python with `requests`, `pyjwt` and Playwright (with Chromium), sqlmap and jwt_tool (each pinned to an exact commit), ffuf (pinned by version) and discovery wordlists (pinned by commit). Pinning means a rebuild gives the same tools and a changed upstream cannot slip in. `rules.scanners` tells the tester whether it may use fuzzers and scanners such as ffuf and sqlmap.
+The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python with `requests`, `pyjwt` and Playwright (with Chromium), sqlmap and jwt_tool (each pinned to an exact commit), ffuf (pinned by version and by the SHA-256 of its archive) and discovery wordlists (pinned by commit, each with a recorded SHA-256). Pinning means a rebuild gives the same tools and a changed upstream cannot slip in; "Pinned builds" below says exactly what is pinned and what is not. `rules.scanners` tells the tester whether it may use fuzzers and scanners such as ffuf and sqlmap.
 
 ## What runs for one pentest
 
@@ -76,6 +76,34 @@ When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.doc
 
 Each image is tagged with a hash of the files it is built from (`src/harnesses/pentest/images.ts`), so a new OmniWarrant version gets new images and an unchanged one reuses what it has. Prebuilt images are pulled only by a recorded digest (`src/harnesses/pentest/engine/image-digests.json`), never by a tag, because a tag can be overwritten and the engine image is started with the Docker socket. An image with no recorded digest, or a machine that cannot pull, builds the image locally instead.
 
+While the images are prepared, the progress reported says `Verified the <image>` for each one (it shows in the run's Progress list when a run starts the preparation): for a pulled image, that it matches the digest recorded with this version; for a built one, that its Dockerfile passes the reading described below. If a Dockerfile does not pass, the image is still built and the progress says `Warning: ...` with the first problem instead, so "verified" is never said of a file that is not pinned. An image that is already on the machine is not prepared again, and says nothing.
+
+## Pinned builds
+
+A rebuild must give the same images, and a changed upstream must not be able to slip into the sandbox, whether the image is pulled or built on the machine. These are the pins:
+
+- **Base images.** Every `FROM` in `src/harnesses/pentest/engine/docker/` is written `name:tag@sha256:<digest>`: the Python base of all three images, and Docker's own image of the Docker client (`docker:27.5.1-cli`), from which the engine image copies the client instead of downloading it. The registry checks what it sends against the digest. The tag stays beside the digest so a person can see which release it is.
+- **ffuf.** `src/harnesses/pentest/engine/docker/agent.Dockerfile` records the SHA-256 of each architecture's release archive. The archive is downloaded to a file, checked, and only then unpacked.
+- **Wordlists.** `src/harnesses/pentest/engine/docker/wordlists.json` lists each SecLists file with its address at a commit (never a branch), its SHA-256 and its number of lines.
+- **The downloader.** `src/harnesses/pentest/engine/docker/fetch_verified.py` fetches the ffuf archive and the wordlists. It takes plain https addresses only, refuses a file whose SHA-256 (or line count) is not the recorded one, and leaves nothing behind when it refuses: the build stops, and a wordlist is put in place only when every list passed.
+- **sqlmap and jwt_tool.** Each is fetched at a full commit, and the build checks that it got that commit.
+
+Not covered: the Debian and Python packages the agent image installs, and the browser Playwright downloads. They come with their package managers' own checks and version ranges.
+
+`src/harnesses/pentest/image-pins.ts::dockerfileProblems` reads a Dockerfile for these rules, and the tests hold the repository to them: `tests/harnesses/pentest/image-pins.test.ts` (every `FROM`, `COPY --from` and `# syntax` is pinned, no raw `curl` or `wget` download, the tools stay pinned, and an image's tag follows every file its Dockerfile copies in, so a change to one is built) and `src/harnesses/pentest/engine/tests/test_fetch_verified.py` (a file is kept only when it is the recorded one, and the shipped manifest is well formed).
+
+### Moving a pin
+
+The checks above fail until each part of a change agrees, which is the point. Nothing here is automatic, so a pin is moved by a person who has looked at what changed:
+
+- **The Python base.** Read the new digest from the registry, for example `docker buildx imagetools inspect python:3.12-slim-bookworm`, and write it with its tag in all three Dockerfiles (a test fails when they differ). Do the same for `docker:27.5.1-cli` in `src/harnesses/pentest/engine/docker/runner.Dockerfile`, or change the version in the tag and the digest together.
+- **ffuf.** Change `FFUF_VERSION` and both `FFUF_SHA256_*` values together. The release publishes a checksum list; compare it with the `sha256sum` of the archives you downloaded.
+- **A wordlist.** Change the commit in every address and in `commit`, then each list's `sha256` (`sha256sum` of the file) and `lines` (`grep -c ''`, which counts a last line without a newline). The build fails on any value that is wrong.
+
+### Releasing the digests
+
+Prebuilt images are pulled only by a digest recorded in `src/harnesses/pentest/engine/image-digests.json`. When OmniWarrant publishes images (a registry set in `src/shared/identity.ts`), the "Pentest sandbox images" workflow, `.github/workflows/pentest-images.yml`, builds them for amd64 and arm64 and writes each image's digest to that file's format in its job summary and as the `image-digests` artifact. Commit the file before the release is tagged, and run `bun scripts/check-image-digests.ts`: it fails when an image of this version has no digest. With no registry nothing is published, the file stays `{}`, and every image is built on the machine that uses it.
+
 ## Cleanup
 
 Each run's containers and network carry the label `ph4.job=<job id>`. The engine removes them when it ends. When a run is stopped or killed, OmniWarrant removes whatever is left (`removeLeftovers` in `src/harnesses/pentest/runner.ts`), and only the containers its own data folder started.
@@ -90,6 +118,6 @@ Each run's containers and network carry the label `ph4.job=<job id>`. The engine
 ## Changing the sandbox
 
 - Keep the agent's network internal and the proxy as its only exit. Do not give the agent a host mount, the Docker socket or extra capabilities.
-- A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file.
+- A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file. What it downloads goes through `src/harnesses/pentest/engine/docker/fetch_verified.py` with a recorded SHA-256, and a new `FROM` is pinned by digest (see "Pinned builds"); the tests refuse a raw `curl` or `wget` download and an unpinned image.
 - Do not add other scanning engines to the sandbox. Results already produced by nmap, httpx, ffuf or nuclei can be imported as unverified leads, never as findings.
-- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/docker.test.ts` and `src/harnesses/pentest/engine/tests/test_shell.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.
+- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/images-verified.test.ts`, `tests/harnesses/pentest/images-workflow.test.ts`, `tests/harnesses/pentest/image-pins.test.ts`, `tests/harnesses/pentest/docker.test.ts`, `src/harnesses/pentest/engine/tests/test_shell.py` and `src/harnesses/pentest/engine/tests/test_fetch_verified.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.
