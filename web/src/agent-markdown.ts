@@ -1,6 +1,7 @@
 import { codeLanguage } from "./code-language";
 import type { Finding, FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
+import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
 export function fenced(text: string, language = ""): string {
@@ -25,6 +26,8 @@ export function findingMarkdown(
   md += `**Severity:** ${finding.severity.toUpperCase()}\n`;
   md += `**Category:** ${finding.cwe}\n`;
   md += `**File:** \`${root ? `${root}/` : ""}${finding.file}:${range}\`\n`;
+  // A scan reads the code and never runs it: say so, so a copied finding is not taken for a reproduced one.
+  md += `**Proof basis:** ${proofBasisLabel("static")} (read from the source; nothing was run)\n`;
   md += `\n### Description\n\n${finding.summary}\n`;
   if (finding.impact) md += `\n### Impact\n\n${finding.impact}\n`;
   if (finding.evidence) md += `\n### Vulnerable Code\n\n${fenced(finding.evidence, codeLanguage(finding.file))}`;
@@ -76,7 +79,10 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   md += `**Category:** ${finding.cwe}${finding.vulnerability_class ? ` (${finding.vulnerability_class})` : ""}\n`;
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
+  md += `**Proof basis:** ${proofBasisLabel(pentestProofBasis(finding))}\n`;
   if (finding.impact) md += `\n### Impact\n\n${finding.impact}\n`;
+  const measured = measuredImpactOf(finding);
+  if (measured) md += `\n### Measured Impact\n\n${measured}\n`;
   if (finding.steps) md += `\n### Steps to Reproduce\n\n${finding.steps}\n`;
   if (finding.request_evidence) md += `\n### Request\n\n${fenced(finding.request_evidence, "http")}`;
   if (finding.response_evidence) md += `\n### Response\n\n${fenced(finding.response_evidence, "http")}`;

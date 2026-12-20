@@ -12,6 +12,7 @@ import { standalone } from "../server/embedded";
 import { openBrowser } from "./browser";
 import { safe } from "./display";
 import { Updater, automaticChecksOn } from "../core/updates";
+import { diagnoseInstall } from "../core/doctor-install";
 
 const runtimeSchema = z.object({
   version: z.literal(1), home: z.string(), port: z.number().int(), pid: z.number().int().positive(),
@@ -94,6 +95,12 @@ export async function getDashboardStatus(workspace: Pick<LocalWorkspace, "home">
   return { state: "unmanaged", url, activeScans, detail: "This dashboard was started without local lifecycle controls. Stop it in its original terminal." };
 }
 
+/** Who answers on a port: nobody, an OmniWarrant dashboard of this data folder, or another program. Only local requests are made. */
+export async function portOccupant(workspace: Pick<LocalWorkspace, "home">, port: number): Promise<"free" | "this dashboard" | "other"> {
+  const status = await getDashboardStatus(workspace, port);
+  return status.state === "stopped" ? "free" : status.state === "occupied" ? "other" : "this dashboard";
+}
+
 /** Opens only an identified OmniWarrant dashboard belonging to this data directory. */
 export async function openDashboard(workspace: Pick<LocalWorkspace, "home">, port: number): Promise<DashboardStatus> {
   const status = await getDashboardStatus(workspace, port);
@@ -170,7 +177,12 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   await privateDirectory(workspace.home);
   try {
     await withRuntimeLock(workspace.home, port, async () => {
-      server = startDashboard({ workspace, port, updater, lifecycle: { home: workspace.home, instanceId: runtime.instanceId, token: runtime.token, activeScans: () => workspace.activeScanCount, shutdown: stop } });
+      // The installation check the Settings page shows: the same one `omniwarrant doctor` prints, for the port this dashboard really listens on.
+      const diagnose = async (options: { refresh: boolean }) => diagnoseInstall(workspace, {
+        refreshProviders: options.refresh, sandbox: workspace.pentests.sandboxState,
+        port: { occupant: async checked => checked === port ? "this dashboard" : portOccupant(workspace, checked), runningPort: port },
+      });
+      server = startDashboard({ workspace, port, updater, diagnose, lifecycle: { home: workspace.home, instanceId: runtime.instanceId, token: runtime.token, activeScans: () => workspace.activeScanCount, shutdown: stop } });
       try { await atomicJson(runtimePath(workspace.home, port), runtime); }
       catch (error) {
         try { await workspace.shutdown(); } finally { await server.stop(true); }

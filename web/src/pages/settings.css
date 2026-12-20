@@ -438,3 +438,43 @@
   overflow-wrap: anywhere;
   color: var(--fg-2);
 }
+/* Installation health: the status is written in words as well as shown by colour. */
+.health-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.health-badge {
+  font-size: 12px;
+  font-weight: 500;
+}
+.health-ok {
+  color: var(--success);
+}
+.health-info {
+  color: var(--fg-3);
+}
+.health-warn {
+  color: var(--amber);
+}
+.health-fail {
+  color: var(--danger);
+}
+.health-fix {
+  color: var(--fg-2);
+}
+.health-row {
+  align-items: flex-start;
+}
+.health-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fg-2);
+}
+.health-summary strong {
+  font-weight: 500;
+  color: var(--fg);
+}
