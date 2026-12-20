@@ -51,8 +51,8 @@ Everything runs on the user's machine. OmniWarrant has no server of its own, nee
 
 1. **Snapshot.** The project is read once into memory (`src/harnesses/code-scanning/project.ts`), honoring `.gitignore` and `.omniwarrantignore` and skipping symlinks and common credential, dependency and build paths. Model tools never reopen paths the model supplies.
 2. **Plan.** The source is split into segments so that every character is assigned to a review (`src/harnesses/code-scanning/coverage.ts`), and a static import graph gives navigation leads (`src/harnesses/code-scanning/source-graph.ts`).
-3. **Review.** The scan maps trust boundaries, then agents review focused areas such as access and identity, input and execution, and data and business logic. They have four read-only tools: list files, read a file, search, and follow the import graph (`src/harnesses/code-scanning/tools.ts`).
-4. **Challenge and judge.** Candidate findings are checked against the source, validated independently and judged. Duplicates are merged (`src/harnesses/code-scanning/consolidate.ts`).
+3. **Review.** The scan maps trust boundaries and lists the defenses that many routes share, such as middleware, wrappers, validators and sanitizers (`src/harnesses/code-scanning/gates.ts`). Then agents review focused areas such as access and identity, input and execution, and data and business logic. They have four read-only tools: list files, read a file, search, and follow the import graph (`src/harnesses/code-scanning/tools.ts`).
+4. **Challenge and judge.** Candidate findings are checked against the source, validated independently and judged. Each of the three reviewers receives the list of shared defenses and decides three gates: the code is reachable, the attacker controls what reaches it, and exploiting it gives the attacker something they lack. A finding is confirmed only when all three pass, and a rejection stands only when it cites the code that stops the attack and that code is found in the source at the cited lines; anything less stays uncertain for a person to read (`src/harnesses/code-scanning/gates.ts::settleReview`). Duplicates are merged (`src/harnesses/code-scanning/consolidate.ts`).
 5. **Proof of concept.** A confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. A check flags a script that contacts hosts of its own or runs risky commands (`src/harnesses/code-scanning/scanner.ts::pocWarnings`).
 6. **Storage.** Reports are saved as JSON after every change, so a scan can be stopped and resumed from its checkpoint (`src/harnesses/code-scanning/store.ts`). Triage (open, resolved, dismissed, notes) carries forward across scans of the same project.
 
@@ -86,6 +86,7 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
   settings.json                  settings
   credentials.json               saved provider keys, readable by the owner only
   outbound.jsonl                 the record of connections made out of this machine: host, reason, time, sizes
+  installed-update.json          the signature check of the update this copy came from, shown in Settings > Workspace > Updates
   data-version.json              the data version the folder is at, written when every file is current
   chats/                         the Assistant's conversations
   projects/<project hash>/       one folder per scanned project
