@@ -57,6 +57,7 @@ const RAW: Record<string, string> = {
   "src/providers/chat-completions.ts": "Same: the client's fallback when built without the gate.",
   "src/providers/models.ts": "Same: the model list and the price list take the gate as a parameter, and fall back to fetch when called without one (tests).",
   "src/harnesses/code-scanning/scanner.ts": "Text only: advice shown to the reviewer, which names fetch calls; the scanner makes no request.",
+  "src/core/doctor-install.ts": "Names the updater's fetch option in a type only. The updater it builds never checks (it has no automatic check), so it makes no request; a test below pins that.",
   "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, and a check of whether a port is open there.",
   "src/server/index.ts": "The dashboard's own server, which listens on 127.0.0.1 only.",
   "src/server/security.ts": "Names a request header (sec-fetch-site); it makes no request.",
@@ -128,9 +129,13 @@ const callsIn = (file: string, name: string) => callsOf(code(file), name);
 
 test("what builds a client, a list or an updater gives it the gate, so its requests are recorded and can be refused", () => {
   // The dashboard and the update command build the updater with the workspace's gate.
-  const updaters = FILES.flatMap(file => callsIn(file, "new Updater("));
-  expect(updaters.length).toBeGreaterThanOrEqual(2);
-  for (const call of updaters) expect(call, call).toContain("outbound");
+  const updaters = FILES.flatMap(file => callsIn(file, "new Updater(").map(call => ({ file, call })));
+  expect(updaters.filter(({ call }) => call.includes("outbound")).length).toBeGreaterThanOrEqual(2);
+  for (const { file, call } of updaters) {
+    // The installation check reads the answer the updater saved. It is given no automatic check, so it never connects.
+    if (file === "src/core/doctor-install.ts") expect(call, call).not.toMatch(/automatic|check/);
+    else expect(call, `${file}: ${call}`).toContain("outbound");
+  }
   // The workspace builds every client, list and price request with it.
   const workspace = "src/core/workspace.ts";
   expect(callsIn(workspace, "createClient(")).toHaveLength(1);
