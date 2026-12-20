@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { getDashboardStatus, runDashboard, stopDashboard } from "../src/cli/dashboard";
 import { LocalWorkspace } from "../src/core/workspace";
-import { IMAGE_REGISTRY, RELEASE_KEYS, RELEASE_REPOSITORY, projectLinks, releaseSource } from "../src/shared/identity";
+import { DOCS_URL, IMAGE_REGISTRY, RELEASE_KEYS, RELEASE_REPOSITORY, SOURCE_URL, projectLinks, releaseSource } from "../src/shared/identity";
 import { formatFingerprint, updateSummary, type UpdateView } from "../src/shared/updates";
 import { isReleaseKey, keyFingerprint } from "../src/core/updates";
 
@@ -80,7 +80,8 @@ test("what the owner supplies in the identity module is well formed", () => {
   // Empty is allowed, and means the feature stays off. A value that is set must be usable.
   expect(() => releaseSource(RELEASE_REPOSITORY)).not.toThrow();
   if (IMAGE_REGISTRY !== undefined) expect(IMAGE_REGISTRY).toMatch(/^[a-z0-9.-]+(?::[0-9]+)?(?:\/[a-z0-9._-]+)+$/);
-  for (const link of projectLinks()) expect(new URL(link.href).protocol).toBe("https:");
+  // A link that is set must be one the sidebar will actually show.
+  expect(projectLinks(DOCS_URL, SOURCE_URL)).toHaveLength([DOCS_URL, SOURCE_URL].filter(link => link !== undefined).length);
 });
 
 test("the installer and the updater name the same release repository, or both name none", () => {

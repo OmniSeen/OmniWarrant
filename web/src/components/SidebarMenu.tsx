@@ -1,9 +1,9 @@
 import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
-import { projectLinks } from "../../../src/shared/identity";
+import { DOCS_URL, SOURCE_URL, projectLinks } from "../../../src/shared/identity";
 import { ProjectDocLinks } from "./ProjectDocs";
 
 /** The documentation and source links, only when src/shared/identity.ts has them: OmniWarrant has no address of its own yet. */
-const LINKS = projectLinks().map(({ kind, label, href }) => ({ href, label, Icon: kind === "docs" ? File : GitHub }));
+const LINKS = projectLinks(DOCS_URL, SOURCE_URL).map(({ kind, label, href }) => ({ href, label, Icon: kind === "docs" ? File : GitHub }));
 
 export type ThemeChoice = "system" | "light" | "dark";
 

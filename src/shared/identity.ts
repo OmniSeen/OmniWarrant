@@ -62,8 +62,8 @@ export function releaseSource(repository: string | undefined): ReleaseSource | u
 export type ProjectLinkKind = "docs" | "source";
 export interface ProjectLink { kind: ProjectLinkKind; label: string; href: string }
 
-/** The links the sidebar shows: only those that are set, and only https addresses. */
-export function projectLinks(docs: string | undefined = DOCS_URL, source: string | undefined = SOURCE_URL): ProjectLink[] {
+/** The links the sidebar shows, given the two addresses above: only those that are set, and only https addresses. */
+export function projectLinks(docs: string | undefined, source: string | undefined): ProjectLink[] {
   const links: ProjectLink[] = [];
   if (docs?.startsWith("https://")) links.push({ kind: "docs", label: "Docs", href: docs });
   if (source?.startsWith("https://")) links.push({ kind: "source", label: "Source code", href: source });
