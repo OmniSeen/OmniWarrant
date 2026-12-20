@@ -13,8 +13,8 @@ export function parseCli(args: string[]) {
     provider: { type: "string" }, port: { type: "string" }, home: { type: "string" }, model: { type: "string" },
     workers: { type: "string" }, steps: { type: "string" }, reasoning: { type: "string" },
     context: { type: "string" }, "fail-on": { type: "string" }, state: { type: "string" },
-    severity: { type: "string" },
-    keep: { type: "string" }, to: { type: "string" }, yes: { type: "boolean" },
+    severity: { type: "string" }, yes: { type: "boolean" },
+    keep: { type: "string" }, to: { type: "string" },
   } });
 }
 export type CliValues = ReturnType<typeof parseCli>["values"];
@@ -46,6 +46,7 @@ const commands: Record<string, { usage: string; description: string; flags: stri
   doctor: { usage: "doctor [--json] [--port PORT]", description: "Check this installation and say what to fix: the data folder and its disk space, the dashboard port,\nDocker (command, engine, buildx, socket), WSL 2 on Windows, the sandbox images, the model providers\n(the same check as omniwarrant providers) and updates. It also shows where each setting comes from:\nthe default, the settings file or an environment variable.\nIt only looks at this machine: nothing is sent anywhere, no key is shown and nothing is changed.\n--port PORT checks that port instead of the saved one. With --json the providers are under \"providers\".\nExit codes: 0 no problem found, 1 a check found a problem.", flags: ["json", "port"], min: 0, max: 0 },
   config: { usage: "config [set <key> <value>] [--json]", description: "Show settings, or set provider, model, workers, steps, reasoning, context, port, updateCheck or strictOffline.\nUse reasoning default to clear an override. updateCheck takes on or off and is off until you turn it on.\nstrictOffline takes on or off and is off until you turn it on: when on, OmniWarrant connects only to the chosen model provider.\nConfigure API keys in the dashboard\nor with OPENAI_API_KEY / ANTHROPIC_API_KEY. Alias: settings.", flags: ["json"], min: 0, max: 3 },
   docker: { usage: "docker [status] [--json]", description: "Pentests run in a Docker sandbox.\nShows whether Docker is installed and running, and where to get it when it is missing.\nOmniWarrant does not install Docker for you.", flags: ["json"], min: 0, max: 1 },
+  secrets: { usage: "secrets [status|enable|disable|rotate|reset] [--json] [--yes]", description: "Encrypt the saved API keys, the test-account passwords and request-header values of pentests, and the raw traces of their runs, with AES-256-GCM.\nIt is off until you turn it on. The key is not kept in the data folder: it is the OMNIWARRANT_SECRET_KEY variable (base64 or hex, 32 bytes) when that is set, otherwise a secret.key file in your configuration folder, made readable by you only and never overwritten.\nIt protects a copy or a backup of the data folder, not a program running under your account, and not a backup that also copies the key file.\nstatus: show whether it is on, where the key is, and how much is sealed (the default; nothing is changed).\nenable: make the key if there is none, seal what is saved, and seal what is saved from now on. Run it again to seal what is still readable.\ndisable: write everything back as readable text. The key file is kept.\nrotate: seal everything again under a new key (a key file only; a variable is yours to change).\nreset --yes: when the key is lost, forget every secret it protected so that they can be entered again. It cannot be undone.\nA lost key means entering the secrets again; OmniWarrant never makes a new key over sealed data.", flags: ["json", "yes"], min: 0, max: 1 },
   version: { usage: "version", description: "Print the installed OmniWarrant version.", flags: [], min: 0, max: 0 },
   backup: { usage: "backup [list] [--keep N] [--to DIRECTORY] [--json]", description: "Save your data to one dated archive, and keep the newest N backups (10 unless --keep says otherwise).\nIt holds your scans and findings, pentests with their runs and evidence, chats and settings.\nIt leaves out your saved provider keys, the test-account passwords and header values of pentests, key files and account tokens,\nand there is no option that puts them in. A pentest's test accounts are added again after a restore.\nThe archive is written under a temporary name, read back and checked, and only then named; it is readable by you only.\nA backup is refused while a scan or a pentest runs.\nIt goes to <data folder>/backups, or to --to DIRECTORY (made if it is not there). Never inside the data it saves.\nAn archive of encrypted data cannot be read without its key, which a backup never holds: keep that key somewhere safe, apart from the archive.\nlist: show the backups in the folder (--to names another).", flags: ["keep", "to", "json"], min: 0, max: 1 },
   restore: { usage: "restore <archive> [--yes] [--json]", description: "Check a backup and say what restoring it would do; with --yes, do it.\n<archive> is a file, or the name of a backup in <data folder>/backups. Every file in it is read and checked before anything changes,\nand an archive that is damaged, made by a newer OmniWarrant, or holds anything but this program's own data is refused.\nRestoring replaces your scans, findings, pentests, chats and settings with the archive's. What is here is saved first, as a copy that keeps\nits pentests' test accounts, in <data folder>/backups; restoring that copy goes back. Your saved provider keys are never touched.\nRefused while a scan or a pentest runs, and while the dashboard is running (restore from Settings > Data there instead).\nNothing is started: a pentest still asks for its consent when it is run.", flags: ["yes", "json"], min: 1, max: 1 },
@@ -75,6 +76,11 @@ export function validateCli(positionals: string[], values: CliValues): void {
   if (name === "backup") {
     if (positionals[1] !== undefined && positionals[1] !== "list") throw new Error("Use omniwarrant backup, or omniwarrant backup list.");
     if (values.keep !== undefined && positionals[1] === "list") throw new Error("--keep applies to making a backup, not to listing them.");
+  }
+  if (name === "secrets") {
+    const action = positionals[1];
+    if (action !== undefined && !["status", "enable", "disable", "rotate", "reset"].includes(action)) throw new Error("Use omniwarrant secrets, or omniwarrant secrets enable, disable, rotate or reset.");
+    if (values.yes && action !== "reset") throw new Error("--yes applies to omniwarrant secrets reset.");
   }
   if (name === "config" && count && (positionals[1] !== "set" || count !== 3)) throw new Error("Use omniwarrant config or omniwarrant config set <key> <value>.");
   if (name === "docker" && positionals[1] !== undefined && positionals[1] !== "status") throw new Error(positionals[1] === "install" ? `OmniWarrant does not install Docker. Get it from ${DOCKER_INSTALL_URL}, then run omniwarrant docker status.` : "Use omniwarrant docker status.");
@@ -107,6 +113,7 @@ Run omniwarrant to open the local dashboard, starting it in the background if ne
   backup [list]                Save your data to a dated archive (keys left out), or list the backups
   restore <archive>            Check a backup, and with --yes replace this machine's data with it
   update [check]               Update OmniWarrant to the newest release
+  secrets [status|enable|disable|rotate|reset]  Encrypt saved keys and passwords at rest
   help [command]              Show command-specific help
   version                     Print installed version
 

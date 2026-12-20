@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -7,6 +7,8 @@ import { gunzipSync } from "node:zlib";
 import { BackupError, DataBackups, runningScans } from "../src/core/backup";
 import { writeArchive } from "../src/core/backup-archive";
 import { processLock } from "../src/core/files";
+import { sealValue } from "../src/core/secrets";
+import { AAD_PASSWORD, aadTrace } from "../src/core/secrets-files";
 import { DATA_VERSION } from "../src/core/migrations";
 import { BACKUP_FOLDER, DEFAULT_KEEP, backupFileName, parseBackupName } from "../src/shared/backup";
 import { expectMode, needsPosix } from "./platform";
@@ -69,6 +71,9 @@ async function dataFolder(home: string, overrides: Record<string, string> = {}):
     "dashboard-6969.json": json({ version: 1, port: 6969, token: SECRETS.dashboardToken }),
     "dashboard-6969.log": "started",
     "settings.lock": "1:def",
+    "secrets.json": json({ version: 1, enabled: true, keyId: "0badc0de", since: "2026-12-01" }),
+    "secrets.lock": "1:ghi",
+    "installed-update.json": json({ version: "2.1.1" }),
     "outbound.jsonl": '{"host":"api.openai.com","reason":"model"}\n',
     "updates.json": json({ checkedAt: "2026-12-20" }),
     "stray/notes.txt": "not part of the data",
@@ -163,10 +168,33 @@ describe("a backup", () => {
     // The bytes of the archive, not only its list: not one secret of the folder is anywhere in it.
     const text = tar.toString("latin1");
     for (const [name, secret] of Object.entries(SECRETS)) expect(text.includes(secret), name).toBe(false);
-    for (const word of ["credentials.json", "account.json", "secret.key", "dashboard-6969", "stray", "an earlier backup", "outbound.jsonl", "api.openai.com"]) expect(text.includes(word), word).toBe(false);
+    for (const word of ["credentials.json", "account.json", "secret.key", "dashboard-6969", "stray", "an earlier backup", "outbound.jsonl", "api.openai.com", "secrets.json", "0badc0de", "installed-update"]) expect(text.includes(word), word).toBe(false);
     // What the tester collected as evidence is kept as it was written.
     expect(text).toContain("session=abc123");
     expect(text).toContain("downloaded as evidence");
+  });
+
+  test("leaves sealed test accounts out like readable ones, and keeps the traces that encryption sealed sealed, with no key anywhere in the archive", async () => {
+    const home = await temp();
+    const key = randomBytes(32);
+    const sealedPassword = sealValue(key, AAD_PASSWORD, "SEALED-PASSWORD-PLAIN-0006");
+    const sealedTrace = sealValue(key, aadTrace("transcript.jsonl"), '{"cookie":"session=SEALED-TRACE-0007"}');
+    await dataFolder(home, {
+      [ENGAGEMENT_FILE]: json({ ...ENGAGEMENT_DOCUMENT, credentials: [{ label: "admin", role: "admin", username: "root", password: sealedPassword }] }),
+      [`pentests/${ENGAGEMENT}/runs/${RUN}/transcript.jsonl`]: `${sealedTrace}\n`,
+    });
+    const report = await backups(home).create();
+    expect(report.info).toMatchObject({ testAccountsLeftOut: 1, skipped: [] });
+    const text = (await tarOf(report.path)).toString("latin1");
+    expect(text.includes(sealedPassword)).toBe(false);
+    // A sealed trace is kept byte for byte, still sealed: nothing readable in it, and nothing that opens it.
+    expect(text.includes(sealedTrace)).toBe(true);
+    expect(text.includes("SEALED-TRACE-0007")).toBe(false);
+    for (const form of [key.toString("base64"), key.toString("hex"), key.toString("latin1")]) expect(text.includes(form)).toBe(false);
+    // Restored on a machine without the key, it is the same bytes: unreadable there until that machine has the key, which is the point of keeping them apart.
+    const target = await temp();
+    await backups(target).restore(report.path);
+    expect(await readFile(join(target, "pentests", ENGAGEMENT, "runs", RUN, "transcript.jsonl"), "utf8")).toBe(`${sealedTrace}\n`);
   });
 
   test("keeps an engagement, its authorization record included, and empties only its test accounts and headers", async () => {
@@ -469,11 +497,28 @@ describe("a restore", () => {
     expect(await readFile(join(home, holding, "old", "chats", "kept.json"), "utf8")).toBe("data that was set aside");
   });
 
+  test("never changes how this machine keeps its secrets: its encryption setting is neither saved nor replaced nor removed", async () => {
+    const { home, tool, report } = await saved();
+    const marker = json({ version: 1, enabled: true, keyId: "feedface", since: "2026-12-19" });
+    await put(home, "secrets.json", marker);
+    await tool.restore(report.path);
+    expect(await readFile(join(home, "secrets.json"), "utf8")).toBe(marker);
+    // Even into a folder that has none: the archive has none to bring.
+    const fresh = await temp();
+    await backups(fresh).restore(report.path);
+    await expect(readFile(join(fresh, "secrets.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    // And an archive that carries one is refused, like any file outside the layout of a backup.
+    const archive = join(await temp(), "marker.tar.gz");
+    await writeArchive(archive, { createdAt: "2026-12-20T10:00:00.000Z", program: "2.1.1", dataVersion: DATA_VERSION, keepsTestAccounts: false, testAccountsLeftOut: 0, contents: { scans: 0, pentests: 0, runs: 0, chats: 0, files: 1, bytes: marker.length }, skipped: [] }, [{ path: "secrets.json", source: { bytes: Buffer.from(marker) } }], new Date());
+    await expect(tool.restore(archive)).rejects.toMatchObject({ problem: "invalid", message: expect.stringContaining("not part of a backup") });
+    expect(await readFile(join(home, "secrets.json"), "utf8")).toBe(marker);
+  });
+
   test("never touches a saved key, the dashboard's state, a lock or a file it does not know, and leaves nothing of its own behind", async () => {
     const { home, tool, report } = await saved();
     await put(home, "credentials.json", json({ openai: "sk-test-THE-KEY-OF-THIS-MACHINE-0009" }));
     await put(home, "outbound.jsonl", '{"host":"api.openai.com"}\n{"host":"added-after-the-backup.example"}\n');
-    const kept = ["outbound.jsonl", "credentials.json", "credentials.lock", "account.json", "secret.key", "dashboard-6969.json", "dashboard-6969.log", "settings.lock", "updates.json", "stray/notes.txt", "pentest/engine/README.md"];
+    const kept = ["outbound.jsonl", "credentials.json", "credentials.lock", "account.json", "secret.key", "dashboard-6969.json", "dashboard-6969.log", "settings.lock", "secrets.json", "secrets.lock", "installed-update.json", "updates.json", "stray/notes.txt", "pentest/engine/README.md"];
     const before = await Promise.all(kept.map(path => readFile(join(home, ...path.split("/")), "utf8")));
     await tool.restore(report.path);
     expect(await Promise.all(kept.map(path => readFile(join(home, ...path.split("/")), "utf8")))).toEqual(before);

@@ -125,7 +125,7 @@ export const LEFT_OUT: readonly { what: string; why: string }[] = [
   { what: "Saved provider keys (credentials.json)", why: "A key stays on the machine that saved it. Enter it again on another machine." },
   { what: "Test-account passwords and request-header values of pentests", why: "They are secrets. The pentests come back without their test accounts and headers: add them again." },
   { what: "Key files and account tokens (secret.key, account.json and the like)", why: "A key never travels with the data it opens, and an account token never leaves the machine." },
-  { what: "Locks, logs, the record of outbound connections, temporary files, the dashboard's own state and earlier backups", why: "They belong to this machine and this moment, not to your data: the record of what left this machine is never rewound by a restore." },
+  { what: "Locks, logs, the record of outbound connections, temporary files, the dashboard's own state, this machine's encryption setting and earlier backups", why: "They belong to this machine and this moment, not to your data: the record of what left this machine is never rewound by a restore, and a restore never changes how this machine keeps its secrets." },
 ];
 
 /** The same promise in one sentence, for a line under a button or after a command. */
@@ -189,6 +189,7 @@ export function restoredLines(report: RestoreReport): string[] {
   if (report.converted) lines.push(`${plural(report.converted, "file")} ${report.converted === 1 ? "was" : "were"} brought up to this version's data format; a copy of each is kept beside it, ending in .bak.`);
   if (report.safetyCopy) lines.push(`What was here before is saved as ${report.safetyCopy.name}. Restoring that one goes back.`);
   lines.push("Saved provider keys were not changed. Nothing was started: a pentest still asks for its consent when it is run.");
+  lines.push("If you encrypt saved secrets, check omniwarrant secrets status: the run traces in a backup keep the key they were sealed with, or are readable if they were saved before encryption was on.");
   return lines;
 }
 

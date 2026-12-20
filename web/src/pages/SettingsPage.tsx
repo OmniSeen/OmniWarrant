@@ -21,6 +21,7 @@ import { installUpdate, loadUpdate, useUpdate } from "../update";
 import { signatureSummary, updateSummary, type UpdateView } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
+import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 
@@ -181,7 +182,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "instructions" && <InstructionsTab settings={settings} onChange={(context) => setSettings({ ...settings, context })} onSave={(context) => void save({ context })} />}
 
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
-              {tab === "workspace" && <WorkspaceTab settings={settings} />}
+              {tab === "workspace" && <WorkspaceTab settings={settings} onChange={setSettings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
               {tab === "data" && <DataTab />}
               {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
@@ -431,7 +432,50 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
   );
 }
 
-function WorkspaceTab({ settings }: { settings: SettingsView }) {
+/**
+ * Whether the saved keys, test-account passwords and run traces are encrypted at rest. Turning it on is here; turning it off
+ * and changing the key are `omniwarrant secrets`, which is said below, so that no click on a page can write secrets readable.
+ */
+function SecretsRow({ settings, onChange }: { settings: SettingsView; onChange: (settings: SettingsView) => void }) {
+  const view = settings.secrets;
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!view) return null;
+  const summary = secretsSummary(view);
+  async function turnOn() {
+    setWorking(true);
+    setError(null);
+    try {
+      const result = await request<{ settings: SettingsView }>("/secrets/enable", { method: "POST", body: "{}" });
+      onChange(result.settings);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <div className="settings-row">
+      <div className="settings-row-text">
+        <span className="settings-row-title">Saved secrets</span>
+        <span className="settings-row-desc">{summary.detail}</span>
+        {view.state !== "off" && <span className="settings-row-desc">To change the key or turn this off, run <code>omniwarrant secrets</code> in a terminal.</span>}
+        {error && <span className="error-text" role="alert">{error}</span>}
+      </div>
+      {view.state === "off" ? (
+        <div className="settings-row-control">
+          <Button className="button" disabled={working} onClick={() => void turnOn()}>
+            {working ? "Encrypting…" : "Encrypt saved secrets"}
+          </Button>
+        </div>
+      ) : (
+        <code className="settings-path">{summary.value}</code>
+      )}
+    </div>
+  );
+}
+
+function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange: (settings: SettingsView) => void }) {
   const [port, setPort] = useState(settings.port);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>();
@@ -486,6 +530,7 @@ function WorkspaceTab({ settings }: { settings: SettingsView }) {
             <code className="settings-path">{dataVersionSummary(settings.data).value}</code>
           </div>
         )}
+        <SecretsRow settings={settings} onChange={onChange} />
       </div>
       <ErrorBanner message={error} />
       <div className="settings-section-actions">

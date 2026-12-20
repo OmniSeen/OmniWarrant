@@ -77,7 +77,8 @@ describe("the words", () => {
     expect(lines[0]).toBe("Restored 3 scans, 2 pentests (5 runs) and 4 chats: 123 files, 4.2 MB from omniwarrant-backup-20261220T101530Z.tar.gz.");
     expect(lines.join("\n")).toContain("3 files were brought up to this version's data format; a copy of each is kept beside it, ending in .bak.");
     expect(lines.join("\n")).toContain("What was here before is saved as omniwarrant-before-restore-20261220T110000Z.tar.gz. Restoring that one goes back.");
-    expect(lines.at(-1)).toContain("Saved provider keys were not changed. Nothing was started: a pentest still asks for its consent when it is run.");
+    expect(lines.join("\n")).toContain("Saved provider keys were not changed. Nothing was started: a pentest still asks for its consent when it is run.");
+    expect(lines.at(-1)).toContain("omniwarrant secrets status");
     expect(restoredLines({ restored: info(), converted: 0 }).join("\n")).not.toContain("What was here before");
   });
 });
