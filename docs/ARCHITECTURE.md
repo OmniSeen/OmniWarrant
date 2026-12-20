@@ -84,7 +84,8 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
 ```text
 ~/.omniwarrant/                  (or the folder named by OMNIWARRANT_HOME or --home)
   settings.json                  settings
-  credentials.json               saved provider keys, readable by the owner only
+  credentials.json               saved provider keys, readable by the owner only (sealed when encryption is on)
+  secrets.json                   only when encryption is on: its marker and the id of the key, never the key
   outbound.jsonl                 the record of connections made out of this machine: host, reason, time, sizes
   data-version.json              the data version the folder is at, written when every file is current
   chats/                         the Assistant's conversations
@@ -92,10 +93,10 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
     scans/<scan id>.json         a scan's report
     triage.json                  status and notes for its findings
   pentests/<engagement id>/
-    engagement.json              the engagement, with test accounts
+    engagement.json              the engagement, with test accounts (passwords and header values sealed when encryption is on)
     triage.json                  status and notes for its findings
     runs/<run id>.json           a run's state and recorded setup
-    runs/<run id>/               the engine's report, events, transcript and proxy log, as written, owner-only
+    runs/<run id>/               the engine's report, events, transcript and proxy log, as written, owner-only (the transcript and proxy log sealed when encryption is on)
   dashboard-<port>.json          the background dashboard's state
   dashboard-<port>.log
   pentest/                       the engine, extracted by standalone executables
@@ -113,6 +114,19 @@ Settings, chats, scan reports, engagements and run records carry a `schemaVersio
 - **Unknown settings** are still tolerated when settings are read: one that this version does not have is left out and said once.
 - **Changing a stored format.** Append a step to `MIGRATIONS` that converts the kinds of file it changes (never edit or reorder a step that has shipped), write every file of that kind through `stamp`, and add a fixture of the old format to `tests/migrations.test.ts`. A test fails if the steps are not numbered 1, 2, 3 without a gap.
 
+### Secrets at rest
+
+Off until the person turns it on (Settings → Workspace, or `omniwarrant secrets enable`). It never touches the network.
+
+- **What is sealed.** The saved API keys (`<data folder>/credentials.json`), each pentest's test-account passwords and request-header values (`<engagement folder>/engagement.json` and the `.bak` copies an update keeps of it), and the raw traces of its runs (`transcript.jsonl` and `proxy-log.jsonl`, whole files, when a run ends). The engine's report and events are not: the dashboard reads them and masks what it shows (`src/harnesses/pentest/redaction.ts`). Where each secret is stored is listed once, in `src/core/secrets-files.ts`; a new place that holds a secret is added there.
+- **How.** `src/core/secrets.ts`: AES-256-GCM through `node:crypto`, a random 96-bit nonce per value, the name of the place (`credentials.<slot>`, `engagement.credentials.password`, `engagement.headers.value`, `trace.<file>`) as additional authenticated data, stored as `enc:v1:` and the base64 of nonce, ciphertext and tag. An empty value stays empty. An error never carries a value, a key or a sealed text.
+- **The key.** 32 bytes: the `OMNIWARRANT_SECRET_KEY` variable (base64 or hex) when set, which is an error when it is not a key and never a reason to fall back to the file, else a `secret.key` file in the account's configuration folder (`OMNIWARRANT_SECRET_KEY_FILE` names another), created owner-only with `O_EXCL` and never overwritten, with a file of its own (named after the folder) for a data folder other than the default one. It is outside the data folder so that a copy or a backup of the folder does not carry it. A new key is never made while the folder holds sealed data, or while the marker says it is on.
+- **The marker.** `<data folder>/secrets.json` says that encryption is on and the id of the key (a short hash of it, to tell a wrong key from a damaged value). A marker that cannot be read stops secrets from being written at all: it is never taken for "off".
+- **Reading and writing.** A sealed key that cannot be opened is not returned, as if it were not saved; saving or removing another one leaves it untouched, and saving is refused with the reason when the key is not there. A pentest whose passwords are sealed lists and shows as usual, but its runs and its views refuse to start or to show anything while the passwords cannot be opened, because without them the masking of evidence cannot work (`SecretsLockedError`, HTTP 409). Settings never fails because of it: it shows "Locked" and why.
+- **Changing it.** `src/core/secrets-files.ts` walks every place a secret is stored. `enable` seals what is readable and can be run again; `disable` writes everything back readable; `rotate` writes the new key beside the old as `secret.key.next`, seals everything under it, updates the marker, then replaces the key file, so a rotation that stops half way is finished by running it again (the marker names which of the two keys is the right one); `reset --yes` forgets only what the key in use cannot open. All of them run under a lock and read the result back.
+- **What it does not do.** It does not protect against a program running under the same account, which can read the key as OmniWarrant does, nor a backup that also copies the key file. A copy of a sealed value made before a rotation is sealed with the old key, which is gone.
+- **Tests.** `tests/secrets.test.ts` (the sealing, the key, every way of turning it on, off, over and away), `tests/harnesses/pentest/pentests-sealed.test.ts` (engagements and traces through a fake engine), `tests/secrets-surfaces.test.ts` (the command, its help, Settings and the API).
+
 ## What may leave the machine
 
 Only what the user set up:
@@ -128,7 +142,7 @@ There is no telemetry, no usage event, no automatic update check, no hosted mail
 ## Trust boundaries
 
 - **The dashboard API** listens on `127.0.0.1` only. A request must be addressed to localhost, must not come from another website, and a change must carry the `X-OmniWarrant-Client: dashboard` header and a JSON body (`src/server/security.ts`). Responses carry a strict content security policy. Static files are served only from inside the built dashboard, never dotfiles, traversal paths or symlinks that leave it (`src/server/static.ts`).
-- **Secrets.** Provider keys are stored in `~/.omniwarrant/credentials.json` and are never returned by the API, written to reports or logged. Test-account passwords and request-header values are write-only. A key in the environment takes precedence over a saved one.
+- **Secrets.** Provider keys are stored in `~/.omniwarrant/credentials.json` and are never returned by the API, written to reports or logged. Test-account passwords and request-header values are write-only. A key in the environment takes precedence over a saved one. They can be encrypted at rest, with a key that is not in the data folder (see "Secrets at rest" above).
 - **What a tester picks up.** A run's report, events, transcript and Markdown can hold cookies, bearer tokens, JWTs and `user:password@` in links. They are masked as `[redacted]` in everything the API returns (`src/harnesses/pentest/redaction.ts::redactPatterns`), together with the test-account passwords and header values, and the files they come from are left as written. A masked Authorization keeps its scheme, a masked cookie its name and a masked Set-Cookie its flags, since those are evidence. A credential is recognised by its shape, so one written bare in the middle of a sentence may be missed; the original files are the place to look for the real values.
 - **The model provider** sees what a job needs: source excerpts for a scan, and for a pentest the target data and command output the tester works with.
 - **The target** is reached only through the egress proxy, which enforces the scope and the pace.
