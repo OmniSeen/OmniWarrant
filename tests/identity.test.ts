@@ -83,6 +83,13 @@ test("what the owner supplies in the identity module is well formed", () => {
   for (const link of projectLinks()) expect(new URL(link.href).protocol).toBe("https:");
 });
 
+test("the installer and the updater name the same release repository, or both name none", () => {
+  const installer = readFileSync(join(root, "install.sh"), "utf8");
+  const named = /^release_repository='(.*)'$/m.exec(installer)?.[1];
+  expect(named).toBeDefined();
+  expect(named).toBe(RELEASE_REPOSITORY ?? "");
+});
+
 test("a release repository is a plain owner/name, so a typo cannot become another host or path", () => {
   expect(releaseSource(undefined)).toBeUndefined();
   expect(releaseSource("example-owner/example-repo")).toEqual({
