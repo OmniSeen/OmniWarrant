@@ -9,6 +9,7 @@ import { parseAnswer, inspectEvent, createClaudeProtocolMonitor, ClaudeSourceReq
 import { scanTools, parseScanToolArguments, type ScanToolName, type ScanToolCall } from "../../src/harnesses/code-scanning/tools";
 import { reconSchema } from "../../src/harnesses/code-scanning/types";
 import type { AgentOptions } from "../../src/harnesses/code-scanning/openai";
+import { needsPosix } from "../platform";
 
 const schema = z.object({summary: z.string()});
 function options(overrides: Partial<AgentOptions<z.infer<typeof schema>>> = {}): AgentOptions<z.infer<typeof schema>> {
@@ -38,8 +39,8 @@ describe("subscription CLI adapter", () => {
     expect(env.HOME).toBe("/home/test"); expect(env.CODEX_HOME).toBe("/private/auth");
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "NODE_OPTIONS", "BASH_ENV", "CODEX_THREAD_ID"]) expect(env[key]).toBeUndefined();
   });
-  test("finds the CLIs in common install folders that a stripped PATH leaves out", () => {
-    if (process.platform === "win32") return;
+  // The folder list and the ":" separator checked here are the macOS and Linux ones (Windows has its own list).
+  needsPosix("finds the CLIs in common install folders that a stripped PATH leaves out", () => {
     const env = subscriptionEnvironment({HOME: "/home/test", PATH: "/usr/bin:/bin:/opt/homebrew/bin"});
     const path = env.PATH!.split(":");
     expect(path.slice(0, 3)).toEqual(["/usr/bin", "/bin", "/opt/homebrew/bin"]);
@@ -106,7 +107,8 @@ describe("subscription CLI adapter", () => {
     await new CodexClient("default", undefined, {runner: runner([codexOutput(envelope({summary: "Checked"}))], "codex", requests)}).run(options());
     expect(requests.find(item => !item.args.includes("status"))!.args).not.toContain("--model");
   });
-  test("subprocess cancellation terminates a resistant child group and waits for close", async () => {
+  // Like the other tests that run a fake CLI below: it is a /bin/sh script, and stopping its process group uses POSIX signals.
+  needsPosix("subprocess cancellation terminates a resistant child group and waits for close", async () => {
     const directory = await mkdtemp(join(tmpdir(), "omniwarrant-process-test-"));
     try {
       await writeFile(join(directory, "codex"), "#!/bin/sh\ntrap '' TERM\necho ready\n/bin/sleep 30\n", {mode: 0o700});
@@ -200,7 +202,7 @@ test("subscription awaits source callbacks and never exposes thrown callback dia
 });
 
 
-test("cancellation also kills descendants that closed their inherited pipes", async () => {
+needsPosix("cancellation also kills descendants that closed their inherited pipes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "omniwarrant-orphan-test-"));
   let pid: number | undefined;
   try {
@@ -415,7 +417,7 @@ test("interception cannot execute source operations beyond the ordinary tool-rou
   expect(executions).toBe(0); expect(invocations).toBe(1); expect(finish).toBe("tool_limit");
 });
 
-test("real subprocess termination preserves the typed source request for safe post-exit handling", async () => {
+needsPosix("real subprocess termination preserves the typed source request for safe post-exit handling", async () => {
   const directory = await mkdtemp(join(tmpdir(), "omniwarrant-interception-test-"));
   try {
     const line = assistantTools([nativeSourceCall]);
@@ -439,7 +441,7 @@ test("wire response schema rejects both/neither branches and empty source reques
 });
 
 
-test("source interception also handles a final CLI event without a trailing newline", async () => {
+needsPosix("source interception also handles a final CLI event without a trailing newline", async () => {
   const directory = await mkdtemp(join(tmpdir(), "omniwarrant-tail-event-test-"));
   try {
     const line = assistantTools([nativeSourceCall]);
@@ -468,7 +470,7 @@ test("a later conflicting buffered event invalidates an earlier source intercept
   }
 });
 
-test("real buffered tail without newline cannot conceal a conflicting native call", async () => {
+needsPosix("real buffered tail without newline cannot conceal a conflicting native call", async () => {
   const directory = await mkdtemp(join(tmpdir(), "omniwarrant-conflicting-tail-test-"));
   try {
     const source = assistantTools([nativeSourceCall]);
@@ -572,7 +574,7 @@ test("conflicting buffered events invalidate argument corrections before retry",
   }
 });
 
-test("real non-newline conflicting tail invalidates known-argument correction", async () => {
+needsPosix("real non-newline conflicting tail invalidates known-argument correction", async () => {
   const directory = await mkdtemp(join(tmpdir(), "omniwarrant-correction-tail-"));
   try {
     const source = assistantTools([invalidKnownCall]);

@@ -1,9 +1,13 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { needsPosix } from "./platform";
 
+// install.sh is the script macOS and Linux users pipe to sh. These tests run it with /bin/sh and shell-script stand-ins for
+// uname, ldd and curl, so they need a POSIX system; Windows has its own installation (the script says so, and a test below
+// checks that message).
 const roots: string[] = [];
 const installer = resolve(import.meta.dir, "../install.sh");
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -51,7 +55,7 @@ case "$url" in *.sha256\\?download=1) cp "$TEST_CHECKSUM" "$dest" ;; *) cp "$TES
 }
 
 for (const [os, arch, target] of [["Darwin", "arm64", "darwin-arm64"], ["Darwin", "x86_64", "darwin-x64"], ["Linux", "aarch64", "linux-arm64"], ["Linux", "x86_64", "linux-x64"]]) {
-  test(`installer verifies and installs ${target} without executing it`, async () => {
+  needsPosix(`installer verifies and installs ${target} without executing it`, async () => {
     const f = await fixture(os, arch);
     const result = await f.run();
     expect(result.code).toBe(0);
@@ -64,7 +68,7 @@ for (const [os, arch, target] of [["Darwin", "arm64", "darwin-arm64"], ["Darwin"
   });
 }
 
-test("installer preserves an existing installation after bad checksum or failed download", async () => {
+needsPosix("installer preserves an existing installation after bad checksum or failed download", async () => {
   const f = await fixture();
   const dir = join(f.root, "custom bin"); await mkdir(dir);
   const binary = join(dir, "omniwarrant"); await writeFile(binary, "existing");
@@ -77,7 +81,7 @@ test("installer preserves an existing installation after bad checksum or failed 
   expect(await readFile(binary, "utf8")).toBe("existing");
 });
 
-test("installer rejects malformed metadata, missing executable, unsupported hosts and unsafe version paths", async () => {
+needsPosix("installer rejects malformed metadata, missing executable, unsupported hosts and unsafe version paths", async () => {
   const f = await fixture();
   await writeFile(f.checksum, `${"0".repeat(64)}  unrelated.tar.gz\n`);
   expect((await f.run()).err).toContain("Invalid release checksum");
@@ -91,7 +95,7 @@ test("installer rejects malformed metadata, missing executable, unsupported host
   expect((await incomplete.run()).err).toContain("missing the executable");
 });
 
-test("installer supports custom directories and replaces an old binary", async () => {
+needsPosix("installer supports custom directories and replaces an old binary", async () => {
   const f = await fixture();
   const dir = join(f.root, "custom bin"); await mkdir(dir);
   await writeFile(join(dir, "omniwarrant"), "old");

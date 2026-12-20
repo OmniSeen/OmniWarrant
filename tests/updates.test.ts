@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RELEASE_KEYS, Updater, newer, releaseTarget, signedByOmniWarrant, signedMessage } from "../src/core/updates";
 import { startDashboard, type DashboardWorkspace } from "../src/server";
+import { needsPosix } from "./platform";
 
 const roots: string[] = [];
 const servers: Bun.Server<void>[] = [];
@@ -17,6 +18,8 @@ afterEach(async () => {
 const testKey = generateKeyPairSync("ed25519");
 const keys = [testKey.publicKey.export({ type: "spki", format: "der" }).toString("base64")];
 
+// Self-update exists only for macOS and Linux (releaseTarget has no Windows build). The tests below that use release() pack it with
+// tar and install a shell-script "executable", so they need a POSIX system.
 /** A release archive whose "executable" is a script that prints its version, and a fake GitHub that serves it. */
 async function release(version: string, options: { prints?: string; checksum?: string; signature?: "none" | "stranger" | "endless" } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-update-")));
@@ -65,7 +68,7 @@ test("versions compare as numbers, and only stable releases count", () => {
   expect(releaseTarget("win32", "x64")).toBeUndefined();
 });
 
-test("an update is downloaded, checked, and swapped in for the running executable", async () => {
+needsPosix("an update is downloaded, checked, and swapped in for the running executable", async () => {
   const app = await release("9.9.9");
   let restarted = 0;
   const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys, afterInstall: async () => { restarted++; } });
@@ -80,7 +83,7 @@ test("an update is downloaded, checked, and swapped in for the running executabl
   expect((await readdir(app.bin)).sort()).toEqual(["omniwarrant", "omniwarrant-licenses"]);
 });
 
-test("a download that does not match its checksum changes nothing", async () => {
+needsPosix("a download that does not match its checksum changes nothing", async () => {
   const app = await release("9.9.9", { checksum: "0".repeat(64) });
   const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
   await expect(updater.install()).rejects.toThrow("did not match its published checksum");
@@ -89,7 +92,7 @@ test("a download that does not match its checksum changes nothing", async () => 
   expect((await updater.view()).state).toBe("failed");
 });
 
-test("a release OmniWarrant did not sign is not installed, even when its checksum matches", async () => {
+needsPosix("a release OmniWarrant did not sign is not installed, even when its checksum matches", async () => {
   // Someone able to publish a release can publish a matching checksum beside it, but cannot sign it.
   for (const signature of ["none", "stranger"] as const) {
     const app = await release("9.9.9", { signature });
@@ -109,7 +112,7 @@ test("a release OmniWarrant did not sign is not installed, even when its checksu
   expect(RELEASE_KEYS.length).toBeGreaterThan(0);
 });
 
-test("an oversized signature file is dropped instead of being read into memory", async () => {
+needsPosix("an oversized signature file is dropped instead of being read into memory", async () => {
   const app = await release("9.9.9", { signature: "endless" });
   const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
   await expect(updater.install()).rejects.toThrow("A release file is larger than expected.");
@@ -117,14 +120,14 @@ test("an oversized signature file is dropped instead of being read into memory",
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
 });
 
-test("a download that reports another version is not installed", async () => {
+needsPosix("a download that reports another version is not installed", async () => {
   const app = await release("9.9.9", { prints: "1.0.0" });
   const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
   await expect(updater.install()).rejects.toThrow("did not start on this system");
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
 });
 
-test("the newest version is not installed again, and a source checkout is never replaced", async () => {
+needsPosix("the newest version is not installed again, and a source checkout is never replaced", async () => {
   const app = await release("2.1.0");
   const current = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
   expect((await current.view()).available).toBe(false);
@@ -135,7 +138,7 @@ test("the newest version is not installed again, and a source checkout is never 
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
 });
 
-test("with automatic checks off nothing is asked until the person asks, and one answer is reused", async () => {
+needsPosix("with automatic checks off nothing is asked until the person asks, and one answer is reused", async () => {
   const app = await release("9.9.9");
   const off = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys, automatic: async () => false });
   expect(await off.view()).toMatchObject({ available: false, automatic: false });
@@ -148,7 +151,7 @@ test("with automatic checks off nothing is asked until the person asks, and one 
   expect(app.requests).toHaveLength(1);
 });
 
-test("a failed check says so and keeps the last known version", async () => {
+needsPosix("a failed check says so and keeps the last known version", async () => {
   const app = await release("9.9.9");
   let down = false;
   const flaky = (async (input: RequestInfo | URL) => { if (down) throw new Error("fetch failed"); return app.fake(input); }) as typeof fetch;
