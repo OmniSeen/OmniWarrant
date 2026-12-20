@@ -29,7 +29,9 @@ import type {
   Status as FindingStatus,
 } from "../../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
+import { proofBasisOf } from "../../../src/shared/proof";
 import { PentestFindingDetail } from "./PentestFindingDetail";
+import { ProofBadge } from "./ProofBadge";
 import { SourceLocation } from "./SourceLocation";
 import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
@@ -559,6 +561,7 @@ function FindingRow({
           {finding.validation === "rejected" && (
             <span className="validation">Rejected</span>
           )}
+          <ProofBadge basis={proofBasisOf(finding)} short />
         </span>
       </span>
     </a>
@@ -694,6 +697,10 @@ export function FindingDetail({
             <span className={`validation validation-${finding.validation}`}>
               {finding.validation}
             </span>
+          </div>
+          <div className="fd-meta-item">
+            <span className="fd-meta-label">Proof basis</span>
+            <ProofBadge basis={proofBasisOf(finding)} />
           </div>
           {found && <span className="fd-found">Found {found}</span>}
         </div>
