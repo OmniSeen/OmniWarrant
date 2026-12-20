@@ -59,7 +59,7 @@ finally:
 test.skipIf(process.platform === "win32")("Ctrl+C in the scan command awaits cancellation and persists its checkpoint before exiting", async () => {
   const python = Bun.which("python3");
   if (!python) throw new Error("The terminal regression test requires Python 3's standard-library pty module.");
-  const root = await mkdtemp(join(tmpdir(), "openhack-progress-pty-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-progress-pty-"));
   roots.push(root);
   const project = join(root, "project");
   const home = join(root, "store");

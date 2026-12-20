@@ -11,7 +11,7 @@ import { withReviews } from "../harnesses/code-scanning/review-fixture";
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, {recursive: true, force: true}))); });
 async function directory() {
-  const path = await realpath(await mkdtemp(join(tmpdir(), "openhack-credentials-test-"))); directories.push(path); return path;
+  const path = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-credentials-test-"))); directories.push(path); return path;
 }
 async function withoutApiEnvironment(action: () => Promise<void>) {
   const original = {openai: process.env.OPENAI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY};

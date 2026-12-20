@@ -183,7 +183,7 @@ async function customModels(endpoint: CustomEndpoint | undefined, key: string | 
 }
 
 async function inTempDirectory<T>(run: (cwd: string) => Promise<T>): Promise<T> {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-models-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-models-"));
   try { return await run(directory); } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
@@ -193,9 +193,9 @@ async function codexModels(runner: CliRunner, signal: AbortSignal): Promise<Prov
     .catch(() => { throw new Error("Codex could not list its models. Check that Codex is installed and signed in."); });
   if (result.exitCode !== 0) throw new Error("Codex could not list its models. Update Codex and check that it is signed in.");
   let parsed: unknown;
-  try { parsed = JSON.parse(result.stdout); } catch { throw new Error("Codex returned a model list OpenHack could not read."); }
+  try { parsed = JSON.parse(result.stdout); } catch { throw new Error("Codex returned a model list OmniWarrant could not read."); }
   const catalog = z.object({ models: z.array(z.object({ slug: z.string(), display_name: z.string().optional(), visibility: z.string().optional(), priority: z.number().optional() }).passthrough()) }).safeParse(parsed);
-  if (!catalog.success) throw new Error("Codex returned a model list OpenHack could not read.");
+  if (!catalog.success) throw new Error("Codex returned a model list OmniWarrant could not read.");
   return catalog.data.models.filter(model => model.visibility === undefined || model.visibility === "list")
     .sort((a, b) => (a.priority ?? 1e9) - (b.priority ?? 1e9))
     .map(model => ({ id: model.slug, label: model.display_name || model.slug }));

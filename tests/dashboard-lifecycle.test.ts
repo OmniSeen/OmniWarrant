@@ -16,7 +16,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 async function fixture() {
-  const home = await realpath(await mkdtemp(join(tmpdir(), "openhack-dashboard-life-")));
+  const home = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-dashboard-life-")));
   roots.push(home);
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("probe") });
   const port = probe.port!;
@@ -37,10 +37,10 @@ test("managed foreground status and authenticated shutdown keep the token privat
   const health = await fetch(`${app.url}/api/health`).then(response => response.json());
   expect(health.instanceId).toBe(runtime.instanceId);
   expect(health.token).toBeUndefined();
-  const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
   expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(403);
-  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, "X-OpenHack-Token": runtime.token }, body: JSON.stringify({ instanceId: crypto.randomUUID() }) })).status).toBe(403);
-  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, Origin: "https://untrusted.example", "X-OpenHack-Token": runtime.token }, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(403);
+  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, "X-OmniWarrant-Token": runtime.token }, body: JSON.stringify({ instanceId: crypto.randomUUID() }) })).status).toBe(403);
+  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, Origin: "https://untrusted.example", "X-OmniWarrant-Token": runtime.token }, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(403);
   expect((await getDashboardStatus(app.workspace, app.port)).state).toBe("running");
   expect((await stopDashboard(app.workspace, app.port)).state).toBe("stopped");
   expect(await stat(app.record).catch(() => null)).toBeNull();

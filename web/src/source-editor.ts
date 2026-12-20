@@ -1,4 +1,4 @@
-const preferenceKey = "openhack-source-editor";
+const preferenceKey = "omniwarrant-source-editor";
 
 export function readSourceEditor(): string | undefined {
   try { return localStorage.getItem(preferenceKey) ?? undefined; }

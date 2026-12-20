@@ -15,7 +15,7 @@ import type {
 } from "../../src/shared/contracts";
 import type { PentestFindingRecord, PentestFindingsResponse } from "../../src/shared/pentest";
 import { request, errorMessage } from "./api";
-import { GroundMark, GoldGroundMark, ErrorBanner, OpenHackLogo } from "./components/ui";
+import { GroundMark, GoldGroundMark, ErrorBanner, OmniWarrantLogo } from "./components/ui";
 import {
   IconNavOverview,
   IconNavPentests,
@@ -73,7 +73,7 @@ export function navigate(page: Page, id?: string, sub?: string) {
 export { replaceRoute };
 
 const NAV_ITEMS = [
-  { page: "home", label: "OpenHack Assistant", Icon: GoldGroundMark },
+  { page: "home", label: "OmniWarrant Assistant", Icon: GoldGroundMark },
   { page: "dashboard", label: "Dashboard", Icon: IconNavOverview },
   { page: "scans", label: "Scans", Icon: IconNavScans },
   { page: "findings", label: "Findings", Icon: IconNavShield },
@@ -85,7 +85,7 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 /** The saved theme choice; "system" follows the OS (company/app account menu). */
 function readTheme(): ThemeChoice {
   try {
-    const saved = localStorage.getItem("openhack-theme");
+    const saved = localStorage.getItem("omniwarrant-theme");
     return saved === "light" || saved === "system" ? saved : "dark";
   } catch {
     return "dark";
@@ -248,7 +248,7 @@ export function App() {
   }, [resolvedTheme]);
   useEffect(() => {
     try {
-      localStorage.setItem("openhack-theme", theme);
+      localStorage.setItem("omniwarrant-theme", theme);
     } catch {}
   }, [theme]);
   // An unknown hash route gets the full-page 404, matching the app.
@@ -287,9 +287,9 @@ export function App() {
       </a>
       <aside className="sidebar" aria-label="Sidebar">
         <div className="sidebar-header">
-          <a href="#/" className="brand" aria-label="OpenHack home">
-            <OpenHackLogo size={15} />
-            <span className="brand-name">OpenHack</span>
+          <a href="#/" className="brand" aria-label="OmniWarrant home">
+            <OmniWarrantLogo size={15} />
+            <span className="brand-name">OmniWarrant</span>
           </a>
           {!railForced && (
             <Button
@@ -340,12 +340,12 @@ export function App() {
           <a
             href={routeHash("pro")}
             className="sidebar-link sidebar-pro"
-            aria-label="OpenHack Pro"
-            title={rail ? "OpenHack Pro" : undefined}
+            aria-label="OmniWarrant Pro"
+            title={rail ? "OmniWarrant Pro" : undefined}
             aria-current={route.page === "pro" ? "page" : undefined}
           >
             <GroundMark size={16} />
-            <span>OpenHack Pro</span>
+            <span>OmniWarrant Pro</span>
           </a>
           <SidebarLinks
             rail={rail}

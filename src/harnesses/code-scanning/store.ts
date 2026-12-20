@@ -54,7 +54,7 @@ export class Store {
   async latest(id?: string): Promise<Report> {
     const reports = await this.history();
     const report = id ? reports.find(r => r.id === idSchema.parse(id)) : reports[0];
-    if (!report) throw new Error(id ? `Scan ${id} not found.` : "No saved scans. Run openhack scan first.");
+    if (!report) throw new Error(id ? `Scan ${id} not found.` : "No saved scans. Run omniwarrant scan first.");
     return report;
   }
   async triage(): Promise<TriageMap> {

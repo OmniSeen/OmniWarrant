@@ -19,8 +19,8 @@ export function localRequestError(request: Request, port: number, devOrigins: re
 }
 
 export function mutationRequestError(request: Request): string | undefined {
-  if (request.headers.get("x-openhack-client") !== "dashboard") {
-    return "The X-OpenHack-Client dashboard header is required.";
+  if (request.headers.get("x-omniwarrant-client") !== "dashboard") {
+    return "The X-OmniWarrant-Client dashboard header is required.";
   }
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return "Use application/json for dashboard changes.";

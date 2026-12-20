@@ -3,7 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
-.openhack/
+.omniwarrant/
 .DS_Store
 .wrangler/
 # Python pentest engine (src/harnesses/pentest/engine)

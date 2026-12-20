@@ -306,7 +306,7 @@ export function ScansPage({
                       Run a scan of any local project to review its findings
                       here.
                     </p>
-                    <code>openhack scan /path/to/project</code>
+                    <code>omniwarrant scan /path/to/project</code>
                   </>
                 )}
               </EmptyState>

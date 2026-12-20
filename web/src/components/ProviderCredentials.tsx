@@ -141,7 +141,7 @@ export function ProviderCredentials({
             <div className="dialog-body">
               <DialogDescription>
                 {mode === "remove"
-                  ? `Remove the ${label} key saved in this OpenHack workspace?`
+                  ? `Remove the ${label} key saved in this OmniWarrant workspace?`
                   : `Save your ${label} key for scans in this local workspace.`}
               </DialogDescription>
               {mode === "key" && (

@@ -19,7 +19,7 @@ import { prepareTelemetry, reportVersion } from "../core/telemetry";
 export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace) {
   const {values, positionals} = parseCli(args);
   if (positionals[0] === "help") {
-    if (positionals.length > 2) throw new Error("Usage: openhack help [command]");
+    if (positionals.length > 2) throw new Error("Usage: omniwarrant help [command]");
     return console.log(helpFor(positionals[1]));
   }
   if (values.help) return console.log(helpFor(positionals[0]));
@@ -30,7 +30,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
   const json = (value: unknown) => console.log(JSON.stringify(value, null, 2));
   const requireArg = (index: number, description: string) => {
-    const value = positionals[index]; if (value === undefined) throw new Error(`Missing ${description}. Use openhack --help.`); return value;
+    const value = positionals[index]; if (value === undefined) throw new Error(`Missing ${description}. Use omniwarrant --help.`); return value;
   };
   // Makes the random ID the install and update event carries, the first time.
   const prepare = async () => { await prepareTelemetry({home: workspace.home, setting: (await workspace.getConfiguration()).telemetry}); };
@@ -39,7 +39,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
     const settings = await workspace.getConfiguration();
     const port = z.coerce.number().int().min(1).max(65535).parse(values.port ?? settings.port);
     const dashboard = await startDashboardBackground(workspace, port, {open: !values["no-open"]});
-    console.log(`OpenHack dashboard: ${dashboard.url}`);
+    console.log(`OmniWarrant dashboard: ${dashboard.url}`);
     return;
   }
   if (command === "dashboard") {
@@ -49,7 +49,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
     if (action !== "status" && action !== "stop") await prepare();
     if (action === "start") {
       const dashboard = await startDashboardBackground(workspace, port, {open: !values["no-open"]});
-      return console.log(`OpenHack dashboard: ${dashboard.url}`);
+      return console.log(`OmniWarrant dashboard: ${dashboard.url}`);
     }
     if (action === "status" || action === "stop") {
       const status = await (action === "stop" ? stopDashboard(workspace, port) : getDashboardStatus(workspace, port));
@@ -62,19 +62,19 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
     const view = await updater.view({check: true});
     if (positionals[1] === "check" && values.json) return json(view);
     if (!view.latest) throw new Error(view.error ?? "Could not check for updates. Check your connection and try again.");
-    if (!view.available) return console.log(`OpenHack ${view.current} is up to date.`);
-    if (positionals[1] === "check") return console.log(`OpenHack ${view.latest} is available. You have ${view.current}.\nRun: openhack update`);
+    if (!view.available) return console.log(`OmniWarrant ${view.current} is up to date.`);
+    if (positionals[1] === "check") return console.log(`OmniWarrant ${view.latest} is available. You have ${view.current}.\nRun: omniwarrant update`);
     const port = z.coerce.number().int().min(1).max(65535).parse(values.port ?? (await workspace.getConfiguration()).port);
     const dashboard = await getDashboardStatus(workspace, port);
     // Updating restarts the dashboard, which would stop work in progress.
     if (dashboard.activeScans > 0) throw new Error("A scan or pentest is running. Update when it finishes.");
     if (!view.canInstall) throw new Error(`${view.reason} To update, run: ${view.command}`);
-    console.log(`Downloading OpenHack ${view.latest}…`);
+    console.log(`Downloading OmniWarrant ${view.latest}…`);
     await updater.install();
-    console.log(`Updated OpenHack ${view.current} to ${view.latest}.`);
+    console.log(`Updated OmniWarrant ${view.current} to ${view.latest}.`);
     // Work may have started in the dashboard while this downloaded; restarting would stop it.
     const now = await getDashboardStatus(workspace, port);
-    if (now.state === "running" && now.activeScans > 0) return console.log("A scan or pentest started in the dashboard meanwhile, so it was left running on the old version.\nWhen it finishes, run: openhack dashboard stop, then openhack");
+    if (now.state === "running" && now.activeScans > 0) return console.log("A scan or pentest started in the dashboard meanwhile, so it was left running on the old version.\nWhen it finishes, run: omniwarrant dashboard stop, then omniwarrant");
     if (now.state === "running") {
       await stopDashboard(workspace, port);
       const started = await startDashboardBackground(workspace, port, {open: false});
@@ -118,7 +118,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
   }
   if (command === "status" || command === "note") {
     const key = requireArg(1,"finding key"), parts = key.split(":");
-    if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error("Use the full scan-id:finding-id key from openhack findings.");
+    if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error("Use the full scan-id:finding-id key from omniwarrant findings.");
     const value = requireArg(2,command === "status" ? "status" : "note text");
     const finding = await workspace.updateFinding(parts[0],parts[1],command === "status" ? {status:z.enum(statuses).parse(value)} : {note:value});
     return values.json ? json(finding) : console.log("Finding updated.");
@@ -139,8 +139,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
       const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : ["telemetry","updateCheck"].includes(key) ? flag : raw;
       const patch = settingsPatchSchema.parse({[key]:value});
       await workspace.updateSettings(patch);
-    } else if (positionals[1]) throw new Error("Use openhack config or openhack config set <key> <value>.");
+    } else if (positionals[1]) throw new Error("Use omniwarrant config or omniwarrant config set <key> <value>.");
     return json(await workspace.getSettings());
   }
-  throw new Error(`Unknown command: ${safe(command)}. Use openhack --help.`);
+  throw new Error(`Unknown command: ${safe(command)}. Use omniwarrant --help.`);
 }

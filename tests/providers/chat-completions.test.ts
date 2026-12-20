@@ -94,12 +94,12 @@ test("a chat agent gets its own tools, its own system prompt and a plain Markdow
     reply({ content: markdown }),
   ];
   const client = new ChatCompletionsClient("key", "model-x", "https://gateway.test/v1", "Gateway", async (_url, init) => { bodies.push(JSON.parse(String(init.body))); return replies.shift()!; });
-  const run = agent("OpenHack chat");
+  const run = agent("OmniWarrant chat");
   const tools = createToolSet([{ name: "get_overview", description: "Overview.", args: z.object({}) }]);
-  const result = await client.run({ ...run.options, schema: z.object({ answer: z.string() }), system: "You are the OpenHack Assistant.", tools, textResult: text => ({ answer: text }) });
+  const result = await client.run({ ...run.options, schema: z.object({ answer: z.string() }), system: "You are the OmniWarrant Assistant.", tools, textResult: text => ({ answer: text }) });
   expect(result).toEqual({ answer: markdown });
   expect(run.tools).toEqual(["get_overview"]);
-  expect(bodies[0].messages[0]).toEqual({ role: "system", content: "You are the OpenHack Assistant." });
+  expect(bodies[0].messages[0]).toEqual({ role: "system", content: "You are the OmniWarrant Assistant." });
   expect(bodies[0].tools.map((tool: any) => tool.function.name)).toEqual(["get_overview"]);
   expect(bodies[0].response_format).toBeUndefined();
   expect(bodies[0].messages[1].content).toContain("then write your answer");

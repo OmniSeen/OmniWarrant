@@ -35,7 +35,7 @@ const finding: FindingRecord = {
 };
 const settings: SettingsView = {
   provider: "openai", model: "fixture-model", workers: 4, steps: 20, context: "", port: 6969,
-  home: "/fixture/.openhack", apiKeyConfigured: false,
+  home: "/fixture/.omniwarrant", apiKeyConfigured: false,
   providers: [
     { id: "openai", ready: false, detail: "Set OPENAI_API_KEY." },
     { id: "anthropic", ready: false, detail: "Set ANTHROPIC_API_KEY." },
@@ -79,11 +79,11 @@ function fixtureWorkspace() {
 }
 
 async function setup(options: { devOrigins?: string[]; pickDirectory?: FolderPicker } = {}) {
-  const root = await mkdtemp(join(tmpdir(), "openhack-server-test-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-server-test-"));
   directories.push(root);
   const webDir = join(root, "web");
   await mkdir(join(webDir, "assets"), { recursive: true });
-  await writeFile(join(webDir, "index.html"), "<!doctype html><title>OpenHack fixture</title>");
+  await writeFile(join(webDir, "index.html"), "<!doctype html><title>OmniWarrant fixture</title>");
   await writeFile(join(webDir, "assets/app-test.js"), "console.log('fixture');");
   const fixture = fixtureWorkspace();
   const server = startDashboard({ workspace: fixture.workspace, webDir, port: 0, ...options });
@@ -91,7 +91,7 @@ async function setup(options: { devOrigins?: string[]; pickDirectory?: FolderPic
   return { ...fixture, root, webDir, server, url: `http://127.0.0.1:${server.port}` };
 }
 
-const mutationHeaders = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+const mutationHeaders = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
 
 describe("local dashboard API", () => {
   test("native folder chooser returns the chosen path, null on cancel, and 501 when unavailable", async () => {
@@ -180,7 +180,7 @@ describe("local dashboard API", () => {
   test("serves persisted state and validates changes before invoking the workspace", async () => {
     const app = await setup();
     const health = await fetch(`${app.url}/api/health`).then(response => response.json());
-    expect(health).toEqual({ app: "openhack", version, home: settings.home });
+    expect(health).toEqual({ app: "omniwarrant", version, home: settings.home });
     expect(await fetch(`${app.url}/api/scans`).then(response => response.json())).toEqual({ scans: [report] });
     expect(await fetch(`${app.url}/api/findings/scan-1%3Afinding-1`).then(response => response.json())).toEqual({ finding });
     const invalid = await fetch(`${app.url}/api/settings`, { method: "PATCH", headers: mutationHeaders, body: JSON.stringify({ workers: 33, apiKey: "should-not-be-accepted" }) });
@@ -202,7 +202,7 @@ describe("local dashboard API", () => {
       { ...mutationHeaders, Host: `attacker.example:${app.server.port}` },
       { ...mutationHeaders, "Sec-Fetch-Site": "cross-site" },
       { "Content-Type": "application/json" },
-      { "Content-Type": "text/plain", "X-OpenHack-Client": "dashboard" },
+      { "Content-Type": "text/plain", "X-OmniWarrant-Client": "dashboard" },
     ];
     for (const headers of requests) {
       const response = await fetch(`${app.url}/api/scans`, { method: "POST", headers, body: JSON.stringify({ path: "/fixture" }) });
@@ -238,7 +238,7 @@ describe("dashboard assets", () => {
     const app = await setup();
     const page = await fetch(`${app.url}/scans/scan-1`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("OpenHack fixture");
+    expect(await page.text()).toContain("OmniWarrant fixture");
     expect(page.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     expect(page.headers.get("Cache-Control")).toBe("no-store");
     const asset = await fetch(`${app.url}/assets/app-test.js`);
@@ -260,7 +260,7 @@ describe("dashboard assets", () => {
 });
 
 test("HTTP scan and triage survive a fresh workspace using the real harness and central storage", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-http-workspace-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-http-workspace-"));
   directories.push(root);
   const home = join(root, "home"), project = join(root, "project");
   await mkdir(project);
@@ -296,7 +296,7 @@ test("HTTP scan and triage survive a fresh workspace using the real harness and 
   expect(scan.state).toBe("complete");
   expect(scan.findings).toHaveLength(1);
   expect(scan.findings[0]!.validation).toBe("validated");
-  expect(await stat(join(project, ".openhack")).catch(() => null)).toBeNull();
+  expect(await stat(join(project, ".omniwarrant")).catch(() => null)).toBeNull();
 
   const key = `${scan.id}:${scan.findings[0]!.id}`;
   const patched = await fetch(`${url}/api/findings/${encodeURIComponent(key)}`, { method: "PATCH", headers: mutationHeaders, body: JSON.stringify({ status: "resolved", note: "Reviewed through HTTP" }) });

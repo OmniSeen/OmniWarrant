@@ -2,7 +2,7 @@ import { Input } from "./controls/Input";
 import { Search, ShieldCheck } from "./nucleo-icons";
 import { useId, type ReactNode } from "react";
 
-/** Official OpenHack mark (company/app components/v2/icons.tsx#IconOpenHackMark). */
+/** Official OmniWarrant mark (company/app components/v2/icons.tsx#IconOmniWarrantMark). */
 export function GroundMark({ size = 14 }: { size?: number }) {
   return (
     <svg
@@ -18,7 +18,7 @@ export function GroundMark({ size = 14 }: { size?: number }) {
   );
 }
 
-/** The OpenHack mark in gold, for OpenHack Assistant. */
+/** The OmniWarrant mark in gold, for OmniWarrant Assistant. */
 export function GoldGroundMark({ size = 14 }: { size?: number }) {
   const gradient = useId();
   return (
@@ -35,10 +35,10 @@ export function GoldGroundMark({ size = 14 }: { size?: number }) {
   );
 }
 
-/** OpenHack logo (brand asset "OpenHack logo - dark svg"), cropped to the mark, in currentColor. */
-export function OpenHackLogo({ size = 18 }: { size?: number }) {
+/** OmniWarrant logo (brand asset "OmniWarrant logo - dark svg"), cropped to the mark, in currentColor. */
+export function OmniWarrantLogo({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="198 198 800 800" width={size} height={size} fill="currentColor" aria-hidden="true" className="openhack-logo">
+    <svg viewBox="198 198 800 800" width={size} height={size} fill="currentColor" aria-hidden="true" className="omniwarrant-logo">
       <path d="M234.458 678.512V599.386H558.765V201.524H637.892V599.386H962.199V678.512H234.458ZM435.06 996.133V917.006H761.597V996.133H435.06ZM334.759 836.765V757.639H861.898V836.765H334.759Z" />
     </svg>
   );

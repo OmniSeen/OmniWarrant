@@ -1,10 +1,10 @@
 #!/bin/sh
-# Install the standalone OpenHack release. No runtime, sudo, or shell-profile edits.
+# Install the standalone OmniWarrant release. No runtime, sudo, or shell-profile edits.
 # Pentests need Docker: if it is missing, this prints where to get it. It never
 # downloads or installs Docker.
 set -eu
 
-fail() { printf 'OpenHack: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'OmniWarrant: %s\n' "$*" >&2; exit 1; }
 usage() {
   printf '%s\n' 'Usage: install.sh [--version 2.1.1] [--install-dir /absolute/path]' \
     'Defaults: version 2.1.1, installation in $HOME/.local/bin.'
@@ -68,11 +68,11 @@ main() {
   trap cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  work=$(mktemp -d "${TMPDIR:-/tmp}/openhack-install.XXXXXX")
-  name="openhack-$version-$platform-$arch"
+  work=$(mktemp -d "${TMPDIR:-/tmp}/omniwarrant-install.XXXXXX")
+  name="omniwarrant-$version-$platform-$arch"
   archive="$name.tar.gz"
   base="https://github.com/openhackai/OpenHack/releases/download/v$version"
-  printf 'Downloading OpenHack %s for %s-%s…\n' "$version" "$platform" "$arch"
+  printf 'Downloading OmniWarrant %s for %s-%s…\n' "$version" "$platform" "$arch"
   download "$base/$archive?download=1" "$work/$archive" \
     || fail "Could not download v$version for $platform-$arch. Check your connection and that this version is published at https://github.com/openhackai/OpenHack/releases. Draft releases are not installable."
   download "$base/$archive.sha256?download=1" "$work/checksum" || fail 'Could not download the release checksum; nothing was installed.'
@@ -83,16 +83,16 @@ main() {
   actual=${actual%% *}
   [ "$actual" = "$expected" ] || fail 'Checksum mismatch; nothing was installed.'
   # Stream only known members to files we create. Never extract archive paths to disk.
-  tar -xOzf "$work/$archive" "$name/openhack" > "$work/openhack" \
+  tar -xOzf "$work/$archive" "$name/omniwarrant" > "$work/omniwarrant" \
     || fail 'The release archive is missing the executable.'
-  [ -s "$work/openhack" ] || fail 'The release executable is empty.'
+  [ -s "$work/omniwarrant" ] || fail 'The release executable is empty.'
   for notice in LICENSE THIRD_PARTY_NOTICES.md BUN-LICENSE.md FONT-LICENSE.txt DEPENDENCY-LICENSES.txt; do
     tar -xOzf "$work/$archive" "$name/$notice" > "$work/$notice" \
       || fail "The release archive is missing $notice."
   done
   mkdir -p "$install_dir"
-  [ ! -d "$install_dir/openhack" ] || fail 'The destination openhack is a directory.'
-  notices="$install_dir/openhack-licenses"
+  [ ! -d "$install_dir/omniwarrant" ] || fail 'The destination omniwarrant is a directory.'
+  notices="$install_dir/omniwarrant-licenses"
   [ ! -L "$notices" ] || fail 'The license directory must not be a symlink.'
   mkdir -p "$notices"
   for notice in LICENSE THIRD_PARTY_NOTICES.md BUN-LICENSE.md FONT-LICENSE.txt DEPENDENCY-LICENSES.txt; do
@@ -100,20 +100,20 @@ main() {
     mv -f "$work/$notice" "$notices/$notice"
   done
   # Stage on the destination filesystem, then replace atomically (safe for upgrades).
-  pending=$(mktemp "$install_dir/.openhack.XXXXXX")
-  cat "$work/openhack" > "$pending"
+  pending=$(mktemp "$install_dir/.omniwarrant.XXXXXX")
+  cat "$work/omniwarrant" > "$pending"
   chmod 755 "$pending"
-  mv -f "$pending" "$install_dir/openhack"
+  mv -f "$pending" "$install_dir/omniwarrant"
   pending=
-  printf 'Installed OpenHack %s to %s/openhack\n' "$version" "$install_dir"
+  printf 'Installed OmniWarrant %s to %s/omniwarrant\n' "$version" "$install_dir"
   case ":${PATH:-}:" in
-    *:"$install_dir":*) printf 'Run: openhack\n' ;;
-    *) printf 'Add this directory to your PATH: %s\nThen run: openhack\n' "$install_dir"
+    *:"$install_dir":*) printf 'Run: omniwarrant\n' ;;
+    *) printf 'Add this directory to your PATH: %s\nThen run: omniwarrant\n' "$install_dir"
        if [ "$install_dir" = "$HOME/.local/bin" ]; then
          printf '%s\n' 'For this terminal: export PATH="$HOME/.local/bin:$PATH"'
        fi ;;
   esac
-  printf '%s\n' 'License notices are in openhack-licenses beside the executable.'
+  printf '%s\n' 'License notices are in omniwarrant-licenses beside the executable.'
   printf '%s\n' 'If upgrading, stop and restart the existing dashboard to use the new version.'
   docker_note
 }

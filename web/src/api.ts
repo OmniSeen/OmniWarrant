@@ -21,7 +21,7 @@ export async function request<T>(
       : timeout,
     headers: {
       "Content-Type": "application/json",
-      "X-OpenHack-Client": "dashboard",
+      "X-OmniWarrant-Client": "dashboard",
       ...options.headers,
     },
     cache: "no-store",

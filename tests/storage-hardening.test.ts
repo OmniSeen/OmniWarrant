@@ -9,7 +9,7 @@ import { LocalWorkspace } from "../src/core/workspace";
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-storage-hardening-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-storage-hardening-")));
   roots.push(root);
   return root;
 }
@@ -86,7 +86,7 @@ test("invalid saved configuration never exposes content and configuration reads 
   const error = await app.getConfiguration().catch(error => error as Error);
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).not.toContain("SENSITIVE_CONFIGURATION_FRAGMENT");
-  // A setting this version does not have is left out without stopping OpenHack, and its name is not printed.
+  // A setting this version does not have is left out without stopping OmniWarrant, and its name is not printed.
   await writeFile(settings, JSON.stringify({ SENSITIVE_CONFIGURATION_FRAGMENT: true }));
   const printed: string[] = [];
   const original = console.error;

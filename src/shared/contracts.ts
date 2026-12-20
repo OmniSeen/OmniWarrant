@@ -30,7 +30,7 @@ export const settingsSchema = z.object({
     poc: z.enum(["required", "attach", "off"]).optional(),
   }).strict().optional(),
   port: z.number().int().min(1).max(65535),
-  /** Whether OpenHack checks GitHub for a newer version on its own. Unset means yes. */
+  /** Whether OmniWarrant checks GitHub for a newer version on its own. Unset means yes. */
   updateCheck: z.boolean().optional(),
   /** Whether the anonymous install and update event is sent. Unset means yes. */
   telemetry: z.boolean().optional(),

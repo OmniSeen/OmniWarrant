@@ -4,15 +4,15 @@ import { join, resolve } from "node:path";
 import { version } from "../package.json";
 
 const repo = resolve(import.meta.dir, "..");
-const root = await mkdtemp(join(tmpdir(), "openhack-standalone-"));
-const name = process.platform === "win32" ? "openhack.exe" : "openhack";
+const root = await mkdtemp(join(tmpdir(), "omniwarrant-standalone-"));
+const name = process.platform === "win32" ? "omniwarrant.exe" : "omniwarrant";
 const executable = join(root, name);
 const binaryArg = process.argv.find(arg => arg.startsWith("--binary="));
 const sourceBinary = binaryArg ? resolve(binaryArg.slice("--binary=".length)) : join(repo, "dist", name);
 // Windows treats environment variable names case-insensitively. Drop every PATH spelling.
 const inheritedEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH"));
 const env = {
-  ...inheritedEnv, PATH: join(root, "empty-path"), OPENHACK_HOME: join(root, "home"),
+  ...inheritedEnv, PATH: join(root, "empty-path"), OMNIWARRANT_HOME: join(root, "home"),
   OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "",
 };
 let port: number | undefined;

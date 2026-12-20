@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { inventory } from "../../../src/harnesses/code-scanning/project";
 
 test("nested ignore exceptions override ancestor patterns without reopening excluded directories or secrets", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-ignore-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-ignore-"));
   try {
     await mkdir(join(root, "src"));
     await mkdir(join(root, "excluded"));
@@ -18,7 +18,7 @@ test("nested ignore exceptions override ancestor patterns without reopening excl
     await writeFile(join(root, "excluded/app.ts"), "export const excluded = true;\n");
     const project = await inventory(root);
     expect([...project.files.keys()]).toEqual(["src/app.ts"]);
-    await writeFile(join(root, "src/.openhackignore"), "app.ts\n");
+    await writeFile(join(root, "src/.omniwarrantignore"), "app.ts\n");
     expect([...(await inventory(root)).files.keys()]).toEqual([]);
   } finally {
     await rm(root, { recursive: true, force: true });

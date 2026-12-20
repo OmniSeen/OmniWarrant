@@ -1,15 +1,15 @@
-/** What the dashboard and the CLI show about updating this copy of OpenHack. */
+/** What the dashboard and the CLI show about updating this copy of OmniWarrant. */
 export interface UpdateView {
   current: string;
   /** The newest published version, once a check has succeeded. */
   latest?: string;
   available: boolean;
-  /** Whether OpenHack can replace its own executable; when false, `reason` says why and `command` is the way to update. */
+  /** Whether OmniWarrant can replace its own executable; when false, `reason` says why and `command` is the way to update. */
   canInstall: boolean;
   reason?: string;
   command: string;
   checkedAt?: string;
-  /** Whether OpenHack checks for a new version on its own. */
+  /** Whether OmniWarrant checks for a new version on its own. */
   automatic: boolean;
   state: "idle" | "downloading" | "installing" | "restarting" | "installed" | "failed";
   /** Share of the download received, 0 to 1. */

@@ -75,14 +75,14 @@ test("Codex lists its visible catalog by priority; Claude Code lists the aliases
   };
   expect(await listProviderModels("codex", { runner })).toEqual([{ id: "first", label: "First" }, { id: "second", label: "Second" }]);
   expect(calls[0]!.args).toEqual(["--no-daemon", "debug", "models"]);
-  const empty = await mkdtemp(join(tmpdir(), "openhack-claude-config-"));
+  const empty = await mkdtemp(join(tmpdir(), "omniwarrant-claude-config-"));
   directories.push(empty);
   expect((await listProviderModels("claude-code", { runner, claudeConfigDir: empty })).map(model => model.id)).toEqual(["fable", "opus", "sonnet", "haiku"]);
   expect(calls[1]!.env.ANTHROPIC_API_KEY).toBeUndefined();
 });
 
 test("Claude Code lists the signed-in account's model picker with exact IDs, newest account file first", async () => {
-  const config = await mkdtemp(join(tmpdir(), "openhack-claude-config-"));
+  const config = await mkdtemp(join(tmpdir(), "omniwarrant-claude-config-"));
   directories.push(config);
   const catalog = join(config, "cache", "model-catalog");
   await mkdir(catalog, { recursive: true });
@@ -98,7 +98,7 @@ test("Claude Code lists the signed-in account's model picker with exact IDs, new
 });
 
 test("each provider keeps its own model; the default provider's model follows the switch", async () => {
-  const home = await mkdtemp(join(tmpdir(), "openhack-models-settings-"));
+  const home = await mkdtemp(join(tmpdir(), "omniwarrant-models-settings-"));
   directories.push(home);
   const workspace = new LocalWorkspace({ home, clientFactory: () => ({ run: async () => { throw new Error("unused"); } }) });
   await workspace.updateSettings({ provider: "codex", model: "gpt-codex" });

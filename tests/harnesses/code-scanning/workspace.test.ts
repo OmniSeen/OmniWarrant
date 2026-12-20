@@ -15,7 +15,7 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map(dir => rm(dir, {recursive: true, force: true})));
 });
 async function fixture() {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "openhack-workspace-"))); dirs.push(dir);
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-workspace-"))); dirs.push(dir);
   const home = join(dir, "home"), project = join(dir, "project"); await mkdir(project);
   await writeFile(join(project, "app.ts"), "export function query(id) {\n  return db.find(id);\n}\n");
   return {dir, home, project};
@@ -40,7 +40,7 @@ describe("local workspace", () => {
     const report = await first.waitForScan(started.id);
     expect(report.state).toBe("complete"); expect(report.findings).toHaveLength(1);
     expect(report.findings[0]!.validation).toBe("validated");
-    expect(await stat(join(project, ".openhack")).catch(() => null)).toBeNull();
+    expect(await stat(join(project, ".omniwarrant")).catch(() => null)).toBeNull();
     const row = (await first.listFindings())[0]!;
     await first.updateFinding(row.scanId, row.id, {status: "resolved", note: "Patched locally"});
     const second = workspace(home);

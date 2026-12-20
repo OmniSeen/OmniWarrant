@@ -89,7 +89,7 @@ describe("subscription CLI adapter", () => {
     const scans = requests.filter(r => !r.args.includes("status"));
     expect(scans).toHaveLength(2); expect(scans[1]!.input).toContain("untrusted source");
     expect(scans[0]!.args).toContain("--ignore-user-config"); expect(scans[0]!.args).toContain("forced_login_method=\"chatgpt\"");
-    expect(scans[0]!.args).toContain("shell_tool"); expect(scans[0]!.cwd).toContain("openhack-subscription-");
+    expect(scans[0]!.args).toContain("shell_tool"); expect(scans[0]!.cwd).toContain("omniwarrant-subscription-");
     expect(await stat(scans[0]!.cwd).catch(() => null)).toBeNull(); expect(usages).toEqual([[13, 7, 2], [13, 7, 2]]);
   });
   test("subscription providers support a single bounded pass without source requests", async () => {
@@ -107,7 +107,7 @@ describe("subscription CLI adapter", () => {
     expect(requests.find(item => !item.args.includes("status"))!.args).not.toContain("--model");
   });
   test("subprocess cancellation terminates a resistant child group and waits for close", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "openhack-process-test-"));
+    const directory = await mkdtemp(join(tmpdir(), "omniwarrant-process-test-"));
     try {
       await writeFile(join(directory, "codex"), "#!/bin/sh\ntrap '' TERM\necho ready\n/bin/sleep 30\n", {mode: 0o700});
       const abort = new AbortController();
@@ -201,7 +201,7 @@ test("subscription awaits source callbacks and never exposes thrown callback dia
 
 
 test("cancellation also kills descendants that closed their inherited pipes", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-orphan-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-orphan-test-"));
   let pid: number | undefined;
   try {
     await writeFile(join(directory, "codex"), "#!/bin/sh\n/bin/sh -c 'trap \"\" TERM; exec /bin/sleep 30' </dev/null >/dev/null 2>&1 &\necho $! > child.pid\necho ready\n/bin/sleep 30\n", {mode: 0o700});
@@ -416,7 +416,7 @@ test("interception cannot execute source operations beyond the ordinary tool-rou
 });
 
 test("real subprocess termination preserves the typed source request for safe post-exit handling", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-interception-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-interception-test-"));
   try {
     const line = assistantTools([nativeSourceCall]);
     await writeFile(join(directory, "claude"), `#!/bin/sh\nprintf '%s\\n' '${isolatedClaudeInit}' '${line}'\n/bin/sleep 30\n`, {mode: 0o700});
@@ -440,7 +440,7 @@ test("wire response schema rejects both/neither branches and empty source reques
 
 
 test("source interception also handles a final CLI event without a trailing newline", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-tail-event-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-tail-event-test-"));
   try {
     const line = assistantTools([nativeSourceCall]);
     await writeFile(join(directory, "claude"), `#!/bin/sh\nprintf '%s\\n' '${isolatedClaudeInit}'\nprintf '%s' '${line}'\n`, {mode: 0o700});
@@ -469,7 +469,7 @@ test("a later conflicting buffered event invalidates an earlier source intercept
 });
 
 test("real buffered tail without newline cannot conceal a conflicting native call", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-conflicting-tail-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-conflicting-tail-test-"));
   try {
     const source = assistantTools([nativeSourceCall]);
     const forbidden = assistantTools([{type: "tool_use", id: "bad", name: "Bash", input: {command: "never"}}]);
@@ -573,7 +573,7 @@ test("conflicting buffered events invalidate argument corrections before retry",
 });
 
 test("real non-newline conflicting tail invalidates known-argument correction", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "openhack-correction-tail-"));
+  const directory = await mkdtemp(join(tmpdir(), "omniwarrant-correction-tail-"));
   try {
     const source = assistantTools([invalidKnownCall]);
     const forbidden = assistantTools([{type: "tool_use", id: "bad", name: "Bash", input: {command: "never"}}]);

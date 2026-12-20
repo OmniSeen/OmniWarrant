@@ -4,7 +4,7 @@ import { relative, resolve, extname, basename, sep, isAbsolute } from "node:path
 import ignore, { type Ignore } from "ignore";
 import { readSnapshotBytes } from "./source-reader";
 
-const excludedDirs = new Set([".git", ".openhack", ".codex", ".claude", ".ssh", ".aws", ".azure", ".gnupg", "node_modules", "vendor", ".next", "dist", "build", "out", "coverage", ".venv", "venv", "__pycache__", ".cache", ".terraform"]);
+const excludedDirs = new Set([".git", ".omniwarrant", ".codex", ".claude", ".ssh", ".aws", ".azure", ".gnupg", "node_modules", "vendor", ".next", "dist", "build", "out", "coverage", ".venv", "venv", "__pycache__", ".cache", ".terraform"]);
 const extensions = new Set(".ts .tsx .js .jsx .mjs .cjs .py .go .rs .rb .php .java .kt .kts .cs .c .h .cpp .hpp .swift .scala .ex .exs .erl .sh .bash .zsh .sql .prisma .graphql .gql .vue .svelte .html .json .yaml .yml .toml .xml .tf .md .conf .config .ini .gradle .r .dart .lua .pl".split(" "));
 const secretName = /^(\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|credentials(?:\..*)?|id_(rsa|ed25519|ecdsa)(?:\..*)?)$/i;
 const secretExt = /\.(pem|key|p12|pfx|keystore)$/i;
@@ -44,7 +44,7 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
     if (depth > 128) { project.limited = true; project.omissions.push({path: relative(root, dir), reason: "Directory depth limit"}); return; }
     if (await realpath(dir) !== dir) throw new Error("A source directory changed during inventory. Retry the scan.");
     const rules = [...inherited];
-    for (const name of [".gitignore", ".openhackignore"]) {
+    for (const name of [".gitignore", ".omniwarrantignore"]) {
       try { rules.push({ dir, matcher: ignore().add(await safeRead(resolve(dir, name), 65536)) }); }
       catch (error: any) { if (error.code !== "ENOENT") throw new Error(`Cannot safely read ${relative(root, dir)}/${name}`); }
     }

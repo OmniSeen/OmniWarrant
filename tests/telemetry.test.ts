@@ -7,7 +7,7 @@ import { prepareTelemetry, reportVersion, telemetryAllowed } from "../src/core/t
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function fixture() {
-  const home = await realpath(await mkdtemp(join(tmpdir(), "openhack-telemetry-")));
+  const home = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-telemetry-")));
   roots.push(home);
   const sent: { url: string; body: Record<string, any> }[] = [];
   let status = 200;
@@ -24,8 +24,8 @@ test("nothing is sent from a source checkout, in CI, or when it is turned off", 
   expect(telemetryAllowed({ standalone: false, env: {} })).toBe(false);
   expect(telemetryAllowed({ standalone: true, env: {} })).toBe(true);
   expect(telemetryAllowed({ standalone: true, env: {}, setting: false })).toBe(false);
-  expect(telemetryAllowed({ standalone: true, env: { OPENHACK_TELEMETRY: "0" } })).toBe(false);
-  expect(telemetryAllowed({ standalone: true, env: { OPENHACK_TELEMETRY: "off" } })).toBe(false);
+  expect(telemetryAllowed({ standalone: true, env: { OMNIWARRANT_TELEMETRY: "0" } })).toBe(false);
+  expect(telemetryAllowed({ standalone: true, env: { OMNIWARRANT_TELEMETRY: "off" } })).toBe(false);
   expect(telemetryAllowed({ standalone: true, env: { DO_NOT_TRACK: "1" } })).toBe(false);
   expect(telemetryAllowed({ standalone: true, env: { CI: "true" } })).toBe(false);
   // The default build flag is off under test, so the real entry points send nothing here.

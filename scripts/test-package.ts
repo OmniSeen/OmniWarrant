@@ -4,12 +4,12 @@ import { dirname, join, resolve } from "node:path";
 import { version } from "../package.json";
 
 const repo = resolve(import.meta.dir, "..");
-const root = await mkdtemp(join(tmpdir(), "openhack-package-"));
+const root = await mkdtemp(join(tmpdir(), "omniwarrant-package-"));
 const home = join(root, "home");
-const archive = join(root, "openhack.tgz");
-const executable = join(root, "package/bin/openhack");
+const archive = join(root, "omniwarrant.tgz");
+const executable = join(root, "package/bin/omniwarrant");
 let port: number | undefined;
-const env = { ...process.env, OPENHACK_HOME: home, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", PATH: dirname(process.execPath) };
+const env = { ...process.env, OMNIWARRANT_HOME: home, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", PATH: dirname(process.execPath) };
 function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 async function run(cmd: string[], cwd = root, commandEnv: NodeJS.ProcessEnv = env) {
   const child = Bun.spawn(cmd, { cwd, env: commandEnv, stdout: "pipe", stderr: "pipe" });
@@ -44,7 +44,7 @@ try {
   assert(status.state === "running", "Background dashboard did not start.");
   const url = `http://127.0.0.1:${port}`;
   const response = await fetch(url); const html = await response.text();
-  assert(response.ok && html.includes("OpenHack"), "Packaged dashboard not served.");
+  assert(response.ok && html.includes("OmniWarrant"), "Packaged dashboard not served.");
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)].map(match => match[1]!);
   assert(assets.length >= 2, "Missing dashboard JS/CSS.");
   for (const asset of assets) assert((await fetch(url + asset)).ok, `Missing asset ${asset}`);

@@ -9,7 +9,7 @@ import sys
 
 if sys.platform != 'darwin':
     raise SystemExit('macOS is required.')
-root = Path(os.environ['RUNNER_TEMP']) / 'openhack-signing'
+root = Path(os.environ['RUNNER_TEMP']) / 'omniwarrant-signing'
 root.mkdir(mode=0o700)
 os.umask(0o077)
 (root / 'identity.p12').write_bytes(base64.b64decode(os.environ['MACOS_CERTIFICATE_P12'], validate=True))
@@ -33,6 +33,6 @@ existing = shlex.split(subprocess.check_output(['security', 'list-keychains', '-
 security('list-keychains', '-d', 'user', '-s', *existing, keychain)
 (root / 'identity.p12').unlink()
 with open(os.environ['GITHUB_ENV'], 'a') as file:
-    file.write('OPENHACK_SIGNING_KEYCHAIN=' + keychain + '\n')
-    file.write('OPENHACK_NOTARY_KEY_FILE=' + str(root / 'notary.p8') + '\n')
+    file.write('OMNIWARRANT_SIGNING_KEYCHAIN=' + keychain + '\n')
+    file.write('OMNIWARRANT_NOTARY_KEY_FILE=' + str(root / 'notary.p8') + '\n')
 print('Imported the signing identity and notarization key into temporary storage.')

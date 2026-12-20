@@ -17,7 +17,7 @@ export class DirectoryListingError extends Error {
 function readableError(error: unknown): DirectoryListingError {
   if (error instanceof DirectoryListingError) return error;
   const code = (error as NodeJS.ErrnoException)?.code;
-  if (code === "EACCES" || code === "EPERM") return new DirectoryListingError(403, "OpenHack does not have permission to open this folder. Choose another folder or grant access in your system settings.");
+  if (code === "EACCES" || code === "EPERM") return new DirectoryListingError(403, "OmniWarrant does not have permission to open this folder. Choose another folder or grant access in your system settings.");
   if (code === "ENOENT") return new DirectoryListingError(400, "This folder no longer exists. Choose another folder.");
   if (code === "ENOTDIR") return new DirectoryListingError(400, "Choose a folder, not a file.");
   if (code === "ELOOP") return new DirectoryListingError(400, "This folder shortcut could not be opened because it contains a circular link.");

@@ -35,23 +35,23 @@ jobs:
         run: python3 scripts/macos/prepare-signing.py
       - name: Sign and require Apple notarization
         env:
-          OPENHACK_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-          OPENHACK_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          OPENHACK_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
-        run: bash scripts/macos/sign-and-notarize.sh dist/standalone/${{ matrix.platform }}/openhack
+          OMNIWARRANT_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          OMNIWARRANT_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          OMNIWARRANT_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: bash scripts/macos/sign-and-notarize.sh dist/standalone/${{ matrix.platform }}/omniwarrant
       - name: Test the signed executable on its native architecture
-        run: bun run test:standalone --binary=dist/standalone/${{ matrix.platform }}/openhack
+        run: bun run test:standalone --binary=dist/standalone/${{ matrix.platform }}/omniwarrant
       - name: Package accepted executable and final checksums
         run: bun run package:standalone bun-${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
-          name: openhack-signed-${{ matrix.platform }}
+          name: omniwarrant-signed-${{ matrix.platform }}
           path: dist/releases/*
           if-no-files-found: error
       - name: Remove signing credentials
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/openhack-signing/signing.keychain-db" ]; then
-            security delete-keychain "$RUNNER_TEMP/openhack-signing/signing.keychain-db"
+          if [ -f "$RUNNER_TEMP/omniwarrant-signing/signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/omniwarrant-signing/signing.keychain-db"
           fi
-          rm -rf "$RUNNER_TEMP/openhack-signing"
+          rm -rf "$RUNNER_TEMP/omniwarrant-signing"

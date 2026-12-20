@@ -17,7 +17,7 @@ const written = { possible: true, reason: "", language: "bash", prerequisites: "
 
 /** A one-file project whose single finding gets `verdict` from all three reviewers, and `proof` from the proof agent. */
 async function run(verdict: "validated" | "uncertain", proof: (o: AgentOptions<unknown>) => unknown) {
-  const root = await mkdtemp(join(tmpdir(), "openhack-proof-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-proof-"));
   try {
     await writeFile(join(root, "orders.ts"), "export async function GET(id: string) {\n  return db.order.findUnique({ where: { id } });\n}\n");
     const report = newReport(root, "test");
@@ -30,7 +30,7 @@ async function run(verdict: "validated" | "uncertain", proof: (o: AgentOptions<u
       if (o.name === "Proof of concept") { prompts.push(o.prompt); return o.schema.parse(proof(o as AgentOptions<unknown>)); }
       return o.schema.parse({ findings: [finding], reviews: reviewed(o.prompt).map(r => ({ ...r, defect: "reported" })) });
     } };
-    await scan({ report, store: new Store(root, join(root, ".openhack")), client, steps: 4, workers: 4, limits: { retryDelayMs: 5 }, signal: AbortSignal.timeout(5000), onChange() {} });
+    await scan({ report, store: new Store(root, join(root, ".omniwarrant")), client, steps: 4, workers: 4, limits: { retryDelayMs: 5 }, signal: AbortSignal.timeout(5000), onChange() {} });
     return { report, names, prompts };
   } finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -41,7 +41,7 @@ test("a confirmed finding gets a proof of concept that is written, not run", asy
   expect(names.filter(name => name === "Proof of concept")).toHaveLength(1);
   // It is asked for only after the judge confirms.
   expect(names.indexOf("Proof of concept")).toBeGreaterThan(names.indexOf("Judgment"));
-  expect(prompts[0]).toContain("OpenHack does not run it");
+  expect(prompts[0]).toContain("OmniWarrant does not run it");
   expect(prompts[0]).toContain("BASE_URL");
   expect(prompts[0]).toContain("return db.order.findUnique");
   const [found] = report.findings;
@@ -92,11 +92,11 @@ test("reaching the tool-round limit while writing a proof does not make the revi
 });
 
 test("resuming a scan from before proofs existed writes the missing ones", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-proof-resume-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-proof-resume-"));
   try {
     await writeFile(join(root, "orders.ts"), "export async function GET(id: string) {\n  return db.order.findUnique({ where: { id } });\n}\n");
     const report = newReport(root, "test");
-    const store = new Store(root, join(root, ".openhack"));
+    const store = new Store(root, join(root, ".omniwarrant"));
     const names: string[] = [];
     const client: AgentClient = { async run<T>(o: AgentOptions<T>) {
       await o.beforeRequest?.(); o.onFinish?.("completed");

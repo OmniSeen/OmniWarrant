@@ -71,7 +71,7 @@ const specs = [
     port: z.number().int().min(0).max(65535), instructions: text(12000), set_instructions: z.boolean().describe("true to replace the custom instructions"),
   }) },
   { name: "refresh_providers", description: "Re-check which providers are signed in or have keys.", args: z.object({}) },
-  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OpenHack never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/.", args: z.object({}) },
+  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OmniWarrant never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/.", args: z.object({}) },
   { name: "prepare_pentest_sandbox", description: "Download or build the pentest sandbox images in the background.", args: z.object({}) },
   { name: "cancel_pentest_run", description: "Stop a running pentest run.", args: z.object({ pentest_id: id, run_id: id }) },
   // Confirmed by the person on a card

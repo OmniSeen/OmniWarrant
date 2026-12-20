@@ -71,7 +71,7 @@ describe("dashboard API failures", () => {
     await expect(
       request("/scans", { signal: controller.signal }),
     ).resolves.toEqual({ scans: [] });
-    expect(new Headers(observed?.headers).get("X-OpenHack-Client")).toBe(
+    expect(new Headers(observed?.headers).get("X-OmniWarrant-Client")).toBe(
       "dashboard",
     );
     expect(observed?.cache).toBe("no-store");

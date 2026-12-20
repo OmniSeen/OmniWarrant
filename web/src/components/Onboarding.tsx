@@ -69,13 +69,13 @@ function ScrollList({ as: Tag = "div", className = "", children, ...props }: HTM
 /** The full-screen frame every setup screen shares; the app sidebar hides while it is shown. */
 function SetupFrame({ brand = true, aside, children }: { brand?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="setup" aria-label="Set up OpenHack">
+    <section className="setup" aria-label="Set up OmniWarrant">
       <header className="setup-header">
         {/* The welcome's own mark stands in for the brand; it fades in from the first step. */}
         {brand ? (
           <span className="setup-brand">
             <GroundMark size={17} />
-            OpenHack
+            OmniWarrant
           </span>
         ) : <span />}
         {aside}
@@ -85,7 +85,7 @@ function SetupFrame({ brand = true, aside, children }: { brand?: boolean; aside?
   );
 }
 
-/** The welcome: the OpenHack mark assembles itself, then the copy rises in. */
+/** The welcome: the OmniWarrant mark assembles itself, then the copy rises in. */
 function Welcome({ onStart }: { onStart: () => void }) {
   const start = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -102,7 +102,7 @@ function Welcome({ onStart }: { onStart: () => void }) {
             <rect className="setup-mark-bar setup-mark-bar-3" x="46" y="161.5" width="73.25" height="17.75" />
           </svg>
         </div>
-        <h1 className="setup-rise" style={{ animationDelay: "900ms" }}>Welcome to OpenHack</h1>
+        <h1 className="setup-rise" style={{ animationDelay: "900ms" }}>Welcome to OmniWarrant</h1>
         <p className="setup-rise" style={{ animationDelay: "1020ms" }}>
           Scan your code and pentest your running apps, right on this machine.
         </p>
@@ -980,7 +980,7 @@ export function Onboarding({
                           <ChevronRight size={12} />
                         </Button>
                       ))}
-                      {!listing.directories.length && <p className="setup-empty">No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OpenHack reviews code on the machine it runs on.</p>}
+                      {!listing.directories.length && <p className="setup-empty">No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OmniWarrant reviews code on the machine it runs on.</p>}
                       {listing.truncated && <p className="setup-empty">Some folders aren’t shown. Paste a full path to go straight there.</p>}
                     </ScrollList>
                   )}

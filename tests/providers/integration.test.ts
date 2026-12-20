@@ -27,7 +27,7 @@ const fakeClient: AgentClient = { async run(options) {
 } };
 
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-provider-integration-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-provider-integration-")));
   roots.push(root);
   const home = join(root, "home"), project = join(root, "project");
   await mkdir(project);

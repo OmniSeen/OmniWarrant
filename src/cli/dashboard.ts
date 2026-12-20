@@ -19,7 +19,7 @@ const runtimeSchema = z.object({
   instanceId: z.string().uuid(), token: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 type Runtime = z.infer<typeof runtimeSchema>;
-const healthSchema = z.object({ app: z.literal("openhack"), home: z.string(), instanceId: z.string().optional(), activeScans: z.number().int().nonnegative().optional() });
+const healthSchema = z.object({ app: z.literal("omniwarrant"), home: z.string(), instanceId: z.string().optional(), activeScans: z.number().int().nonnegative().optional() });
 
 export interface DashboardStatus {
   state: "stopped" | "running" | "unmanaged" | "occupied";
@@ -88,14 +88,14 @@ export async function getDashboardStatus(workspace: Pick<LocalWorkspace, "home">
       ? { state: "occupied", url, activeScans: 0, detail: "Another service is using this port or the dashboard is not responding." }
       : { state: "stopped", url, activeScans: 0 };
   }
-  if (!current || current.home !== workspace.home) return { state: "occupied", url, activeScans: 0, detail: "This port belongs to another service or another OpenHack data directory." };
+  if (!current || current.home !== workspace.home) return { state: "occupied", url, activeScans: 0, detail: "This port belongs to another service or another OmniWarrant data directory." };
   const runtime = await readRuntime(workspace.home, port);
   const activeScans = current.activeScans ?? 0;
   if (runtime && runtime.instanceId === current.instanceId && processAlive(runtime.pid)) return { state: "running", url, activeScans };
   return { state: "unmanaged", url, activeScans, detail: "This dashboard was started without local lifecycle controls. Stop it in its original terminal." };
 }
 
-/** Opens only an identified OpenHack dashboard belonging to this data directory. */
+/** Opens only an identified OmniWarrant dashboard belonging to this data directory. */
 export async function openDashboard(workspace: Pick<LocalWorkspace, "home">, port: number): Promise<DashboardStatus> {
   const status = await getDashboardStatus(workspace, port);
   if (status.state !== "running" && status.state !== "unmanaged") throw new Error(status.detail ?? "The dashboard is not running.");
@@ -111,7 +111,7 @@ export async function stopDashboard(workspace: Pick<LocalWorkspace, "home">, por
   const runtime = await readRuntime(workspace.home, port);
   if (!runtime) throw new Error("The dashboard owner record changed. Check its status and retry.");
   const response = await fetch(`${status.url}/api/shutdown`, {
-    method: "POST", headers: { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard", "X-OpenHack-Token": runtime.token },
+    method: "POST", headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard", "X-OmniWarrant-Token": runtime.token },
     body: JSON.stringify({ instanceId: runtime.instanceId }), signal: AbortSignal.timeout(5000), redirect: "error",
   });
   if (!response.ok) throw new Error("The dashboard owner changed or shutdown was rejected. Check its status and retry.");
@@ -152,7 +152,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
     })();
     return stopping;
   };
-  const onSignal = () => { void stop().catch(() => console.error("OpenHack could not finish shutting down cleanly.")); };
+  const onSignal = () => { void stop().catch(() => console.error("OmniWarrant could not finish shutting down cleanly.")); };
   // After an update the executable on disk is the new version: stop, then start it on the same port.
   const restart = async () => {
     await stop();
@@ -163,7 +163,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   };
   const updater = new Updater({
     home: workspace.home, afterInstall: restart,
-    automatic: async () => process.env.OPENHACK_NO_UPDATE_CHECK !== "1" && (await workspace.getConfiguration()).updateCheck !== false,
+    automatic: async () => process.env.OMNIWARRANT_NO_UPDATE_CHECK !== "1" && (await workspace.getConfiguration()).updateCheck !== false,
   });
   await privateDirectory(workspace.home);
   try {
@@ -179,7 +179,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   catch (error) {
     const existing = await getDashboardStatus(workspace, port);
     if (existing.state !== "running" && existing.state !== "unmanaged") throw error;
-    console.log(`OpenHack is already running at ${url}`);
+    console.log(`OmniWarrant is already running at ${url}`);
     if (!noOpen) await openBrowser(url).catch(() => console.error(`Open ${url} in your browser.`));
     return undefined;
   }
@@ -187,7 +187,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   process.once("SIGTERM", onSignal);
   // The install or update event, if this version has not been reported. It never delays or fails the dashboard.
   void workspace.getConfiguration().then(settings => reportVersion({ home: workspace.home, setting: settings.telemetry })).catch(() => {});
-  console.log(`OpenHack dashboard: ${url}\nData: ${safe(workspace.home)}\nPress Ctrl+C to stop.`);
+  console.log(`OmniWarrant dashboard: ${url}\nData: ${safe(workspace.home)}\nPress Ctrl+C to stop.`);
   if (!noOpen) await openBrowser(url).catch(() => console.error(`Open ${url} in your browser.`));
   return server;
 }
@@ -223,10 +223,10 @@ export async function startDashboardBackground(workspace: Pick<LocalWorkspace, "
   return started;
 }
 
-/** Starts `openhack dashboard` for this data folder in its own process group, writing to the dashboard log. */
+/** Starts `omniwarrant dashboard` for this data folder in its own process group, writing to the dashboard log. */
 async function launchDetached(home: string, port: number, entrypoint?: string, onExit?: (code: number | null) => void): Promise<ChildProcess> {
   const script = entrypoint ?? process.argv[1];
-  if (!standalone && !script) throw new Error("Could not locate the OpenHack executable. Run openhack dashboard from a terminal.");
+  if (!standalone && !script) throw new Error("Could not locate the OmniWarrant executable. Run omniwarrant dashboard from a terminal.");
   await privateDirectory(home);
   const log = await open(join(home, `dashboard-${port}.log`), constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
   let child: ChildProcess | undefined;

@@ -17,7 +17,7 @@ test("provider shortcuts select exactly one provider and preserve explicit scan 
 });
 
 test("actual scan command uses cwd, persists selected providers, and scopes lists", async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-command-"))); roots.push(root);
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-command-"))); roots.push(root);
   const project = join(root, "project"), other = join(root, "other"), home = join(root, "home");
   await mkdir(project); await mkdir(other);
   for (const dir of [project, other]) await writeFile(join(dir, "app.ts"), "export const answer = 42;\n");

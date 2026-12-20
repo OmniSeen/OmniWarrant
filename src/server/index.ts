@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { LocalWorkspace } from "../core/workspace";
 import type { LocalPentests } from "../harnesses/pentest/pentests";
 import type { CredentialProvider } from "../core/credentials";
-import { AccountError, type OpenHackAccount } from "../core/account";
+import { AccountError, type OmniWarrantAccount } from "../core/account";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch } from "../shared/pentest";
@@ -27,7 +27,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
 > & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; account?: DashboardAccount };
 
-export type DashboardAccount = Pick<OpenHackAccount, "view" | "startSignIn" | "signOut">;
+export type DashboardAccount = Pick<OmniWarrantAccount, "view" | "startSignIn" | "signOut">;
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
@@ -128,7 +128,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         headers.set("Vary", "Origin");
         if (request.method === "OPTIONS") {
           headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE");
-          headers.set("Access-Control-Allow-Headers", "Content-Type, X-OpenHack-Client");
+          headers.set("Access-Control-Allow-Headers", "Content-Type, X-OmniWarrant-Client");
           return new Response(null, { status: 204, headers });
         }
       }
@@ -138,15 +138,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const method = request.method;
         if (path === "/api/health" && method === "GET") {
           const home = options.lifecycle?.home ?? (await workspace.getSettings()).home;
-          return json({ app: "openhack", version, home, ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
+          return json({ app: "omniwarrant", version, home, ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
         }
         // An update ends with a restart, which would stop anything started in the meantime.
-        if (options.updater?.busy && method !== "GET" && path !== "/api/shutdown" && !path.startsWith("/api/update")) throw new HttpError(409, "OpenHack is updating. Try again when it has restarted.");
+        if (options.updater?.busy && method !== "GET" && path !== "/api/shutdown" && !path.startsWith("/api/update")) throw new HttpError(409, "OmniWarrant is updating. Try again when it has restarted.");
         if (path === "/api/shutdown") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
           const input = z.object({ instanceId: z.string() }).strict().parse(await body(request));
           const lifecycle = options.lifecycle;
-          const supplied = Buffer.from(request.headers.get("x-openhack-token") ?? "");
+          const supplied = Buffer.from(request.headers.get("x-omniwarrant-token") ?? "");
           const expected = Buffer.from(lifecycle?.token ?? "");
           if (!lifecycle || input.instanceId !== lifecycle.instanceId || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
             throw new HttpError(403, "This dashboard can only be stopped by its local owner.");
@@ -154,7 +154,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (!shutdownRequested) {
             shutdownRequested = true;
             // Return the acknowledgement before gracefully closing the listening server.
-            setTimeout(() => { void lifecycle.shutdown().catch(() => console.error("OpenHack could not finish shutting down cleanly.")); }, 50);
+            setTimeout(() => { void lifecycle.shutdown().catch(() => console.error("OmniWarrant could not finish shutting down cleanly.")); }, 50);
           }
           return json({ stopping: true }, 202);
         }
@@ -192,7 +192,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const openRoute = path.match(/^\/api\/findings\/([^/]+)\/open-source$/);
         if (openRoute) {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
-          // body() enforces the local mutation guard (X-OpenHack-Client) before the editor launches.
+          // body() enforces the local mutation guard (X-OmniWarrant-Client) before the editor launches.
           const input = z.object({ editor: z.string().max(80).optional() }).strict().parse(await body(request));
           const parts = decodeURIComponent(openRoute[1]!).split(":");
           if (parts.length !== 2) throw new HttpError(400, "Invalid finding key.");
@@ -331,7 +331,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         }
         if (path === "/api/account" || path.startsWith("/api/account/")) {
           const account = workspace.account;
-          if (!account) throw new HttpError(404, "OpenHack sign-in is not available in this install.");
+          if (!account) throw new HttpError(404, "OmniWarrant sign-in is not available in this install.");
           if (path === "/api/account" && method === "GET") return json({ account: await account.view() });
           if ((path === "/api/account/sign-in" || path === "/api/account/sign-out") && method === "POST") {
             if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "This action expects an empty JSON object.");
@@ -381,15 +381,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method === "DELETE") {
             if (!emptyBodySchema.safeParse(input).success) throw new HttpError(400, "Removing saved credentials expects an empty JSON object.");
             try { return json({ settings: await workspace.removeCredential(provider) }); }
-            catch { throw new HttpError(500, "Could not finish removing the saved API key. Check the OpenHack data directory and retry."); }
+            catch { throw new HttpError(500, "Could not finish removing the saved API key. Check the OmniWarrant data directory and retry."); }
           }
           const parsed = credentialSchema.safeParse(input);
           if (!parsed.success) throw new HttpError(400, "Provide a nonempty API key of at most 8192 characters, without whitespace or control characters.");
-          // A key the provider refuses is not saved. The message is OpenHack's own, never the provider's response.
+          // A key the provider refuses is not saved. The message is OmniWarrant's own, never the provider's response.
           try { await workspace.verifyCredential?.(provider, parsed.data.key); }
           catch (failure) { throw new HttpError(400, failure instanceof KeyRejectedError ? failure.message : "Could not check the API key. Try again."); }
           try { return json({ settings: await workspace.configureCredential(provider, parsed.data.key) }); }
-          catch { throw new HttpError(500, "Could not finish saving the API key. Check the OpenHack data directory and retry."); }
+          catch { throw new HttpError(500, "Could not finish saving the API key. Check the OmniWarrant data directory and retry."); }
         }
         if (path === "/api/directories/list") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
@@ -412,7 +412,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const file = await dashboardFile(webDir, path, standalone && options.webDir === undefined);
         if (!file) {
           if (path === "/" && !existsSync(resolve(webDir, "index.html"))) {
-            return new Response("The dashboard has not been built. Run `bun run build`, then start OpenHack again.", { status: 503, headers });
+            return new Response("The dashboard has not been built. Run `bun run build`, then start OmniWarrant again.", { status: 503, headers });
           }
           throw new HttpError(404, "File not found.");
         }
@@ -426,7 +426,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const message = error instanceof z.ZodError
           ? "Invalid request data. Check the supplied fields and values."
           : error instanceof URIError ? "The URL is malformed."
-          : status >= 500 && !(error instanceof HttpError) && !(error instanceof FolderPickerError) && !(error instanceof AccountError) ? "The local request could not be completed. Check the OpenHack data directory and try again."
+          : status >= 500 && !(error instanceof HttpError) && !(error instanceof FolderPickerError) && !(error instanceof AccountError) ? "The local request could not be completed. Check the OmniWarrant data directory and try again."
           : error.message;
         return json({ error: message }, error instanceof URIError ? 400 : status);
       }

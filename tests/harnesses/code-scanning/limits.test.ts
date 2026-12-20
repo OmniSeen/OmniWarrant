@@ -9,7 +9,7 @@ import type { AgentClient, AgentOptions } from "../../../src/harnesses/code-scan
 const recon = { overview: "Fixture", stack: [], entryPoints: [], trustBoundaries: [], risks: [] };
 
 async function project(files = 40) {
-  const root = await mkdtemp(join(tmpdir(), "openhack-limits-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-limits-"));
   const body = "// filler\n".repeat(850);
   await Promise.all(Array.from({ length: files }, (_, i) => writeFile(join(root, `file-${i}.ts`), body)));
   return root;
@@ -26,7 +26,7 @@ test("a scan never runs more agents at once than its ceiling", async () => {
       return o.schema.parse(withReviews(o.name === "Recon" ? recon : { findings: [] }, o.prompt));
     } };
     const report = newReport(root, "test");
-    await scan({ report, store: new Store(root, join(root, ".openhack")), client, steps: 8, workers: 32, limits: { maxConcurrent: 3 }, signal: AbortSignal.timeout(15000), onChange() {} });
+    await scan({ report, store: new Store(root, join(root, ".omniwarrant")), client, steps: 8, workers: 32, limits: { maxConcurrent: 3 }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(report.state).toBe("complete");
     expect(most).toBeLessThanOrEqual(3);
     expect(most).toBeGreaterThan(1);
@@ -42,7 +42,7 @@ test("a rate-limited agent is retried later instead of failing the scan", async 
       return o.schema.parse(withReviews(o.name === "Recon" ? recon : { findings: [] }, o.prompt));
     } };
     const report = newReport(root, "test");
-    await scan({ report, store: new Store(root, join(root, ".openhack")), client, steps: 8, workers: 8, limits: { retryDelayMs: 10 }, signal: AbortSignal.timeout(15000), onChange() {} });
+    await scan({ report, store: new Store(root, join(root, ".omniwarrant")), client, steps: 8, workers: 8, limits: { retryDelayMs: 10 }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(limited).toBe(2);
     expect(report.state).toBe("complete");
     // With no published price for the model, no cost is recorded.
@@ -63,7 +63,7 @@ test("the spend limit stops every agent before its next request, pauses the scan
       return o.schema.parse(withReviews(o.name === "Recon" ? recon : { findings: [] }, o.prompt));
     } };
     const report = newReport(root, "test");
-    const store = new Store(root, join(root, ".openhack"));
+    const store = new Store(root, join(root, ".omniwarrant"));
     const started = Date.now();
     await scan({ report, store, client, steps: 8, workers: 6, limits: { spendUsd: 25, prices: { input: 10, cachedInput: 1, output: 30 } }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(report.state).toBe("partial");
@@ -101,7 +101,7 @@ test("an answer that crossed the spend limit is kept, so its task is not paid fo
       return o.schema.parse(withReviews(o.name === "Recon" ? recon : { findings: [] }, o.prompt));
     } };
     const report = newReport(root, "test");
-    const store = new Store(root, join(root, ".openhack"));
+    const store = new Store(root, join(root, ".omniwarrant"));
     await scan({ report, store, client, steps: 8, workers: 1, limits: { spendUsd: 25, prices: { input: 10, cachedInput: 1, output: 30 } }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(report.paused).toEqual({ reason: "spend", limitUsd: 25 });
     const first = runs[0]!;
@@ -140,7 +140,7 @@ test("one agent reaching the spend limit does not throw away another agent's ans
       } finally { inFlight--; }
     } };
     const report = newReport(root, "test");
-    const store = new Store(root, join(root, ".openhack"));
+    const store = new Store(root, join(root, ".omniwarrant"));
     await scan({ report, store, client, steps: 8, workers: 2, limits: { spendUsd: 25, prices: { input: 10, cachedInput: 1, output: 30 } }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(crossed).toBe(true);
     expect(report.paused).toEqual({ reason: "spend", limitUsd: 25 });
@@ -162,7 +162,7 @@ test("resuming a scan whose earlier requests have no recorded cost keeps the cos
     const report = newReport(root, "test");
     // As saved before cost was recorded: requests were made, and no cost is known for them.
     report.usage = { input: 5_000_000, output: 0, requests: 5 };
-    await scan({ report, store: new Store(root, join(root, ".openhack")), client, steps: 8, workers: 4, limits: { prices: { input: 10, cachedInput: 1, output: 30 } }, signal: AbortSignal.timeout(15000), onChange() {} });
+    await scan({ report, store: new Store(root, join(root, ".omniwarrant")), client, steps: 8, workers: 4, limits: { prices: { input: 10, cachedInput: 1, output: 30 } }, signal: AbortSignal.timeout(15000), onChange() {} });
     expect(report.state).toBe("complete");
     expect(report.usage.requests).toBeGreaterThan(5);
     expect(report.usage.costUsd).toBeUndefined();

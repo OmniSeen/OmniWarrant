@@ -18,8 +18,8 @@ async function run(cmd: string[], cwd: string, env = process.env) {
 }
 for (const target of targets) {
   const platform = target.replace("bun-", "");
-  const name = `openhack-${version}-${platform}`;
-  const staging = await mkdtemp(join(tmpdir(), "openhack-release-"));
+  const name = `omniwarrant-${version}-${platform}`;
+  const staging = await mkdtemp(join(tmpdir(), "omniwarrant-release-"));
   try {
     const folder = join(staging, name);
     await mkdir(folder);
@@ -51,8 +51,8 @@ for (const target of targets) {
         mac ? { ...process.env, COPYFILE_DISABLE: "1" } : process.env);
     } else if (process.platform === "win32") {
       await run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-        "Compress-Archive -LiteralPath $env:OPENHACK_ARCHIVE_SOURCE -DestinationPath $env:OPENHACK_ARCHIVE_DEST"], staging,
-        { ...process.env, OPENHACK_ARCHIVE_SOURCE: folder, OPENHACK_ARCHIVE_DEST: archivePath });
+        "Compress-Archive -LiteralPath $env:OMNIWARRANT_ARCHIVE_SOURCE -DestinationPath $env:OMNIWARRANT_ARCHIVE_DEST"], staging,
+        { ...process.env, OMNIWARRANT_ARCHIVE_SOURCE: folder, OMNIWARRANT_ARCHIVE_DEST: archivePath });
     } else {
       await run(["zip", "-qr", archivePath, name], staging);
     }

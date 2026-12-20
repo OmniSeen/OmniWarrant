@@ -13,7 +13,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-directories-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-directories-")));
   roots.push(root);
   await Promise.all(["zebra", "Alpha", "project10", "project2", ".hidden"].map(name => mkdir(join(root, name))));
   await writeFile(join(root, "private.txt"), "File contents are not part of folder listings.");
@@ -44,7 +44,7 @@ test("defaults to home and represents the filesystem root without a parent", asy
 });
 
 test("bounds very large directory listings and reports truncation", async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-directories-large-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-directories-large-")));
   roots.push(root);
   for (let start = 0; start < 2001; start += 100) {
     await Promise.all(Array.from({ length: Math.min(100, 2001 - start) }, (_, index) => mkdir(join(root, `folder-${start + index}`))));
@@ -79,7 +79,7 @@ test("folder listing HTTP endpoint requires local origin, JSON, and dashboard he
   const server = startDashboard({ workspace: new LocalWorkspace({ home: join(root, "home") }), port: 0 });
   servers.push(server);
   const url = `http://127.0.0.1:${server.port}/api/directories/list`;
-  const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
   expect((await fetch(url)).status).toBe(405);
   expect((await fetch(url, { method: "POST", body: JSON.stringify({ path: root }) })).status).toBe(403);
   expect((await fetch(url, { method: "POST", headers: { ...headers, Origin: "https://untrusted.example" }, body: JSON.stringify({ path: root }) })).status).toBe(403);

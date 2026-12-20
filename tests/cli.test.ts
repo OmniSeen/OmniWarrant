@@ -7,9 +7,9 @@ import { stopDashboard } from "../src/cli/dashboard";
 const roots: string[] = [];
 afterEach(async () => {await Promise.all(roots.splice(0).map(root => rm(root,{recursive:true,force:true})));});
 async function run(args: string[], home?: string) {
-  const cwd=home ?? await mkdtemp(join(tmpdir(),"openhack-cli-"));
+  const cwd=home ?? await mkdtemp(join(tmpdir(),"omniwarrant-cli-"));
   if (!home) roots.push(cwd);
-  const child = Bun.spawn([Bun.which("bun")!,resolve(import.meta.dir,"../src/cli/index.ts"),...args],{cwd,env:{...process.env,PATH:cwd,OPENHACK_HOME:cwd,OPENAI_API_KEY:"",OPENAI_MODEL:"gpt-5-mini",OPENAI_REASONING_EFFORT:"high"},stdout:"pipe",stderr:"pipe"});
+  const child = Bun.spawn([Bun.which("bun")!,resolve(import.meta.dir,"../src/cli/index.ts"),...args],{cwd,env:{...process.env,PATH:cwd,OMNIWARRANT_HOME:cwd,OPENAI_API_KEY:"",OPENAI_MODEL:"gpt-5-mini",OPENAI_REASONING_EFFORT:"high"},stdout:"pipe",stderr:"pipe"});
   return {code:await child.exited,out:await new Response(child.stdout).text(),err:await new Response(child.stderr).text(),home:cwd};
 }
 test("CLI works outside its source directory and keeps JSON stdout clean",async()=>{
@@ -17,13 +17,13 @@ test("CLI works outside its source directory and keeps JSON stdout clean",async(
   expect(result.code).toBe(0);expect(JSON.parse(result.out)).toEqual([]);expect(result.err).toBe("");
 }, 30_000);
 test("default command starts and reuses the dashboard without a terminal menu",async()=>{
-  const home=await mkdtemp(join(tmpdir(),"openhack-default-")); roots.push(home);
+  const home=await mkdtemp(join(tmpdir(),"omniwarrant-default-")); roots.push(home);
   const probe=Bun.serve({hostname:"127.0.0.1",port:0,fetch:()=>new Response()});
   const port=probe.port!; await probe.stop(true);
   const workspace=new LocalWorkspace({home});
   try {
     const first=await run(["--no-open","--port",String(port)],home);
-    expect(first.code).toBe(0);expect(first.out).toContain(`OpenHack dashboard: http://127.0.0.1:${port}`);
+    expect(first.code).toBe(0);expect(first.out).toContain(`OmniWarrant dashboard: http://127.0.0.1:${port}`);
     expect(first.out).not.toContain("What would you like");expect(first.err).toBe("");
     const initial=await fetch(`http://127.0.0.1:${port}/api/health`).then(r=>r.json());
     const second=await run(["--no-open","--port",String(port)],home);
@@ -50,7 +50,7 @@ test("help topics, aliases and version work without initializing a workspace", a
   for (const args of [["help", "scan"], ["scan", "--help"], ["help", "history"]]) {
     const result = await run(args);
     expect(result.code).toBe(0);
-    expect(result.out).toContain("Usage: openhack");
+    expect(result.out).toContain("Usage: omniwarrant");
     expect(result.err).toBe("");
   }
   const version = await run(["version"]);
@@ -75,7 +75,7 @@ test("ignored options, conflicting providers and extra arguments fail before sca
     const result = await run(args);
     expect(result.code).toBe(1);
     expect(result.out).toBe("");
-    expect(result.err).toContain("OpenHack:");
+    expect(result.err).toContain("OmniWarrant:");
     expect(await new LocalWorkspace({ home: result.home }).listScans()).toEqual([]);
   }
 }, 30_000);

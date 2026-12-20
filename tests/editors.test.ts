@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 async function scratch(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "openhack-editors-"));
+  const dir = await mkdtemp(join(tmpdir(), "omniwarrant-editors-"));
   directories.push(dir);
   return dir;
 }

@@ -44,7 +44,7 @@ async function follow(from: string): Promise<void> {
       if (update.state === "failed") { set({ target: undefined, error: update.error ?? "The update failed." }); return; }
     } catch { /* the dashboard is restarting; keep asking */ }
   }
-  set({ target: undefined, error: "The dashboard did not come back after updating. Run openhack in a terminal to start it." });
+  set({ target: undefined, error: "The dashboard did not come back after updating. Run omniwarrant in a terminal to start it." });
 }
 
 /** Starts the update and follows it until the new version is running. */

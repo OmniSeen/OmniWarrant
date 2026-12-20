@@ -29,7 +29,7 @@ test("evidence anchoring repairs only a unique exact source block", () => {
 });
 
 test("primary imports do not consume related-source excerpt slots", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-related-source-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-related-source-"));
   try {
     // The first assignment contains entry, primary, and the four filler files.
     const imports = ["b-primary", "z-one", "z-two", "z-three", "z-four"];
@@ -48,7 +48,7 @@ test("primary imports do not consume related-source excerpt slots", async () => 
       return options.schema.parse(withReviews(options.name === "Recon" ? recon : {findings: []}, options.prompt));
     }};
     const report = newReport(root, "test");
-    await scan({report, store: new Store(root, join(root, ".openhack")), client, steps: 2, signal: AbortSignal.timeout(5000), onChange() {}});
+    await scan({report, store: new Store(root, join(root, ".omniwarrant")), client, steps: 2, signal: AbortSignal.timeout(5000), onChange() {}});
     expect(report.state).toBe("complete");
     expect(prompts.length).toBeGreaterThan(0);
     for (const prompt of prompts) {
@@ -66,7 +66,7 @@ test("primary imports do not consume related-source excerpt slots", async () => 
 });
 
 test("large repository includes manifests and assigns every source byte, including late files", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-coverage-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-coverage-"));
   try {
     const body = "// filler\n".repeat(850);
     await Promise.all(Array.from({length: 1147}, (_, i) => writeFile(join(root, `file-${String(i).padStart(4,"0")}.ts`), body)));
@@ -89,7 +89,7 @@ test("large repository includes manifests and assigns every source byte, includi
       o.onFinish?.("completed");
       return o.schema.parse(withReviews(o.name === "Recon" ? recon : { findings: [] }, o.prompt));
     } };
-    await scan({report,store:new Store(root, join(root, ".openhack")),client,steps:8,workers:4,signal:AbortSignal.timeout(15000),onChange(){}});
+    await scan({report,store:new Store(root, join(root, ".omniwarrant")),client,steps:8,workers:4,signal:AbortSignal.timeout(15000),onChange(){}});
     expect(report.state).toBe("complete"); expect(supplied.size).toBe(1148);
     expect(supplied.has("file-1146.ts")).toBe(true); expect(report.readFiles.length).toBe(1148);
     expect(coverageSummary(report).completed).toBe(plan.length);
@@ -97,7 +97,7 @@ test("large repository includes manifests and assigns every source byte, includi
 }, 20000);
 
 test("a structured result on the final round is complete", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-limit-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-limit-"));
   try {
     await writeFile(join(root,"app.ts"),"export const safe = true;");
     const limited = true;
@@ -108,7 +108,7 @@ test("a structured result on the final round is complete", async () => {
         : [{type:"message",content:[{type:"output_text",text:JSON.stringify(withReviews(body.text.format.name === "Recon" ? recon : {findings:[]}, body.input[0].content))}]}];
       return Response.json({status:"completed",output});
     };
-    const report=newReport(root,"test"),store=new Store(root, join(root, ".openhack")),client=new OpenAIClient("test","test","http://test.invalid",transport);
+    const report=newReport(root,"test"),store=new Store(root, join(root, ".omniwarrant")),client=new OpenAIClient("test","test","http://test.invalid",transport);
     await scan({report,store,client,steps:1,signal:new AbortController().signal,onChange(){}});
     expect(report.state).toBe("complete"); expect(coverageSummary(report).limited).toBe(0);
     expect(report.findings).toEqual([]);
@@ -116,7 +116,7 @@ test("a structured result on the final round is complete", async () => {
 });
 
 test("literal control characters in UTF-8 source do not hide files; minified bundles are excluded", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-source-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-source-"));
   try {
     await writeFile(join(root,"escape.ts"),"export const sanitize = (s) => s.replace(/\u0000/g, '');");
     await writeFile(join(root,"vendor.min.mjs"),"x".repeat(300000));
@@ -129,7 +129,7 @@ test("literal control characters in UTF-8 source do not hide files; minified bun
 
 test("coordinator assigns focused recovery agents and stops when recovery makes no progress", async () => {
   for (const recover of [true,false]) {
-    const root=await mkdtemp(join(tmpdir(),"openhack-recovery-"));
+    const root=await mkdtemp(join(tmpdir(),"omniwarrant-recovery-"));
     try {
       await writeFile(join(root,"app.ts"),"export const safe = true;");
       const report=newReport(root,"test");
@@ -139,7 +139,7 @@ test("coordinator assigns focused recovery agents and stops when recovery makes 
         const reviews=reviewed(o.prompt).map(r=>({...r,status:recover && o.name.startsWith("Recover ")?"reviewed":"unreviewed",reason:"Need to trace a guard"}));
         return o.schema.parse({findings:[],reviews});
       }};
-      await scan({report,store:new Store(root, join(root, ".openhack")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
+      await scan({report,store:new Store(root, join(root, ".omniwarrant")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
       const e=report.execution!;
       expect(e.tasks.filter(t=>t.recoveryOf).length).toBe(3);
       expect(e.tasks.filter(t=>t.role==="research").length).toBe(6);
@@ -153,7 +153,7 @@ test("coordinator assigns focused recovery agents and stops when recovery makes 
 });
 
 test("a reviewed segment that describes an unfiled defect gets a recovery agent that files it", async () => {
-  const root=await mkdtemp(join(tmpdir(),"openhack-unfiled-"));
+  const root=await mkdtemp(join(tmpdir(),"omniwarrant-unfiled-"));
   try {
     await writeFile(join(root,"orders.ts"),"export async function GET(id: string) {\n  return db.order.findUnique({ where: { id } });\n}\n");
     const report=newReport(root,"test");
@@ -168,7 +168,7 @@ test("a reviewed segment that describes an unfiled defect gets a recovery agent 
       if(["Advocacy","Validation","Judgment"].includes(o.name))return o.schema.parse({verdict:"validated",severity:"critical",reason:"Fixture"});
       return o.schema.parse({findings:[],reviews:reviewed(o.prompt).map(r=>({...r,defect:"unreported",reason:"GET returns any order by ID without an ownership check."}))});
     }};
-    await scan({report,store:new Store(root, join(root, ".openhack")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
+    await scan({report,store:new Store(root, join(root, ".omniwarrant")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
     const e=report.execution!;
     const recovery=e.tasks.filter(t=>t.recoveryOf);
     const parents=e.tasks.filter(t=>t.role==="research" && !t.recoveryOf);
@@ -190,7 +190,7 @@ test("a reviewed segment that describes an unfiled defect gets a recovery agent 
 });
 
 test("recovery replaces a parent budget warning with the remaining source blocker", async () => {
-  const root=await mkdtemp(join(tmpdir(),"openhack-recovery-summary-"));
+  const root=await mkdtemp(join(tmpdir(),"omniwarrant-recovery-summary-"));
   try {
     await writeFile(join(root,"app.ts"),"export const safe = true;");
     const report=newReport(root,"test");
@@ -201,7 +201,7 @@ test("recovery replaces a parent budget warning with the remaining source blocke
       o.onFinish?.(recovery?"completed":"tool_limit");
       return o.schema.parse({findings:[],reviews:reviewed(o.prompt).map(r=>({...r,status:"unreviewed",reason:"Required authorization module is absent"}))});
     }};
-    await scan({report,store:new Store(root, join(root, ".openhack")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
+    await scan({report,store:new Store(root, join(root, ".omniwarrant")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
     expect(report.state).toBe("partial");
     expect(coverageSummary(report).limited).toBe(3);
     expect(report.error).toContain("3 agent(s) left source objectives unreviewed");
@@ -216,12 +216,12 @@ test("production entry points take priority over test files containing api/lib p
 });
 
 test("resume retains the saved source assignment plan", async () => {
-  const root = await mkdtemp(join(tmpdir(),"openhack-fixed-plan-"));
+  const root = await mkdtemp(join(tmpdir(),"omniwarrant-fixed-plan-"));
   try {
     // Keep this fixture above the production packet bound so it still exercises
     // a failed second assignment after packet-size optimizations.
     for(let i=0;i<12;i++) await writeFile(join(root,`source-${i}.ts`),'// content\n'.repeat(1000));
-    const report=newReport(root,"test"), store=new Store(root, join(root, ".openhack")); let fail=true;
+    const report=newReport(root,"test"), store=new Store(root, join(root, ".omniwarrant")); let fail=true;
     const client:AgentClient={async run<T>(o:AgentOptions<T>){
       if(o.name.includes("2/") && fail)throw Error("retry fixture");
       return o.schema.parse(withReviews(o.name==="Recon"?recon:{findings:[]},o.prompt));

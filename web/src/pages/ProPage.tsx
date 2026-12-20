@@ -10,7 +10,7 @@ const features = [
     description:
       "See what matters across your organization, with prioritized actions and security briefings.",
     image: "business-impact.png",
-    alt: "OpenHack dashboard for the fictional Acme organization: open, new and fixed findings, findings over time, severity breakdown, recent scans and repositories.",
+    alt: "OmniWarrant dashboard for the fictional Acme organization: open, new and fixed findings, findings over time, severity breakdown, recent scans and repositories.",
     docs: "https://openhack.com/docs/platform/briefings",
   },
   {
@@ -18,7 +18,7 @@ const features = [
     description:
       "Bring evidence, ownership, and remediation status together so your team can focus on the right findings.",
     image: "findings.png",
-    alt: "OpenHack vulnerabilities inbox grouped by severity, with a selected critical finding showing its description, business impact, status and assignee. Fictional Acme data.",
+    alt: "OmniWarrant vulnerabilities inbox grouped by severity, with a selected critical finding showing its description, business impact, status and assignee. Fictional Acme data.",
     docs: "https://openhack.com/docs/platform/findings",
   },
   {
@@ -26,15 +26,15 @@ const features = [
     description:
       "Move from findings to fixes in your pull requests, with AI Autofix and changes your team can review.",
     image: "autofix.png",
-    alt: "OpenHack remediation tab for a finding, with the recommended fix and AI Autofix ready to open a pull request. Fictional Acme data.",
+    alt: "OmniWarrant remediation tab for a finding, with the recommended fix and AI Autofix ready to open a pull request. Fictional Acme data.",
     docs: "https://openhack.com/docs/platform/github-reviews",
   },
   {
     title: "Slack integration",
     description:
-      "Bring security into your team's conversations. Ask OpenHack questions in Slack and get scan updates in your connected channels.",
+      "Bring security into your team's conversations. Ask OmniWarrant questions in Slack and get scan updates in your connected channels.",
     image: "slack.png",
-    alt: "OpenHack Slack integration for the fictional Acme workspace: linked channels, scan notifications and external participants.",
+    alt: "OmniWarrant Slack integration for the fictional Acme workspace: linked channels, scan notifications and external participants.",
     docs: "https://openhack.com/docs/platform/integrations/slack",
   },
 ] as const;
@@ -46,7 +46,7 @@ export function ProPage() {
     <section className="page pro-page">
       <div className="pagebar">
         <div className="page-title">
-          <h1>OpenHack Pro</h1>
+          <h1>OmniWarrant Pro</h1>
         </div>
       </div>
       <div className="pro-scroll">
@@ -55,12 +55,12 @@ export function ProPage() {
             <div className="pro-brand">
               <GroundMark size={30} />
               <span>
-                OpenHack <strong>PRO</strong>
+                OmniWarrant <strong>PRO</strong>
               </span>
             </div>
             <h2>Looking to go enterprise?</h2>
             <p className="pro-lead">
-              OpenHack Pro lets you assess true business impact.
+              OmniWarrant Pro lets you assess true business impact.
             </p>
             <p className="pro-description">
               It's an always-on AI security engineer that assesses true business
@@ -87,7 +87,7 @@ export function ProPage() {
           </header>
           <section
             className="pro-showcase"
-            aria-label="Explore OpenHack Pro features"
+            aria-label="Explore OmniWarrant Pro features"
           >
             <div
               className="pro-feature-buttons"
@@ -130,7 +130,7 @@ export function ProPage() {
                 <img src={`/pro/${feature.image}`} alt={feature.alt} />
               </a>
               <figcaption>
-                Screenshots of the OpenHack app with fictional demo data.
+                Screenshots of the OmniWarrant app with fictional demo data.
               </figcaption>
             </figure>
           </section>

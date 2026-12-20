@@ -18,10 +18,10 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
 
-const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
 
 async function fixture(client: AgentClient) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-chat-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-chat-")));
   directories.push(root);
   const home = join(root, "home"), project = join(root, "project");
   await mkdir(project);
@@ -102,7 +102,7 @@ test("a Home chat only reads projects that were scanned, and can be stopped", as
 });
 
 test("an answer left pending by a stopped dashboard shows as stopped", async () => {
-  const root = await mkdtemp(join(tmpdir(), "openhack-chat-restart-"));
+  const root = await mkdtemp(join(tmpdir(), "omniwarrant-chat-restart-"));
   directories.push(root);
   const home = join(root, "home");
   await mkdir(join(home, "chats"), { recursive: true });

@@ -15,7 +15,7 @@ function reader(source: string, chunkSize = 3): SourceReader {
 }
 const roots: string[] = [];
 afterEach(async () => {await Promise.all(roots.splice(0).map(root => rm(root, {recursive: true, force: true})));});
-async function root() {const path = await realpath(await mkdtemp(join(tmpdir(), "openhack-source-safety-"))); roots.push(path); return path;}
+async function root() {const path = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-source-safety-"))); roots.push(path); return path;}
 
 describe("stable source snapshot", () => {
   test("reassembles legal short reads without silently truncating UTF-8 source", async () => {

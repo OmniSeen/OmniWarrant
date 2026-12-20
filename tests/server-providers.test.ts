@@ -20,7 +20,7 @@ afterEach(async () => {
 const acceptAnyKey: typeof listProviderModels = async () => [];
 
 async function fixture(listModels: typeof listProviderModels = acceptAnyKey) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), "openhack-provider-api-")));
+  const home = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-provider-api-")));
   roots.push(home);
   const workspace = new LocalWorkspace({ home, listModels });
   workspaces.push(workspace);
@@ -28,7 +28,7 @@ async function fixture(listModels: typeof listProviderModels = acceptAnyKey) {
   servers.push(server);
   const url = `http://127.0.0.1:${server.port}`;
   const request = (path: string, method: string, body: unknown = {}, extraHeaders: Record<string, string> = {}) => fetch(`${url}${path}`, {
-    method, headers: { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard", ...extraHeaders }, body: JSON.stringify(body),
+    method, headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard", ...extraHeaders }, body: JSON.stringify(body),
   });
   return { home, workspace, url, request };
 }
@@ -79,7 +79,7 @@ test("dashboard saves, replaces, and removes private provider keys without retur
   });
 });
 
-test("a key the provider rejects is not saved, and the error is OpenHack's own", async () => {
+test("a key the provider rejects is not saved, and the error is OmniWarrant's own", async () => {
   await withApiEnvironment(async () => {
     const tried: string[] = [];
     const app = await fixture(async (provider, options) => {

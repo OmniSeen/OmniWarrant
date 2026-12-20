@@ -45,7 +45,7 @@ export const proofSchema = z.object({
   prerequisites: z.string().max(1500), script: z.string().max(10000), expected: z.string().max(1500),
 });
 /**
- * A proof of concept written from the source for a confirmed finding. OpenHack
+ * A proof of concept written from the source for a confirmed finding. OmniWarrant
  * never runs it: a scan reads code and has no running target. "unavailable"
  * says why none was written.
  */

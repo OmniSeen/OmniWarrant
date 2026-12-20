@@ -3,7 +3,7 @@ import type { FindingRecord, Report } from "../shared/contracts";
 // Source and project names are untrusted terminal input.
 export const safe = (value: unknown) => String(value).replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
 export function printScans(scans: Report[]) {
-  if (!scans.length) return console.log("No scans found. Run openhack scan in your project, or openhack scans --all.");
+  if (!scans.length) return console.log("No scans found. Run omniwarrant scan in your project, or omniwarrant scans --all.");
   for (const scan of scans) console.log(`${safe(scan.id)}  ${scan.state.padEnd(10)}  ${safe(scan.project)}  ${scan.findings.length} findings\n  ${safe(scan.root)}`);
 }
 export function printFindings(findings: FindingRecord[]) {

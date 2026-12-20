@@ -9,7 +9,7 @@ import { LEGACY_CUSTOM_ID } from "../src/shared/providers";
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function home(settings: unknown, credentials?: unknown) {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "openhack-settings-")));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-settings-")));
   roots.push(directory);
   await chmod(directory, 0o700);
   await writeFile(join(directory, "settings.json"), typeof settings === "string" ? settings : JSON.stringify(settings));
@@ -49,7 +49,7 @@ test("a setting this version does not know, or a value outside its limits, is le
     expect(settings).toMatchObject({ provider: "anthropic", model: "claude-fixture", workers: 32, steps: 12, port: 7000, context: "" });
     await workspace.getConfiguration();
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]![0])).toBe("OpenHack could not use the saved workers, context and used the default, and left out 1 saved setting this version does not have. Check Settings.");
+    expect(String(warn.mock.calls[0]![0])).toBe("OmniWarrant could not use the saved workers, context and used the default, and left out 1 saved setting this version does not have. Check Settings.");
     // Saving writes a file every version can read.
     const saved = await workspace.updateSettings({ steps: 15 });
     expect(saved).toMatchObject({ provider: "anthropic", workers: 32, steps: 15 });
@@ -72,14 +72,14 @@ test("a provider that no longer exists falls back to the default provider and ke
   } finally { warn.mockRestore(); }
 });
 
-test("only a file that is not JSON stops OpenHack, and the message names the file and the way out", async () => {
+test("only a file that is not JSON stops OmniWarrant, and the message names the file and the way out", async () => {
   for (const content of ["{not json", "[]", "\"text\""]) {
     const directory = await home(content);
     await expect(new LocalWorkspace({ home: directory }).getConfiguration()).rejects.toThrow(`Fix ${join(directory, "settings.json")}, or delete it to start again with the default settings.`);
   }
 });
 
-test("an early custom endpoint that no longer parses is left out without stopping OpenHack", async () => {
+test("an early custom endpoint that no longer parses is left out without stopping OmniWarrant", async () => {
   const directory = await home({ provider: "custom", model: "team-model", custom: { name: "Team", baseUrl: "not-a-url" }, workers: 8 });
   const warn = spyOn(console, "error").mockImplementation(() => {});
   try {

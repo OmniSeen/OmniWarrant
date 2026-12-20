@@ -24,7 +24,7 @@ afterEach(async () => {
   await Promise.all(workspaces.splice(0).map(workspace => workspace.shutdown()));
   await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
-const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
 
 function finding(id: string, title: string, severity: Finding["severity"]): Finding {
   return {
@@ -49,7 +49,7 @@ function provider(scripts: Call[][], runs: { settings: Settings; prompt: string;
 }
 
 async function fixture(scripts: Call[][], runs: { settings: Settings; prompt: string; calls: Call[] }[], failing?: () => boolean) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-chat-edges-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-chat-edges-")));
   directories.push(root);
   const home = join(root, "home");
   const projects: Record<string, string> = {};

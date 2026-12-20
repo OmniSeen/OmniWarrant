@@ -1,4 +1,4 @@
-name = "openhack-installer"
+name = "omniwarrant-installer"
 main = "index.js"
 account_id = "30d448115f517e712aae3572cdf6b8c6"
 compatibility_date = "2026-11-23"

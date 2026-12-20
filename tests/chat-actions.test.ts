@@ -19,7 +19,7 @@ afterEach(async () => {
   await Promise.all(workspaces.splice(0).map(workspace => workspace.shutdown()));
   await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
-const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
 
 /** A fake provider that makes the given tool calls in order, then answers with what it saw. */
 function scripted(calls: [string, Record<string, unknown>][], seen: { settings?: Settings; tools?: string[]; system?: string; results: unknown[] }) {
@@ -35,7 +35,7 @@ function scripted(calls: [string, Record<string, unknown>][], seen: { settings?:
 }
 
 async function fixture(factory: (settings: Settings) => AgentClient) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-chat-actions-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-chat-actions-")));
   directories.push(root);
   const home = join(root, "home");
   await mkdir(join(root, "project"));
@@ -80,7 +80,7 @@ test("the chat works with zero scans, can act, and uses the chosen model", async
   const done = await settled(app.workspace, chat.id);
   expect(done.messages[1]).toMatchObject({ state: "complete", content: "Done.", provider: "codex", model: "gpt-test-mini" });
   expect(seen.settings?.model).toBe("gpt-test-mini");
-  expect(seen.system).toContain("You are the OpenHack Assistant");
+  expect(seen.system).toContain("You are the OmniWarrant Assistant");
   expect(seen.tools).toContain("start_scan");
   expect(seen.tools).toContain("create_pentest");
   expect((seen.results[0] as { scans: { total: number } }).scans.total).toBe(0);

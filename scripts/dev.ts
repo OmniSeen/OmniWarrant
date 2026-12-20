@@ -2,7 +2,7 @@ import { LocalWorkspace } from "../src/core/workspace";
 import { startDashboard } from "../src/server/index";
 import { createServer } from "vite";
 const workspace = new LocalWorkspace();
-const port = Number(process.env.OPENHACK_DEV_API_PORT ?? 6969);
+const port = Number(process.env.OMNIWARRANT_DEV_API_PORT ?? 6969);
 const api = startDashboard({
   workspace,
   port,
@@ -10,7 +10,7 @@ const api = startDashboard({
 });
 const web = await createServer();
 await web.listen();
-console.log("OpenHack development: http://127.0.0.1:5173");
+console.log("OmniWarrant development: http://127.0.0.1:5173");
 const stop = async () => {
   await workspace.shutdown();
   await web.close();

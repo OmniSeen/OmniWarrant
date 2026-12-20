@@ -1,7 +1,7 @@
 import { lazy, useSyncExternalStore, type ComponentType } from "react";
 
 /**
- * After OpenHack updates, a tab opened before the update still points at the
+ * After OmniWarrant updates, a tab opened before the update still points at the
  * old build's code-split files, which the server no longer has. Instead of
  * reloading on its own (which would drop anything the user is typing), the
  * tab keeps working with a plain fallback and offers a reload they choose.

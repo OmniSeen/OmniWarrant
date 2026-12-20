@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RELEASE_KEYS, Updater, newer, releaseTarget, signedByOpenHack, signedMessage } from "../src/core/updates";
+import { RELEASE_KEYS, Updater, newer, releaseTarget, signedByOmniWarrant, signedMessage } from "../src/core/updates";
 import { startDashboard, type DashboardWorkspace } from "../src/server";
 
 const roots: string[] = [];
@@ -13,17 +13,17 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 
-// A key made for these tests stands in for OpenHack's release key.
+// A key made for these tests stands in for OmniWarrant's release key.
 const testKey = generateKeyPairSync("ed25519");
 const keys = [testKey.publicKey.export({ type: "spki", format: "der" }).toString("base64")];
 
 /** A release archive whose "executable" is a script that prints its version, and a fake GitHub that serves it. */
 async function release(version: string, options: { prints?: string; checksum?: string; signature?: "none" | "stranger" | "endless" } = {}) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "openhack-update-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-update-")));
   roots.push(root);
-  const name = `openhack-${version}-test-x64`;
+  const name = `omniwarrant-${version}-test-x64`;
   await mkdir(join(root, "build", name), { recursive: true });
-  await writeFile(join(root, "build", name, "openhack"), `#!/bin/sh\necho ${options.prints ?? version}\n`);
+  await writeFile(join(root, "build", name, "omniwarrant"), `#!/bin/sh\necho ${options.prints ?? version}\n`);
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md", "BUN-LICENSE.md", "FONT-LICENSE.txt", "DEPENDENCY-LICENSES.txt"]) await writeFile(join(root, "build", name, notice), `${notice} for ${version}\n`);
   const packed = Bun.spawnSync(["tar", "-czf", join(root, "archive.tar.gz"), "-C", join(root, "build"), name]);
   expect(packed.exitCode).toBe(0);
@@ -49,7 +49,7 @@ async function release(version: string, options: { prints?: string; checksum?: s
   }) as typeof fetch;
   const bin = join(root, "bin");
   await mkdir(bin);
-  const execPath = join(bin, "openhack");
+  const execPath = join(bin, "omniwarrant");
   await writeFile(execPath, "#!/bin/sh\necho old\n");
   await chmod(execPath, 0o755);
   const home = join(root, "home");
@@ -75,9 +75,9 @@ test("an update is downloaded, checked, and swapped in for the running executabl
   expect(after.state).toBe("restarting");
   expect(restarted).toBe(1);
   expect(await readFile(app.execPath, "utf8")).toContain("echo 9.9.9");
-  expect(await readFile(join(app.bin, "openhack-licenses", "LICENSE"), "utf8")).toBe("LICENSE for 9.9.9\n");
+  expect(await readFile(join(app.bin, "omniwarrant-licenses", "LICENSE"), "utf8")).toBe("LICENSE for 9.9.9\n");
   // Nothing staged is left beside the executable.
-  expect((await readdir(app.bin)).sort()).toEqual(["openhack", "openhack-licenses"]);
+  expect((await readdir(app.bin)).sort()).toEqual(["omniwarrant", "omniwarrant-licenses"]);
 });
 
 test("a download that does not match its checksum changes nothing", async () => {
@@ -85,27 +85,27 @@ test("a download that does not match its checksum changes nothing", async () => 
   const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
   await expect(updater.install()).rejects.toThrow("did not match its published checksum");
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
-  expect(await readdir(app.bin)).toEqual(["openhack"]);
+  expect(await readdir(app.bin)).toEqual(["omniwarrant"]);
   expect((await updater.view()).state).toBe("failed");
 });
 
-test("a release OpenHack did not sign is not installed, even when its checksum matches", async () => {
+test("a release OmniWarrant did not sign is not installed, even when its checksum matches", async () => {
   // Someone able to publish a release can publish a matching checksum beside it, but cannot sign it.
   for (const signature of ["none", "stranger"] as const) {
     const app = await release("9.9.9", { signature });
     const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
-    await expect(updater.install()).rejects.toThrow(signature === "none" ? "has no OpenHack signature" : "is not signed by OpenHack");
+    await expect(updater.install()).rejects.toThrow(signature === "none" ? "has no OmniWarrant signature" : "is not signed by OmniWarrant");
     expect(await readFile(app.execPath, "utf8")).toContain("echo old");
-    expect(await readdir(app.bin)).toEqual(["openhack"]);
+    expect(await readdir(app.bin)).toEqual(["omniwarrant"]);
   }
   // A signature is for one archive: it does not carry over to another name or another file.
   const digest = "a".repeat(64);
-  const signature = sign(null, signedMessage("openhack-9.9.9-test-x64.tar.gz", digest), testKey.privateKey).toString("base64");
-  expect(signedByOpenHack("openhack-9.9.9-test-x64.tar.gz", digest, signature, keys)).toBe(true);
-  expect(signedByOpenHack("openhack-9.9.8-test-x64.tar.gz", digest, signature, keys)).toBe(false);
-  expect(signedByOpenHack("openhack-9.9.9-test-x64.tar.gz", "b".repeat(64), signature, keys)).toBe(false);
-  expect(signedByOpenHack("openhack-9.9.9-test-x64.tar.gz", digest, signature)).toBe(false);
-  expect(signedByOpenHack("openhack-9.9.9-test-x64.tar.gz", digest, "not a signature", keys)).toBe(false);
+  const signature = sign(null, signedMessage("omniwarrant-9.9.9-test-x64.tar.gz", digest), testKey.privateKey).toString("base64");
+  expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", digest, signature, keys)).toBe(true);
+  expect(signedByOmniWarrant("omniwarrant-9.9.8-test-x64.tar.gz", digest, signature, keys)).toBe(false);
+  expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", "b".repeat(64), signature, keys)).toBe(false);
+  expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", digest, signature)).toBe(false);
+  expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", digest, "not a signature", keys)).toBe(false);
   expect(RELEASE_KEYS.length).toBeGreaterThan(0);
 });
 
@@ -167,7 +167,7 @@ test("the dashboard reports, checks and starts an update, and refuses while work
   const server = startDashboard({ workspace: {} as DashboardWorkspace, port: 0, updater, lifecycle: { home: "/fixture", instanceId: "i", token: "t", activeScans: () => active, shutdown: async () => {} } });
   servers.push(server);
   const url = `http://127.0.0.1:${server.port}/api/update`;
-  const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
   expect(await fetch(url).then(response => response.json())).toEqual({ update: view });
   expect((await fetch(`${url}/check`, { method: "POST", headers, body: "{}" })).status).toBe(200);
   const refused = await fetch(`${url}/install`, { method: "POST", headers, body: "{}" });
@@ -192,11 +192,11 @@ test("nothing new starts in the dashboard while an update is installing", async 
   const server = startDashboard({ workspace, port: 0, updater });
   servers.push(server);
   const base = `http://127.0.0.1:${server.port}/api`;
-  const headers = { "Content-Type": "application/json", "X-OpenHack-Client": "dashboard" };
+  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
   // The restart that ends an update would stop a scan started now, so it is refused until then.
   const refused = await fetch(`${base}/scans`, { method: "POST", headers, body: JSON.stringify({ path: "/fixture" }) });
   expect(refused.status).toBe(409);
-  expect(await refused.json()).toEqual({ error: "OpenHack is updating. Try again when it has restarted." });
+  expect(await refused.json()).toEqual({ error: "OmniWarrant is updating. Try again when it has restarted." });
   expect(started).toBe(0);
   // Reading, and following the update itself, still work.
   expect((await fetch(`${base}/update`)).status).toBe(200);

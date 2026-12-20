@@ -1,11 +1,11 @@
 {
-  "name": "@openhack/local",
+  "name": "@omniwarrant/local",
   "version": "2.1.1",
   "license": "AGPL-3.0-only",
-  "description": "Local OpenHack source scanning and findings dashboard",
+  "description": "Local OmniWarrant source scanning and findings dashboard",
   "type": "module",
   "bin": {
-    "openhack": "./bin/openhack"
+    "omniwarrant": "./bin/omniwarrant"
   },
   "files": [
     "bin",

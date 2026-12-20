@@ -12,5 +12,5 @@ export function releaseTarget(value: string): ReleaseTarget {
 }
 
 export function executableName(target: string): string {
-  return target.startsWith("bun-windows-") ? "openhack.exe" : "openhack";
+  return target.startsWith("bun-windows-") ? "omniwarrant.exe" : "omniwarrant";
 }

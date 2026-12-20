@@ -16,7 +16,7 @@ import {
 import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
 import { ErrorBanner, Loading, Spinner } from "../components/ui";
-import { OpenHackAccountSettings, useOpenHackAccount } from "../components/OpenHackAccount";
+import { OmniWarrantAccountSettings, useOmniWarrantAccount } from "../components/OmniWarrantAccount";
 import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
 
@@ -26,13 +26,13 @@ export const SETTINGS_TABS = [
   ["instructions", "System instructions"],
   ["limits", "Limits"],
   ["workspace", "Workspace"],
-  ["account", "OpenHack account"],
+  ["account", "OmniWarrant account"],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 const tabHref = (tab: SettingsTab) => (tab === "provider" ? routeHash("settings") : routeHash("settings", tab));
 
 export function SettingsPage({ tab: requested }: { tab?: string }) {
-  const { available: accountAvailable } = useOpenHackAccount();
+  const { available: accountAvailable } = useOmniWarrantAccount();
   const tabs = SETTINGS_TABS.filter(([key]) => key !== "account" || accountAvailable);
   const tab: SettingsTab = tabs.some(([key]) => key === requested) ? (requested as SettingsTab) : "provider";
   const action = useRequestGate();
@@ -177,7 +177,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
-              {tab === "account" && <OpenHackAccountSettings />}
+              {tab === "account" && <OmniWarrantAccountSettings />}
             </div>
           </div>
         </div>
@@ -321,7 +321,7 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
   );
 }
 
-/** The installed version, the update button, and the two things OpenHack sends on its own, each with an off switch. */
+/** The installed version, the update button, and the two things OmniWarrant sends on its own, each with an off switch. */
 function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange: (next: SettingsView) => void }) {
   const { view, target, error, checking } = useUpdate();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -347,7 +347,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
       <div className="settings-rows">
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-title">OpenHack {view?.current ?? ""}</span>
+            <span className="settings-row-title">OmniWarrant {view?.current ?? ""}</span>
             <span className="settings-row-desc" role="status">
               {status}
               {view?.available && !view.canInstall ? ` ${view.reason} Run ${view.command} in a terminal.` : ""}
@@ -370,14 +370,14 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
         <div className="settings-row">
           <div className="settings-row-text">
             <label className="settings-row-title" htmlFor="settings-update-check">Check for updates automatically</label>
-            <span className="settings-row-desc">Asks GitHub for the newest OpenHack version a few times a day. Nothing about you or your work is sent.</span>
+            <span className="settings-row-desc">Asks GitHub for the newest OmniWarrant version a few times a day. Nothing about you or your work is sent.</span>
           </div>
           <Checkbox id="settings-update-check" checked={settings.updateCheck !== false} onCheckedChange={checked => void save({ updateCheck: checked })} />
         </div>
         <div className="settings-row">
           <div className="settings-row-text">
             <label className="settings-row-title" htmlFor="settings-telemetry">Send an anonymous install and update event</label>
-            <span className="settings-row-desc">One event when OpenHack is installed and one when it is updated: the version, operating system and processor type, with a random ID. Nothing about your code, targets or findings.</span>
+            <span className="settings-row-desc">One event when OmniWarrant is installed and one when it is updated: the version, operating system and processor type, with a random ID. Nothing about your code, targets or findings.</span>
           </div>
           <Checkbox id="settings-telemetry" checked={settings.telemetry !== false} onCheckedChange={checked => void save({ telemetry: checked })} />
         </div>

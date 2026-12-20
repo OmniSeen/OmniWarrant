@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 
 export function dataHome(home?: string): string {
-  return resolve(home ?? process.env.OPENHACK_HOME ?? `${homedir()}/.openhack`);
+  return resolve(home ?? process.env.OMNIWARRANT_HOME ?? `${homedir()}/.omniwarrant`);
 }
 export async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });

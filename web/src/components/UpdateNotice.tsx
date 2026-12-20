@@ -5,10 +5,10 @@ import { Spinner } from "./ui";
 import { useStaleBuild } from "../stale-build";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
 
-const dismissedKey = "openhack-update-dismissed";
+const dismissedKey = "omniwarrant-update-dismissed";
 
 /**
- * Bottom-right notice. It offers a new version of OpenHack with one button to install it, follows
+ * Bottom-right notice. It offers a new version of OmniWarrant with one button to install it, follows
  * the install, and separately tells a tab left open across an update to reload. Reloading and
  * updating are always the user's choice, so nothing they typed is lost.
  */
@@ -28,14 +28,14 @@ export function UpdateNotice() {
     return (
       <div className="update-notice" role="status">
         <Spinner size={12} />
-        <span>{step} OpenHack {target}…{percent}</span>
+        <span>{step} OmniWarrant {target}…{percent}</span>
       </div>
     );
   }
   if (stale) {
     return (
       <div className="update-notice" role="status">
-        <span>OpenHack was updated. Reload to use the latest version.</span>
+        <span>OmniWarrant was updated. Reload to use the latest version.</span>
         <Button className="button primary" onClick={() => window.location.reload()}>
           <RefreshCw size={12} />
           Reload
@@ -48,7 +48,7 @@ export function UpdateNotice() {
   return (
     <div className="update-notice" role="status">
       <span className="update-notice-text">
-        <span>OpenHack {view.latest} is available. You have {view.current}.</span>
+        <span>OmniWarrant {view.latest} is available. You have {view.current}.</span>
         {error && <span className="update-notice-error">{error}</span>}
         {!view.canInstall && <span className="update-notice-how">{view.reason} Run <code>{view.command}</code> in a terminal.</span>}
       </span>

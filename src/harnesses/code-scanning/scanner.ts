@@ -51,7 +51,7 @@ export function pocWarnings(script: string): string[] {
 }
 
 export const proofPrompt = (candidate: Candidate) => `Write a proof of concept for this confirmed finding: ${JSON.stringify(candidate)}.
-It is for the project's own developers to run against a local or staging instance they control. OpenHack does not run it, so do not claim it was run or that it succeeded.
+It is for the project's own developers to run against a local or staging instance they control. OmniWarrant does not run it, so do not claim it was run or that it succeeded.
 Rules:
 - One short, self-contained script in bash (curl), python, javascript or a raw HTTP request, whichever fits. Derive routes, parameters, methods and payloads from the supplied source; read a route or helper only when the request cannot be built without it.
 - Take the target from a BASE_URL variable (default a localhost address that fits this project). Never hardcode a real hostname.

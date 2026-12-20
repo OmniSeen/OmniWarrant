@@ -13,9 +13,9 @@ const LATEST_URL = "https://api.github.com/repos/openhackai/OpenHack/releases/la
 const DOWNLOAD_URL = "https://github.com/openhackai/OpenHack/releases/download";
 const NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "BUN-LICENSE.md", "FONT-LICENSE.txt", "DEPENDENCY-LICENSES.txt"] as const;
 /**
- * The keys OpenHack signs its releases with (Ed25519 public keys). An update is installed only when one of
+ * The keys OmniWarrant signs its releases with (Ed25519 public keys). An update is installed only when one of
  * them signed it, so a release changed by anyone else is refused even if its checksum was changed to match.
- * The private halves are held by OpenHack's maintainers and are never in this repository. To rotate, add the
+ * The private halves are held by OmniWarrant's maintainers and are never in this repository. To rotate, add the
  * new key here one release before signing with it.
  */
 export const RELEASE_KEYS = ["MCowBQYDK2VwAyEAMyg0ZNrxS78cH/YhLpaKmCkIfi85E2p3Nf7ds8QrelI="] as const;
@@ -23,7 +23,7 @@ export const RELEASE_KEYS = ["MCowBQYDK2VwAyEAMyg0ZNrxS78cH/YhLpaKmCkIfi85E2p3Nf
 export const signedMessage = (archive: string, sha256: string) => Buffer.from(`${archive}\n${sha256}\n`);
 
 /** True when one of the keys signed this archive name and digest. */
-export function signedByOpenHack(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
+export function signedByOmniWarrant(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
   if (!/^[A-Za-z0-9+/]{86}==$/.test(signature.trim())) return false;
   const bytes = Buffer.from(signature.trim(), "base64");
   return keys.some(key => {
@@ -96,7 +96,7 @@ export class Updater {
     this.target = "target" in options ? options.target : releaseTarget();
     this.fetcher = options.fetch ?? fetch;
     this.keys = options.keys ?? RELEASE_KEYS;
-    this.automatic = options.automatic ?? (async () => process.env.OPENHACK_NO_UPDATE_CHECK !== "1");
+    this.automatic = options.automatic ?? (async () => process.env.OMNIWARRANT_NO_UPDATE_CHECK !== "1");
     this.afterInstall = options.afterInstall;
   }
 
@@ -116,7 +116,7 @@ export class Updater {
     this.checking ??= (async () => {
       try {
         const response = await this.fetcher(LATEST_URL, {
-          headers: { Accept: "application/vnd.github+json", "User-Agent": "openhack-updater" },
+          headers: { Accept: "application/vnd.github+json", "User-Agent": "omniwarrant-updater" },
           signal: AbortSignal.timeout(8000),
         });
         if (!response.ok) { await response.body?.cancel(); throw new Error(`status ${response.status}`); }
@@ -141,7 +141,7 @@ export class Updater {
     if (!this.standalone) return { ok: false, reason: "This copy runs from source. Update it with git." };
     if (!this.target) return { ok: false, reason: "There is no release download for this system." };
     try { await access(dirname(await realpath(this.execPath)), constants.W_OK); }
-    catch { return { ok: false, reason: "OpenHack cannot write to the folder it is installed in." }; }
+    catch { return { ok: false, reason: "OmniWarrant cannot write to the folder it is installed in." }; }
     return { ok: true };
   }
 
@@ -170,7 +170,7 @@ export class Updater {
   get busy(): boolean { return this.state === "downloading" || this.state === "installing" || this.state === "restarting"; }
 
   /**
-   * Downloads the newest release, checks it against its published SHA-256 and OpenHack's signature,
+   * Downloads the newest release, checks it against its published SHA-256 and OmniWarrant's signature,
    * confirms the new executable runs and reports that version, then swaps it in for this one in a single rename.
    * Anything that fails leaves the installed copy as it was.
    */
@@ -185,12 +185,12 @@ export class Updater {
       await this.load();
       if (!(await this.check())) throw new Error("Could not reach GitHub (network).");
       const latest = this.latest;
-      if (!latest || !newer(latest, this.current)) throw new Error("OpenHack is already up to date.");
+      if (!latest || !newer(latest, this.current)) throw new Error("OmniWarrant is already up to date.");
       const executable = await realpath(this.execPath);
       const directory = dirname(executable);
       // Staged beside the executable so the final rename stays on one filesystem.
-      work = await mkdtemp(join(directory, ".openhack-update-"));
-      const name = `openhack-${latest}-${this.target}`;
+      work = await mkdtemp(join(directory, ".omniwarrant-update-"));
+      const name = `omniwarrant-${latest}-${this.target}`;
       const archive = join(work, "archive.tar.gz");
       const actual = await this.download(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz`, archive);
       const listed = await this.fetcher(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
@@ -199,19 +199,19 @@ export class Updater {
       if (!expected || expected[2] !== `${name}.tar.gz`) throw new Error("The release checksum file is not valid.");
       if (expected[1] !== actual) throw new Error("The download did not match its published checksum.");
       // The checksum sits beside the download, so it only catches a damaged file. The signature is what
-      // says OpenHack published it.
+      // says OmniWarrant published it.
       const signed = await this.fetcher(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
-      if (!signed.ok) { await signed.body?.cancel(); throw new Error(`This release has no OpenHack signature, so it was not installed. To update, run: ${INSTALL_COMMAND}`); }
-      if (!signedByOpenHack(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OpenHack, so it was not installed.");
+      if (!signed.ok) { await signed.body?.cancel(); throw new Error(`This release has no OmniWarrant signature, so it was not installed. To update, run: ${INSTALL_COMMAND}`); }
+      if (!signedByOmniWarrant(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
       this.state = "installing"; this.progress = undefined;
       // Only named members are read out of the archive; nothing is extracted by its own path.
-      const staged = join(work, "openhack");
-      await extract(archive, `${name}/openhack`, staged);
+      const staged = join(work, "omniwarrant");
+      await extract(archive, `${name}/omniwarrant`, staged);
       await chmod(staged, 0o755);
       for (const notice of NOTICES) await extract(archive, `${name}/${notice}`, join(work, notice));
       const reported = await run(staged, ["--version"], 30_000);
-      if (reported.trim() !== latest) throw new Error("The downloaded OpenHack did not start on this system.");
-      const notices = join(directory, "openhack-licenses");
+      if (reported.trim() !== latest) throw new Error("The downloaded OmniWarrant did not start on this system.");
+      const notices = join(directory, "omniwarrant-licenses");
       const existing = await lstat(notices).catch(error => { if (isMissing(error)) return undefined; throw error; });
       if (existing?.isSymbolicLink()) throw new Error("The license folder must not be a link.");
       await mkdir(notices, { recursive: true });
@@ -279,7 +279,7 @@ async function extract(archive: string, member: string, destination: string): Pr
   try {
     await new Promise<void>((resolve, reject) => {
       const child = spawn("tar", ["-xOzf", archive, member], { stdio: ["ignore", file.fd, "ignore"] });
-      child.once("error", () => reject(new Error("OpenHack needs the tar command to update.")));
+      child.once("error", () => reject(new Error("OmniWarrant needs the tar command to update.")));
       child.once("exit", code => code === 0 ? resolve() : reject(new Error("The release download is missing a file.")));
     });
   } finally { await file.close(); }
@@ -291,7 +291,7 @@ function run(command: string, args: string[], timeoutMs: number): Promise<string
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
     let output = "";
     child.stdout.on("data", chunk => { if (output.length < 4096) output += String(chunk); });
-    child.once("error", () => reject(new Error("The downloaded OpenHack did not start on this system.")));
-    child.once("exit", code => code === 0 ? resolve(output) : reject(new Error("The downloaded OpenHack did not start on this system.")));
+    child.once("error", () => reject(new Error("The downloaded OmniWarrant did not start on this system.")));
+    child.once("exit", code => code === 0 ? resolve(output) : reject(new Error("The downloaded OmniWarrant did not start on this system.")));
   });
 }
