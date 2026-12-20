@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { CONSENT_CARD_MINUTES, CONSENT_MISMATCH, CONSENT_REQUIRED, EXPIRED_ERROR, checkConsent, consentExpiry, lapsed, needsConsent, runApproval, type CardConsent } from "../src/core/chat-consent";
 import { performAction, type ChatActions } from "../src/core/chat-tools";
 import { chatActionSchema, chatDecisionSchema, type ChatAction } from "../src/shared/chat";
-import { consentTargets } from "../src/shared/pentest-consent";
-import { authorizerText, cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../web/src/chat-consent";
+import { AUTHORIZER_REQUIRED, consentTargets } from "../src/shared/pentest-consent";
+import { cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../web/src/chat-consent";
 import { approvalRow } from "../web/src/pages/pentests/run-approvals";
 
 /**
@@ -35,14 +35,14 @@ test("every card that creates a pentest, starts or resumes a run, or moves a tar
 });
 
 test("a run needs the dialog's answer, naming the hosts the card names", () => {
-  const given = { agreed: true as const, targets: ["api.example.com", "shop.example.com"] };
+  const given = { agreed: true as const, targets: ["api.example.com", "shop.example.com"], authorizedBy: "Jordan Lee" };
   // The order the dialog listed them in does not matter; the hosts do.
   const ok = checkConsent(card(), given, "chat-1", NOW);
   expect(ok).toEqual({ ok: true, consent: { at: "2026-12-20T12:00:00.000Z", chat: "chat-1", card: "card-1", targets: ["api.example.com", "shop.example.com"], authorizedBy: "Jordan Lee", reference: "SOW-12" } });
 
   expect(checkConsent(card(), undefined, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: CONSENT_REQUIRED });
   for (const targets of [["shop.example.com"], ["shop.example.com", "api.example.com", "evil.example.com"], ["shop.example.com", "evil.example.com"], ["shop.example.com", "shop.example.com"], ["SHOP.example.com", "api.example.com"]]) {
-    expect(checkConsent(card(), { agreed: true, targets }, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: CONSENT_MISMATCH });
+    expect(checkConsent(card(), { agreed: true, targets, authorizedBy: "Jordan Lee" }, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: CONSENT_MISMATCH });
   }
   // A card that needs no consent runs as before, and an answer it did not ask for changes nothing.
   const plain = card({ tool: "delete_pentest", consent: undefined, expiresAt: undefined });
@@ -50,10 +50,27 @@ test("a run needs the dialog's answer, naming the hosts the card names", () => {
   expect(checkConsent(plain, given, "chat-1", NOW)).toEqual({ ok: true });
 });
 
+test("the authorizer is the name the person left in the dialog, and an answer that names nobody is refused", () => {
+  const hosts = ["shop.example.com", "api.example.com"];
+  // The dialog opens with the card's own name; the person may correct it, and what they left is what is kept.
+  const corrected = checkConsent(card(), { agreed: true, targets: hosts, authorizedBy: "  Sam Rivera  " }, "chat-1", NOW);
+  expect(corrected).toMatchObject({ ok: true, consent: { authorizedBy: "Sam Rivera", reference: "SOW-12" } });
+  // A blank name is refused whatever the card says: the card's own name does not stand in for it.
+  for (const authorizedBy of ["", "   ", "\t\n"]) {
+    expect(checkConsent(card(), { agreed: true, targets: hosts, authorizedBy }, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: AUTHORIZER_REQUIRED });
+  }
+  // A caller inside the process that leaves the name out is held to the same rule as the schema.
+  expect(checkConsent(card(), { agreed: true, targets: hosts } as never, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: AUTHORIZER_REQUIRED });
+  // A card that has no authorizer of its own still runs once the person names one in the dialog.
+  const unnamed = card({ consent: { kind: "start", targets: hosts, authorizedBy: "", reference: "" } });
+  expect(checkConsent(unnamed, { agreed: true, targets: hosts, authorizedBy: "Sam Rivera" }, "chat-1", NOW)).toMatchObject({ ok: true, consent: { authorizedBy: "Sam Rivera", reference: "" } });
+  expect(checkConsent(unnamed, { agreed: true, targets: hosts, authorizedBy: " " }, "chat-1", NOW)).toEqual({ ok: false, expired: false, message: AUTHORIZER_REQUIRED });
+});
+
 test("a card is valid for 30 minutes at most, and a card without an expiry is never valid", () => {
   expect(CONSENT_CARD_MINUTES).toBe(30);
   expect(consentExpiry(NOW)).toBe(minutes(30));
-  const given = { agreed: true as const, targets: ["shop.example.com", "api.example.com"] };
+  const given = { agreed: true as const, targets: ["shop.example.com", "api.example.com"], authorizedBy: "Jordan Lee" };
 
   expect(checkConsent(card({ expiresAt: minutes(0.001) }), given, "chat-1", NOW).ok).toBe(true);
   for (const expiresAt of [minutes(0), minutes(-1), "not a date", undefined]) {
@@ -114,19 +131,28 @@ test("performAction refuses a card that needs consent when nothing carries it, w
 });
 
 test("the decision accepts the dialog's answer only in its exact form", () => {
-  const ok = { decision: "run", consent: { agreed: true, targets: ["shop.example.com"] } };
+  const ok = { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: "Jordan Lee" } };
   expect(chatDecisionSchema.safeParse(ok).success).toBe(true);
   expect(chatDecisionSchema.safeParse({ decision: "cancel" }).success).toBe(true);
+  const by = "Jordan Lee";
   for (const bad of [
-    { decision: "run", consent: { agreed: false, targets: ["shop.example.com"] } },
-    { decision: "run", consent: { agreed: "yes", targets: ["shop.example.com"] } },
-    { decision: "run", consent: { targets: ["shop.example.com"] } },
-    { decision: "run", consent: { agreed: true, targets: [] } },
-    { decision: "run", consent: { agreed: true, targets: ["x".repeat(301)] } },
-    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], by: "model" } },
+    { decision: "run", consent: { agreed: false, targets: ["shop.example.com"], authorizedBy: by } },
+    { decision: "run", consent: { agreed: "yes", targets: ["shop.example.com"], authorizedBy: by } },
+    { decision: "run", consent: { targets: ["shop.example.com"], authorizedBy: by } },
+    { decision: "run", consent: { agreed: true, targets: [], authorizedBy: by } },
+    { decision: "run", consent: { agreed: true, targets: ["x".repeat(301)], authorizedBy: by } },
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: by, by: "model" } },
     { decision: "run", consent: true },
     { decision: "run", agreed: true },
+    // Nobody named: the answer is refused (a missing name, a blank one, one that is not text, one that is too long).
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"] } },
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: "" } },
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: "   " } },
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: 7 } },
+    { decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: "x".repeat(201) } },
   ]) expect(chatDecisionSchema.safeParse(bad).success).toBe(false);
+  // The name is kept trimmed.
+  expect(chatDecisionSchema.parse({ decision: "run", consent: { agreed: true, targets: ["shop.example.com"], authorizedBy: "  Jordan Lee " } }).consent?.authorizedBy).toBe("Jordan Lee");
 });
 
 test("a saved card from before the consent dialog still reads, and a new card keeps its consent request", () => {
@@ -153,18 +179,17 @@ test("the dialog's button, the card's button and the request body are what the r
   expect(runLabel({ consent: undefined })).toBe("Run");
 
   const request = card().consent!;
-  const given = consentGiven(request);
-  expect(given).toEqual({ agreed: true, targets: request.targets });
+  // What the dialog answers: the hosts it listed and the name it holds (the card's own, or the one the person typed).
+  const answer = { authorizedBy: request.authorizedBy, targets: request.targets };
+  const given = consentGiven(answer);
+  expect(given).toEqual({ agreed: true, targets: request.targets, authorizedBy: "Jordan Lee" });
   expect(given.targets).not.toBe(request.targets);
+  expect(consentGiven({ authorizedBy: "  Sam Rivera ", targets: request.targets }).authorizedBy).toBe("Sam Rivera");
   expect(JSON.parse(decisionBody("run", given))).toEqual({ decision: "run", consent: given });
   // Cancelling never carries consent, and a run without the dialog's answer carries none either.
   expect(JSON.parse(decisionBody("cancel", given))).toEqual({ decision: "cancel" });
   expect(JSON.parse(decisionBody("run"))).toEqual({ decision: "run" });
   expect(chatDecisionSchema.safeParse(JSON.parse(decisionBody("run", given))).success).toBe(true);
-
-  expect(authorizerText({ authorizedBy: "Jordan Lee", reference: "SOW-12" })).toBe("Jordan Lee (SOW-12)");
-  expect(authorizerText({ authorizedBy: " Jordan Lee ", reference: "" })).toBe("Jordan Lee");
-  expect(authorizerText({ authorizedBy: "", reference: "SOW-12" })).toBe("");
 });
 
 test("a waiting card shows until when it is valid, and as expired once its time is up", () => {

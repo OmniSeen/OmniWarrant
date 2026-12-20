@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
+import { AUTHORIZER_REQUIRED } from "./pentest-consent";
 
 /** What a card says once its time is up (a card that needs the consent dialog is valid for a short while). */
 export const EXPIRED_RESULT = "This card expired. Ask the Assistant again for a new one.";
@@ -93,12 +94,15 @@ export const chatAskSchema = z.object({
 export type ChatAsk = z.infer<typeof chatAskSchema>;
 
 /**
- * The consent dialog's answer: its box was ticked, in a dialog that listed these hosts. Only the dialog
- * builds it, and only a card with a `consent` request accepts it (src/core/chat-consent.ts).
+ * The consent dialog's answer: its box was ticked, in a dialog that listed these hosts and named an
+ * authorizer. Only the dialog builds it, and only a card with a `consent` request accepts it
+ * (src/core/chat-consent.ts). An answer that names nobody is refused.
  */
 export const chatConsentGivenSchema = z.object({
   agreed: z.literal(true),
   targets: z.array(z.string().max(300)).min(1).max(100),
+  /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
+  authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().min(1, AUTHORIZER_REQUIRED).max(200),
 }).strict();
 export type ChatConsentGiven = z.infer<typeof chatConsentGivenSchema>;
 
