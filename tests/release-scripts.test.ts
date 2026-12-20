@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { version as appVersion } from "../package.json";
@@ -9,6 +9,7 @@ import { CHECKSUMS, archiveName, checksumsText, expectedArchives, releaseProblem
 import { releaseNotes } from "../scripts/release/changelog";
 import { preflightProblems, type PreflightInput } from "../scripts/release/preflight";
 import { cycloneDx, declaredLicense, installPath, licenseChoice, type BunLock, type CycloneDx } from "../scripts/release/sbom";
+import { signArchive } from "../scripts/release-signing";
 import { releaseTargets } from "../scripts/targets";
 
 // What the release workflow (.github/workflows/release.yml) relies on: the notes it publishes, the checks that stop a
@@ -190,6 +191,21 @@ describe("the check that a release is complete and signed before it is published
     const dir = await release();
     await rm(join(dir, "omniwarrant-9.9.9-windows-x64.zip.sig"));
     expect(await releaseProblems(dir, VERSION, KEYS)).toEqual(["omniwarrant-9.9.9-windows-x64.zip.sig is missing: the archive was not signed."]);
+  });
+
+  test("what the repository's own signing code writes is accepted by this check, for the Windows zips as for the tarballs", async () => {
+    const dir = await folder();
+    for (const archive of expectedArchives(VERSION)) {
+      const bytes = Buffer.from(`pretend this is ${archive}`);
+      await writeFile(join(dir, archive), bytes);
+      await writeFile(join(dir, `${archive}.sha256`), `${sha256(bytes)}  ${archive}\n`);
+      await signArchive(dir, archive, signer.privateKey, KEYS);
+    }
+    await writeFile(join(dir, sbomName(VERSION)), "{}\n");
+    expect(await readdir(dir)).toContain("omniwarrant-9.9.9-windows-arm64.zip.sig");
+    expect(await releaseProblems(dir, VERSION, KEYS)).toEqual([]);
+    // The same signatures are refused when the keys the app trusts are not the signer's.
+    expect((await releaseProblems(dir, VERSION, [publicKey(stranger)])).length).toBe(expectedArchives(VERSION).length);
   });
 
   test("an archive that changed after it was built is refused, even with a signature that was made for it afterwards", async () => {

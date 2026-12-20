@@ -105,12 +105,18 @@ describe("every action in every workflow is pinned to a commit", () => {
     expect(refused(`uses: docker://alpine:3.20@sha256:${"a".repeat(64)}`)).toEqual([]);
   });
 
-  test("every checkout leaves no credential behind for the steps after it", () => {
+  test("a job that can write, hold a secret or wait for an environment leaves no credential behind after its checkout", () => {
+    // Without this, the token that checked the code out stays in .git/config for every later step, third-party code included.
+    const sensitive: string[] = [];
     for (const name of names()) for (const [id, job] of jobsOf(name)) {
+      if (!writes(job.permissions).length && !/secrets\./.test(JSON.stringify(job)) && !job.environment) continue;
+      sensitive.push(`${name}/${id}`);
       for (const step of stepsOf(job).filter(step => step.uses?.startsWith("actions/checkout@"))) {
         expect({ at: `${name}/${id}`, persist: step.with?.["persist-credentials"] }).toEqual({ at: `${name}/${id}`, persist: false });
       }
     }
+    // The jobs that sign, publish or notarize are all looked at, so the loop above is not looking at nothing.
+    expect(sensitive).toEqual(expect.arrayContaining(["macos-signed.yml/sign", "pentest-images.yml/publish", "release.yml/release"]));
   });
 });
 

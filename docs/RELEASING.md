@@ -36,7 +36,7 @@ None of this can be done from the repository, and none of it puts a secret in th
 2. Set `version` in `package.json` to `x.y.z`. The archives are named after it, and the updater looks for files named after the tag, so the two must agree.
 3. Run `bun run release:check`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository. Fix what it lists.
 4. Merge that to `main`. Releases are cut from `main` only.
-5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand checks, tests and builds everything and writes the component list. It never signs, attests or publishes.
+5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand makes the same first check, so steps 1 to 3 must be done on `main` first. Then it tests and builds everything and writes the component list. It never signs, attests or publishes.
 6. Tag the merge commit and push the tag: `git tag vx.y.z` then `git push origin vx.y.z`.
 7. The workflow starts. When it reaches the job that signs, the environment's reviewers are asked to approve it. After they do, the job signs, checks, attests and publishes. The release appears as a draft while its files upload, and is published once they are all there.
 
@@ -78,7 +78,7 @@ The component list names every package in the executables with its exact version
 
 ## Pinned actions and Dependabot
 
-Every `uses:` in `.github/workflows/` names a full commit, with the release it is in a comment (`# v4.4.0`): a version tag can be moved to other code, a commit cannot. `tests/release-workflow.test.ts` fails when an action is not pinned, when one action is pinned to two commits, when a checkout keeps its credentials, or when a workflow that pull requests start can write.
+Every `uses:` in `.github/workflows/` names a full commit, with the release it is in a comment (`# v4.4.0`): a version tag can be moved to other code, a commit cannot. `tests/release-workflow.test.ts` fails when an action is not pinned, when one action is pinned to two commits, when the checkout of a job that can write or holds a secret keeps its credentials, or when a workflow that pull requests start can write.
 
 `.github/dependabot.yml` proposes updates every week for the actions, the npm packages (`package.json` and `bun.lock`), the sandbox images' base images and the engine's Python package. An update is proposed only a week after its release, and a pinned action's commit and comment are moved together. Review each proposal like any other change.
 
