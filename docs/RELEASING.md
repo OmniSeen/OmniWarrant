@@ -34,9 +34,9 @@ None of this can be done from the repository, and none of it puts a secret in th
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it. That section is the release notes.
 2. Set `version` in `package.json` to `x.y.z`. The archives are named after it, and the updater looks for files named after the tag, so the two must agree.
-3. Run `bun run release:check`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository. Fix what it lists.
+3. Run `bun run release:check vx.y.z`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository. Fix what it lists.
 4. Merge that to `main`. Releases are cut from `main` only.
-5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand makes the same first check, so steps 1 to 3 must be done on `main` first. Then it tests and builds everything and writes the component list. It never signs, attests or publishes.
+5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand makes the same first check, so steps 1 to 4 must be done first. Then it tests and builds everything and writes the component list. It never signs, attests or publishes.
 6. Tag the merge commit and push the tag: `git tag vx.y.z` then `git push origin vx.y.z`.
 7. The workflow starts. When it reaches the job that signs, the environment's reviewers are asked to approve it. After they do, the job signs, checks, attests and publishes. The release appears as a draft while its files upload, and is published once they are all there.
 
