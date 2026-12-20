@@ -14,11 +14,34 @@ export const candidateSchema = z.object({
   dataFlow: z.string().min(1).max(5000), impact: z.string().min(1).max(3000),
   remediation: z.string().min(1).max(5000),
 });
+/**
+ * A defense that many routes or sinks share (a middleware, an authentication wrapper, a validator, a
+ * sanitizer, a query-layer base class). The recon pass lists them once so that the reviewers who
+ * try to disprove a candidate know where to look, and so that a rejection can point at the code.
+ */
+export const defenseKinds = ["authentication", "authorization", "validation", "sanitization", "framework", "other"] as const;
+export const MAX_DEFENSES = 25;
+export const defenseSchema = z.object({
+  name: z.string().min(1).max(120), kind: z.enum(defenseKinds),
+  file: z.string().min(1).max(500), line: z.number().int().positive(),
+  covers: z.string().min(1).max(500),
+  /** What it does not cover, such as the one output context an encoder is written for. Empty when none is known. */
+  limits: z.string().max(500),
+});
+export type Defense = z.infer<typeof defenseSchema>;
+/**
+ * The project model as stored. `defenses` is the catalogue; reports saved before it existed lack it,
+ * so it is optional here and required of the recon agent (`reconAnswerSchema`).
+ */
 export const reconSchema = z.object({
   overview: z.string().max(6000), stack: z.array(z.string()).max(30),
   entryPoints: z.array(z.string()).max(40), trustBoundaries: z.array(z.string()).max(30),
   risks: z.array(z.string()).max(12),
+  defenses: z.array(defenseSchema).max(MAX_DEFENSES).optional(),
 });
+/** What the recon agent returns: the project model and the defense catalogue, which it must give (an empty list is valid). */
+export const reconAnswerSchema = reconSchema.extend({ defenses: z.array(defenseSchema).max(MAX_DEFENSES) });
+export type Recon = z.infer<typeof reconSchema>;
 export const huntSchema = z.object({ findings: z.array(candidateSchema).max(12) });
 /**
  * Whether a reviewed segment's defect reached the findings: "none" (no defect),
@@ -34,10 +57,49 @@ export const sourceReviewSchema = huntSchema.extend({
 });
 /** Reviews as stored; checkpoints written before `defect` existed lack it. */
 const storedReviewsSchema = z.array(segmentReviewSchema.extend({ defect: z.enum(reviewDefects).optional() })).max(32);
+/**
+ * The three gates a candidate must pass to be a finding: the code can run in production
+ * (`reachable`), data the attacker chooses reaches the sink (`controlled`), and exploiting it
+ * gives the attacker something they lack (`capability`). Each is decided from code that was read.
+ */
+export const gateNames = ["reachable", "controlled", "capability"] as const;
+export const gateStates = ["pass", "fail", "unknown"] as const;
+export type GateName = typeof gateNames[number];
+export type GateState = typeof gateStates[number];
+export const gatesSchema = z.object({ reachable: z.enum(gateStates), controlled: z.enum(gateStates), capability: z.enum(gateStates) });
+export type Gates = z.infer<typeof gatesSchema>;
+/**
+ * A place in the source that a reviewer points at: the code found at `file`, `line` to `endLine`,
+ * and the gate it speaks to. A rejection must carry one for a gate it says fails; "no citation, no
+ * rejection". As stored, `code` is the source text of that range, not the reviewer's quotation of it.
+ */
+export const citationSchema = z.object({
+  gate: z.enum(gateNames), file: z.string().min(1).max(500),
+  line: z.number().int().positive(), endLine: z.number().int().positive(),
+  code: z.string().min(1).max(2000),
+});
+export type Citation = z.infer<typeof citationSchema>;
+export const MAX_CITATIONS = 4;
+/**
+ * One reviewer's verdict as stored. Verdicts recorded before the gates existed have neither `gates`
+ * nor `citations`, so both are optional here and required of the reviewer (`reviewAnswerSchema`).
+ */
 export const verdictSchema = z.object({
   verdict: z.enum(["validated", "rejected", "uncertain"]),
   reason: z.string().min(1).max(5000), severity: z.enum(severities),
+  gates: gatesSchema.optional(), citations: z.array(citationSchema).max(MAX_CITATIONS).optional(),
 });
+/** What an advocate, skeptic or judge returns. The gates and the (possibly empty) citations are required. */
+export const reviewAnswerSchema = verdictSchema.extend({ gates: gatesSchema, citations: z.array(citationSchema).max(MAX_CITATIONS) });
+export type ReviewAnswer = z.infer<typeof reviewAnswerSchema>;
+/** The reviewers' verdicts kept with a finding, so a view of one finding needs nothing else from the scan. */
+const verdictSummarySchema = z.object({
+  verdict: z.enum(["validated", "rejected", "uncertain"]),
+  gates: gatesSchema.optional(), citations: z.array(citationSchema).max(MAX_CITATIONS).optional(),
+});
+export const verdictsSchema = z.object({ advocate: verdictSummarySchema.optional(), validator: verdictSummarySchema.optional(), judge: verdictSummarySchema.optional() });
+export type Verdicts = z.infer<typeof verdictsSchema>;
+export type VerdictSummary = z.infer<typeof verdictSummarySchema>;
 export const pocLanguages = ["bash", "python", "javascript", "http"] as const;
 /** What the proof-of-concept agent returns for one confirmed finding. */
 export const proofSchema = z.object({
@@ -60,6 +122,8 @@ export type ProofOfConcept = z.infer<typeof pocSchema>;
 const reviewedCandidateSchema = candidateSchema.extend({
   id: z.string(), validation: z.enum(["pending", "validated", "rejected", "uncertain"]), validationReason: z.string(),
   poc: pocSchema.optional(),
+  /** What each reviewer decided, with its gates and the code it cited; absent on findings judged before they were kept. */
+  verdicts: verdictsSchema.optional(),
 });
 export const findingSchema = reviewedCandidateSchema.extend({
   duplicateReports: z.array(reviewedCandidateSchema).optional(),
@@ -84,6 +148,12 @@ export const executionSchema = z.object({
   sourceHash: z.string().optional(), paused: z.boolean(), elapsed: z.number(), cached: z.number(),
   tasks: z.array(agentTaskSchema), events: z.array(agentEventSchema),
   planVersion: z.literal(2).optional(),
+  /**
+   * 1: the reviewers of this scan decide the three gates, cite code to reject, and receive the defense
+   * catalogue. Absent on a scan that began before; resuming it sets 1 and says so in its events, and
+   * the reviews it already holds keep their earlier form.
+   */
+  reviewVersion: z.literal(1).optional(),
 });
 export const reportSchema = z.object({
   provider: z.string().refine(v => (providerIds as readonly string[]).includes(v) || isCustomRef(v)).optional(),

@@ -1,4 +1,4 @@
-import { reviewed } from "./review-fixture";
+import { reviewed, withReviews } from "./review-fixture";
 import { test, expect } from "bun:test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,8 +25,8 @@ async function run(verdict: "validated" | "uncertain", proof: (o: AgentOptions<u
     const client: AgentClient = { async run<T>(o: AgentOptions<T>) {
       await o.beforeRequest?.(); o.onFinish?.("completed");
       names.push(o.name);
-      if (o.name === "Recon") return o.schema.parse(recon);
-      if (["Advocacy", "Validation", "Judgment"].includes(o.name)) return o.schema.parse({ verdict, severity: "critical", reason: "Fixture" });
+      if (o.name === "Recon") return o.schema.parse(withReviews(recon, o.prompt));
+      if (["Advocacy", "Validation", "Judgment"].includes(o.name)) return o.schema.parse(withReviews({ verdict, severity: "critical", reason: "Fixture" }, o.prompt));
       if (o.name === "Proof of concept") { prompts.push(o.prompt); return o.schema.parse(proof(o as AgentOptions<unknown>)); }
       return o.schema.parse({ findings: [finding], reviews: reviewed(o.prompt).map(r => ({ ...r, defect: "reported" })) });
     } };
@@ -101,8 +101,8 @@ test("resuming a scan from before proofs existed writes the missing ones", async
     const client: AgentClient = { async run<T>(o: AgentOptions<T>) {
       await o.beforeRequest?.(); o.onFinish?.("completed");
       names.push(o.name);
-      if (o.name === "Recon") return o.schema.parse(recon);
-      if (["Advocacy", "Validation", "Judgment"].includes(o.name)) return o.schema.parse({ verdict: "validated", severity: "critical", reason: "Fixture" });
+      if (o.name === "Recon") return o.schema.parse(withReviews(recon, o.prompt));
+      if (["Advocacy", "Validation", "Judgment"].includes(o.name)) return o.schema.parse(withReviews({ verdict: "validated", severity: "critical", reason: "Fixture" }, o.prompt));
       if (o.name === "Proof of concept") return o.schema.parse(written);
       return o.schema.parse({ findings: [finding], reviews: reviewed(o.prompt).map(r => ({ ...r, defect: "reported" })) });
     } };
