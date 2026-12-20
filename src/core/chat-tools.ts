@@ -1,5 +1,3 @@
-import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
 import { z } from "zod";
 import { createToolSet, scanToolArgumentSchemas, scanTools, type ToolSet } from "../harnesses/code-scanning/tools";
 import type { Report } from "../harnesses/code-scanning/types";
@@ -16,8 +14,10 @@ import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from ".
  * Home chat tools: everything a person can do in the dashboard, as typed tool
  * calls any provider can make. Reads and routine actions run immediately;
  * the risky ones (creating, editing or deleting a pentest, starting or
- * resuming a pentest run) become a Run / Cancel card the person confirms. A
- * card that creates a pentest, starts or resumes a run, or moves a pentest's
+ * resuming a pentest run, changing settings, starting a scan) become a Run /
+ * Cancel card the person confirms, and triage or starting Docker do the same
+ * once the answer has read text from outside OmniWarrant (chat-approvals.ts).
+ * A card that creates a pentest, starts or resumes a run, or moves a pentest's
  * target also goes through the consent dialog the dashboard uses
  * (src/core/chat-consent.ts). API keys never pass through chat.
  */
@@ -36,7 +36,7 @@ export interface ChatActions {
   updateSettings(patch: z.infer<typeof settingsPatchSchema>): Promise<SettingsView>;
   refreshProviders(): Promise<ProviderStatus[]>;
   listModels(provider: ProviderRef): Promise<ProviderModel[]>;
-  pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "updateFinding">;
+  pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding">;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -62,21 +62,21 @@ const specs = [
   { name: "get_settings", description: "Default provider and model, workers, steps, reasoning, port, custom instructions and each provider's status.", args: z.object({}) },
   { name: "list_models", description: "Models a provider offers.", args: z.object({ provider: text(80).describe("openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
   { name: "list_folders", description: "Subfolders of a local folder, to find a project to scan. Empty path lists the home folder.", args: z.object({ path: text(4096) }) },
-  // Acting immediately
-  { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
+  // Acting immediately (start_scan and update_settings are the exception: they are confirmed on a card, like the pentest ones below)
+  { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. Shown to the user as a Run / Cancel card.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
   { name: "cancel_scan", description: "Stop a running scan. It can be resumed later.", args: z.object({ scan_id: id }) },
   { name: "resume_scan", description: "Resume a stopped or interrupted scan from its checkpoint.", args: z.object({ scan_id: id }) },
-  { name: "update_finding", description: "Triage a finding: set its status and/or replace its note.", args: z.object({
+  { name: "update_finding", description: "Triage a finding: set its status and/or replace its note. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({
     key: id.max(400), status: z.enum(["unchanged", "open", "resolved", "dismissed"]), note: text(10000), set_note: z.boolean().describe("true to replace the note with `note`"),
   }) },
-  { name: "update_settings", description: "Change settings. Empty strings and 0 leave a field unchanged. The port takes effect after a restart. workers is the most agents a scan runs at once; max_scan_usd the most one scan run may spend; the pentest_ values are the limits new pentests start with (time is the whole run).", args: z.object({
+  { name: "update_settings", description: "Change settings. Empty strings and 0 leave a field unchanged. The port takes effect after a restart. workers is the most agents a scan runs at once; max_scan_usd the most one scan run may spend; the pentest_ values are the limits new pentests start with (time is the whole run). Shown to the user as a Run / Cancel card with each value before and after.", args: z.object({
     provider: text(80), model: text(200), workers: z.number().int().min(0).max(100), max_scan_usd: z.number().min(0).max(1000),
     pentest_max_minutes: z.number().min(0).max(480), pentest_max_usd: z.number().min(0).max(1000), pentest_max_requests_per_second: z.number().min(0).max(100),
     reasoning: z.enum(["unchanged", "default", "none", "minimal", "low", "medium", "high", "xhigh"]),
     port: z.number().int().min(0).max(65535), instructions: text(12000), set_instructions: z.boolean().describe("true to replace the custom instructions"),
   }) },
   { name: "refresh_providers", description: "Re-check which providers are signed in or have keys.", args: z.object({}) },
-  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OmniWarrant never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/.", args: z.object({}) },
+  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OmniWarrant never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({}) },
   { name: "prepare_pentest_sandbox", description: "Download or build the pentest sandbox images in the background.", args: z.object({}) },
   { name: "cancel_pentest_run", description: "Stop a running pentest run.", args: z.object({ pentest_id: id, run_id: id }) },
   // Confirmed by the person on a card
@@ -97,8 +97,12 @@ const specs = [
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"];
-/** Tools that wait for the person's Run / Cancel decision. */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run"]);
+/**
+ * Tools that always wait for the person's Run / Cancel decision. update_finding
+ * and start_docker wait too, but only once the answer has read text from outside
+ * OmniWarrant (confirmedAfterUntrustedRead in chat-approvals.ts).
+ */
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "update_settings", "start_scan"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -112,8 +116,8 @@ export function chatToolSet(withSource: boolean): ToolSet {
 
 /* ── Links and compact views ────────────────────────────────────────────── */
 
-const findingLink = (key: string) => `#/findings/${encodeURIComponent(key)}`;
-const scanLink = (scanId: string) => `#/scans/${encodeURIComponent(scanId)}`;
+export const findingLink = (key: string) => `#/findings/${encodeURIComponent(key)}`;
+export const scanLink = (scanId: string) => `#/scans/${encodeURIComponent(scanId)}`;
 const pentestLink = (...segments: string[]) => `#/pentests${segments.map(segment => `/${encodeURIComponent(segment)}`).join("")}`;
 const RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
@@ -148,7 +152,7 @@ function counts(findings: AnyFinding[]) {
   const open = findings.filter(finding => finding.status === "open");
   return { open: open.length, critical: open.filter(f => f.severity === "critical").length, high: open.filter(f => f.severity === "high").length, medium: open.filter(f => f.severity === "medium").length, low: open.filter(f => f.severity === "low").length };
 }
-const asProvider = (value: string): ProviderRef => {
+export const asProvider = (value: string): ProviderRef => {
   if ((providerIds as readonly string[]).includes(value) || isCustomRef(value)) return value as ProviderRef;
   throw new Error(`Unknown provider "${value}". Use one of: ${providerIds.join(", ")}, or custom:<id> from get_settings.`);
 };
@@ -160,9 +164,10 @@ const splitScope = (scope: string) => scope.split(/[\s,]+/).map(item => item.tri
  * project, so a scoped chat leaves them out.
  */
 export interface ChatScope { root: string; project: string }
-const outsideScope = (scope: ChatScope) => new Error(`This chat is limited to ${scope.project}. Choose All projects in the composer to look beyond it.`);
-const pentestsOutside = (scope: ChatScope) => new Error(`This chat is limited to ${scope.project}, so pentests are not included. Choose All projects in the composer to work with pentests.`);
-const inScope = (scope: ChatScope | undefined, root: string) => !scope || root === scope.root;
+export const outsideScope = (scope: ChatScope) => new Error(`This chat is limited to ${scope.project}. Choose All projects in the composer to look beyond it.`);
+export const pentestsOutside = (scope: ChatScope) => new Error(`This chat is limited to ${scope.project}, so pentests are not included. Choose All projects in the composer to work with pentests.`);
+export const settingsOutside = (scope: ChatScope) => new Error(`This chat is limited to ${scope.project}, so it does not change settings that apply to every project. Choose All projects in the composer to change settings.`);
+export const inScope = (scope: ChatScope | undefined, root: string) => !scope || root === scope.root;
 
 /** A short, always-current picture of the workspace (or the scoped project) for the chat prompt. */
 export async function chatOverview(actions: ChatActions, scope?: ChatScope) {
@@ -192,13 +197,15 @@ export async function chatOverview(actions: ChatActions, scope?: ChatScope) {
 
 export interface ChatToolResult { result: unknown; step: string }
 
-/** Runs a tool that does not need confirmation. Throws with a readable message on failure. */
+/**
+ * Runs a tool that does not need confirmation. Throws with a readable message on failure.
+ * A tool that waits for Run (confirmedTools) never runs from here: it becomes a card (prepareCard) and runs from performCard.
+ */
 export async function runChatTool(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope): Promise<ChatToolResult> {
+  if (confirmedTools.has(name)) throw new Error(`${name} needs the person's approval on a Run / Cancel card, so it cannot run directly.`);
   const a = args as Record<string, never>;
   const pentestTools = new Set(["list_pentests", "get_pentest", "get_pentest_run", "cancel_pentest_run", "start_docker", "prepare_pentest_sandbox"]);
   if (scope && pentestTools.has(name)) throw pentestsOutside(scope);
-  // Settings apply to every project, so a chat limited to one project does not change them.
-  if (scope && name === "update_settings") throw new Error(`This chat is limited to ${scope.project}, so it does not change settings that apply to every project. Choose All projects in the composer to change settings.`);
   switch (name as ChatToolName) {
     case "get_overview": return { result: await chatOverview(actions, scope), step: "Checked the overview" };
     case "list_projects": return { result: (await chatOverview(actions, scope)).projects, step: "Listed projects" };
@@ -281,21 +288,6 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const listing = await listDirectories({ path: String(a.path) || undefined });
       return { result: { ...listing, directories: listing.directories.slice(0, 300) }, step: `Looked in ${listing.path}` };
     }
-    case "start_scan": {
-      if (scope && await realpath(resolve(String(a.path))).catch(() => String(a.path)) !== scope.root) throw outsideScope(scope);
-      // No provider named: the default when it is connected, else the first connected one (the saved default stays).
-      let provider = a.provider ? asProvider(String(a.provider)) : undefined;
-      if (!provider) {
-        const { providers, provider: preferred } = await actions.getSettings();
-        if (!providers.find(item => item.id === preferred)?.ready) {
-          const fallback = providers.find(item => item.ready)?.id;
-          if (fallback) provider = asProvider(fallback);
-        }
-      }
-      const input: StartScanInput = { path: String(a.path), ...(provider ? { provider } : {}), ...(a.model ? { model: String(a.model) } : {}) };
-      const scan = await actions.startScan(input);
-      return { result: { started: true, ...scanView(scan, scanNumbers(await actions.listScans())) }, step: `Started a scan of ${scan.project}` };
-    }
     case "cancel_scan": {
       if (scope && !inScope(scope, (await actions.getScan(String(a.scan_id))).root)) throw outsideScope(scope);
       const scan = await actions.cancelScan(String(a.scan_id));
@@ -314,24 +306,6 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       if (scope && !inScope(scope, (await actions.getFinding(parts[0] ?? "", parts[1] ?? "")).root)) throw outsideScope(scope);
       const finding = parts.length === 3 ? await actions.pentests.updateFinding(key, patch) : await actions.updateFinding(parts[0] ?? "", parts[1] ?? "", patch);
       return { result: { updated: true, key, status: finding.status, note: finding.note, link: findingLink(key) }, step: `Marked ${finding.title} ${finding.status}` };
-    }
-    case "update_settings": {
-      const patch: z.infer<typeof settingsPatchSchema> = {
-        ...(a.provider ? { provider: asProvider(String(a.provider)) } : {}), ...(a.model ? { model: String(a.model) } : {}),
-        ...(Number(a.workers) ? { workers: Number(a.workers) } : {}), ...(Number(a.max_scan_usd) ? { maxScanUsd: Number(a.max_scan_usd) } : {}),
-        ...(a.reasoning === "unchanged" ? {} : { reasoning: a.reasoning === "default" ? null : a.reasoning as never }),
-        ...(Number(a.port) ? { port: Number(a.port) } : {}), ...(a.set_instructions ? { context: String(a.instructions) } : {}),
-      };
-      const pentestDefaults = {
-        ...(Number(a.pentest_max_minutes) ? { minutes: Math.max(10, Number(a.pentest_max_minutes)) } : {}),
-        ...(Number(a.pentest_max_usd) ? { usd: Number(a.pentest_max_usd) } : {}),
-        ...(Number(a.pentest_max_requests_per_second) ? { maxRequestsPerSecond: Number(a.pentest_max_requests_per_second) } : {}),
-      };
-      if (Object.keys(pentestDefaults).length) patch.pentestDefaults = { ...(await actions.getSettings()).pentestDefaults, ...pentestDefaults };
-      if (!Object.keys(patch).length) throw new Error("Nothing to change.");
-      if (patch.provider && patch.model) patch.models = { ...(await actions.getSettings()).models, [patch.provider]: patch.model };
-      const settings = await actions.updateSettings(patch);
-      return { result: { updated: Object.keys(patch), provider: settings.provider, model: settings.model, workers: settings.workers, maxScanUsd: settings.maxScanUsd, pentestDefaults: settings.pentestDefaults, port: settings.port, link: "#/settings/limits" }, step: "Updated settings" };
     }
     case "refresh_providers": {
       const statuses = await actions.refreshProviders();

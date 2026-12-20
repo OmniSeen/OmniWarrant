@@ -21,9 +21,11 @@ export const chatConsentRequestSchema = z.object({
 export type ChatConsentRequest = z.infer<typeof chatConsentRequestSchema>;
 
 /**
- * A risky action the assistant prepared (create, edit or delete a pentest, or
- * start or resume a pentest run). It runs only when the person clicks Run on its
- * card; a card that creates or starts a pentest also needs the consent dialog.
+ * A risky action the assistant prepared (create, edit or delete a pentest, start
+ * or resume a pentest run, change settings, start a scan, and, after reading text
+ * from outside OmniWarrant, triage a finding or start Docker). It runs only when
+ * the person clicks Run on its card; a card that creates or starts a pentest also
+ * needs the consent dialog.
  */
 export const chatActionSchema = z.object({
   id: z.string(),

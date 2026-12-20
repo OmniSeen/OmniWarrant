@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { engagementInputSchema } from "../src/shared/pentest";
+import { engagementInputSchema, engagementPatchSchema, type PentestEngagement } from "../src/shared/pentest";
 import { EMPTY_SETUP, engagementFrom, type Setup } from "../web/src/pages/pentests/NewPentest";
+import { PentestForm } from "../web/src/pages/pentests/PentestForm";
 import { RatePicker } from "../web/src/pages/pentests/RatePicker";
+import { engagementFromDraft, initialDraft, type Draft } from "../web/src/pages/pentests/pentest-draft";
+import { savedAtRate, savedPentest } from "./pentest-fixture";
 import {
   CUSTOM_HINT,
   MAX_REQUESTS_PER_SECOND,
@@ -22,6 +25,7 @@ import {
   selectionFor,
   typeRate,
   withDefaultRate,
+  type RateChoice,
 } from "../web/src/pages/pentests/rate-profiles";
 
 /** A pentest as the dashboard would save it, with the given rules. */
@@ -203,6 +207,137 @@ describe("the new pentest assistant sends the rate it shows", () => {
     const saved = engagementInputSchema.parse(sent({ rate: chooseRate(selectionFor(20), "quiet"), rateChosen: true }));
     expect(saved.rules).toMatchObject({ destructive: false, scanners: true, acceptInvalidTls: false });
     expect(saved.authorization).toMatchObject({ authorizedBy: "Ana Martin", confirmed: true });
+  });
+});
+
+describe("the pentest settings form saves the rate it shows", () => {
+  /** What saving the form sends. A draft that cannot be saved fails the test with the reason. */
+  const sent = (draft: Draft) => {
+    const outcome = engagementFromDraft(draft);
+    if (!("body" in outcome)) throw new Error(`Cannot be saved: ${outcome.problem}`);
+    return outcome.body;
+  };
+  const rateSent = (draft: Draft) => sent(draft).rules?.maxRequestsPerSecond;
+  /** A pentest saved at `from`, opened in the form, with a pace picked on the cards. */
+  const picked = (from: number, choice: RateChoice): Draft => {
+    const draft = initialDraft(savedAtRate(from));
+    return { ...draft, rate: chooseRate(draft.rate, choice) };
+  };
+
+  test("Quiet saves 2, not the 20 the pentest had", () => {
+    expect(initialDraft(savedAtRate(20)).rate.choice).toBe("standard");
+    expect(rateSent(picked(20, "quiet"))).toBe(2);
+    // The patch the server validates keeps it.
+    expect(engagementPatchSchema.parse(sent(picked(20, "quiet"))).rules?.maxRequestsPerSecond).toBe(2);
+  });
+
+  test("each pace saves its own number, whatever the pentest had before", () => {
+    for (const from of [0.1, 2, 3, 5, 20, 100]) {
+      for (const profile of RATE_PROFILES) expect({ from, pace: profile.id, sent: rateSent(picked(from, profile.id)) }).toEqual({ from, pace: profile.id, sent: profile.requestsPerSecond });
+    }
+  });
+
+  test("Custom saves the number typed, and typing the number of a pace saves that number too", () => {
+    const draft = initialDraft(savedAtRate(20));
+    expect(rateSent({ ...draft, rate: typeRate("12") })).toBe(12);
+    expect(rateSent({ ...draft, rate: typeRate(" 7.5 ") })).toBe(7.5);
+    expect(rateSent({ ...draft, rate: typeRate("2") })).toBe(2);
+    expect(rateSent({ ...draft, rate: typeRate("0.1") })).toBe(0.1);
+    expect(rateSent({ ...draft, rate: typeRate("100") })).toBe(100);
+  });
+
+  test("a pentest saved at 3 opens as Custom 3 and is saved at 3 again", () => {
+    const draft = initialDraft(savedAtRate(3));
+    expect(draft.rate).toEqual({ choice: "custom", custom: "3" });
+    expect(rateSent(draft)).toBe(3);
+  });
+
+  test("whatever rate a pentest was saved at, it opens on its pace or on Custom and is saved as it was", () => {
+    for (const rate of [0.1, 0.5, 0.7, 1, 2, 2.675, 3, 5, 7.5, 12.5, 19.999, 20, 33.3, 99.99, 100]) {
+      const draft = initialDraft(savedAtRate(rate));
+      expect({ rate, choice: draft.rate.choice }).toEqual({ rate, choice: profileForRate(rate)?.id ?? "custom" });
+      expect({ rate, sent: rateSent(draft) }).toEqual({ rate, sent: rate });
+    }
+  });
+
+  test("a new pentest starts on Standard and saves 20 until another pace is picked", () => {
+    const fresh = initialDraft();
+    expect(fresh.rate).toEqual({ choice: "standard", custom: "20" });
+    const filledIn: Draft = { ...fresh, name: "Staging shop", targetUrl: "https://staging.example.com", authorizedBy: "Ana Martin", confirmed: true };
+    expect(rateSent(filledIn)).toBe(20);
+    expect(rateSent({ ...filledIn, rate: chooseRate(filledIn.rate, "balanced") })).toBe(5);
+  });
+
+  test("a rate outside 0.1 to 100 is not saved: the form says why and nothing is built", () => {
+    const draft = initialDraft(savedAtRate(20));
+    for (const text of ["101", "100.01", "0", "0.09", "-1", "", "abc", "1e1", "Infinity"]) {
+      expect({ text, outcome: engagementFromDraft({ ...draft, rate: typeRate(text) }) }).toEqual({ text, outcome: { problem: "Requests per second must be between 0.1 and 100." } });
+    }
+  });
+
+  test("a pace changes the rate and nothing else that is saved", () => {
+    const pentest = savedPentest({
+      name: "Staging shop",
+      description: "The shop",
+      scope: ["staging.example.com", "*.shop.example.com"],
+      rules: { destructive: true, scanners: false, acceptInvalidTls: true, maxRequestsPerSecond: 20, notes: "Skip /admin" },
+      authorization: { authorizedBy: "Ana Martin", reference: "TICKET-7", confirmed: true },
+      budget: { minutes: 60, usd: 12.5 },
+      poc: "attach",
+    });
+    const opened = initialDraft(pentest);
+    const bodies = RATE_PROFILES.map((profile) => structuredClone(sent({ ...opened, rate: chooseRate(opened.rate, profile.id) })));
+    for (const body of bodies) {
+      expect(body.rules).toMatchObject({ destructive: true, scanners: false, acceptInvalidTls: true, notes: "Skip /admin" });
+      delete (body.rules as { maxRequestsPerSecond?: number }).maxRequestsPerSecond;
+    }
+    expect(bodies[1]).toEqual(bodies[0]!);
+    expect(bodies[2]).toEqual(bodies[0]!);
+    expect(bodies[0]).toMatchObject({
+      name: "Staging shop",
+      description: "The shop",
+      targetUrl: "https://staging.example.com",
+      scope: ["staging.example.com", "*.shop.example.com"],
+      authorization: { authorizedBy: "Ana Martin", reference: "TICKET-7", confirmed: true },
+      budget: { minutes: 60, usd: 12.5 },
+      poc: "attach",
+    });
+  });
+
+  test("what is saved is accepted by the engagement, for a new pentest and for a change", () => {
+    for (const profile of RATE_PROFILES) {
+      const body = sent(picked(3, profile.id));
+      expect(engagementPatchSchema.parse(body).rules?.maxRequestsPerSecond).toBe(profile.requestsPerSecond);
+      expect(engagementInputSchema.parse(body).rules.maxRequestsPerSecond).toBe(profile.requestsPerSecond);
+    }
+  });
+});
+
+describe("the pentest settings form as people see it when it opens", () => {
+  const opened = (pentest?: PentestEngagement) => renderToStaticMarkup(createElement(PentestForm, { pentest, onSaved: () => {} }));
+  /** The card marked as the pace in force, as the form's markup shows it: its name and, under Custom, the number in the field. */
+  const inForce = (html: string) => {
+    const cards = [...html.matchAll(/<label class="rate-card[^"]*" data-selected="true">(.*?)<\/label>/gs)].map((match) => match[1]!);
+    return cards.map((card) => ({
+      name: /class="rate-card-name">([^<]*)</.exec(card)?.[1],
+      field: /aria-label="Requests per second"[^>]*\svalue="([^"]*)"/.exec(card)?.[1],
+    }));
+  };
+
+  test("shows the pace the pentest was saved at", () => {
+    expect(inForce(opened(savedAtRate(2)))).toEqual([{ name: "Quiet", field: undefined }]);
+    expect(inForce(opened(savedAtRate(5)))).toEqual([{ name: "Balanced", field: undefined }]);
+    expect(inForce(opened(savedAtRate(20)))).toEqual([{ name: "Standard", field: undefined }]);
+  });
+
+  test("shows a rate that has no pace as Custom, with its number in the field", () => {
+    expect(inForce(opened(savedAtRate(3)))).toEqual([{ name: "Custom", field: "3" }]);
+    expect(inForce(opened(savedAtRate(0.1)))).toEqual([{ name: "Custom", field: "0.1" }]);
+    expect(inForce(opened(savedAtRate(100)))).toEqual([{ name: "Custom", field: "100" }]);
+  });
+
+  test("starts a new pentest on Standard", () => {
+    expect(inForce(opened())).toEqual([{ name: "Standard", field: undefined }]);
   });
 });
 
