@@ -50,7 +50,7 @@ export function UpdateNotice() {
       <span className="update-notice-text">
         <span>OmniWarrant {view.latest} is available. You have {view.current}.</span>
         {error && <span className="update-notice-error">{error}</span>}
-        {!view.canInstall && <span className="update-notice-how">{view.reason} Run <code>{view.command}</code> in a terminal.</span>}
+        {!view.canInstall && view.reason && <span className="update-notice-how">{view.reason}</span>}
       </span>
       {view.canInstall && (
         <Button className="button primary" onClick={() => void installUpdate()}>
