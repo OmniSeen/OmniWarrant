@@ -3,6 +3,7 @@ import { systemPrompt } from "./prompts";
 
 import { scanTools, scanToolSet, type ToolSet } from "./tools";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "../../providers/bounded-json";
+import { toolResultText } from "../../providers/data-frame";
 import { isOutboundRefusal } from "../../shared/outbound";
 const tools = scanTools.map(tool => ({type: "function", strict: true, ...tool}));
 export interface AgentOptions<T> {
@@ -22,6 +23,12 @@ export interface AgentOptions<T> {
    * providers keep their JSON envelope and ignore this.
    */
   textResult?: (text: string) => unknown;
+  /**
+   * Send each tool result between two marker lines that carry a random code, so the model reads it as data (see
+   * src/providers/data-frame.ts). The Home chat sets it: its tools return text that other people wrote. Unset, the
+   * result is sent as plain JSON, as scans always did.
+   */
+  frameToolResults?: boolean;
   onTool: (name: string, args: Record<string, unknown>) => unknown;
   onUsage: (input: number, output: number, cached?: number) => void;
   onEvent: (message: string) => void;
@@ -147,7 +154,7 @@ export class OpenAIClient implements AgentClient {
             result = await options.onTool(call.name ?? "", args);
           } catch (error) { result = { error: options.tools && error instanceof Error ? error.message : "Invalid tool arguments or unavailable source" }; }
           options.signal.throwIfAborted();
-          input.push({ type: "function_call_output", call_id: call.call_id, output: JSON.stringify(result ?? null) });
+          input.push({ type: "function_call_output", call_id: call.call_id, output: toolResultText(result, options.frameToolResults) });
         }
         continue;
       }
