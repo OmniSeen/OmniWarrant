@@ -424,6 +424,11 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
 
 const changedSinceCard = (name: string) => new Error(`${name} was changed after this card was shown. Ask again for a new card with its current target and scope.`);
 
+/** The authorizer the person left in the consent dialog is the one a card records on the pentest it creates or edits. */
+function confirmedAuthorizer<T extends { authorization?: { authorizedBy?: string } }>(subject: T, consent: CardConsent | undefined): T {
+  return consent && subject.authorization ? { ...subject, authorization: { ...subject.authorization, authorizedBy: consent.authorizedBy } } : subject;
+}
+
 /**
  * Runs a confirmed action. Returns the outcome text and where to see it. An action that needs the consent
  * dialog (src/core/chat-consent.ts) is refused here without the person's `consent`, whatever called this;
@@ -433,7 +438,7 @@ export async function performAction(actions: ChatActions, action: { tool: string
   const p = action.payload;
   if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
   if (action.tool === "create_pentest") {
-    const pentest = await actions.pentests.create(p.input as EngagementInput);
+    const pentest = await actions.pentests.create(confirmedAuthorizer(p.input as EngagementInput, consent));
     if (!p.startRun) return { result: `Created pentest ${pentest.name}.`, link: pentestLink(pentest.id) };
     try {
       const run = await actions.pentests.startRun(pentest.id, consent && runApproval(consent, "start"));
@@ -445,7 +450,7 @@ export async function performAction(actions: ChatActions, action: { tool: string
   if (action.tool === "update_pentest") {
     const { pentest: current } = await actions.pentests.get(String(p.id));
     if (p.revision !== undefined && current.updatedAt !== p.revision) throw changedSinceCard(current.name);
-    const pentest = await actions.pentests.update(String(p.id), p.patch as EngagementPatch);
+    const pentest = await actions.pentests.update(String(p.id), confirmedAuthorizer(p.patch as EngagementPatch, consent));
     return { result: `Saved changes to ${pentest.name}.`, link: pentestLink(pentest.id, "settings") };
   }
   if (action.tool === "delete_pentest") {
