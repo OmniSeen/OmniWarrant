@@ -135,7 +135,11 @@ function changelogProblems(text: string): string[] {
       section = level2[1]!; seen = new Set();
       if (releases.length === 0 && section !== "[Unreleased]" && !problems.some(p => p.includes("Unreleased"))) problems.push("the first section must be [Unreleased]");
       const release = section.match(/^\[(\d+)\.(\d+)\.(\d+)\] - (\d{4}-\d{2}-\d{2})$/);
-      if (section === "[Unreleased]") { releases.push({ heading: section, version: [Infinity, 0, 0], date: "9999-12-31" }); continue; }
+      if (section === "[Unreleased]") {
+        if (releases.some(item => item.heading === section)) problems.push("[Unreleased] appears twice");
+        releases.push({ heading: section, version: [Infinity, 0, 0], date: "9999-12-31" });
+        continue;
+      }
       if (!release) { problems.push(`"## ${section}" must be "[Unreleased]" or "[x.y.z] - YYYY-MM-DD"`); continue; }
       const date = release[4]!;
       const [year, month, day] = date.split("-").map(Number) as [number, number, number];
@@ -292,6 +296,7 @@ describe("CHANGELOG.md", () => {
     const backdated = base("## [1.1.0] - 2027-01-01\n\n### Added\n\n- x\n\n## [1.0.0] - 2027-02-01\n\n### Added\n\n- y\n");
     expect(changelogProblems(backdated)).toContain('"## [1.0.0] - 2027-02-01" is dated after the release above it');
     expect(changelogProblems("# Changelog\n\n## [1.0.0] - 2027-01-15\n")).toContain("there is no [Unreleased] section");
+    expect(changelogProblems("# Changelog\n\n## [Unreleased]\n\n## [Unreleased]\n")).toContain("[Unreleased] appears twice");
   });
 });
 
