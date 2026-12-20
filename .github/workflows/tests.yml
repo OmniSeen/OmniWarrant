@@ -10,6 +10,39 @@ permissions:
   contents: read
 
 jobs:
+  # The pentest engine's own tests (Python): the traffic marker, the destructive-command guard, the
+  # authorization checks and the mailbox are covered here, so a failing run must block a merge. Keep these
+  # checks listed as required in the repository's branch protection (or ruleset): "Engine tests (Python 3.11)"
+  # and "Engine tests (Python 3.12)". The tests use fakes only (no model, no outside network service, no
+  # container engine), so the job needs no secret and no Docker.
+  engine:
+    name: Engine tests (Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the oldest Python the engine supports (pyproject.toml); 3.12 is the one in the runner image.
+        python: ["3.11", "3.12"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/harnesses/pentest/engine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the engine and its test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Run the engine tests
+        timeout-minutes: 10
+        env:
+          PYTHONPATH: src
+        # -ra lists every test that did not pass; --durations names the slowest, so a test that waits is seen.
+        run: python -m pytest -ra --durations=10
+
   check:
     strategy:
       fail-fast: false

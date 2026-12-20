@@ -6,15 +6,20 @@ import type { Report } from "../harnesses/code-scanning/types";
 import type { LocalPentests } from "../harnesses/pentest/pentests";
 import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
+import type { ChatConsentRequest } from "../shared/chat";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
+import { consentTargets } from "../shared/pentest-consent";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
+import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
  * calls any provider can make. Reads and routine actions run immediately;
- * the risky ones (creating, editing or deleting a pentest, starting a pentest
- * run) become a Run / Cancel card the person confirms. API keys never pass
- * through chat.
+ * the risky ones (creating, editing or deleting a pentest, starting or
+ * resuming a pentest run) become a Run / Cancel card the person confirms. A
+ * card that creates a pentest, starts or resumes a run, or moves a pentest's
+ * target also goes through the consent dialog the dashboard uses
+ * (src/core/chat-consent.ts). API keys never pass through chat.
  */
 
 /** What the chat may do on the person's behalf; the workspace provides it. */
@@ -75,20 +80,20 @@ const specs = [
   { name: "prepare_pentest_sandbox", description: "Download or build the pentest sandbox images in the background.", args: z.object({}) },
   { name: "cancel_pentest_run", description: "Stop a running pentest run.", args: z.object({ pentest_id: id, run_id: id }) },
   // Confirmed by the person on a card
-  { name: "create_pentest", description: "Set up a pentest of a running web app the user is authorized to test; optionally start a run. Shown to the user as a Run / Cancel card. 0 means the default from Settings. budget_minutes is the whole run (mapping, testing and checking).", args: z.object({
+  { name: "create_pentest", description: "Set up a pentest of a running web app the user is authorized to test; optionally start a run. Shown to the user as a card; running it opens the consent dialog where the user confirms they are authorized. 0 means the default from Settings. budget_minutes is the whole run (mapping, testing and checking).", args: z.object({
     name: text(120).min(1), target_url: text(2048).min(1), scope: text(4000).describe("Comma-separated hosts the test may reach; empty for the target's host"),
     description: text(2000), authorized_by: text(200).min(1).describe("Who authorized this test, as the user said"), reference: text(200),
     destructive: z.boolean(), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480), budget_usd: z.number().min(0).max(1000),
     start_run: z.boolean(),
   }) },
-  { name: "update_pentest", description: "Edit a pentest. Empty strings, 0 and \"unchanged\" leave a field as is. budget_minutes is the whole run. Shown as a Run / Cancel card.", args: z.object({
+  { name: "update_pentest", description: "Edit a pentest. Empty strings, 0 and \"unchanged\" leave a field as is. budget_minutes is the whole run. Shown as a Run / Cancel card; moving the target or scope, or naming a new authorizer, also opens the consent dialog.", args: z.object({
     pentest_id: id, name: text(120), target_url: text(2048), scope: text(4000), description: text(2000), authorized_by: text(200),
     destructive: z.enum(["unchanged", "yes", "no"]), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480),
     budget_usd: z.number().min(0).max(1000),
   }) },
   { name: "delete_pentest", description: "Delete a pentest and its runs. Shown as a Run / Cancel card.", args: z.object({ pentest_id: id }) },
-  { name: "start_pentest_run", description: "Start a pentest run against a saved pentest. Shown as a Run / Cancel card.", args: z.object({ pentest_id: id }) },
-  { name: "resume_pentest_run", description: "Continue a pentest run that was stopped or paused at a limit, as the same run (keeps its findings, re-checks unfinished ones, fresh time and spend). Shown as a Run / Cancel card.", args: z.object({ pentest_id: id, run_id: id }) },
+  { name: "start_pentest_run", description: "Start a pentest run against a saved pentest. Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id }) },
+  { name: "resume_pentest_run", description: "Continue a pentest run that was stopped or paused at a limit, as the same run (keeps its findings, re-checks unfinished ones, fresh time and spend). Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id, run_id: id }) },
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"];
@@ -347,8 +352,18 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
 
 /* ── Confirmed actions ──────────────────────────────────────────────────── */
 
-/** A validated risky action, shown on a Run / Cancel card until the person decides. */
-export interface PreparedAction { tool: string; title: string; detail: string[]; payload: Record<string, unknown> }
+/**
+ * A validated risky action, shown on a Run / Cancel card until the person decides. `consent` is set when
+ * running it needs the consent dialog: what the dialog names (chats.ts adds the card's expiry).
+ */
+export interface PreparedAction { tool: string; title: string; detail: string[]; payload: Record<string, unknown>; consent?: ChatConsentRequest }
+
+/** What the consent dialog names for a pentest: the hosts the test may reach, and who its record says authorized it. */
+function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: readonly string[], authorization: { authorizedBy?: string; reference?: string }): ChatConsentRequest {
+  return { kind, targets: consentTargets(targetUrl, scope), authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim() };
+}
+const CONSENT_LINE = "Running it opens a dialog where you confirm you are authorized to test these targets.";
+const authorizer = (authorization: { authorizedBy: string; reference: string }) => `${authorization.authorizedBy}${authorization.reference ? ` (${authorization.reference})` : ""}`;
 
 /** Limits the model left at 0 come from the Settings defaults for new pentests, then the engine's. */
 function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefaults"] = {}): EngagementInput {
@@ -378,9 +393,11 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       detail: [
         `Name: ${input.name}`, `Scope: ${input.scope?.length ? input.scope.join(", ") : "the target's host"}`, `Authorized by: ${input.authorization.authorizedBy}${input.authorization.reference ? ` (${input.authorization.reference})` : ""}`,
         `Budget: ${input.budget?.minutes} min, $${input.budget?.usd} · ${input.rules?.maxRequestsPerSecond} requests/s · ${input.rules?.destructive ? "destructive tests allowed" : "non-destructive"}`,
-        "By running this you confirm you are permitted to test this target.",
+        CONSENT_LINE,
       ],
       payload: { input, startRun: Boolean(a.start_run) },
+      // The authorizer above is the Assistant's wording of what the person said: the dialog shows it for the person to check.
+      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization),
     };
   }
   if (name === "update_pentest") {
@@ -396,7 +413,10 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const outside = scopeError(patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope);
     if (outside) throw new Error(outside);
     const changes = Object.entries(patch).map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`);
-    return { tool: name, title: `Edit pentest ${pentest.name}`, detail: changes, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
+    const card: PreparedAction = { tool: name, title: `Edit pentest ${pentest.name}`, detail: changes, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
+    // Moving the target or scope, or naming a new authorizer, asks for consent again, as the dashboard's form does.
+    if (!needsConsent(card)) return card;
+    return { ...card, detail: [...changes, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization) };
   }
   if (name === "delete_pentest") {
     const { pentest, runs } = await actions.pentests.get(String(a.pentest_id));
@@ -407,9 +427,10 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const setup = await actions.pentests.setup();
     return {
       tool: name, title: `Start a pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, `Budget: ${pentest.budget.minutes} min, $${pentest.budget.usd}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`])],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, `Authorized by: ${authorizer(pentest.authorization)}`, `Budget: ${pentest.budget.minutes} min, $${pentest.budget.usd}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
       // The card approves this exact version of the pentest (target, scope, rules, limits).
       payload: { id: pentest.id, revision: pentest.updatedAt },
+      consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization),
     };
   }
   if (name === "resume_pentest_run") {
@@ -418,8 +439,9 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     if (run.state !== "cancelled" && !run.paused) throw new Error("Only a run that was stopped, or paused at a limit, can be resumed. Start a new run instead.");
     return {
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh ${pentest.budget.minutes} min and $${pentest.budget.usd}.`],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, `Authorized by: ${authorizer(pentest.authorization)}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh ${pentest.budget.minutes} min and $${pentest.budget.usd}.`, CONSENT_LINE],
       payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt },
+      consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization),
     };
   }
   throw new Error(`${name} does not need confirmation.`);
@@ -427,14 +449,19 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
 
 const changedSinceCard = (name: string) => new Error(`${name} was changed after this card was shown. Ask again for a new card with its current target and scope.`);
 
-/** Runs a confirmed action. Returns the outcome text and where to see it. */
-export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }): Promise<{ result: string; link?: string }> {
+/**
+ * Runs a confirmed action. Returns the outcome text and where to see it. An action that needs the consent
+ * dialog (src/core/chat-consent.ts) is refused here without the person's `consent`, whatever called this;
+ * a run it starts or resumes keeps that consent on its record.
+ */
+export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
   const p = action.payload;
+  if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
   if (action.tool === "create_pentest") {
     const pentest = await actions.pentests.create(p.input as EngagementInput);
     if (!p.startRun) return { result: `Created pentest ${pentest.name}.`, link: pentestLink(pentest.id) };
     try {
-      const run = await actions.pentests.startRun(pentest.id);
+      const run = await actions.pentests.startRun(pentest.id, consent && runApproval(consent, "start"));
       return { result: `Created pentest ${pentest.name} and started a run.`, link: pentestLink(pentest.id, "runs", run.id) };
     } catch (error) {
       return { result: `Created pentest ${pentest.name}, but the run didn't start: ${error instanceof Error ? error.message : "unknown error"}`, link: pentestLink(pentest.id) };
@@ -455,14 +482,15 @@ export async function performAction(actions: ChatActions, action: { tool: string
   }
   if (action.tool === "start_pentest_run") {
     const { pentest } = await actions.pentests.get(String(p.id));
-    if (p.revision !== undefined && pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.startRun(String(p.id));
+    // The dialog named this version of the pentest: a card that records none can't start a run.
+    if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
+    const run = await actions.pentests.startRun(String(p.id), consent && runApproval(consent, "start"));
     return { result: "Started the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   if (action.tool === "resume_pentest_run") {
     const { pentest } = await actions.pentests.get(String(p.id));
-    if (p.revision !== undefined && pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId));
+    if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
+    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId), consent && runApproval(consent, "resume"));
     return { result: "Resumed the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   throw new Error(`Unknown action ${action.tool}.`);
