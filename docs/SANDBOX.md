@@ -100,7 +100,7 @@ When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.doc
 
 - **Secrets.** The model key and the test-account passwords go into the engine container as files and are removed from the host's scratch folder before the run starts. They are never written to a run's record.
 - **Source code.** When the owner gives a folder of the application's source, OmniWarrant copies the same files a code scan reads (secrets, dependencies, build output and ignored files stay out) into the sandbox under `/work/source`, for the tester to read. Only regular files are copied.
-- **Results.** The engine's report, events, transcript and proxy log are copied out of the container when it ends. If that copy fails, the container is kept so the results can be recovered, and the run says so.
+- **Results.** The engine's report, events, transcript and proxy log are copied out of the container when it ends. If that copy fails, the container is kept so the results can be recovered, and the run says so. They are kept as written (they can hold the cookies and tokens the tester used, which a replay needs), owner-only; what OmniWarrant shows of them has those credentials masked.
 
 ## Where the images come from
 
