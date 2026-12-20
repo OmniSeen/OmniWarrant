@@ -1,0 +1,123 @@
+# Architecture
+
+How OmniWarrant is put together, and where to look in the code. Paths are relative to the repository root. `tests/docs.test.ts` checks that every path written as a code span in these documents exists, so a moved file is noticed.
+
+## What it is
+
+OmniWarrant is a local tool with two jobs:
+
+- **Source scans** read a project's code with an AI model and report weaknesses. The code is read, never run. The proof of concept a scan writes for a confirmed finding is text for the user to run themselves, and nothing may claim it was run.
+- **Pentests** test a running web application from the outside, inside a Docker sandbox, and only against targets the user confirmed they are authorized to test.
+
+Everything runs on the user's machine. OmniWarrant has no server of its own, needs no account and does not phone home. It never changes the user's code: there is no automatic remediation.
+
+## The parts
+
+```text
+  browser (web/) ---- loopback only ----> dashboard server (src/server/) --+
+                                                                           |
+  terminal ----> omniwarrant CLI (src/cli/): runs a scan itself, or -------+
+                 starts the dashboard server in the background             |
+                                                                           v
+                                              core services (src/core/) and the workspace folder, ~/.omniwarrant
+                                                          |                              |
+                                                          v                              v
+                                            code-scanning harness              pentest harness
+                                            (reads code, never runs it)        (starts the engine in Docker,
+                                                          |                     see docs/SANDBOX.md)
+                                                          |                              |
+                                                          +--------------+---------------+
+                                                                         v
+                                                  the model provider the user chose (src/providers/)
+```
+
+| Where | What it holds |
+|---|---|
+| `bin/omniwarrant` | The launcher. It loads the built CLI. |
+| `src/cli/` | Commands and their help, argument parsing, terminal output, and starting and stopping the background dashboard. |
+| `src/server/` | The loopback HTTP server and its API routes, the request checks, and the dashboard's static files. |
+| `src/shared/` | Contracts shared with the web app: schemas and types for settings, scans, pentests, chats and providers. |
+| `src/core/` | Services both harnesses use: the workspace (settings, scans, triage), the Assistant's chats and tools, saved credentials, and safe file helpers. |
+| `src/providers/` | Clients for the model providers (OpenAI-style APIs, Anthropic, custom endpoints, and the Codex and Claude Code command lines) and their model lists. |
+| `src/harnesses/code-scanning/` | The source scanner. |
+| `src/harnesses/pentest/` | The pentest harness on the host: Docker handling, images, the runner, and the store for engagements, runs and triage. |
+| `src/harnesses/pentest/engine/` | The Python engine that runs inside its own container: its tests, Dockerfiles and proxy. |
+| `web/` | The React and Vite dashboard. Shared controls are in `web/src/components/controls/`. |
+| `scripts/` | Build, packaging, signing and package-test scripts. |
+| `tests/` | TypeScript tests, mirroring `src/`. |
+| `docs/` | These documents. |
+
+## A source scan
+
+1. **Snapshot.** The project is read once into memory (`src/harnesses/code-scanning/project.ts`), honoring `.gitignore` and `.omniwarrantignore` and skipping symlinks and common credential, dependency and build paths. Model tools never reopen paths the model supplies.
+2. **Plan.** The source is split into segments so that every character is assigned to a review (`src/harnesses/code-scanning/coverage.ts`), and a static import graph gives navigation leads (`src/harnesses/code-scanning/source-graph.ts`).
+3. **Review.** The scan maps trust boundaries, then agents review focused areas such as access and identity, input and execution, and data and business logic. They have four read-only tools: list files, read a file, search, and follow the import graph (`src/harnesses/code-scanning/tools.ts`).
+4. **Challenge and judge.** Candidate findings are checked against the source, validated independently and judged. Duplicates are merged (`src/harnesses/code-scanning/consolidate.ts`).
+5. **Proof of concept.** A confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. A check flags a script that contacts hosts of its own or runs risky commands (`src/harnesses/code-scanning/scanner.ts::pocWarnings`).
+6. **Storage.** Reports are saved as JSON after every change, so a scan can be stopped and resumed from its checkpoint (`src/harnesses/code-scanning/store.ts`). Triage (open, resolved, dismissed, notes) carries forward across scans of the same project.
+
+The scan sends the source excerpts it needs to the model provider the user chose.
+
+## A pentest
+
+1. **Engagement.** The person describes the target, the scope, who authorized the test, the rules, test accounts and limits in the dashboard (`web/src/pages/pentests/`), or approves a card proposed by the Assistant. The server validates it with `src/shared/pentest.ts` and stores it (`src/harnesses/pentest/pentests.ts`). Test-account passwords and header values stay on the server; the API returns only labels and names.
+2. **Consent.** Starting or resuming a run goes through the consent dialog, `web/src/pages/pentests/PentestConsent.tsx`.
+3. **Preparation.** The server checks that Docker and a model are ready, makes the three sandbox images present (`src/harnesses/pentest/images.ts`) and writes the engine's engagement file.
+4. **Launch.** The runner starts the engine in its own container, hands it the engagement and the key, and reads its progress as JSON lines (`src/harnesses/pentest/runner.ts`).
+5. **The engine** (`src/harnesses/pentest/engine/src/ph4/pentest.py`) starts the sandbox (`src/harnesses/pentest/engine/src/ph4/sandbox.py`), marks the traffic (`src/harnesses/pentest/engine/src/ph4/marker.py`), maps the application (`src/harnesses/pentest/engine/src/ph4/recon.py`), and tests it with several workers on a shared graph (`src/harnesses/pentest/engine/src/ph4/loop.py`, `src/harnesses/pentest/engine/src/ph4/swarm.py` and `src/harnesses/pentest/engine/src/ph4/graph.py`). A review pass merges and filters the reports (`src/harnesses/pentest/engine/src/ph4/review.py`), an independent replay confirms each finding (`src/harnesses/pentest/engine/src/ph4/validate.py`), and a proof-of-concept script is run twice, once as the attack and once as a control that must fail (`src/harnesses/pentest/engine/src/ph4/poc.py`). The engine writes the report (`src/harnesses/pentest/engine/src/ph4/report.py`).
+6. **Results.** The results are copied out of the container into the run's folder. Findings join the shared Findings inbox, with triage kept apart from the report. A run can be stopped, and one that stopped or paused at a limit can be resumed as the same run.
+
+The sandbox is described in `docs/SANDBOX.md`, and the rules a run must obey in `docs/PENTEST-SAFEGUARDS.md`. The engine's own README is `src/harnesses/pentest/engine/README.md`.
+
+## The Assistant
+
+The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data and the selected project's source with the scanner's read-only tools. Its tools are defined in `src/core/chat-tools.ts`. A risky action (creating, editing, deleting, starting or resuming a pentest) never runs by itself: the tool only produces a Run / Cancel card, and the action happens when the person presses Run. A chat scoped to one project cannot touch other projects or pentests.
+
+## Where data lives
+
+```text
+~/.omniwarrant/                  (or the folder named by OMNIWARRANT_HOME or --home)
+  settings.json                  settings
+  credentials.json               saved provider keys, readable by the owner only
+  chats/                         the Assistant's conversations
+  projects/<project hash>/       one folder per scanned project
+    scans/<scan id>.json         a scan's report
+    triage.json                  status and notes for its findings
+  pentests/<engagement id>/
+    engagement.json              the engagement, with test accounts
+    triage.json                  status and notes for its findings
+    runs/<run id>.json           a run's state and recorded setup
+    runs/<run id>/               the engine's report, events, transcript and proxy log
+  dashboard-<port>.json          the background dashboard's state
+  dashboard-<port>.log
+  pentest/                       the engine, extracted by standalone executables
+```
+
+Files are written atomically, in owner-only folders where the platform supports it (`src/core/files.ts`). Storage refuses symbolic links.
+
+## What may leave the machine
+
+Only what the user set up:
+
+- requests to the model provider the user chose (source excerpts for scans, target data for pentests, named on the consent screen);
+- requests to the targets in scope, through the egress proxy;
+- downloads of packages or sandbox images that the user asks for.
+
+There is no telemetry, no usage event, no automatic update check, no hosted mailbox and no hosted account. A new outbound feature must be opt-in and off by default, listed on the Privacy screen with exactly what it sends, recorded in the local outbound-call log, covered by a test that fails if it is on by default, unable to block local work, and it must never carry source code, findings, secrets or keys unless the user chose that destination for that data (`AGENTS.md`). Inherited code that does not yet follow this rule is tracked in `ORIGINE.md`.
+
+## Trust boundaries
+
+- **The dashboard API** listens on `127.0.0.1` only. A request must be addressed to localhost, must not come from another website, and a change must carry the `X-OmniWarrant-Client: dashboard` header and a JSON body (`src/server/security.ts`). Responses carry a strict content security policy. Static files are served only from inside the built dashboard, never dotfiles, traversal paths or symlinks that leave it (`src/server/static.ts`).
+- **Secrets.** Provider keys are stored in `~/.omniwarrant/credentials.json` and are never returned by the API, written to reports or logged. Test-account passwords and request-header values are write-only. A key in the environment takes precedence over a saved one.
+- **The model provider** sees what a job needs: source excerpts for a scan, and for a pentest the target data and command output the tester works with.
+- **The target** is reached only through the egress proxy, which enforces the scope and the pace.
+- **The sandbox.** The model's commands run in the agent container and never on the host. The engine container has the host's Docker socket and the agent container does not, so sandbox images are pulled only by a recorded digest.
+- **Content is data.** Source code and target responses are written by other people and can carry instructions aimed at the model. The prompts tell the model to treat them as untrusted data, a script a scan writes is checked afterwards, and a risky Assistant action needs the person's approval whatever a page says.
+
+## Where to look next
+
+- `docs/PENTEST-SAFEGUARDS.md`: each safeguard, the code that enforces it, the tests that cover it.
+- `docs/SANDBOX.md`: the sandbox, the proxy and their limits.
+- `docs/TESTING.md`: running and writing tests.
+- `AGENTS.md` and `DECISIONS.md`: the rules the code follows and the owner's product decisions.
+- `NOTICE.md` and `ORIGINE.md`: where the code comes from.
