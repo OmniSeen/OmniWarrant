@@ -21,12 +21,36 @@ Components bundled by OpenHack keep their own licenses. They are listed in [THIR
 
 ## Other sources
 
-Material taken from another project is listed here with its origin, version and license, in the same commit that adds it. For ARTEX and Norma, the versions and commits are in [ORIGINE.md](ORIGINE.md).
+Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); nothing has been taken from Norma yet.
 
-| In this repository | From | License | What was taken |
-|---|---|---|---|
-| `.github/workflows/release.yml`, `.github/dependabot.yml` | ARTEX v0.7.2, `.github/workflows/release.yml` and `.github/dependabot.yml` | AGPL-3.0 | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog) and the weekly Dependabot entries for actions and Docker with their commit prefixes and the rule that keeps the Python base image on its line. Rewritten for Bun and for OmniWarrant's own signing; no file was copied as it was. |
-| `scripts/release/changelog.ts` | ARTEX v0.7.2, `scripts/extract-changelog-section.sh` | AGPL-3.0 | The behavior of the extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty), rewritten in TypeScript. |
+### The API playbook (ARTEX, reverse-skill)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/assets/api_security.md` |
+| Taken from | ARTEX, `skills/api-security/SKILL.md`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| Which adapts | the `api-security` playbook of reverse-skill, https://github.com/zhaoxuya520/reverse-skill, MIT License (ARTEX credits it in that file) |
+| What was taken | The ten phases and the checks inside each of them. The text was rewritten for OmniWarrant, and some sentences stay close to the original. Removed because the sandbox does not have them: kiterunner, Burp Autorize, AuthMatrix, `diff_identity`, and the tools that file lists only as references (Vespasian, Entropy, Escape DAST, FireTail, api.sh). Added: the traffic marker, the scope, the limits of OmniWarrant's rules of engagement, and notes on how this sandbox's proxy and command guard behave. No scanner is named. |
+
+The permission notice of the MIT License, which reverse-skill is published under, applies to what came from it:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The copyright line of reverse-skill is the one in its own LICENSE file. This repository does not hold a copy of that file, so the line is not reproduced here: add it before publishing.
+
+### The release workflow, the Dependabot entries and the changelog extractor (ARTEX)
+
+| | |
+|---|---|
+| Files here | `.github/workflows/release.yml`, `.github/dependabot.yml`, `scripts/release/changelog.ts` |
+| Taken from | ARTEX, `.github/workflows/release.yml`, `.github/dependabot.yml` and `scripts/extract-changelog-section.sh`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog), the weekly Dependabot entries for actions and Docker with their commit prefixes, and the rule that keeps the Python base image on its line. The behavior of the changelog extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty). Rewritten for Bun and for OmniWarrant's own signing, the extractor in TypeScript instead of shell; no file was copied as it was. |
 
 ## Trademarks
 
