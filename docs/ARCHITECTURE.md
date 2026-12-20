@@ -61,7 +61,7 @@ The scan sends the source excerpts it needs to the model provider the user chose
 ## A pentest
 
 1. **Engagement.** The person describes the target, the scope, who authorized the test, the rules, test accounts and limits in the dashboard (`web/src/pages/pentests/`), or approves a card proposed by the Assistant. The server validates it with `src/shared/pentest.ts` and stores it (`src/harnesses/pentest/pentests.ts`). Test-account passwords and header values stay on the server; the API returns only labels and names.
-2. **Consent.** Starting or resuming a run goes through the consent dialog, `web/src/pages/pentests/PentestConsent.tsx`.
+2. **Consent.** Starting or resuming a run goes through the consent dialog, `web/src/pages/pentests/PentestConsent.tsx`, whether the person starts it from a page of the dashboard or from an Assistant's card.
 3. **Preparation.** The server checks that Docker and a model are ready, makes the three sandbox images present (`src/harnesses/pentest/images.ts`) and writes the engine's engagement file.
 4. **Launch.** The runner starts the engine in its own container, hands it the engagement and the key, and reads its progress as JSON lines (`src/harnesses/pentest/runner.ts`).
 5. **The engine** (`src/harnesses/pentest/engine/src/ph4/pentest.py`) starts the sandbox (`src/harnesses/pentest/engine/src/ph4/sandbox.py`), marks the traffic (`src/harnesses/pentest/engine/src/ph4/marker.py`), maps the application (`src/harnesses/pentest/engine/src/ph4/recon.py`), and tests it with several workers on a shared graph (`src/harnesses/pentest/engine/src/ph4/loop.py`, `src/harnesses/pentest/engine/src/ph4/swarm.py` and `src/harnesses/pentest/engine/src/ph4/graph.py`). A review pass merges and filters the reports (`src/harnesses/pentest/engine/src/ph4/review.py`), an independent replay confirms each finding (`src/harnesses/pentest/engine/src/ph4/validate.py`), and a proof-of-concept script is run twice, once as the attack and once as a control that must fail (`src/harnesses/pentest/engine/src/ph4/poc.py`). The engine writes the report (`src/harnesses/pentest/engine/src/ph4/report.py`).
@@ -71,7 +71,7 @@ The sandbox is described in `docs/SANDBOX.md`, and the rules a run must obey in 
 
 ## The Assistant
 
-The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data and the selected project's source with the scanner's read-only tools. Its tools are defined in `src/core/chat-tools.ts`. A risky action (creating, editing, deleting, starting or resuming a pentest) never runs by itself: the tool only produces a Run / Cancel card, and the action happens when the person presses Run. A chat scoped to one project cannot touch other projects or pentests.
+The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data and the selected project's source with the scanner's read-only tools. Its tools are defined in `src/core/chat-tools.ts`. A risky action (creating, editing, deleting, starting or resuming a pentest) never runs by itself: the tool only produces a card, and the action happens when the person answers it. A card that creates a pentest, starts or resumes a run, or moves a pentest's target, scope or authorizer opens the consent dialog first, and the server refuses it without the dialog's answer or once it has expired (`src/core/chat-consent.ts`). A chat scoped to one project cannot touch other projects or pentests.
 
 ## Where data lives
 

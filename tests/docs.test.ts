@@ -325,6 +325,20 @@ describe("docs/PENTEST-SAFEGUARDS.md", () => {
   }
   const isTestPath = (path: string) => /(^|\/)tests?\//.test(path) || /\.test\.ts$/.test(path) || /(^|\/)test_[^/]+\.py$/.test(path);
   const pairs = (text: string) => references(text, "docs/PENTEST-SAFEGUARDS.md").filter(reference => reference.name !== undefined);
+  /** What one safeguard's "Enforced in" and "Tests" lists cite, as `path::name` references. */
+  function cited(safeguard: string): { enforcing: Reference[]; covering: Reference[] } {
+    const [enforced = "", tests = ""] = (documented().get(safeguard) ?? "").split("**Tests**");
+    return { enforcing: pairs(enforced.split("**Enforced in**")[1] ?? ""), covering: pairs(tests) };
+  }
+  /** Every page of the dashboard that opens the consent dialog (`<PentestConsentDialog`), as a repository path. */
+  function pagesOpeningTheConsentDialog(): string[] {
+    const found: string[] = [];
+    for (const file of new Bun.Glob("web/src/**/*.tsx").scanSync({ cwd: ROOT })) {
+      const path = file.replace(/\\/g, "/");
+      if (/<PentestConsentDialog\b/.test(read(path))) found.push(path);
+    }
+    return found.sort();
+  }
 
   test("AGENTS.md lists the safeguards this document is built on", () => {
     expect(agentsSafeguards().length).toBeGreaterThanOrEqual(7);
@@ -345,6 +359,23 @@ describe("docs/PENTEST-SAFEGUARDS.md", () => {
       if (enforcing.some(reference => isTestPath(reference.path))) problems.push(`${name}: a test is listed under "Enforced in"`);
     }
     expect(problems).toEqual([]);
+  });
+
+  test("lists every page that opens the consent dialog, the Assistant's cards included, and only those", () => {
+    const listed = cited("Consent screens").enforcing
+      .filter(reference => reference.name === "PentestConsentDialog" && reference.path !== "web/src/pages/pentests/PentestConsent.tsx")
+      .map(reference => reference.path).sort();
+    const opening = pagesOpeningTheConsentDialog();
+    // The Assistant's card is one of the ways to start or resume a run: it must be found, and then it must be documented.
+    expect(opening).toContain("web/src/pages/HomePage.tsx");
+    expect(listed).toEqual(opening);
+  });
+
+  test("names the code that makes the Assistant's cards pass the consent dialog, and the tests that cover it", () => {
+    const { enforcing, covering } = cited("Consent screens");
+    const missing = (references: Reference[], paths: string[]) => paths.filter(path => !references.some(reference => reference.path === path));
+    expect(missing(enforcing, ["src/core/chat-consent.ts", "src/core/chats.ts", "src/core/chat-tools.ts", "web/src/pages/HomePage.tsx"])).toEqual([]);
+    expect(missing(covering, ["tests/chat-consent.test.ts", "tests/chat-consent-cards.test.ts"])).toEqual([]);
   });
 
   test("writes the traffic marker header as the code does", () => {
