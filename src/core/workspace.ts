@@ -26,9 +26,7 @@ import { LocalPentests, type PentestModel, type PentestsOptions } from "../harne
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
-
-/** Settings an earlier build saved and this one no longer has. They are dropped without a warning: nothing is wrong with the file. */
-const RETIRED_SETTINGS: ReadonlySet<string> = new Set(["telemetry"]);
+import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
 
 export interface WorkspaceOptions {
   home?: string;
@@ -56,6 +54,21 @@ export class LocalWorkspace {
   readonly outbound: Outbound;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
+
+  private dataReady?: Promise<MigrationReport>;
+  /**
+   * Brings the data folder to the layout this build reads (src/core/migrations.ts), once per process, before anything
+   * else reads it. It keeps a .bak copy of every file it rewrites, and refuses, with DataTooNewError, a folder that a
+   * newer OmniWarrant wrote. The command line and the dashboard call it before they start.
+   */
+  prepareData(): Promise<MigrationReport> {
+    this.dataReady ??= migrateData(this.home).then(report => {
+      // Only names of files are printed, never what is in them.
+      if (report.skipped.length) console.error(`OmniWarrant left ${report.skipped.length} data ${report.skipped.length === 1 ? "file" : "files"} as ${report.skipped.length === 1 ? "it was" : "they were"} while updating the data folder: ${report.skipped.slice(0, 5).map(item => `${item.path} (${item.reason})`).join(", ")}${report.skipped.length > 5 ? ", …" : ""}.`);
+      return report;
+    });
+    return this.dataReady;
+  }
 
   private readonly chats: LocalChats;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
@@ -261,6 +274,8 @@ export class LocalWorkspace {
     const reasoning = reasoningEfforts.find(value => value === process.env.OPENAI_REASONING_EFFORT);
     if (!persisted || typeof persisted !== "object" || Array.isArray(persisted)) throw new Error(invalidSettings(this.home));
     const raw: Record<string, unknown> = {...persisted};
+    // The file's own data version is not a setting: it is read by the data migrations (src/core/migrations.ts).
+    delete raw.schemaVersion;
     // An early build had one custom endpoint: a `custom` block, provider `custom`, and its model under `custom`.
     const legacyCustom = raw.custom as { name?: string; baseUrl?: string; api?: string; auth?: string; header?: string } | undefined;
     delete raw.custom;
@@ -346,7 +361,7 @@ export class LocalWorkspace {
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
       if (valid.strictOffline !== undefined || switched) this.modelCache.clear();
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
-      await atomicJson(join(this.home, "settings.json"), {...settings, reasoning: settings.reasoning ?? null}, { durable: true });
+      await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
       return this.settingsView(settings);
     } finally { await release(); }
   }
@@ -354,7 +369,7 @@ export class LocalWorkspace {
     const credentials = await readCredentials(this.home);
     const effective = effectiveCredentials(credentials);
     const apiKeyConfigured = (settings.provider === "openai" || settings.provider === "anthropic" || settings.provider === "morph") && !!effective[settings.provider];
-    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? [])};
+    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home)};
   }
   /**
    * Checks a key before it is saved by listing the provider's models with it.

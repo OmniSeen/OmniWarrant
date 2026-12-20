@@ -2,6 +2,7 @@ import { z } from "zod";
 import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type ProviderStatus } from "./providers";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
+import type { DataVersionView } from "./data";
 export type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
 
 const modelSchema = z.string().trim().min(1).max(200);
@@ -50,7 +51,7 @@ export const settingsSchema = z.object({
   }).strict().optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
-export interface SettingsView extends Settings { home: string; apiKeyConfigured: boolean; providers: ProviderStatus[] }
+export interface SettingsView extends Settings { home: string; apiKeyConfigured: boolean; providers: ProviderStatus[]; /** The format of the files in `home`. */ data?: DataVersionView }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
 export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
