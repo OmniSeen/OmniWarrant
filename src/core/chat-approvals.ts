@@ -5,6 +5,7 @@ import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { customRef, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
+import type { CardConsent } from "./chat-consent";
 import {
   asProvider, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside,
   type ChatActions, type ChatScope, type PreparedAction,
@@ -90,9 +91,9 @@ export async function prepareCard(actions: ChatActions, name: string, args: Reco
   return reads.any ? { ...prepared, detail: [...prepared.detail, untrustedWarning(reads)] } : prepared;
 }
 
-/** Runs the action of a card the person approved. */
-export async function performCard(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }): Promise<{ result: string; link?: string }> {
-  return approvalTools.has(action.tool) ? performApproval(actions, action) : performAction(actions, action);
+/** Runs the action of a card the person approved. `consent` is the consent dialog's answer, for the pentest cards that need it. */
+export async function performCard(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
+  return approvalTools.has(action.tool) ? performApproval(actions, action) : performAction(actions, action, consent);
 }
 
 function prepareApproval(actions: ChatActions, name: string, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {

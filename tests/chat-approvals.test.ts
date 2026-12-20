@@ -639,9 +639,14 @@ test("the pentest cards get the same warning after an outside read, and are othe
   const h = await harness();
   const clean = await h.ask("Pentest my shop, I own it", [["create_pentest", pentest]]);
   const warning = "This answer read findings, which can hold text written by someone else. Run this only if it is what you asked for.";
-  expect(h.cards(clean)[0]!.detail.at(-1)).toBe("By running this you confirm you are permitted to test this target.");
+  const own = h.cards(clean)[0]!;
+  expect(own.detail).not.toContain(warning);
   const read = await h.ask("Look at findings, then pentest my shop", [findingsList, ["create_pentest", pentest]], clean.id);
-  expect(h.cards(read)[1]!.detail.slice(-2)).toEqual(["By running this you confirm you are permitted to test this target.", warning]);
+  const after = h.cards(read)[1]!;
+  // Same card, plus the warning at the end; what it asks of the person (consent, expiry) is untouched.
+  expect(after.detail).toEqual([...own.detail, warning]);
+  expect(after.consent).toEqual(own.consent);
+  expect(after.expiresAt).toBeDefined();
 });
 
 test("the Assistant is told which of its tools wait for Run", async () => {
