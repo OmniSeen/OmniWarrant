@@ -1,0 +1,111 @@
+import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundReason, type OutboundTotal, type ProviderHosts } from "./outbound";
+
+/**
+ * What the Privacy screen shows: every way OmniWarrant can reach outside this machine, in one line each, and the record of
+ * the connections it has made. Pure functions, so the dashboard's wording and defaults are tested without a screen.
+ */
+
+/** Whether a way of reaching outside happens when you use a feature, is switched on, is off until you ask, or never happens. */
+export type ChannelState = "used" | "on" | "off" | "never";
+
+export interface PrivacyChannel {
+  id: "model" | "model-lists" | "updates" | "sandbox" | "targets" | "account";
+  title: string;
+  /** One line: where it goes and what it carries. */
+  line: string;
+  /** What it does not carry, or what it does not cover. */
+  note: string;
+  state: ChannelState;
+  stateLabel: string;
+  /** The setting that switches it, when there is one. */
+  setting?: "updateCheck";
+  /** The codes of the record that belong to it. */
+  reasons: OutboundReason[];
+}
+
+export interface ChannelInput {
+  /** The chosen model provider: the default one in Settings. */
+  provider: ProviderHosts;
+  /** Automatic update checks are on: the setting is on and OMNIWARRANT_NO_UPDATE_CHECK does not switch them off. */
+  updateCheck: boolean;
+  /** This copy knows where releases are published and which key signs them; without both it never asks anyone. */
+  updatesConfigured: boolean;
+}
+
+/** What the model line says in setup, before a provider has been chosen. */
+export const CHOOSE_PROVIDER_LINE = "Source excerpts for scans, and target data for pentests, go to the model provider you choose in the next step, and nowhere else.";
+
+/** Every way OmniWarrant may reach outside this machine, with what each one is now. Nothing here is on unless the person turned it on. */
+export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
+  const { provider } = input;
+  const where = provider.cli ? `${provider.label}, a command line that connects to its own service` : provider.hosts[0] ? `${provider.label} (${provider.hosts[0]})` : "the model provider you set up";
+  const updates: PrivacyChannel = !input.updatesConfigured
+    ? { id: "updates", title: "Updates", line: "This copy has no update source or signing key yet, so it never asks anyone about updates.", note: "Nothing about you or your work is ever sent.", state: "never", stateLabel: "Never", reasons: ["update-check", "update-download"] }
+    : input.updateCheck
+      ? { id: "updates", title: "Updates", line: "Asks the release repository for the newest version when you press Check for updates, and a few times a day because you turned automatic checks on.", note: "Nothing about you or your work is sent. A download is installed only if its signature is valid.", state: "on", stateLabel: "Automatic", setting: "updateCheck", reasons: ["update-check", "update-download"] }
+      : { id: "updates", title: "Updates", line: "Asks the release repository for the newest version only when you press Check for updates.", note: "Nothing about you or your work is sent. Automatic checks are off until you turn them on.", state: "off", stateLabel: "Only when you ask", setting: "updateCheck", reasons: ["update-check", "update-download"] };
+  return [
+    { id: "model", title: "AI model provider", line: `Source excerpts for scans, and target data for pentests, go to ${where}.`, note: "Nowhere else, and your API key goes only to the provider it belongs to.", state: "used", stateLabel: "When you scan or pentest", reasons: ["model", "pentest-model"] },
+    { id: "model-lists", title: "Model lists and key checks", line: "Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list.", note: "No source code, finding or target data is sent.", state: "used", stateLabel: "When you open Settings or save a key", reasons: ["model-list", "key-check"] },
+    updates,
+    { id: "sandbox", title: "Pentest sandbox images", line: "Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line.", note: "Nothing of yours is sent.", state: "used", stateLabel: "Once, before your first pentest", reasons: ["image-pull", "image-build"] },
+    { id: "targets", title: "Pentest traffic", line: "The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log.", note: "Strict offline mode does not block them: they are the test itself.", state: "used", stateLabel: "When you run a pentest", reasons: [] },
+    { id: "account", title: "Account and telemetry", line: "OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it.", note: "There is nothing to turn off.", state: "never", stateLabel: "Never", reasons: [] },
+  ];
+}
+
+/** The record as the Privacy screen shows it. */
+export interface PrivacyView {
+  /** Strict offline mode: only the chosen model provider may be reached. Off until the person turns it on. */
+  strictOffline: boolean;
+  /** The chosen model provider, and the hosts strict offline mode lets OmniWarrant reach for it. */
+  provider: ProviderHosts;
+  /** The file the record is kept in, on this machine. */
+  logPath: string;
+  channels: PrivacyChannel[];
+  /** One row per destination and reason, newest first. */
+  totals: OutboundTotal[];
+  /** The newest connections, newest first. */
+  recent: OutboundEntry[];
+  /** Older connections were dropped to keep the file small. */
+  trimmed: boolean;
+  /** Why the record could not be read, when it could not. */
+  problem?: string;
+}
+export interface PrivacyResponse { privacy: PrivacyView }
+
+/** One line of the table of connections, as text. */
+export interface ConnectionRow {
+  key: string;
+  destination: string;
+  /** The destination is this machine: nothing left it. */
+  local: boolean;
+  why: string;
+  who: string;
+  calls: number;
+  failed: number;
+  refused: number;
+  /** Sizes of bodies; a dash when OmniWarrant does not see this traffic. */
+  sent: string;
+  received: string;
+  /** When the newest one started (ISO 8601). */
+  last: string;
+}
+
+export function connectionRows(totals: readonly OutboundTotal[]): ConnectionRow[] {
+  const size = (bytes: number | undefined) => bytes === undefined ? "—" : formatBytes(bytes);
+  return totals.map(total => ({
+    key: `${total.host}|${total.reason}|${total.via}`, destination: total.host, local: total.local, why: reasonLabel(total.reason), who: viaLabels[total.via],
+    calls: total.calls, failed: total.failed, refused: total.refused, sent: size(total.sent), received: size(total.received), last: total.last,
+  }));
+}
+
+/** How a connection ended, in words. */
+export function outcomeLabel(entry: Pick<OutboundEntry, "outcome" | "status">): string {
+  switch (entry.outcome) {
+    case "done": return entry.status ? `Answered (${entry.status})` : "Answered";
+    case "failed": return entry.status ? `Failed (${entry.status})` : "Failed";
+    case "refused": return "Refused by strict offline mode";
+    case "started": return "Handed over";
+  }
+}

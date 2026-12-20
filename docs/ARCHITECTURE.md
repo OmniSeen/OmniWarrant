@@ -79,6 +79,7 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
 ~/.omniwarrant/                  (or the folder named by OMNIWARRANT_HOME or --home)
   settings.json                  settings
   credentials.json               saved provider keys, readable by the owner only
+  outbound.jsonl                 the record of connections made out of this machine: host, reason, time, sizes
   chats/                         the Assistant's conversations
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
@@ -102,6 +103,8 @@ Only what the user set up:
 - requests to the model provider the user chose (source excerpts for scans, target data for pentests, named on the consent screen);
 - requests to the targets in scope, through the egress proxy;
 - downloads of packages or sandbox images that the user asks for.
+
+Every connection OmniWarrant makes itself goes through one gate, `src/core/outbound.ts`. It writes one line to `outbound.jsonl` with the host, why, when and the size of the bodies, never a path, a header, a key or any content, and, when strict offline mode is on, refuses every host but the chosen model provider's. A program OmniWarrant starts and that connects by itself (the Codex and Claude Code command lines, the pentest engine, Docker) cannot be measured, so the gate checks the rule and records that the work was handed over. Strict offline mode does not block the requests a pentest sends to its targets: they are the test, and the egress proxy keeps them in scope. Settings, under Privacy (`web/src/pages/PrivacyTab.tsx`), lists every way out and shows the record, and the first-run setup shows the same list before anything else (`web/src/components/OnboardingPrivacy.tsx`). `tests/outbound-inventory.test.ts` lists every place the TypeScript code can reach the network and every outside host written into it, and `src/harnesses/pentest/engine/tests/test_network_inventory.py` does the same for the engine, so a connection added outside the gate is noticed.
 
 There is no telemetry, no usage event, no automatic update check, no hosted mailbox and no hosted account. A new outbound feature must be opt-in and off by default, listed on the Privacy screen with exactly what it sends, recorded in the local outbound-call log, covered by a test that fails if it is on by default, unable to block local work, and it must never carry source code, findings, secrets or keys unless the user chose that destination for that data (`AGENTS.md`). Inherited code that does not yet follow this rule is tracked in `ORIGINE.md`.
 

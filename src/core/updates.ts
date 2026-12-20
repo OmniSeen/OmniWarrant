@@ -9,6 +9,8 @@ import { standalone as builtStandalone } from "../server/embedded";
 import { version as builtVersion } from "../../package.json";
 import type { UpdateView } from "../shared/updates";
 import { RELEASE_KEYS, RELEASE_REPOSITORY, releaseSource, type ReleaseSource } from "../shared/identity";
+import { hostnameOf, isOutboundRefusal } from "../shared/outbound";
+import type { Fetcher, Outbound } from "./outbound";
 
 const NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "BUN-LICENSE.md", "FONT-LICENSE.txt", "DEPENDENCY-LICENSES.txt"] as const;
 // Where releases come from and which keys sign them are in src/shared/identity.ts, empty until the owner publishes
@@ -32,6 +34,11 @@ export const keyFingerprint = (key: string) => createHash("sha256").update(Buffe
  */
 export const automaticChecksOn = (setting: boolean | undefined, env: NodeJS.ProcessEnv = process.env): boolean =>
   env.OMNIWARRANT_NO_UPDATE_CHECK !== "1" && setting === true;
+
+/** Whether this build knows where releases are published and holds a key that signs them. Without both it never asks anyone. */
+export function updatesConfigured(repository: string | undefined = RELEASE_REPOSITORY, keys: readonly string[] = RELEASE_KEYS): boolean {
+  try { return !!releaseSource(repository) && keys.some(isReleaseKey); } catch { return false; }
+}
 
 /** True when one of the keys signed this archive name and digest. */
 export function signedByOmniWarrant(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
@@ -73,7 +80,9 @@ export interface UpdaterOptions {
   standalone?: boolean;
   execPath?: string;
   target?: string;
-  fetch?: typeof fetch;
+  fetch?: Fetcher;
+  /** Records every connection this makes (the update check and the downloads), and refuses them while strict offline mode is on. */
+  outbound?: Outbound;
   /** The GitHub repository releases come from ("owner/name"). Without one this copy never asks anyone about updates. */
   repository?: string;
   /** The public keys a release may be signed with. Without any, nothing is checked or installed. */
@@ -90,7 +99,8 @@ export class Updater {
   private readonly standalone: boolean;
   private readonly execPath: string;
   private readonly target?: string;
-  private readonly fetcher: typeof fetch;
+  private readonly fetcher: Fetcher;
+  private readonly outbound?: Outbound;
   private readonly source?: ReleaseSource;
   private readonly keys: readonly string[];
   private readonly automatic: () => Promise<boolean>;
@@ -102,6 +112,8 @@ export class Updater {
   private state: UpdateView["state"] = "idle";
   private progress?: number;
   private error?: string;
+  /** Why the last attempt to reach the release repository was refused by strict offline mode, if it was. */
+  private refused?: string;
 
   constructor(options: UpdaterOptions) {
     this.home = options.home;
@@ -109,7 +121,9 @@ export class Updater {
     this.standalone = options.standalone ?? builtStandalone;
     this.execPath = options.execPath ?? process.execPath;
     this.target = "target" in options ? options.target : releaseTarget();
-    this.fetcher = options.fetch ?? fetch;
+    // Looked up at each call, so the runtime's fetch is the one in place when a request is made.
+    this.fetcher = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
+    this.outbound = options.outbound;
     this.source = releaseSource("repository" in options ? options.repository : RELEASE_REPOSITORY);
     // A key that is not a real Ed25519 public key can verify nothing, so it does not count.
     this.keys = (options.keys ?? RELEASE_KEYS).filter(isReleaseKey);
@@ -118,6 +132,11 @@ export class Updater {
   }
 
   private get cachePath(): string { return join(this.home, "updates.json"); }
+
+  /** The fetch for one kind of connection: recorded, and refused in strict offline mode, when there is a record to write to. */
+  private request(reason: "update-check" | "update-download"): Fetcher {
+    return this.outbound ? this.outbound.fetch(reason, this.fetcher) : this.fetcher;
+  }
 
   /** Whether this copy knows both where releases are published and a key that signs them. Without both it stays silent. */
   get configured(): boolean { return !!this.source && this.keys.length > 0; }
@@ -144,7 +163,7 @@ export class Updater {
     if (!source || !this.configured) return Promise.resolve(false);
     this.checking ??= (async () => {
       try {
-        const response = await this.fetcher(source.latestUrl, {
+        const response = await this.request("update-check")(source.latestUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "omniwarrant-updater" },
           signal: AbortSignal.timeout(8000),
         });
@@ -154,12 +173,15 @@ export class Updater {
         if (!stable.test(tag)) throw new Error("not a stable release");
         this.latest = tag;
         this.checkedAt = new Date().toISOString();
+        this.refused = undefined;
         if (!this.busy) this.error = undefined;
         await privateDirectory(this.home);
         await atomicJson(this.cachePath, { checkedAt: this.checkedAt, latest: this.latest, repository: source.repository });
         return true;
-      } catch {
-        if (!this.busy && this.state !== "failed") this.error = "Could not check for updates. Check your connection and try again.";
+      } catch (error) {
+        // Strict offline mode is not a connection problem: say what it is and how to change it.
+        this.refused = isOutboundRefusal(error) ? error.message : undefined;
+        if (!this.busy && this.state !== "failed") this.error = this.refused ?? "Could not check for updates. Check your connection and try again.";
         return false;
       } finally { this.checking = undefined; }
     })();
@@ -185,7 +207,10 @@ export class Updater {
     // If the setting cannot be read, the answer is no.
     const automatic = await this.automatic().catch(() => false);
     const due = !this.checkedAt || Date.now() - Date.parse(this.checkedAt) > CHECK_EVERY_MS;
-    if (this.configured && !this.busy && (options.check || (automatic && due))) await this.check();
+    // A check the person asks for always runs, and is refused with the reason when strict offline mode is on. An automatic one
+    // does not even try then, so the record is not filled with refusals.
+    const allowed = !this.outbound || !this.source || await this.outbound.permits({ host: hostnameOf(this.source.latestUrl) ?? "", via: "app" });
+    if (this.configured && !this.busy && (options.check || (automatic && due && allowed))) await this.check();
     const installable = await this.installable();
     return {
       current: this.current,
@@ -221,7 +246,7 @@ export class Updater {
       if (!installable.ok) throw new Error(installable.reason);
       const { source } = installable;
       await this.load();
-      if (!(await this.check())) throw new Error("Could not reach GitHub (network).");
+      if (!(await this.check())) throw new Error(this.refused ?? "Could not reach GitHub (network).");
       const latest = this.latest;
       if (!latest || !newer(latest, this.current)) throw new Error("OmniWarrant is already up to date.");
       const executable = await realpath(this.execPath);
@@ -231,14 +256,14 @@ export class Updater {
       const name = `omniwarrant-${latest}-${this.target}`;
       const archive = join(work, "archive.tar.gz");
       const actual = await this.download(`${source.downloadBase}/v${latest}/${name}.tar.gz`, archive);
-      const listed = await this.fetcher(`${source.downloadBase}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
+      const listed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
       if (!listed.ok) { await listed.body?.cancel(); throw new Error("Could not download the release checksum."); }
       const expected = /^([0-9a-f]{64})\s+(\S+)\s*$/.exec(await small(listed, 4096));
       if (!expected || expected[2] !== `${name}.tar.gz`) throw new Error("The release checksum file is not valid.");
       if (expected[1] !== actual) throw new Error("The download did not match its published checksum.");
       // The checksum sits beside the download, so it only catches a damaged file. The signature is what
       // says OmniWarrant published it.
-      const signed = await this.fetcher(`${source.downloadBase}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
+      const signed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
       if (!signed.ok) { await signed.body?.cancel(); throw new Error("This release has no OmniWarrant signature, so it was not installed."); }
       if (!signedByOmniWarrant(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
       this.state = "installing"; this.progress = undefined;
@@ -258,7 +283,7 @@ export class Updater {
       this.state = this.afterInstall ? "restarting" : "installed";
     } catch (error) {
       this.state = "failed"; this.progress = undefined;
-      this.error = error instanceof Error && !/fetch|ECONN|ENOTFOUND|timed? ?out|abort|socket|network/i.test(error.message) ? error.message : "The download failed. Check your connection and try again.";
+      this.error = error instanceof Error && (isOutboundRefusal(error) || !/fetch|ECONN|ENOTFOUND|timed? ?out|abort|socket|network/i.test(error.message)) ? error.message : "The download failed. Check your connection and try again.";
       throw new Error(this.error);
     } finally {
       if (work) await rm(work, { recursive: true, force: true }).catch(() => {});
@@ -269,7 +294,7 @@ export class Updater {
 
   /** Streams a release file to disk and returns its SHA-256. */
   private async download(url: string, destination: string): Promise<string> {
-    const response = await this.fetcher(url, { signal: AbortSignal.timeout(15 * 60_000) });
+    const response = await this.request("update-download")(url, { signal: AbortSignal.timeout(15 * 60_000) });
     if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error("Could not download this release for your system."); }
     const total = Number(response.headers.get("content-length")) || 0;
     if (total > MAX_ARCHIVE_BYTES) { await response.body.cancel(); throw new Error("The release download is larger than expected."); }

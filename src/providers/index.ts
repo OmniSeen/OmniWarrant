@@ -1,9 +1,11 @@
 import { credentialVariables, effectiveCredentials, type ApiCredentials } from "../core/credentials";
+import type { Outbound } from "../core/outbound";
 import { OpenAIClient, type AgentClient } from "../harnesses/code-scanning/openai";
 import type { Settings } from "../shared/contracts";
 import { MORPH_BASE_URL, customKeyName, customRef, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { AnthropicClient } from "./anthropic";
 import { ChatCompletionsClient, endpointRequest } from "./chat-completions";
+import { runCli } from "./cli-process";
 import { ClaudeCodeClient, CodexClient, probeSubscriptionLogin } from "./subscription";
 
 export function defaultModel(provider: ProviderId): string {
@@ -13,27 +15,33 @@ export function defaultModel(provider: ProviderId): string {
   return providerDefinitions[provider].defaultModel;
 }
 
-export function createClient(settings: Settings, saved: ApiCredentials = {}): AgentClient {
+/**
+ * The client a scan or the Assistant talks to its provider with. With `outbound`, every request it makes is recorded and checked
+ * against strict offline mode; the Codex and Claude Code command lines are recorded as handed over, since they connect by themselves.
+ */
+export function createClient(settings: Settings, saved: ApiCredentials = {}, outbound?: Outbound): AgentClient {
   const credentials = effectiveCredentials(saved);
+  const request = outbound?.fetch("model");
+  const cli = outbound ? { runner: outbound.cliRunner("model", runCli) } : {};
   switch (settings.provider) {
-    case "openai": return new OpenAIClient(credentials.openai ?? "", settings.model, undefined, undefined, settings.reasoning);
-    case "anthropic": return new AnthropicClient(credentials.anthropic ?? "", settings.model, undefined, settings.reasoning);
+    case "openai": return new OpenAIClient(credentials.openai ?? "", settings.model, undefined, request, settings.reasoning);
+    case "anthropic": return new AnthropicClient(credentials.anthropic ?? "", settings.model, request, settings.reasoning);
     case "morph": {
       if (!credentials.morph) throw new Error("Connect a Morph API key in Settings or set MORPH_API_KEY.");
-      return new ChatCompletionsClient(credentials.morph, settings.model, MORPH_BASE_URL, "Morph");
+      return new ChatCompletionsClient(credentials.morph, settings.model, MORPH_BASE_URL, "Morph", request);
     }
-    case "codex": return new CodexClient(settings.model, settings.reasoning);
-    case "claude-code": return new ClaudeCodeClient(settings.model, settings.reasoning);
+    case "codex": return new CodexClient(settings.model, settings.reasoning, cli);
+    case "claude-code": return new ClaudeCodeClient(settings.model, settings.reasoning, cli);
     default: {
       if (!isCustomRef(settings.provider)) throw new Error("Unknown provider.");
       const endpoint = (settings.customEndpoints ?? []).find(e => e.id === customRefId(settings.provider));
       if (!endpoint) throw new Error("Set up the custom endpoint in Settings.");
       const key = endpoint.auth === "none" ? "unused" : credentials[customKeyName(endpoint.id)] ?? "";
       if (!key) throw new Error(`Add the API key for ${endpoint.name} in Settings.`);
-      const request = endpointRequest(endpoint);
+      const send = endpointRequest(endpoint, request);
       return endpoint.api === "responses"
-        ? new OpenAIClient(key, settings.model, endpoint.baseUrl.replace(/\/$/, ""), request, settings.reasoning, endpoint.name)
-        : new ChatCompletionsClient(key, settings.model, endpoint.baseUrl, endpoint.name, request);
+        ? new OpenAIClient(key, settings.model, endpoint.baseUrl.replace(/\/$/, ""), send, settings.reasoning, endpoint.name)
+        : new ChatCompletionsClient(key, settings.model, endpoint.baseUrl, endpoint.name, send);
     }
   }
 }

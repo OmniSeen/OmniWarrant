@@ -438,3 +438,122 @@
   overflow-wrap: anywhere;
   color: var(--fg-2);
 }
+
+/* Privacy: every way out in one line each, and the record of what went. */
+.privacy-channels {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.privacy-channel {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 16px;
+}
+.privacy-channel + .privacy-channel {
+  border-top: 1px solid var(--line);
+}
+.privacy-channel-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.privacy-channel-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.privacy-state {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.privacy-state[data-state="never"] {
+  color: var(--fg-3);
+}
+.privacy-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.privacy-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.privacy-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.privacy-table th {
+  height: 36px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.privacy-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--fg-2);
+}
+.privacy-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.privacy-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.privacy-host {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.privacy-local {
+  display: block;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.privacy-empty,
+.privacy-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fg-3);
+  max-width: 760px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .privacy-channel {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .privacy-channel-control {
+    align-items: flex-start;
+  }
+}

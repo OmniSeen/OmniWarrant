@@ -53,7 +53,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
     return runDashboard(workspace, port, values["no-open"]);
   }
   if (command === "update") {
-    const updater = new Updater({home: workspace.home});
+    const updater = new Updater({home: workspace.home, outbound: workspace.outbound});
     const view = await updater.view({check: true});
     if (positionals[1] === "check" && values.json) return json(view);
     if (!view.configured) throw new Error(view.reason ?? "Updates are off in this copy of OmniWarrant.");
@@ -131,7 +131,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
       const key = requireArg(2,"setting name"), raw = requireArg(3,"setting value");
       if (key === "telemetry") throw new Error("OmniWarrant has no telemetry, so there is nothing to turn off.");
       const flag = /^(on|true|yes)$/i.test(raw) ? true : /^(off|false|no)$/i.test(raw) ? false : raw;
-      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" ? flag : raw;
+      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" || key === "strictOffline" ? flag : raw;
       const patch = settingsPatchSchema.parse({[key]:value});
       await workspace.updateSettings(patch);
     } else if (positionals[1]) throw new Error("Use omniwarrant config or omniwarrant config set <key> <value>.");

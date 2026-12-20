@@ -161,7 +161,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
     setTimeout(() => process.exit(0), 500).unref();
   };
   const updater = new Updater({
-    home: workspace.home, afterInstall: restart,
+    home: workspace.home, afterInstall: restart, outbound: workspace.outbound,
     // Off unless the person turned it on in Settings; a copy with no release repository or key never asks anyway.
     automatic: async () => automaticChecksOn((await workspace.getConfiguration()).updateCheck),
   });

@@ -24,7 +24,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"] };
+> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"] };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
@@ -341,6 +341,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             return json({ update: await updater.view() }, 202);
           }
           throw new HttpError(405, "Method not allowed.");
+        }
+        // What may leave this machine, and the record of what did: read-only. The strict offline switch is a setting (PATCH /api/settings).
+        if (path === "/api/privacy") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.privacy) throw new HttpError(404, "Not found.");
+          return json({ privacy: await workspace.privacy() });
         }
         if (path === "/api/settings") {
           if (method === "GET") return json({ settings: await workspace.getSettings() });

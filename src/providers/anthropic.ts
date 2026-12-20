@@ -4,6 +4,7 @@ import { systemPrompt } from "../harnesses/code-scanning/prompts";
 import { scanToolSet } from "../harnesses/code-scanning/tools";
 import { agentFraming } from "../harnesses/code-scanning/openai";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
+import { isOutboundRefusal } from "../shared/outbound";
 
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 type Block = { type: string; [key: string]: unknown };
@@ -78,6 +79,8 @@ export class AnthropicClient implements AgentClient {
         }
       } catch (error) {
         if (options.signal.aborted) throw options.signal.reason;
+        // Strict offline mode refused this connection: say so, instead of calling it a bad answer.
+        if (isOutboundRefusal(error)) throw error;
         const detail = (error && typeof error === "object" ? error : {}) as { name?: string; code?: string };
         const transient = error instanceof TypeError || ["TimeoutError", "AbortError"].includes(detail.name ?? "") || ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE"].includes(detail.code ?? "");
         if (!transient) throw new Error("Anthropic returned an invalid response; this pass is incomplete.");

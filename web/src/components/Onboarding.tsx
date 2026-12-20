@@ -25,6 +25,7 @@ import type {
   SettingsView,
 } from "../../../src/shared/contracts";
 import { ApiError, errorMessage, request } from "../api";
+import { OnboardingPrivacy } from "./OnboardingPrivacy";
 import { useRequestGate } from "../use-request-gate";
 import { PROVIDER_PRESETS, normalizeUrl } from "../provider-presets";
 import "./onboarding.css";
@@ -190,6 +191,8 @@ export function Onboarding({
   const form = useRef<HTMLFormElement>(null);
   /** -1 is the welcome; 0–3 are the numbered steps. */
   const [step, setStep] = useState(-1);
+  /** The privacy page between the welcome and the first step: what can leave this machine, and the choices. */
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   /** False until the saved progress is read, so a reload never flashes the welcome. */
   const [restored, setRestored] = useState(false);
   const progress = useRef<NonNullable<SettingsView["onboarding"]>>({});
@@ -611,7 +614,11 @@ export function Onboarding({
   const statusLabel = status?.ready ? "Connected" : selected?.kind === "subscription" ? "Not signed in" : "Not connected";
 
   if (!restored) return <SetupFrame brand={false}>{null}</SetupFrame>;
-  if (step === -1) return <Welcome onStart={() => go(0)} />;
+  if (step === -1) {
+    return privacyOpen
+      ? <SetupFrame><OnboardingPrivacy onBack={() => setPrivacyOpen(false)} onContinue={() => go(0)} /></SetupFrame>
+      : <Welcome onStart={() => setPrivacyOpen(true)} />;
+  }
 
   return (
     <SetupFrame aside={
