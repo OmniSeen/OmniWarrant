@@ -19,6 +19,7 @@ How to keep it up to date:
 - Two links in the dashboard sidebar, "Release notes" and "Report a vulnerability", that show this changelog and `SECURITY.md` without leaving the app.
 - `NOTICE.md` and `ORIGINE.md`, which record where the code comes from and what remains to be done before publication.
 - `DECISIONS.md`, the owner's product decisions, and a rewritten `AGENTS.md` for OmniWarrant.
+- Named request rates for pentests: Quiet (2 requests per second), Balanced (5) and Standard (20, the existing default), with Custom for a number of the person's own. There is no pace without a limit and none faster than Standard among the three, and Custom keeps the bounds of 0.1 to 100.
 
 ### Changed
 
@@ -31,3 +32,4 @@ How to keep it up to date:
 ### Security
 
 - The traffic marker header is now `X-OmniWarrant-Engagement` (it carried the upstream project's name). The egress proxy still sets it on plain HTTP and replaces any value the tester sets, and the sandbox's own clients still send it inside HTTPS. No safeguard was relaxed.
+- The shell guard now fails closed. A command runs only on a clear allow: a guard that raises an error, answers with something unknown or asks for an approval refuses the command, and the refusal says which rule refused it and why. Every shell of a run, workers and the engine's remote shell included, now carries the guard, and a shell that cannot carry it is not used. Refusals show in the run's activity as "Refused automatically". A request for approval inside an autonomous run is answered with a refusal, which is recorded. The guard is stricter, never looser.
