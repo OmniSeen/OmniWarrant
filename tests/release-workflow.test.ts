@@ -200,8 +200,9 @@ describe(".github/workflows/release.yml: what starts it", () => {
     expect(release().concurrency?.group).toContain("github.ref");
   });
 
-  test("the job list is the one this test describes, so a new job gets looked at here", () => {
-    expect(Object.keys(release().jobs ?? {})).toEqual(["check", "tests", "build", "sbom", "release"]);
+  test("the jobs this file describes are all there, in the order that decides what waits for what", () => {
+    expect(Object.keys(release().jobs ?? {})).toEqual(expect.arrayContaining(["check", "tests", "build", "sbom", "release"]));
+    for (const id of ["tests", "build", "sbom"]) expect(needsOf(release().jobs![id]!)).toContain("check");
   });
 });
 
@@ -272,9 +273,10 @@ describe(".github/workflows/release.yml: the executables", () => {
     expect(String(upload.with?.name)).toMatch(pattern);
   });
 
-  test("no build job has an environment, a secret or write access", () => {
-    for (const id of ["check", "tests", "build", "sbom"]) {
-      const job = release().jobs![id]!;
+  test("no job but the one that publishes has an environment, a secret or write access", () => {
+    const others = Object.entries(release().jobs ?? {}).filter(([id]) => id !== "release");
+    expect(others.length).toBeGreaterThanOrEqual(4);
+    for (const [, job] of others) {
       expect(job.environment).toBeUndefined();
       expect(writes(job.permissions)).toEqual([]);
       expect(JSON.stringify(job)).not.toMatch(/secrets\./);

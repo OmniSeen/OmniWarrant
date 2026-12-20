@@ -69,11 +69,17 @@ describe("the release notes are the changelog section of the version", () => {
     expect(releaseNotes(CHANGELOG.replace(/\n/g, "\r\n"), "2.2.0")).toBe(releaseNotes(CHANGELOG, "2.2.0"));
   });
 
-  test("the real CHANGELOG.md has an [Unreleased] section the extractor reads, as the section of a release will be", async () => {
-    const notes = releaseNotes(await readFile(join(ROOT, "CHANGELOG.md"), "utf8"), "Unreleased");
-    expect(notes).toBeDefined();
-    expect(notes).toContain("### Security");
-    expect(notes).not.toMatch(/^## /m);
+  test("the real CHANGELOG.md is read the way a release's section will be: each section's notes stop before the next heading", async () => {
+    const text = await readFile(join(ROOT, "CHANGELOG.md"), "utf8");
+    const labels = [...text.matchAll(/^## \[([^\]]+)\]/gm)].map(match => match[1]!);
+    expect(labels).toContain("Unreleased");
+    const read = labels.map(label => releaseNotes(text, label));
+    // [Unreleased] is empty right after a release is cut, so only some section has to have notes.
+    expect(read.some(notes => notes !== undefined)).toBe(true);
+    for (const notes of read) if (notes !== undefined) {
+      expect(notes).not.toMatch(/^## /m);
+      expect(notes).toBe(notes.trim());
+    }
   });
 });
 
@@ -462,9 +468,11 @@ async function runRelease(...args: string[]) {
 
 describe("scripts/release.ts", () => {
   test("notes prints the section of the changelog, and fails for a version that has none", async () => {
-    const found = await runRelease("notes", "Unreleased");
+    const text = await readFile(join(ROOT, "CHANGELOG.md"), "utf8");
+    const label = [...text.matchAll(/^## \[([^\]]+)\]/gm)].map(match => match[1]!).find(candidate => releaseNotes(text, candidate) !== undefined)!;
+    const found = await runRelease("notes", label);
     expect(found.code).toBe(0);
-    expect(found.out).toContain("### Added");
+    expect(found.out).toBe(`${releaseNotes(text, label)}\n`);
     const missing = await runRelease("notes", "0.0.1");
     expect(missing.code).not.toBe(0);
     expect(missing.out).toBe("");
