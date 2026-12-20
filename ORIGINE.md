@@ -1,6 +1,6 @@
 # Origine du projet
 
-Lanthorn (nom provisoire) est un projet dérivé d'OpenHack. Ce fichier garde la trace exacte du point de départ, des références d'ingénierie et de ce qui reste à faire avant toute publication.
+OmniWarrant est un projet dérivé d'OpenHack. Ce fichier garde la trace exacte du point de départ, des références d'ingénierie et de ce qui reste à faire avant toute publication.
 
 ## Point de départ : OpenHack
 
@@ -36,7 +36,7 @@ Règle : tout code, texte ou compétence repris de l'un de ces projets est ajout
 
 Dans l'état actuel, ce dépôt est une copie d'OpenHack : il en garde le nom, les adresses et les services. Avant de le rendre public ou de le compiler pour d'autres :
 
-1. **Renommer.** Environ 740 occurrences de « openhack » (casse ignorée) dans 130 fichiers : variables `OPENHACK_*` (79), en-tête `X-OpenHack-Engagement` (36), dossier de données `~/.openhack` (61), adresses `openhack.com` (33) et `openhackai` (13) ; ces catégories se recoupent. Plus les fichiers `bin/openhack`, `docs/assets/openhack-v2-demo.gif` et `web/src/components/OpenHackAccount.tsx`.
+1. **Renommer le code en OmniWarrant.** Environ 740 occurrences de « openhack » (casse ignorée) dans 130 fichiers : variables `OPENHACK_*` (79), en-tête `X-OpenHack-Engagement` (36), dossier de données `~/.openhack` (61), adresses `openhack.com` (33) et `openhackai` (13) ; ces catégories se recoupent. Plus les fichiers `bin/openhack`, `docs/assets/openhack-v2-demo.gif` et `web/src/components/OpenHackAccount.tsx`.
 2. **Couper les liens avec les services d'OpenHack.**
    - `src/core/updates.ts` : interroge les versions publiées de `openhackai/OpenHack`, n'accepte que des archives signées avec la clé publique d'OpenHack (`RELEASE_KEYS`) et remplacerait l'exécutable installé.
    - `src/core/telemetry.ts` : envoie un événement à l'installation et à chaque mise à jour vers `telemetry.openhack.com`.
@@ -45,5 +45,5 @@ Dans l'état actuel, ce dépôt est une copie d'OpenHack : il en garde le nom, l
    - `.github/workflows/macos-signed.yml`, `standalone.yml`, `pentest-images.yml`, `scripts/macos/` et `scripts/sign-release.ts` : publication, signature et images, à neutraliser.
 3. **Retirer la marque et les visuels d'OpenHack** : `docs/assets/openhack-v2-demo.gif`, `web/public/pro/*.png`, la page « Pro » (`web/src/pages/ProPage.tsx`) et le texte de `README.md`.
 4. **Icônes Nucleo.** `web/src/components/nucleo-icons.tsx` reprend la géométrie de la bibliothèque commerciale Nucleo UI (voir `nucleo-icons.manifest.json`). Vérifier que sa licence autorise cette redistribution, sinon remplacer par un jeu d'icônes libre. Le manifeste contient aussi un chemin local d'un développeur d'OpenHack : ne pas le republier.
-5. **Réécrire `README.md` et `AGENTS.md`** pour Lanthorn. `AGENTS.md` contient des règles propres à OpenHack (par exemple « pas d'autres moteurs d'analyse ») qui ne s'appliquent pas ici ; sa section « Pentest safeguards » est en revanche une bonne base.
+5. **Réécrire `README.md` et `AGENTS.md`** pour OmniWarrant. `AGENTS.md` contient des règles propres à OpenHack (par exemple « pas d'autres moteurs d'analyse ») qui ne s'appliquent pas ici ; sa section « Pentest safeguards » est en revanche une bonne base.
 6. **Fins de ligne.** Le dépôt n'a pas de `.gitattributes` : en ajouter un (`* text=auto eol=lf`) pour que les scripts shell et les Dockerfiles restent en LF sous Windows.

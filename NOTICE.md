@@ -1,6 +1,6 @@
 # NOTICE
 
-Lanthorn (working name) is a derivative work of **OpenHack**.
+OmniWarrant is a derivative work of **OpenHack**.
 
 ## OpenHack
 
@@ -25,4 +25,4 @@ No code, text or skill from another project has been added yet. When material fr
 
 ## Trademarks
 
-"OpenHack" is the name of a product of OpenHack, Inc. Lanthorn is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
+"OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
