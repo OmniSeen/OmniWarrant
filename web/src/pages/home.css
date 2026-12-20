@@ -525,7 +525,7 @@
 .action-card-status { flex-shrink: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .action-card-failed { color: var(--danger); }
 .action-card-detail { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.action-card-detail li { font-size: 13px; line-height: 19px; color: var(--fg-2); }
+.action-card-detail li { font-size: 13px; line-height: 19px; color: var(--fg-2); overflow-wrap: anywhere; }
 .action-card-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 19px; color: var(--fg-2); }
 .action-card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
 .action-card-actions { display: flex; gap: 8px; }

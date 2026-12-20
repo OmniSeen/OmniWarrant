@@ -25,11 +25,13 @@ try {
   await mkdir(home);
   // check/build runs first; suppress the lifecycle script to verify that exact build.
   await run([process.execPath, "pm", "pack", "--ignore-scripts", "--filename", archive], repo);
-  const tar = Bun.which("tar"); assert(tar, "Package smoke test requires tar.");
+  // On Windows use the system's own tar: the GNU tar that comes with Git reads "C:" in an archive path as a remote host name.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : Bun.which("tar");
+  assert(tar && await Bun.file(tar).exists(), "Package smoke test requires tar.");
   // GNU tar invokes gzip from PATH. Archive tooling uses the build environment;
   // the installed CLI below still runs with only Bun on PATH.
   const archiveEnv = { ...env, PATH: process.env.PATH };
-  const entries = (await run([tar, "-tzf", archive], root, archiveEnv)).trim().split("\n");
+  const entries = (await run([tar, "-tzf", archive], root, archiveEnv)).trim().split(/\r?\n/);
   assert(entries.every(entry => /^package\/(bin\/|dist\/|README\.md$|LICENSE$|THIRD_PARTY_NOTICES\.md$|package\.json$)/.test(entry)), "Unexpected source or secret in package.");
   assert(entries.includes("package/dist/web/index.html") && entries.includes("package/dist/cli.js"), "Missing build output.");
   assert(entries.includes("package/dist/pentest-engine/src/ph4/pentest.py") && !entries.some(entry => entry.startsWith("package/dist/pentest-engine/tests/")), "Missing or unexpected pentest engine files.");

@@ -56,12 +56,20 @@ Each pentest safeguard has tests that must keep passing and must never be delete
 
 ## Windows and other platforms
 
-Some tests exercise behavior that exists only on POSIX systems: creating symbolic links, reading a `C:` path with GNU tar, calling `os.killpg`. On Windows they are skipped or, where they have not been ported yet, they fail for reasons unrelated to the code.
+CI runs the TypeScript tests on Ubuntu, macOS and Windows (`.github/workflows/tests.yml`). On every platform a test either passes or is skipped for one named cause, with the helper whose name says what is missing:
 
-- A change must not add a failing test. To see whether a failure is new, run the same test on the branch you started from, on the same machine, and compare the lists: `bun test 2>&1 | grep "(fail)"`.
-- When a test needs a POSIX feature, skip it only on the platform that lacks it, say why in a comment, and keep the skip as narrow as its cause. A broad skip hides a regression. TypeScript: `test.skipIf(process.platform === "win32")`, as in `tests/progress.test.ts::skipIf(process.platform === "win32")`. Python: `@pytest.mark.skipif(os.name == "nt", reason="...")`.
-- Build paths with `node:path` or `pathlib`, never by joining strings with a slash.
-- Do not call `os.killpg` or depend on GNU tar without a guard.
+| Helper | The test is skipped where |
+|---|---|
+| `tests/platform.ts::needsPosix`, `src/harnesses/pentest/engine/tests/portability.py::needs_posix` | there is no POSIX: `/bin/sh` scripts, process groups and signals, `O_NOFOLLOW`, FIFOs, GNU tar |
+| `tests/platform.ts::needsSymlink`, `src/harnesses/pentest/engine/tests/portability.py::needs_symlink` | the account may not create symbolic links (on Windows that takes an administrator or Developer Mode) |
+| `tests/platform.ts::needsCli` | none of the named commands runs (the pentest tests start the stand-in engine with a Python 3) |
+
+- `tests/platform.ts::expectMode` asserts permission bits where they exist. Windows has none (access comes from inherited ACLs), so there it only checks that the path exists.
+- Keep a skip as narrow as its cause. Put the part that cannot run in a test of its own and let the rest run everywhere, so a skip never hides a regression. `if (windows) return` is not a skip: it reports a pass that proved nothing.
+- A change must not add a failing test on any platform. To see whether a failure is new, run the same test on the branch you started from, on the same machine.
+- Build paths with `node:path` or `pathlib`, never by joining strings with a slash. A path inside the Linux sandbox is always written with `/` (`Path.as_posix()`).
+- Do not call `os.killpg` or depend on GNU tar without a guard. On Windows, the GNU tar that comes with Git reads `C:` as a host name; use the system's own tar, as `scripts/test-package.ts` does.
+- A pause a test would otherwise wait out for real (a retry delay, a timeout) is replaced by an injected clock or `sleep`, as in `src/harnesses/pentest/engine/tests/test_swarm.py::test_a_worker_that_fails_closes_its_intent_and_the_run_goes_on`.
 
 ## The documentation test
 

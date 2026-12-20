@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { atomicJson, privateDirectory, processLock, readRegular } from "../src/core/files";
 import { readCredentials, saveCredential } from "../src/core/credentials";
 import { LocalWorkspace } from "../src/core/workspace";
+import { expectMode, makeLink, needsPosix, needsSymlink } from "./platform";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -14,7 +15,7 @@ async function fixture() {
   return root;
 }
 
-test("atomic writes preserve old data on serialization failure and refuse symlink targets", async () => {
+test("atomic writes preserve old data on serialization failure and keep their file private", async () => {
   const root = await fixture(), path = join(root, "data.json");
   await atomicJson(path, { value: "original" });
   const circular: Record<string, unknown> = {};
@@ -24,18 +25,35 @@ test("atomic writes preserve old data on serialization failure and refuse symlin
   expect((await readdir(root)).filter(name => name.endsWith(".tmp"))).toEqual([]);
   await atomicJson(path, { value: "replacement" });
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ value: "replacement" });
-  expect((await stat(path)).mode & 0o777).toBe(0o600);
-  const alias = join(root, "alias.json");
-  await symlink(path, alias);
+  await expectMode(path, 0o600);
+});
+
+// Windows refuses to replace a file while another handle has it open: a poll reading a chat at the moment its answer was saved
+// left that answer unfinished. The write waits for the reader instead of failing.
+test("an atomic write replaces a file a reader still has open", async () => {
+  const root = await fixture(), path = join(root, "data.json");
+  await atomicJson(path, { value: "original" });
+  const reader = await open(path, "r");
+  const closing = Bun.sleep(40).then(() => reader.close());
+  await atomicJson(path, { value: "replacement" });
+  await closing;
+  expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ value: "replacement" });
+  expect((await readdir(root)).filter(name => name.endsWith(".tmp"))).toEqual([]);
+});
+
+needsSymlink("atomic writes refuse symlink targets", async () => {
+  const root = await fixture(), path = join(root, "data.json"), alias = join(root, "alias.json");
+  await atomicJson(path, { value: "replacement" });
+  await makeLink(path, alias);
   await expect(atomicJson(alias, { value: "bad" })).rejects.toThrow("regular files");
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ value: "replacement" });
 });
 
-test("private directory creation refuses links without changing the target permissions", async () => {
+needsSymlink("private directory creation refuses links without changing the target permissions", async () => {
   const root = await fixture(), target = join(root, "target"), alias = join(root, "alias");
   await mkdir(target, { mode: 0o755 });
   const originalMode = (await stat(target)).mode;
-  await symlink(target, alias);
+  await makeLink(target, alias);
   await expect(privateDirectory(alias)).rejects.toThrow("real directory");
   expect((await stat(target)).mode).toBe(originalMode);
 });
@@ -67,11 +85,15 @@ test("live and invalid recovery gates are never stolen", async () => {
   expect(await readFile(lock, "utf8")).toBe("2147483647:dead");
 });
 
-test("storage readers bound file size and reject FIFOs without waiting for a writer", async () => {
+test("storage readers bound file size", async () => {
   const root = await fixture(), path = join(root, "large.txt");
   await writeFile(path, "oversized");
   await expect(readRegular(path, 4)).rejects.toThrow("size limit");
-  if (process.platform === "win32") return;
+});
+
+// A FIFO (named pipe) is a POSIX file type: mkfifo does not exist on Windows.
+needsPosix("storage readers reject FIFOs without waiting for a writer", async () => {
+  const root = await fixture();
   const fifo = join(root, "pipe");
   expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
   await expect(readRegular(fifo)).rejects.toThrow("regular files");

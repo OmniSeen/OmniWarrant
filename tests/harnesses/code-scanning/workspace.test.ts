@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, writeFile, readFile, stat, rm, symlink, mkdir, realpath } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, stat, rm, mkdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalWorkspace } from "../../../src/core/workspace";
@@ -7,6 +7,7 @@ import { Store } from "../../../src/harnesses/code-scanning/store";
 import { newReport, initializeExecution } from "../../../src/harnesses/code-scanning/scanner";
 import type { AgentClient } from "../../../src/harnesses/code-scanning/openai";
 import { withReviews } from "./review-fixture";
+import { expectMode, makeLink, needsSymlink } from "../../platform";
 
 const dirs: string[] = [];
 const workspaces: LocalWorkspace[] = [];
@@ -50,8 +51,8 @@ describe("local workspace", () => {
     expect(findings).toHaveLength(1); expect(findings[0]!.scanId).toBe(next.id); expect(findings[0]!.status).toBe("resolved");
     expect(await second.listScans()).toHaveLength(2);
     const storage = new Store(project, home);
-    expect((await stat(join(storage.dir, "scans", `${next.id}.json`))).mode & 0o777).toBe(0o600);
-    expect((await stat(home)).mode & 0o777).toBe(0o700);
+    await expectMode(join(storage.dir, "scans", `${next.id}.json`), 0o600);
+    await expectMode(home, 0o700);
   });
   test("only source-review workers receive review-entry output instructions", async () => {
     const {home, project} = await fixture();
@@ -124,7 +125,11 @@ describe("local workspace", () => {
     expect((await app.listScans(project)).map(scan => scan.id)).toEqual([first.id]);
     expect((await app.listFindings(project)).map(finding => finding.root)).toEqual([project]);
     expect((await app.listFindings(other)).map(finding => finding.root)).toEqual([other]);
-    const alias = join(dir, "project-alias"); await symlink(project, alias);
+  });
+  needsSymlink("a link to a project is the project it points to", async () => {
+    const {home, project, dir} = await fixture(), app = workspace(home);
+    const first = await app.startScan({path: project}); await app.waitForScan(first.id);
+    const alias = join(dir, "project-alias"); await makeLink(project, alias);
     expect((await app.listScans(alias)).map(scan => scan.id)).toEqual([first.id]);
     expect((await app.listFindings(alias)).map(finding => finding.root)).toEqual([project]);
   });
@@ -159,8 +164,8 @@ describe("local workspace", () => {
     await expect(store.lock(report.id)).rejects.toThrow("Another process");
     await release(); expect(await store.isRunning(report.id)).toBe(false);
   });
-  test("storage refuses a symlink home", async () => {
-    const {home, dir} = await fixture(), actual = join(dir, "elsewhere"); await mkdir(actual); await symlink(actual, home);
+  needsSymlink("storage refuses a symlink home", async () => {
+    const {home, dir} = await fixture(), actual = join(dir, "elsewhere"); await mkdir(actual); await makeLink(actual, home);
     await expect(workspace(home).updateSettings({workers: 3})).rejects.toThrow("real directory");
   });
 });

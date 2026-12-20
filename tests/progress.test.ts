@@ -1,7 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { needsPosix } from "./platform";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -56,7 +57,8 @@ finally:
     os.close(master)
 `;
 
-test.skipIf(process.platform === "win32")("Ctrl+C in the scan command awaits cancellation and persists its checkpoint before exiting", async () => {
+// A pseudo-terminal (Python's pty module) and SIGINT: neither exists on Windows.
+needsPosix("Ctrl+C in the scan command awaits cancellation and persists its checkpoint before exiting", async () => {
   const python = Bun.which("python3");
   if (!python) throw new Error("The terminal regression test requires Python 3's standard-library pty module.");
   const root = await mkdtemp(join(tmpdir(), "omniwarrant-progress-pty-"));

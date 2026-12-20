@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, symlink, writeFile, realpath } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readSnapshotBytes, type SourceReader } from "../../../src/harnesses/code-scanning/source-reader";
 import { inventory } from "../../../src/harnesses/code-scanning/project";
+import { makeLink, needsSymlink } from "../../platform";
 
 function reader(source: string, chunkSize = 3): SourceReader {
   const bytes = Buffer.from(source);
@@ -30,16 +31,24 @@ describe("stable source snapshot", () => {
     await expect(readSnapshotBytes(changing, 20, 100, abort.signal)).rejects.toThrow("stop snapshot");
     expect(calls).toBe(1);
   });
-  test("skips agent/cloud credential directories, ignores symlinks, and keeps source exact", async () => {
-    const path = await root(), outside = await root();
+  test("skips agent/cloud credential directories and keeps source exact", async () => {
+    const path = await root();
     for (const directory of [".codex", ".claude", ".aws", ".ssh", ".azure", ".gnupg"]) {
       await mkdir(join(path, directory)); await writeFile(join(path, directory, "auth.json"), '{"secret":"DO_NOT_SCAN"}');
     }
     const source = "export const safe = '🌱';\n";
     await writeFile(join(path, "app.ts"), source);
+    const project = await inventory(path);
+    expect([...project.files]).toEqual([["app.ts", source]]);
+    expect(project.limited).toBe(false);
+  });
+  needsSymlink("ignores symlinks to files and folders outside the project", async () => {
+    const path = await root(), outside = await root();
+    const source = "export const safe = '🌱';\n";
+    await writeFile(join(path, "app.ts"), source);
     await writeFile(join(outside, "secret.ts"), "DO_NOT_SCAN");
-    await symlink(outside, join(path, "linked-directory"));
-    await symlink(join(outside, "secret.ts"), join(path, "linked-file.ts"));
+    await makeLink(outside, join(path, "linked-directory"));
+    await makeLink(join(outside, "secret.ts"), join(path, "linked-file.ts"));
     const project = await inventory(path);
     expect([...project.files]).toEqual([["app.ts", source]]);
     expect(project.limited).toBe(false);
