@@ -165,6 +165,7 @@ OmniWarrant listens on loopback and stores its workspace under `~/.omniwarrant`:
 ```text
 settings.json
 credentials.json
+secrets.json              # only when encryption of saved secrets is on: its marker, never the key
 dashboard-<port>.json
 dashboard-<port>.log
 projects/<project-hash>/
@@ -181,7 +182,23 @@ pentest/                  # the pentest engine, extracted by standalone executab
 
 Use `OMNIWARRANT_HOME` or `--home DIRECTORY` to choose a different workspace. Reports include source evidence, coverage, configuration, usage, activity, and checkpoints. Triage carries forward across scans of the same project; older reports remain available in scan history.
 
-Saved API keys are local plaintext in `credentials.json`, with owner-only file permissions where supported. They are not returned by the dashboard API or included in reports. An API key in the environment takes precedence over a saved key. Provider login tokens remain managed by the provider CLI.
+Saved API keys are local plaintext in `credentials.json` until you turn on encryption (next section), with owner-only file permissions where supported. They are not returned by the dashboard API or included in reports. An API key in the environment takes precedence over a saved key. Provider login tokens remain managed by the provider CLI.
+
+### Encrypting saved secrets (optional, off by default)
+
+Settings → Workspace → Saved secrets, or `omniwarrant secrets enable`, encrypts the saved API keys, the test-account passwords and request-header values of your pentests, and the raw traces of their runs (`transcript.jsonl` and `proxy-log.jsonl`) with AES-256-GCM. Each value is sealed on its own, with a random nonce and the place it belongs to as authenticated data, and reads `enc:v1:…` on disk, so a sealed value moved to another place no longer opens. The pentest's report and event files are not sealed: the dashboard reads them and masks the credentials in what it shows.
+
+```sh
+omniwarrant secrets                 # is it on, where is the key, how much is sealed
+omniwarrant secrets enable          # make the key if needed, seal what is saved, seal what is saved from now on
+omniwarrant secrets rotate          # seal everything again under a new key
+omniwarrant secrets disable         # write everything back as readable text
+omniwarrant secrets reset --yes     # the key is lost: forget what it protected, to enter it again
+```
+
+The key is never in the data folder, so a copy or a backup of that folder does not carry it. It is the `OMNIWARRANT_SECRET_KEY` variable (32 bytes, base64 or hex) when that is set; otherwise a `secret.key` file in your configuration folder (`~/.config/omniwarrant` on Linux, `~/Library/Application Support/omniwarrant` on macOS, `%LOCALAPPDATA%\omniwarrant` on Windows; `OMNIWARRANT_SECRET_KEY_FILE` names another file), created readable by you only and never overwritten. A data folder chosen with `--home` or `OMNIWARRANT_HOME` has a file of its own there, `secret-<number>.key`, so that changing one folder's key does not lock another. OmniWarrant never makes a new key while the data folder holds sealed secrets, since it could not open them; without the key they stay sealed, the rest keeps working, and saving a secret is refused with the reason. **Keep a copy of the key somewhere else: if it is lost, the sealed secrets have to be entered again.** Starting a pentest needs the key when its passwords are sealed, and nothing is ever shown or written unmasked or readable because it is missing.
+
+This protects a copy or a backup of the data folder, a folder you share, or a file picked up by mistake. It does not protect against a program running under your account, which can read the key as OmniWarrant does, and it does not protect a backup that also copies the key file (a backup of your whole user folder, for example).
 
 Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning.
 

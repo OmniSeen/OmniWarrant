@@ -16,6 +16,7 @@ import { stateFor, type Report } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { LocalChats } from "./chats";
+import { DataBackups } from "./backup";
 import { Outbound } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -27,6 +28,8 @@ const invalidSettings = (home: string) => `Saved OmniWarrant settings are invali
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
+import { secretsView } from "./secrets";
+import { enableSecrets, type SecretsChange } from "./secrets-files";
 
 export interface WorkspaceOptions {
   home?: string;
@@ -71,6 +74,8 @@ export class LocalWorkspace {
   }
 
   private readonly chats: LocalChats;
+  /** Backing up and restoring this data folder (src/core/backup.ts). Refused while this process runs a scan or a pentest. */
+  readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
 
@@ -107,6 +112,14 @@ export class LocalWorkspace {
         pentests: this.pentests,
       },
     });
+    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation) });
+  }
+  /** What this process is doing that a backup or a restore must wait for. A restore also waits for the Assistant, which saves its chat as it answers. */
+  private workInProgress(operation: "backup" | "restore"): string | undefined {
+    if (this.active.size) return "A scan is running.";
+    if (this.pentests.activeCount) return "A pentest is running.";
+    if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
+    return undefined;
   }
   /** Scan settings with the chosen provider and model (else that provider's saved model). */
   /**
@@ -369,7 +382,14 @@ export class LocalWorkspace {
     const credentials = await readCredentials(this.home);
     const effective = effectiveCredentials(credentials);
     const apiKeyConfigured = (settings.provider === "openai" || settings.provider === "anthropic" || settings.provider === "morph") && !!effective[settings.provider];
-    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home)};
+    // What Settings says about encryption never stops Settings from opening: a folder whose marker cannot be read shows no secrets line.
+    const secrets = await secretsView(this.home).catch(() => undefined);
+    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home), ...(secrets ? {secrets} : {})};
+  }
+  /** Turns encryption of the saved secrets on, from Settings. Turning it off or changing the key is `omniwarrant secrets`: it is not offered over the dashboard's API. */
+  async enableSecrets(): Promise<{ settings: SettingsView; change: SecretsChange }> {
+    const change = await enableSecrets(this.home);
+    return { settings: await this.getSettings(), change };
   }
   /**
    * Checks a key before it is saved by listing the provider's models with it.

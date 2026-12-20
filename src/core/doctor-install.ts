@@ -12,8 +12,9 @@ import type { PentestSetup } from "../shared/pentest";
 import type { ProviderStatus } from "../shared/providers";
 import { standalone } from "../server/embedded";
 import { readCredentials } from "./credentials";
+import { secretsView } from "./secrets";
 import { dataVersionView } from "./migrations";
-import { diagnose, systemHost, type DoctorHost } from "./doctor";
+import { diagnose, systemHost, type DoctorHost, type DoctorInput } from "./doctor";
 import { readRegular } from "./files";
 import { Updater, type UpdaterOptions } from "./updates";
 import type { LocalWorkspace } from "./workspace";
@@ -65,11 +66,13 @@ export async function diagnoseInstall(workspace: Pick<LocalWorkspace, "home" | "
   try { settings = await workspace.getConfiguration(); }
   catch (error) { settingsError = error instanceof Error ? error.message : "The saved settings could not be read."; }
   const file = await settingsFile(home);
-  let credentials: { count: number; error?: string };
+  let credentials: DoctorInput["credentials"];
   let providers: ProviderStatus[];
   let keys: Awaited<ReturnType<typeof readCredentials>> = {};
-  try { keys = await readCredentials(home); credentials = { count: Object.keys(keys).length }; }
-  catch (error) { credentials = { count: 0, error: error instanceof Error ? error.message : "The saved keys could not be read." }; }
+  // Whether the saved keys are encrypted, and whether the key to them can be used. It reads two small files; no key is opened here.
+  const secrets = await secretsView(home).catch(() => undefined);
+  try { keys = await readCredentials(home); credentials = { count: Object.keys(keys).length, ...(secrets ? { secrets } : {}) }; }
+  catch (error) { credentials = { count: 0, error: error instanceof Error ? error.message : "The saved keys could not be read.", ...(secrets ? { secrets } : {}) }; }
   // The same entries `omniwarrant providers` prints. Only a key's presence and where it came from are kept.
   try { providers = await providerStatuses(options.refreshProviders ?? false, keys, settings?.customEndpoints ?? []); } catch { providers = []; }
   const value = options.port.override ?? settings?.port ?? 6969;

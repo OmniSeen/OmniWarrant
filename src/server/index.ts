@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { LocalWorkspace } from "../core/workspace";
 import type { LocalPentests } from "../harnesses/pentest/pentests";
 import type { CredentialProvider } from "../core/credentials";
+import { SecretsLockedError } from "../core/secrets";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
@@ -21,13 +22,14 @@ import { openFindingSource, sourceEditors } from "./editors";
 import { timingSafeEqual } from "node:crypto";
 import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
+import { backupRoute, type DashboardBackups } from "./backups";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"] };
+> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
@@ -94,6 +96,8 @@ function errorStatus(error: Error): number {
   if (error instanceof HttpError) return error.status;
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
+  // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
+  if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
   if (/not found|no saved scan/i.test(error.message)) return 404;
   if (/already answering|not answering/i.test(error.message)) return 409;
@@ -407,10 +411,29 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (!workspace.privacy) throw new HttpError(404, "Not found.");
           return json({ privacy: await workspace.privacy() });
         }
+        // Backing up and restoring the data folder (src/server/backups.ts).
+        if (path === "/api/backups" || path.startsWith("/api/backups/")) {
+          if (!workspace.backups) throw new HttpError(404, "Not found.");
+          const answer = await backupRoute({ path, method, request, backups: workspace.backups, body, json, longRunning: () => server.timeout(request, 0) });
+          if (answer) return answer;
+        }
         if (path === "/api/settings") {
           if (method === "GET") return json({ settings: await workspace.getSettings() });
           if (method === "PATCH") return json({ settings: await workspace.updateSettings(settingsPatchSchema.parse(await body(request))) });
           throw new HttpError(405, "Method not allowed.");
+        }
+        // Turning on encryption of the saved secrets. Turning it off and changing the key are `omniwarrant secrets` only.
+        if (path === "/api/secrets/enable") {
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.enableSecrets) throw new HttpError(404, "Not found.");
+          if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Turning on encryption expects an empty JSON object.");
+          try {
+            const { settings, change } = await workspace.enableSecrets();
+            return json({ settings, sealed: { apiKeys: change.apiKeys, pentestSecrets: change.pentestSecrets, traces: change.traces }, failed: change.failed.length });
+          } catch (failure) {
+            if (failure instanceof SecretsLockedError) throw new HttpError(409, failure.message);
+            throw new HttpError(500, "Could not turn on encryption. Run omniwarrant secrets enable in a terminal to see why.");
+          }
         }
         if (path === "/api/providers/refresh") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
@@ -432,7 +455,10 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method === "DELETE") {
             if (!emptyBodySchema.safeParse(input).success) throw new HttpError(400, "Removing saved credentials expects an empty JSON object.");
             try { return json({ settings: await workspace.removeCredential(provider) }); }
-            catch { throw new HttpError(500, "Could not finish removing the saved API key. Check the OmniWarrant data directory and retry."); }
+            catch (failure) {
+              if (failure instanceof SecretsLockedError) throw new HttpError(409, failure.message);
+              throw new HttpError(500, "Could not finish removing the saved API key. Check the OmniWarrant data directory and retry.");
+            }
           }
           const parsed = credentialSchema.safeParse(input);
           if (!parsed.success) throw new HttpError(400, "Provide a nonempty API key of at most 8192 characters, without whitespace or control characters.");
@@ -440,7 +466,10 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           try { await workspace.verifyCredential?.(provider, parsed.data.key); }
           catch (failure) { throw new HttpError(400, failure instanceof KeyRejectedError ? failure.message : "Could not check the API key. Try again."); }
           try { return json({ settings: await workspace.configureCredential(provider, parsed.data.key) }); }
-          catch { throw new HttpError(500, "Could not finish saving the API key. Check the OmniWarrant data directory and retry."); }
+          catch (failure) {
+            if (failure instanceof SecretsLockedError) throw new HttpError(409, failure.message);
+            throw new HttpError(500, "Could not finish saving the API key. Check the OmniWarrant data directory and retry.");
+          }
         }
         if (path === "/api/directories/list") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
