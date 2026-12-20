@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reportSchema, triageSchema, type Report, type TriageMap, type Triage } from "./types";
 import { atomicJson, dataHome, isMissing, privateDirectory, processAlive, processLock, readRegular, regularDirectory } from "../../core/files";
+import { stamp } from "../../core/migrations";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9-]+$/, "Invalid scan ID.");
 export const projectId = (root: string): string => createHash("sha256").update(resolve(root)).digest("hex").slice(0, 32);
@@ -38,7 +39,7 @@ export class Store {
     await this.ensure(); idSchema.parse(report.id);
     if (resolve(report.root) !== this.root) throw new Error("Report project does not match its store.");
     await atomicJson(join(this.dir, "project.json"), { root: this.root });
-    await atomicJson(join(this.dir, "scans", `${report.id}.json`), reportSchema.parse(report), { durable: report.state !== "running" });
+    await atomicJson(join(this.dir, "scans", `${report.id}.json`), stamp(reportSchema.parse(report)), { durable: report.state !== "running" });
   }
   async history(): Promise<Report[]> {
     let names: string[];

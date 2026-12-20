@@ -11,6 +11,7 @@ import { UntrustedReads, needsCard, performCard, prepareCard } from "./chat-appr
 import { CONSENT_CARD_MINUTES, checkConsent, consentExpiry, EXPIRED_ERROR, lapsed, type CardConsent } from "./chat-consent";
 import { chatOverview, chatToolSet, isSourceTool, runChatTool, type ChatActions, type ChatScope } from "./chat-tools";
 import { atomicJson, isMissing, privateDirectory, readRegular, regularDirectory } from "./files";
+import { removeBackups, stamp } from "./migrations";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9-]+$/, "Invalid chat ID.");
 const answerSchema = z.object({ answer: z.string().min(1).max(60000) });
@@ -97,7 +98,7 @@ export class LocalChats {
     const snapshot = structuredClone({ ...chat, updatedAt: now() });
     const next = previous.catch(() => {}).then(async () => {
       await privateDirectory(this.dir);
-      await atomicJson(this.file(chat.id), chatSchema.parse(snapshot), { durable: true });
+      await atomicJson(this.file(chat.id), stamp(chatSchema.parse(snapshot)), { durable: true });
     });
     this.writes.set(chat.id, next);
     void next.finally(() => { if (this.writes.get(chat.id) === next) this.writes.delete(chat.id); }).catch(() => {});
@@ -193,6 +194,8 @@ export class LocalChats {
     active?.controller.abort(new Error("Chat deleted."));
     await active?.done;
     await this.writes.get(id)?.catch(() => {});
+    // A deleted chat does not live on in the copies an update kept of it. They go first, so that a copy that cannot be removed leaves the chat to delete again.
+    await removeBackups(this.file(id));
     try { await unlink(this.file(id)); }
     catch (error) { if (isMissing(error)) throw new Error(`Chat ${id} not found.`); throw error; }
   }
