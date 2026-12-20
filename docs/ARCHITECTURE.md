@@ -86,6 +86,7 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
   settings.json                  settings
   credentials.json               saved provider keys, readable by the owner only
   outbound.jsonl                 the record of connections made out of this machine: host, reason, time, sizes
+  installed-update.json          the signature check of the update this copy came from, shown in Settings > Workspace > Updates
   data-version.json              the data version the folder is at, written when every file is current
   chats/                         the Assistant's conversations
   projects/<project hash>/       one folder per scanned project
