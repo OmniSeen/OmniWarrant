@@ -31,6 +31,12 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   const command = commandName(positionals[0]);
   if (command === "version") return console.log(version);
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
+  // Before anything reads the data folder: bring it to this version, or refuse data from a newer one. Exempt are `update`
+  // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads
+  // the data, and a dashboard that a newer OmniWarrant started must still be possible to look at and to stop. `doctor` only
+  // looks too: it changes nothing, and it is the command that has to be able to say that the data is too new.
+  const looksOnly = command === "update" || command === "docker" || command === "doctor" || (command === "dashboard" && (positionals[1] === "status" || positionals[1] === "stop"));
+  if (!looksOnly) await workspace.prepareData();
   const json = (value: unknown) => console.log(JSON.stringify(value, null, 2));
   const requireArg = (index: number, description: string) => {
     const value = positionals[index]; if (value === undefined) throw new Error(`Missing ${description}. Use omniwarrant --help.`); return value;

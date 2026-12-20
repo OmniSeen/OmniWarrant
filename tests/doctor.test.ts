@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Docker, type CommandRunner, type DockerHost } from "../src/harnesses/pentest/docker";
@@ -11,6 +11,7 @@ import {
   type DoctorHost, type DoctorInput, type RawResult,
 } from "../src/core/doctor";
 import { diagnoseInstall } from "../src/core/doctor-install";
+import { DATA_VERSION } from "../src/core/migrations";
 import { CHECK_GROUPS, blocks, checksOf, countsLine, headline, originLabel, renderReport, summarize, verdict, type DoctorCheck, type DoctorReport } from "../src/shared/doctor";
 import { DOCKER_INSTALL_URL } from "../src/shared/pentest";
 import { runCli } from "../src/cli/run";
@@ -375,6 +376,27 @@ describe("the data folder", () => {
   });
 });
 
+describe("the data version", () => {
+  const versionCheck = async (data: DoctorInput["data"]) => find((await diagnose(baseInput({ data }), fakeDocker(RUNNING).docker, fakeHost())).checks, "data.version");
+
+  test("a folder at the version this copy reads is fine, and the last conversion is mentioned", async () => {
+    expect(await versionCheck({ version: 1, supported: 1 })).toMatchObject({ status: "ok", detail: "The data folder is at data version 1; this copy reads up to 1." });
+    expect((await versionCheck({ version: 1, supported: 1, converted: 5, convertedAt: "2026-12-20T10:00:00.000Z" }))!.detail).toContain("The last update converted 5 files, each kept beside the new one as a .bak copy.");
+    expect((await versionCheck({ version: 1, supported: 1, converted: 1 }))!.detail).toContain("converted 1 file,");
+  });
+
+  test("data written by a newer OmniWarrant is a problem that stops scans and pentests, with the way out", async () => {
+    const newer = await versionCheck({ version: 4, supported: 1 });
+    expect(newer).toMatchObject({ status: "fail", blocks: ["scans", "pentests"] });
+    expect(newer!.detail).toContain("A newer OmniWarrant has updated this storage directory (data version 4)");
+    expect(newer!.fix).toContain("--home");
+  });
+
+  test("no marker to read means no row, rather than a guess", async () => {
+    expect(await versionCheck(undefined)).toBeUndefined();
+  });
+});
+
 describe("the dashboard port", () => {
   const portCheck = async (port: DoctorInput["port"]) => find((await diagnose(baseInput({ port }), fakeDocker(RUNNING).docker, fakeHost())).checks, "port")!;
 
@@ -618,6 +640,39 @@ describe("omniwarrant doctor", () => {
     expect(withoutDocker.out).toContain("FAIL  Docker command");
     expect(withoutDocker.out).toContain(`To fix: Get Docker (OmniWarrant never installs it): ${DOCKER_INSTALL_URL}`);
     expect(await readdir(home)).toEqual([]);
+  }, 60_000);
+
+  /** Every file under a folder with its content, to see that a command left it as it was. */
+  async function snapshot(home: string) {
+    const files = new Map<string, string>();
+    for (const name of await readdir(home, { recursive: true })) {
+      const text = await readFile(join(home, name), "utf8").catch(() => undefined);
+      if (text !== undefined) files.set(name, text);
+    }
+    return files;
+  }
+
+  test("it only looks: a data folder from an older OmniWarrant is not converted, and no copy or marker is written", async () => {
+    const home = await temporary("doctor-legacy"), port = await freePort();
+    await writeFile(join(home, "settings.json"), JSON.stringify({ workers: 5, telemetry: true }));
+    const before = await snapshot(home);
+    const result = await run(["doctor", "--json", "--port", String(port)], home, { docker: fakeDocker(RUNNING).docker, host: fakeHost() });
+    const report = JSON.parse(result.out) as DoctorReport;
+    expect(report.settings.find(setting => setting.key === "workers")).toMatchObject({ value: "5", origin: "file" });
+    expect([...(await snapshot(home)).entries()]).toEqual([...before.entries()]);
+  }, 60_000);
+
+  test("data from a newer OmniWarrant is reported as a problem, where every other command refuses to start on it, and nothing is changed", async () => {
+    const home = await temporary("doctor-newer"), port = await freePort();
+    await writeFile(join(home, "data-version.json"), JSON.stringify({ schemaVersion: DATA_VERSION + 1, program: "9.9.9" }));
+    const before = await snapshot(home);
+    const result = await run(["doctor", "--json", "--port", String(port)], home, { docker: fakeDocker(RUNNING).docker, host: fakeHost() });
+    const report = JSON.parse(result.out) as DoctorReport;
+    expect(find(report.checks, "data.version")).toMatchObject({ status: "fail" });
+    expect(report).toMatchObject({ ok: false, scansReady: false, pentestsReady: false });
+    expect(result.code).toBe(1);
+    expect([...(await snapshot(home)).entries()]).toEqual([...before.entries()]);
+    await expect(run(["scans", "--json"], home, {})).rejects.toThrow("newer OmniWarrant");
   }, 60_000);
 
   test("a port that is not a port is refused before anything is checked", async () => {

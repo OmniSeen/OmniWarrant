@@ -47,6 +47,7 @@ Logic that belongs to a dashboard screen goes in a plain function that a test ca
 
 - `tests/harnesses/pentest/pentests.test.ts::FAKE_HARNESS` is a small script that stands in for the Python engine: no model, no containers. `localLauncher` runs it in place of the container.
 - `tests/harnesses/pentest/images.test.ts::fakeDocker` records the Docker commands the image code would run, and answers them.
+- `tests/harnesses/pentest/hardening.test.ts::fakeDocker` does the same for the engine's container, and can answer that Docker dropped a limit; `src/harnesses/pentest/engine/tests/test_hardening.py::class FakeDocker` stands in for the engine's own Docker calls when it starts the agent and the proxy.
 - `tests/doctor.test.ts::fakeDocker` answers the docker commands the installation check runs, by the start of their arguments, and `tests/doctor.test.ts::fakeHost` stands in for the machine (platform, folders, free disk space and `wsl.exe`), so the installation check's tests start neither Docker nor WSL.
 - `src/harnesses/pentest/engine/tests/conftest.py::marked_sandbox` makes the fake sandboxes count as marked, so that only the marker's own tests exercise the real installer.
 - `src/harnesses/pentest/engine/tests/service_fakes.py::class Server` is a threaded loopback server standing in for a model endpoint or a callback url.

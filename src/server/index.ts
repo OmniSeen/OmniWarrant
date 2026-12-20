@@ -7,6 +7,8 @@ import type { CredentialProvider } from "../core/credentials";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
+import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { dashboardApproval } from "../core/run-consent";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { chatAskSchema } from "../shared/chat";
@@ -39,6 +41,18 @@ function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const issue = parsed.error.issues[0];
   const field = issue?.path.join(".");
   throw new HttpError(400, issue ? `${field ? `${field}: ` : ""}${issue.message}` : "Invalid pentest data.");
+}
+
+/**
+ * A pentest saved or edited from the dashboard names who authorized it: the new pentest assistant, the Settings
+ * form and the Assistant's cards all ask for the name, and so does the API, whoever calls it. Only a request that
+ * leaves `authorization` out of an edit has nothing to name.
+ */
+function requireNamedAuthorizer(raw: unknown, { optional }: { optional: boolean }): void {
+  const authorization = raw && typeof raw === "object" ? (raw as { authorization?: unknown }).authorization : undefined;
+  if (authorization === undefined && optional) return;
+  const name = authorization && typeof authorization === "object" ? (authorization as { authorizedBy?: unknown }).authorizedBy : undefined;
+  if (typeof name !== "string" || !name.trim()) throw new HttpError(400, `authorization.authorizedBy: ${AUTHORIZER_REQUIRED}`);
 }
 
 export interface DashboardOptions {
@@ -281,6 +295,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               // Checked here for a readable error; created from what was sent, so limits left out take the Settings defaults.
               const raw = await body(request);
               pentestInput(engagementInputSchema, raw);
+              requireNamedAuthorizer(raw, { optional: false });
               return json({ pentest: await pentests.create(raw as EngagementInput) }, 201);
             }
             throw new HttpError(405, "Method not allowed.");
@@ -326,15 +341,23 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
             const id = runMatch[1]!, runId = runMatch[2], action = runMatch[3];
+            // A run starts or resumes only with the consent dialog's answer: who the person named as the authorizer and
+            // the hosts the dialog listed. It becomes the run's dated record of that consent (src/core/run-consent.ts).
+            const consentFor = async (what: "start" | "resume", consent: RunConsent) => {
+              const { pentest } = await pentests.get(id);
+              const checked = dashboardApproval(consent, what, pentest, Date.now());
+              if (!checked.ok) throw new HttpError(409, checked.message);
+              return checked.approval;
+            };
             if (!runId && method === "GET") return json({ runs: await pentests.runs(id) });
             if (!runId && method === "POST") {
-              if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Starting a pentest expects an empty JSON object.");
-              return json({ run: await pentests.startRun(id) }, 202);
+              const { consent } = pentestInput(runRequestSchema, await body(request));
+              return json({ run: await pentests.startRun(id, await consentFor("start", consent)) }, 202);
             }
             if (runId && !action && method === "GET") return json({ run: await pentests.getRun(id, runId) });
             if (runId && action === "resume" && method === "POST") {
-              if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Resuming a pentest expects an empty JSON object.");
-              return json({ run: await pentests.resumeRun(id, runId) }, 202);
+              const { consent } = pentestInput(runRequestSchema, await body(request));
+              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent)) }, 202);
             }
             if (runId && action === "cancel" && method === "POST") {
               if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Stopping a pentest expects an empty JSON object.");
@@ -350,6 +373,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               // Validate for field errors, but pass the raw body: an edit changes only the keys it sends.
               const raw = await body(request);
               pentestInput(engagementPatchSchema, raw);
+              requireNamedAuthorizer(raw, { optional: true });
               return json({ pentest: await pentests.update(id, raw as EngagementPatch) });
             }
             if (method === "DELETE") {

@@ -9,6 +9,7 @@ import { CHECK_GROUPS, blocks, summarize, type DoctorCheck, type DoctorReport, t
 import { DOCKER_INSTALL_URL, type PentestSetup } from "../shared/pentest";
 import { IMAGE_REGISTRY } from "../shared/identity";
 import { providerDefinitions, isCustomRef, type ProviderStatus } from "../shared/providers";
+import { dataVersionSummary, type DataVersionView } from "../shared/data";
 import { formatFingerprint, type UpdateView } from "../shared/updates";
 import type { Docker } from "../harnesses/pentest/docker";
 import { IMAGE_SPECS, imageTag, localImage } from "../harnesses/pentest/images";
@@ -280,6 +281,14 @@ async function inspectData(input: DoctorInput, host: DoctorHost): Promise<Doctor
   return out;
 }
 
+/** The format of the files in the data folder, against what this copy reads. Data from a newer OmniWarrant is refused, so that is a problem. */
+function dataVersionCheck(view: DataVersionView): DoctorCheck {
+  const { detail } = dataVersionSummary(view);
+  if (view.version > view.supported) return check("data.version", "omniwarrant", "Data version", "fail", detail, { fix: "Close this copy and use the newer OmniWarrant, or choose another data folder with --home.", blocks: ["scans", "pentests"] });
+  const converted = view.converted ? ` The last update converted ${view.converted} file${view.converted === 1 ? "" : "s"}, each kept beside the new one as a .bak copy.` : "";
+  return check("data.version", "omniwarrant", "Data version", "ok", `The data folder is at data version ${view.version}; this copy reads up to ${view.supported}.${converted}`);
+}
+
 function settingsCheck(input: DoctorInput): DoctorCheck {
   if (input.settingsError) return check("data.settings", "omniwarrant", "Saved settings", "fail", input.settingsError, { fix: "Fix or delete that file; OmniWarrant then starts again with its defaults.", blocks: ["scans", "pentests"] });
   if (input.ignored.length) return check("data.settings", "omniwarrant", "Saved settings", "warn", `OmniWarrant could not use the saved ${input.ignored.join(", ")}, so the default applies.`, { fix: "Check the Settings page." });
@@ -415,6 +424,8 @@ export interface DoctorInput {
   /** The setting names in the settings file that were used, and those whose saved value this version could not use. */
   saved: string[];
   ignored: string[];
+  /** The data folder's version, as its marker says. Reading it changes nothing. */
+  data?: DataVersionView;
   /** How many provider keys are saved, or why the file of saved keys cannot be read. */
   credentials: { count: number; error?: string };
   port: { value: number; origin: SettingOrigin; occupant: "free" | "this dashboard" | "other"; runningPort?: number };
@@ -433,6 +444,7 @@ export async function diagnose(input: DoctorInput, docker: Docker, host: DoctorH
   const checks: DoctorCheck[] = [
     check("install.version", "omniwarrant", "OmniWarrant", "ok", `Version ${input.version}, ${input.packaged ? "a standalone executable" : "running from source"}, on ${platform}.`),
     ...await inspectData(input, host),
+    ...(input.data ? [dataVersionCheck(input.data)] : []),
     settingsCheck(input),
     credentialsCheck(input),
     portCheck(input),

@@ -12,6 +12,7 @@ import type { PentestSetup } from "../shared/pentest";
 import type { ProviderStatus } from "../shared/providers";
 import { standalone } from "../server/embedded";
 import { readCredentials } from "./credentials";
+import { dataVersionView } from "./migrations";
 import { diagnose, systemHost, type DoctorHost } from "./doctor";
 import { readRegular } from "./files";
 import { Updater, type UpdaterOptions } from "./updates";
@@ -75,6 +76,7 @@ export async function diagnoseInstall(workspace: Pick<LocalWorkspace, "home" | "
   const root = findEngineRoot() ?? unpackedEngine(home);
   // A fresh Updater with no automatic check: viewing it reads the saved answer and never contacts the update source.
   const update = await new Updater({ ...options.updates, home }).view().catch(() => undefined);
+  const data = await dataVersionView(home).catch(() => undefined);
   return diagnose({
     version, runtime: typeof Bun === "undefined" ? `Node ${process.version}` : `Bun ${Bun.version}`, packaged: standalone,
     home, homeOrigin: homeOrigin(home, host.env), settings, ...(settingsError ? { settingsError } : {}), saved: file.saved, ignored: file.ignored, credentials,
@@ -82,7 +84,7 @@ export async function diagnoseInstall(workspace: Pick<LocalWorkspace, "home" | "
       value, origin: (options.port.override !== undefined ? "command line" : file.saved.includes("port") ? "file" : "default") satisfies SettingOrigin,
       occupant: await options.port.occupant(value), ...(options.port.runningPort !== undefined ? { runningPort: options.port.runningPort } : {}),
     },
-    providers, ...(update ? { update } : {}), engine: { ...(root ? { root } : {}), embedded: Object.keys(embeddedEngine).length > 0 },
+    providers, ...(update ? { update } : {}), ...(data ? { data } : {}), engine: { ...(root ? { root } : {}), embedded: Object.keys(embeddedEngine).length > 0 },
     ...(options.sandbox ? { sandbox: options.sandbox } : {}),
   }, options.docker ?? new Docker(), host);
 }

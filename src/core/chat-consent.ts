@@ -1,5 +1,5 @@
 import type { ChatAction, ChatConsentGiven } from "../shared/chat";
-import type { PentestRunApproval } from "../shared/pentest-consent";
+import { AUTHORIZER_REQUIRED, sameTargets, type AssistantRunApproval, type PentestRunApproval } from "../shared/pentest-consent";
 
 /**
  * The Assistant's cards that create a pentest, start or resume a run, or move a pentest's target run only
@@ -57,14 +57,11 @@ export interface CardConsent {
 /** `consent` is set exactly when the card needed it. When `expired` is set the card can never run: it should show as expired. */
 export type ConsentCheck = { ok: true; consent?: CardConsent } | { ok: false; expired: boolean; message: string };
 
-const sameTargets = (shown: readonly string[], expected: readonly string[]): boolean => {
-  const a = [...shown].sort(), b = [...expected].sort();
-  return a.length === b.length && a.every((target, index) => target === b[index]);
-};
-
 /**
  * Whether a "run" for a waiting card may go ahead. A card that needs consent must not have expired, must
- * come with the dialog's answer, and the dialog must have listed the hosts the card names. Cancelling never
+ * come with the dialog's answer, and the dialog must have listed the hosts the card names. The answer names
+ * who authorized the test (the dialog starts with the card's own name and the person may correct it); an
+ * answer that names nobody is refused, so nothing is ever recorded without an authorizer. Cancelling never
  * needs consent, so it is not checked here.
  */
 export function checkConsent(action: ChatAction, given: ChatConsentGiven | undefined, chat: string, nowMs: number): ConsentCheck {
@@ -73,10 +70,13 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   if (lapsed(action, nowMs) || !request) return { ok: false, expired: true, message: EXPIRED_ERROR };
   if (!given) return { ok: false, expired: false, message: CONSENT_REQUIRED };
   if (!sameTargets(given.targets, request.targets)) return { ok: false, expired: false, message: CONSENT_MISMATCH };
-  return { ok: true, consent: { at: new Date(nowMs).toISOString(), chat, card: action.id, targets: [...given.targets], authorizedBy: request.authorizedBy, reference: request.reference } };
+  // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
+  const authorizedBy = typeof given.authorizedBy === "string" ? given.authorizedBy.trim() : "";
+  if (!authorizedBy) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
+  return { ok: true, consent: { at: new Date(nowMs).toISOString(), chat, card: action.id, targets: [...given.targets], authorizedBy, reference: request.reference } };
 }
 
 /** What a run keeps of an approval given in the Assistant. */
-export function runApproval(consent: CardConsent, action: PentestRunApproval["action"]): PentestRunApproval {
+export function runApproval(consent: CardConsent, action: PentestRunApproval["action"]): AssistantRunApproval {
   return { via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets], chat: consent.chat, card: consent.card };
 }

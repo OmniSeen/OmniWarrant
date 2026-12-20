@@ -1,4 +1,5 @@
 import type { ChatAction, ChatConsentGiven, ChatConsentRequest } from "../../src/shared/chat";
+import type { ConsentAnswer } from "./pages/pentests/run-consent";
 
 /**
  * The Assistant's cards that create or start a pentest, resume a run or move a target open the consent
@@ -20,18 +21,15 @@ export function consentButton(kind: ChatConsentRequest["kind"]): string {
 /** The card's own button: it opens the dialog and runs nothing by itself. */
 export const runLabel = (action: Pick<ChatAction, "consent">): string => (action.consent ? "Review and run" : "Run");
 
-/** The dialog's answer, which only its confirm button (enabled once the box is ticked) sends: the hosts it listed. */
-export const consentGiven = (request: ChatConsentRequest): ChatConsentGiven => ({ agreed: true, targets: [...request.targets] });
+/**
+ * The dialog's answer, which only its confirm button (enabled once the box is ticked and a name is there) sends: the
+ * hosts it listed and who the person named as the authorizer (the dialog opens with the card's own name).
+ */
+export const consentGiven = (answer: ConsentAnswer): ChatConsentGiven => ({ agreed: true, targets: [...answer.targets], authorizedBy: answer.authorizedBy.trim() });
 
 /** The request body for a card's decision. Cancelling never carries consent. */
 export function decisionBody(decision: "run" | "cancel", consent?: ChatConsentGiven): string {
   return JSON.stringify(decision === "run" && consent ? { decision, consent } : { decision });
-}
-
-/** Who authorized the test, as the dialog recalls it: "Jordan Lee (SOW-12)". Empty when nobody is named. */
-export function authorizerText(request: Pick<ChatConsentRequest, "authorizedBy" | "reference">): string {
-  const name = request.authorizedBy.trim(), reference = request.reference.trim();
-  return name && reference ? `${name} (${reference})` : name;
 }
 
 /** A card that waits but whose time is up shows as expired without waiting for the next reload. */

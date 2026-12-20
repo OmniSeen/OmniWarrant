@@ -20,6 +20,7 @@ import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
 import { updateSummary } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
+import { dataVersionSummary } from "../../../src/shared/data";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/health. */
 export const SETTINGS_TABS = [
@@ -448,6 +449,15 @@ function WorkspaceTab({ settings }: { settings: SettingsView }) {
           </div>
           <code className="settings-path">{settings.home}</code>
         </div>
+        {settings.data && (
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <span className="settings-row-title">Data version</span>
+              <span className="settings-row-desc">{dataVersionSummary(settings.data).detail}</span>
+            </div>
+            <code className="settings-path">{dataVersionSummary(settings.data).value}</code>
+          </div>
+        )}
       </div>
       <ErrorBanner message={error} />
       <div className="settings-section-actions">
