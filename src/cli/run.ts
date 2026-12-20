@@ -15,6 +15,7 @@ import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { version } from "../../package.json";
 import { Updater } from "../core/updates";
 import { runDoctor, type DoctorDependencies } from "./doctor";
+import { runSecrets } from "./secrets";
 
 /** What a test can replace in a command: Docker and the machine `doctor` looks at. */
 export interface CliDependencies { doctor?: DoctorDependencies }
@@ -133,6 +134,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     return show(await docker.status());
   }
   if (command === "doctor") { await runDoctor(workspace, values, dependencies.doctor); return; }
+  if (command === "secrets") return runSecrets(workspace, positionals, values);
   if (command === "providers") {
     const providers = await providerStatuses(true, await readCredentials(workspace.home), (await workspace.getConfiguration()).customEndpoints ?? []);
     return values.json ? json(providers) : console.log(providers.map(provider => `${provider.id} ${provider.ready ? "ready" : "setup required"}\n  ${safe(provider.detail)}`).join("\n\n"));

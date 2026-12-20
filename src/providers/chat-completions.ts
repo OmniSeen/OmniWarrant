@@ -4,6 +4,7 @@ import { systemPrompt } from "../harnesses/code-scanning/prompts";
 import { scanTools, scanToolSet } from "../harnesses/code-scanning/tools";
 import type { CustomEndpoint } from "../shared/providers";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
+import { toolResultText } from "./data-frame";
 import { isOutboundRefusal } from "../shared/outbound";
 
 export type Request = (url: string, init: RequestInit) => Promise<Response>;
@@ -173,7 +174,7 @@ export class ChatCompletionsClient implements AgentClient {
             result = await options.onTool(call.function.name, args);
           } catch (error) { result = { error: options.tools && error instanceof Error ? error.message : "Invalid tool arguments or unavailable source" }; }
           options.signal.throwIfAborted();
-          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result ?? null) });
+          messages.push({ role: "tool", tool_call_id: call.id, content: toolResultText(result, options.frameToolResults) });
         }
         continue;
       }

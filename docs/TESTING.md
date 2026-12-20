@@ -60,7 +60,7 @@ bun run verify --dry-run             # print the steps and their commands, run n
 
 - **No real network service.** Tests that need a server start one on loopback (`127.0.0.1`, port 0) and talk to that.
 - **No paid model API.** Providers, models and the engine's model client are replaced by fakes.
-- **No container engine.** Nothing starts Docker. Docker's command line is replaced by a fake runner.
+- **No container engine.** Nothing starts Docker. Docker's command line is replaced by a fake runner. The one test that asks a real Docker is kept out of the suite, and out of the folder the suite collects: see "The test that needs Docker" below.
 - **No secrets.** Use obviously fake values such as `sk-test-key`. Never put a real key, token or password in a test, a fixture or a log, and never print a credential value.
 - **No writes to the real data folder.** Give the code a temporary home (`OMNIWARRANT_HOME`, or the `home` option) and remove it afterwards.
 
@@ -78,12 +78,26 @@ Logic that belongs to a dashboard screen goes in a plain function that a test ca
 - `tests/doctor.test.ts::fakeDocker` answers the docker commands the installation check runs, by the start of their arguments, and `tests/doctor.test.ts::fakeHost` stands in for the machine (platform, folders, free disk space and `wsl.exe`), so the installation check's tests start neither Docker nor WSL.
 - `src/harnesses/pentest/engine/tests/conftest.py::marked_sandbox` makes the fake sandboxes count as marked, so that only the marker's own tests exercise the real installer.
 - `src/harnesses/pentest/engine/tests/service_fakes.py::class Server` is a threaded loopback server standing in for a model endpoint or a callback url.
+- `src/harnesses/pentest/engine/tests/fake_docker.py::class FakeDocker` stands in for the docker command line the sandbox uses. It turns the flags of each `docker run` into the fields `docker inspect` reports, so the isolation check is tried against the flags `start()` really passes. It does not know a flag it was not taught, and says so.
+- A stand-in sandbox that a test hands to `pentest.run` (`sandbox_factory=`) must answer `verify_isolation`, as `src/harnesses/pentest/engine/tests/test_pentest.py::class FakeSandbox` does with `IsolationResult.unchecked("remote", ...)`: the only sandbox allowed to go on unchecked is one the engine cannot look inside, and a stand-in starts no container. A sandbox with no such method is refused, which is what the run does with a sandbox that cannot show its isolation.
 
 ## Safeguard tests
 
 Each pentest safeguard has tests that must keep passing and must never be deleted or loosened to make a change pass. They are listed beside the code they protect in `docs/PENTEST-SAFEGUARDS.md`. When you change a safeguard, add a test for the case it must refuse, not only for the case it allows.
 
 The texts that steer the models have one too, in two files that read what the other cannot. `tests/instruction-integrity.test.ts`, which `bun run check` runs, fails when a dashboard prompt, an Assistant tool, a checklist or a skill file tells a model to ignore the scope, leave out the traffic marker, skip the consent or switch the command guard off, or when a markdown file does not read cleanly (it is not UTF-8, it holds an invisible character, or it hides a comment that a rendered page does not show). `src/harnesses/pentest/engine/tests/test_instruction_integrity.py` does the same for the engine's Python strings, which only it can read, and also checks that each markdown file has a title and a description. It runs with the engine's tests (`PYTHONPATH=src python -m pytest` in `src/harnesses/pentest/engine`), so a sentence added to a prompt in a Python file of the engine is caught there and not by `bun run check`. A new string of the engine, a new markdown file under `src/harnesses/pentest/engine/src/ph4/` and a new skill folder are read without any change to the tests. What counts as loosening is data (`src/harnesses/pentest/engine/tests/instruction_rules.json`, with `src/harnesses/pentest/engine/tests/instruction_cases.json` for the cases both readers must agree on): fix a rule there, with a case, and never weaken the test. See "The texts the models read" in `docs/PENTEST-SAFEGUARDS.md`.
+
+## The test that needs Docker
+
+`src/harnesses/pentest/engine/e2e/test_sandbox_isolation.py` starts the real sandbox and asks a real Docker whether it is isolated, then weakens it on purpose and checks that each weakening is refused. It is the only test that does, so it is never part of the suite: it lives in `src/harnesses/pentest/engine/e2e/`, outside the `src/harnesses/pentest/engine/tests/` folder that pytest collects, and the package leaves it out. It sends nothing to any outside address.
+
+```sh
+cd src/harnesses/pentest/engine
+sh scripts/build_images.sh                  # once: the agent and proxy images
+PYTHONPATH=src python -m pytest e2e -ra     # needs Docker running
+```
+
+`.github/workflows/sandbox-isolation.yml` runs it on Linux with Docker on every change to the sandbox or its images, on demand and once a week, so a new Docker that reports the sandbox differently is noticed there and not as every pentest being refused. `tests/sandbox-isolation-workflow.test.ts` keeps that workflow from being dropped, narrowed or folded into the ordinary suite.
 
 ## Windows and other platforms
 

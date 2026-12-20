@@ -13,6 +13,12 @@ export interface UpdateView {
   repository?: string;
   /** SHA-256 fingerprints (hex) of the release signing keys this copy accepts; empty when it has none. */
   keys: string[];
+  /**
+   * Set when this copy is the executable of an update whose signature OmniWarrant checked when it installed it: the version,
+   * the fingerprint (hex) of the key that signed it, and when it was checked. A signature is checked only then, never when
+   * OmniWarrant starts, so a copy installed any other way, replaced since, or run from source has none.
+   */
+  verified?: { version: string; key: string; at: string };
   /** Whether OmniWarrant can replace its own executable; when false, `reason` says why. */
   canInstall: boolean;
   reason?: string;
@@ -43,4 +49,23 @@ export function updateSummary(view: UpdateView | undefined, target?: string): { 
   if (target) return { status: `Updating to ${target}…`, source, keys };
   if (view.available) return { status: `Version ${view.latest} is available.${view.canInstall || !view.reason ? "" : ` ${view.reason}`}`, source, keys };
   return { status: view.latest ? "You have the newest version." : "", source, keys };
+}
+
+/** What Settings says about this copy's signature: a title, what OmniWarrant knows, and the key that signed it when it knows. */
+export interface SignatureLine { title: string; detail: string; key?: string }
+
+/**
+ * "Signed version" appears only for a copy that has a record of the check (`verified`); any other copy is told that
+ * OmniWarrant has no record, rather than being passed off as signed or unsigned. Nothing is said while updates are off.
+ */
+export function signatureSummary(view: UpdateView | undefined): SignatureLine | undefined {
+  if (!view?.configured) return undefined;
+  const once = "A signature is checked once, when an update is installed, not each time OmniWarrant starts.";
+  const { verified } = view;
+  if (!verified) return { title: "Signature check", detail: `${once} OmniWarrant has no record of that check for this copy, which is normal for one installed by the install script, downloaded by hand or built from source.` };
+  return {
+    title: "Signed version",
+    detail: `${once} Version ${verified.version} came from an update whose signature was checked on ${verified.at.slice(0, 10)}, against this key:`,
+    key: formatFingerprint(verified.key),
+  };
 }

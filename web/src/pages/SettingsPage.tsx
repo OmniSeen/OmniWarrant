@@ -18,9 +18,10 @@ import { routeHash } from "../App";
 import { ErrorBanner, Loading, Spinner } from "../components/ui";
 import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
-import { updateSummary } from "../../../src/shared/updates";
+import { signatureSummary, updateSummary, type UpdateView } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
+import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/privacy, #/settings/health. */
@@ -179,7 +180,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "instructions" && <InstructionsTab settings={settings} onChange={(context) => setSettings({ ...settings, context })} onSave={(context) => void save({ context })} />}
 
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
-              {tab === "workspace" && <WorkspaceTab settings={settings} />}
+              {tab === "workspace" && <WorkspaceTab settings={settings} onChange={setSettings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
               {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
               {tab === "health" && <InstallHealth />}
@@ -327,8 +328,27 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
 }
 
 /**
- * The installed version, where updates would come from and which key signs them, and the one thing OmniWarrant may do
- * on its own, off until it is turned on. A copy with no update source or no key never asks anyone.
+ * The row of the Updates card that says whether this copy's signature was checked, and by which key. A signature is checked
+ * when an update is installed, so it says "Signed version" only for a copy that has a record of that, and otherwise says that
+ * it has none. It says nothing while updates are off.
+ */
+export function UpdateSignature({ view }: { view: UpdateView | undefined }) {
+  const line = signatureSummary(view);
+  if (!line) return null;
+  return (
+    <div className="settings-row">
+      <div className="settings-row-text">
+        <span className="settings-row-title">{line.title}</span>
+        <span className="settings-row-desc">{line.detail}</span>
+        {line.key && <code className="settings-fingerprint">{line.key}</code>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The installed version and whether its signature was checked, where updates would come from and which key signs them, and the
+ * one thing OmniWarrant may do on its own, off until it is turned on. A copy with no update source or no key never asks anyone.
  */
 function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange: (next: SettingsView) => void }) {
   const { view, target, error, checking } = useUpdate();
@@ -374,6 +394,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
             </div>
           )}
         </div>
+        <UpdateSignature view={view} />
         <div className="settings-row">
           <div className="settings-row-text">
             <span className="settings-row-title">Update source</span>
@@ -408,7 +429,50 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
   );
 }
 
-function WorkspaceTab({ settings }: { settings: SettingsView }) {
+/**
+ * Whether the saved keys, test-account passwords and run traces are encrypted at rest. Turning it on is here; turning it off
+ * and changing the key are `omniwarrant secrets`, which is said below, so that no click on a page can write secrets readable.
+ */
+function SecretsRow({ settings, onChange }: { settings: SettingsView; onChange: (settings: SettingsView) => void }) {
+  const view = settings.secrets;
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!view) return null;
+  const summary = secretsSummary(view);
+  async function turnOn() {
+    setWorking(true);
+    setError(null);
+    try {
+      const result = await request<{ settings: SettingsView }>("/secrets/enable", { method: "POST", body: "{}" });
+      onChange(result.settings);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <div className="settings-row">
+      <div className="settings-row-text">
+        <span className="settings-row-title">Saved secrets</span>
+        <span className="settings-row-desc">{summary.detail}</span>
+        {view.state !== "off" && <span className="settings-row-desc">To change the key or turn this off, run <code>omniwarrant secrets</code> in a terminal.</span>}
+        {error && <span className="error-text" role="alert">{error}</span>}
+      </div>
+      {view.state === "off" ? (
+        <div className="settings-row-control">
+          <Button className="button" disabled={working} onClick={() => void turnOn()}>
+            {working ? "Encrypting…" : "Encrypt saved secrets"}
+          </Button>
+        </div>
+      ) : (
+        <code className="settings-path">{summary.value}</code>
+      )}
+    </div>
+  );
+}
+
+function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange: (settings: SettingsView) => void }) {
   const [port, setPort] = useState(settings.port);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>();
@@ -463,6 +527,7 @@ function WorkspaceTab({ settings }: { settings: SettingsView }) {
             <code className="settings-path">{dataVersionSummary(settings.data).value}</code>
           </div>
         )}
+        <SecretsRow settings={settings} onChange={onChange} />
       </div>
       <ErrorBanner message={error} />
       <div className="settings-section-actions">
