@@ -21,7 +21,12 @@ Components bundled by OpenHack keep their own licenses. They are listed in [THIR
 
 ## Other sources
 
-No code, text or skill from another project has been added yet. When material from ARTEX (AGPL-3.0), Norma (Apache-2.0) or any other project is added, it will be listed here with its origin, version and license, in the same commit that adds it.
+Material taken from another project is listed here with its origin, version and license, in the same commit that adds it. For ARTEX and Norma, the versions and commits are in [ORIGINE.md](ORIGINE.md).
+
+| In this repository | From | License | What was taken |
+|---|---|---|---|
+| `.github/workflows/release.yml`, `.github/dependabot.yml` | ARTEX v0.7.2, `.github/workflows/release.yml` and `.github/dependabot.yml` | AGPL-3.0 | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog) and the weekly Dependabot entries for actions and Docker with their commit prefixes and the rule that keeps the Python base image on its line. Rewritten for Bun and for OmniWarrant's own signing; no file was copied as it was. |
+| `scripts/release/changelog.ts` | ARTEX v0.7.2, `scripts/extract-changelog-section.sh` | AGPL-3.0 | The behavior of the extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty), rewritten in TypeScript. |
 
 ## Trademarks
 

@@ -1,0 +1,187 @@
+name: Release
+
+# A tag such as v2.2.0 builds the six executables, tests them, signs them and publishes the release.
+# docs/RELEASING.md says what the owner sets up once and how a release is cut.
+#
+# - It never runs for a pull request: only for a tag, or by hand.
+# - A run started by hand is a dry run. It checks, tests and builds everything and makes the component list, and
+#   it stops there: nothing is signed, attested or published.
+# - The signing key is a secret of the protected "release" environment, read by one step of the one job that
+#   publishes. No build step has it. That job runs only for a tag, and only after the environment's reviewers
+#   allow it.
+# - Every action is pinned by commit, and .github/dependabot.yml keeps the pins current.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Stops a release that could not work before anything is built: a tag that is not package.json's version, a
+  # changelog with no entry for it, no release key built into the app, or a repository the app does not look in.
+  check:
+    name: Check the tag, version, changelog and keys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: The tag, package.json, CHANGELOG.md and the release keys agree
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: bun scripts/release.ts check "$RELEASE_TAG"
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME does not point at a commit on main. Releases are cut from main only."
+            exit 1
+          fi
+
+  # The same jobs that guard every pull request, on the tagged commit.
+  tests:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/tests.yml
+
+  # The six executables, each built, tested and packed on a machine of its own kind.
+  build:
+    name: Build ${{ matrix.target }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, target: bun-darwin-arm64, platform: darwin-arm64, binary: omniwarrant }
+          - { os: macos-15-intel, target: bun-darwin-x64, platform: darwin-x64, binary: omniwarrant }
+          - { os: ubuntu-24.04-arm, target: bun-linux-arm64, platform: linux-arm64, binary: omniwarrant }
+          - { os: ubuntu-24.04, target: bun-linux-x64, platform: linux-x64, binary: omniwarrant }
+          - { os: windows-11-arm, target: bun-windows-arm64, platform: windows-arm64, binary: omniwarrant.exe }
+          - { os: windows-2022, target: bun-windows-x64, platform: windows-x64, binary: omniwarrant.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Build with embedded runtime and dashboard
+        run: bun run build:standalone --target=${{ matrix.target }}
+      - name: Test executable with no runtime on PATH
+        run: bun run test:standalone --binary=dist/standalone/${{ matrix.platform }}/${{ matrix.binary }}
+      - name: Package tested binary and checksums
+        run: bun run package:standalone ${{ matrix.target }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: omniwarrant-${{ matrix.platform }}
+          path: dist/releases/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # What is inside the executables, as a CycloneDX list (scripts/release/sbom.ts).
+  sbom:
+    name: Component list (SBOM)
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Write the CycloneDX component list
+        run: bun scripts/release.ts sbom dist/sbom
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: omniwarrant-sbom
+          path: dist/sbom/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that signs or publishes. Only the push of a tag starts it (a run started by hand never does, even
+  # on a tag), and the environment's reviewers must allow it before it begins: that is when the secret below
+  # becomes readable.
+  release:
+    name: Sign and publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [check, tests, build, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: omniwarrant-*
+          merge-multiple: true
+          path: dist/releases
+      # The key reaches this step only, as a file that nobody else can read, and the step after it deletes the file.
+      - name: Sign every archive, the Windows zips included
+        env:
+          OMNIWARRANT_RELEASE_KEY: ${{ secrets.OMNIWARRANT_RELEASE_KEY }}
+        run: |
+          if [ -z "$OMNIWARRANT_RELEASE_KEY" ]; then
+            echo "::error::The release environment has no OMNIWARRANT_RELEASE_KEY secret. docs/RELEASING.md says how to add it."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/omniwarrant-release-key.pem"
+          printf '%s\n' "$OMNIWARRANT_RELEASE_KEY" > "$key"
+          unset OMNIWARRANT_RELEASE_KEY
+          OMNIWARRANT_RELEASE_KEY_FILE="$key" bun run sign:release
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/omniwarrant-release-key.pem"
+      - name: Check that the release is complete and every archive verifies
+        run: bun scripts/release.ts verify dist/releases
+      - name: Write SHA256SUMS
+        run: bun scripts/release.ts checksums dist/releases
+      - name: Check the release again, SHA256SUMS included
+        run: bun scripts/release.ts verify dist/releases
+      - name: Attest where the files came from
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/releases/*.tar.gz
+            dist/releases/*.zip
+            dist/releases/*.cdx.json
+            dist/releases/SHA256SUMS
+      - name: Release notes from CHANGELOG.md
+        run: bun scripts/release.ts notes "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/release-notes.md"
+      # Created as a draft and published only once every file is uploaded, so nobody can install a half-uploaded release.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/releases/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "OmniWarrant ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
