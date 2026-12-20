@@ -6,6 +6,7 @@ import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
 import { RunStatus, money, runDuration } from "../pages/pentests/parts";
+import { budgetLine } from "../pages/pentests/run-limits";
 import { FindingDetail, isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { ArrowLeft, ArrowUpRight, X } from "./nucleo-icons";
@@ -206,7 +207,7 @@ function PentestView({ pentestId, findings, onOpen }: { pentestId: string; findi
         ["Target", <code key="t" className="sheet-code">{pentest.targetUrl}</code>],
         ["Scope", pentest.scope.length ? pentest.scope.join(", ") : "The target's host"],
         ["Authorized by", `${pentest.authorization.authorizedBy}${pentest.authorization.reference ? ` (${pentest.authorization.reference})` : ""}`],
-        ["Budget", `${pentest.budget.minutes} min · ${money(pentest.budget.usd)}`],
+        ["Budget", budgetLine(pentest.budget)],
         ["Rules", `${pentest.rules.maxRequestsPerSecond} requests/s · ${pentest.rules.destructive ? "destructive tests allowed" : "non-destructive"}`],
       ]} />
       <section className="sheet-section">
