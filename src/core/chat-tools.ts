@@ -5,6 +5,7 @@ import type { LocalPentests } from "../harnesses/pentest/pentests";
 import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
 import type { ChatConsentRequest } from "../shared/chat";
+import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
 import { consentTargets } from "../shared/pentest-consent";
@@ -83,12 +84,14 @@ const specs = [
   // Confirmed by the person on a card
   { name: "create_pentest", description: "Set up a pentest of a running web app the user is authorized to test; optionally start a run. Shown to the user as a card; running it opens the consent dialog where the user confirms they are authorized. 0 means the default from Settings. budget_minutes is the whole run (mapping, testing and checking).", args: z.object({
     name: text(120).min(1), target_url: text(2048).min(1), scope: text(4000).describe("Comma-separated hosts the test may reach; empty for the target's host"),
+    excluded_hosts: text(4000).optional().describe("Comma-separated hosts, domains (*.example.com), addresses or ranges (10.0.0.0/8) the test must never reach even inside the scope, such as a payment or production host; empty for none"),
     description: text(2000), authorized_by: text(200).min(1).describe("Who authorized this test, as the user said"), reference: text(200),
     destructive: z.boolean(), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480), budget_usd: z.number().min(0).max(1000),
     start_run: z.boolean(),
   }) },
-  { name: "update_pentest", description: "Edit a pentest. Empty strings, 0 and \"unchanged\" leave a field as is. budget_minutes is the whole run. Shown as a Run / Cancel card; moving the target or scope, or naming a new authorizer, also opens the consent dialog.", args: z.object({
+  { name: "update_pentest", description: "Edit a pentest. Empty strings, 0 and \"unchanged\" leave a field as is. budget_minutes is the whole run. Shown as a Run / Cancel card; moving the target or scope, adding excluded hosts, or naming a new authorizer, also opens the consent dialog.", args: z.object({
     pentest_id: id, name: text(120), target_url: text(2048), scope: text(4000), description: text(2000), authorized_by: text(200),
+    excluded_hosts: text(4000).optional().describe("Comma-separated hosts, domains, addresses or ranges to ADD to the pentest's excluded hosts (never reached, even inside the scope). The existing ones stay: taking one off the list is done in the pentest's Settings, never from here"),
     destructive: z.enum(["unchanged", "yes", "no"]), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480),
     budget_usd: z.number().min(0).max(1000),
   }) },
@@ -334,17 +337,34 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
 export interface PreparedAction { tool: string; title: string; detail: string[]; payload: Record<string, unknown>; consent?: ChatConsentRequest }
 
 /** What the consent dialog names for a pentest: the hosts the test may reach, and who its record says authorized it. */
-function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: readonly string[], authorization: { authorizedBy?: string; reference?: string }): ChatConsentRequest {
-  return { kind, targets: consentTargets(targetUrl, scope), authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim() };
+function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: readonly string[], authorization: { authorizedBy?: string; reference?: string }, excluded: readonly string[] = []): ChatConsentRequest {
+  return {
+    kind, targets: consentTargets(targetUrl, scope), ...(excluded.length ? { excluded: [...excluded] } : {}),
+    authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim(),
+  };
 }
+/** The line a card shows for the hosts the owner excluded; none when nothing is excluded. */
+const excludedLine = (excluded: readonly string[]): string[] => (excluded.length ? [`Excluded, never reached even inside the scope: ${excluded.join(", ")}`] : []);
 const CONSENT_LINE = "Running it opens a dialog where you confirm you are authorized to test these targets.";
 const authorizer = (authorization: { authorizedBy: string; reference: string }) => `${authorization.authorizedBy}${authorization.reference ? ` (${authorization.reference})` : ""}`;
+
+/**
+ * The pentest's excluded hosts with those the Assistant asked to add, or undefined when that changes nothing. The Assistant
+ * can only add: taking an exclusion off widens what the test may reach, and that is done in the pentest's own Settings.
+ */
+function addedExclusions(current: readonly string[], asked: unknown): string[] | undefined {
+  const added = splitDeny(String(asked ?? ""));
+  if (!added.length) return undefined;
+  const merged = normalizeDeny([...current, ...added]);
+  return merged.join(",") === current.join(",") ? undefined : merged;
+}
 
 /** Limits the model left at 0 come from the Settings defaults for new pentests, then the engine's. */
 function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefaults"] = {}): EngagementInput {
   const scope = splitScope(String(a.scope));
+  const deny = splitDeny(String(a.excluded_hosts ?? ""));
   const input: EngagementInput = {
-    name: String(a.name), description: String(a.description), targetUrl: String(a.target_url), scope,
+    name: String(a.name), description: String(a.description), targetUrl: String(a.target_url), scope, ...(deny.length ? { deny } : {}),
     authorization: { authorizedBy: String(a.authorized_by), reference: String(a.reference), confirmed: true },
     rules: { destructive: Boolean(a.destructive), scanners: true, acceptInvalidTls: false, maxRequestsPerSecond: Number(a.max_requests_per_second) || d.maxRequestsPerSecond || 20, notes: "" },
     budget: { minutes: Number(a.budget_minutes) || d.minutes || 120, usd: Number(a.budget_usd) || d.usd || 200 },
@@ -354,7 +374,9 @@ function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefa
   if (!parsed.success) throw new Error(parsed.error.issues.slice(0, 3).map(issue => issue.message).join(" "));
   const outside = scopeError(input.targetUrl, scope);
   if (outside) throw new Error(outside);
-  return input;
+  const excluded = denyError(input.targetUrl, deny);
+  if (excluded) throw new Error(excluded);
+  return { ...input, ...(deny.length ? { deny: normalizeDeny(deny) } : {}) };
 }
 
 /** Validates a risky tool call into a card. Throws with a readable message when it can't run. */
@@ -366,32 +388,38 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     return {
       tool: name, title: a.start_run ? `Create and start a pentest of ${input.targetUrl}` : `Create a pentest of ${input.targetUrl}`,
       detail: [
-        `Name: ${input.name}`, `Scope: ${input.scope?.length ? input.scope.join(", ") : "the target's host"}`, `Authorized by: ${input.authorization.authorizedBy}${input.authorization.reference ? ` (${input.authorization.reference})` : ""}`,
+        `Name: ${input.name}`, `Scope: ${input.scope?.length ? input.scope.join(", ") : "the target's host"}`, ...excludedLine(input.deny ?? []), `Authorized by: ${input.authorization.authorizedBy}${input.authorization.reference ? ` (${input.authorization.reference})` : ""}`,
         `Budget: ${input.budget?.minutes} min, $${input.budget?.usd} · ${input.rules?.maxRequestsPerSecond} requests/s · ${input.rules?.destructive ? "destructive tests allowed" : "non-destructive"}`,
         CONSENT_LINE,
       ],
       payload: { input, startRun: Boolean(a.start_run) },
       // The authorizer above is the Assistant's wording of what the person said: the dialog shows it for the person to check.
-      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization),
+      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny),
     };
   }
   if (name === "update_pentest") {
     const { pentest } = await actions.pentests.get(String(a.pentest_id));
+    const deny = addedExclusions(pentest.deny, a.excluded_hosts);
     const patch: EngagementPatch = {
       ...(a.name ? { name: String(a.name) } : {}), ...(a.target_url ? { targetUrl: String(a.target_url) } : {}), ...(a.scope ? { scope: splitScope(String(a.scope)) } : {}),
       ...(a.description ? { description: String(a.description) } : {}),
-      ...(a.authorized_by ? { authorization: { ...pentest.authorization, authorizedBy: String(a.authorized_by), confirmed: true as const } } : {}),
+      ...(deny ? { deny } : {}),
+      // New exclusions are saved under the pentest's own authorization, which the consent dialog the card opens is where the person confirms.
+      ...(a.authorized_by ? { authorization: { ...pentest.authorization, authorizedBy: String(a.authorized_by), confirmed: true as const } }
+        : deny ? { authorization: { ...pentest.authorization, confirmed: true as const } } : {}),
       ...(a.destructive !== "unchanged" || Number(a.max_requests_per_second) ? { rules: { ...pentest.rules, ...(a.destructive !== "unchanged" ? { destructive: a.destructive === "yes" } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
       ...(Number(a.budget_minutes) || Number(a.budget_usd) ? { budget: { minutes: Number(a.budget_minutes) || pentest.budget.minutes, usd: Number(a.budget_usd) || pentest.budget.usd } } : {}),
     };
     if (!Object.keys(patch).length) throw new Error("Nothing to change.");
     const outside = scopeError(patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope);
     if (outside) throw new Error(outside);
+    const excluded = denyError(patch.targetUrl ?? pentest.targetUrl, patch.deny ?? pentest.deny);
+    if (excluded) throw new Error(excluded);
     const changes = Object.entries(patch).map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`);
     const card: PreparedAction = { tool: name, title: `Edit pentest ${pentest.name}`, detail: changes, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
     // Moving the target or scope, or naming a new authorizer, asks for consent again, as the dashboard's form does.
     if (!needsConsent(card)) return card;
-    return { ...card, detail: [...changes, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization) };
+    return { ...card, detail: [...changes, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization, patch.deny ?? pentest.deny) };
   }
   if (name === "delete_pentest") {
     const { pentest, runs } = await actions.pentests.get(String(a.pentest_id));
@@ -402,10 +430,10 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const setup = await actions.pentests.setup();
     return {
       tool: name, title: `Start a pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, `Authorized by: ${authorizer(pentest.authorization)}`, `Budget: ${pentest.budget.minutes} min, $${pentest.budget.usd}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, `Budget: ${pentest.budget.minutes} min, $${pentest.budget.usd}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
       // The card approves this exact version of the pentest (target, scope, rules, limits).
       payload: { id: pentest.id, revision: pentest.updatedAt },
-      consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization),
+      consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny),
     };
   }
   if (name === "resume_pentest_run") {
@@ -414,9 +442,9 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     if (run.state !== "cancelled" && !run.paused) throw new Error("Only a run that was stopped, or paused at a limit, can be resumed. Start a new run instead.");
     return {
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, `Authorized by: ${authorizer(pentest.authorization)}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh ${pentest.budget.minutes} min and $${pentest.budget.usd}.`, CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh ${pentest.budget.minutes} min and $${pentest.budget.usd}.`, CONSENT_LINE],
       payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt },
-      consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization),
+      consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny),
     };
   }
   throw new Error(`${name} does not need confirmation.`);
