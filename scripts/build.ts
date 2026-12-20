@@ -1,7 +1,6 @@
 import { build } from "vite";
 import { relative, resolve } from "node:path";
 import { cp, mkdir, rm } from "node:fs/promises";
-import { keptInPackage } from "./engine-package";
 import { executableName, releaseTarget, releaseTargets } from "./targets";
 
 const args = process.argv.slice(2);
@@ -24,7 +23,7 @@ await rm("dist/pentest-engine", { recursive: true, force: true });
 const engine = "src/harnesses/pentest/engine";
 await cp(engine, "dist/pentest-engine", {
   recursive: true,
-  filter: source => keptInPackage(relative(engine, source)),
+  filter: source => !/(^|[/\\])(tests|e2e|__pycache__|\.pytest_cache|\.venv|runs)([/\\]|$)/.test(relative(engine, source)),
 });
 
 if (args.includes("--standalone") || all || targetArg) {
