@@ -447,6 +447,7 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
         <PentestConsentDialog
           open={asking}
           targets={consent.targets}
+          excluded={consent.excluded}
           authorizedBy={consent.authorizedBy}
           reference={consent.reference}
           note="The Assistant prepared this from your chat. Check the targets and who authorized the test: only you can confirm them."

@@ -19,7 +19,7 @@ for (const arg of args) {
 await build();
 const result = await Bun.build({entrypoints:["src/cli/index.ts"], outdir:"dist", naming:"cli.js", target:"bun", minify:false});
 if (!result.success) { for (const log of result.logs) console.error(log); process.exit(1); }
-// The pentest engine is Python; the package carries its sources (not its tests) beside the CLI.
+// The pentest engine is Python; the package carries its sources (not its tests, nor the e2e test that starts containers) beside the CLI.
 await rm("dist/pentest-engine", { recursive: true, force: true });
 const engine = "src/harnesses/pentest/engine";
 await cp(engine, "dist/pentest-engine", {
