@@ -20,7 +20,7 @@ export const isProxyRefusal = (code: ProxyReasonCode): boolean => code === "out_
 /** What each code says on the run page. */
 export const PROXY_REASON_LABEL: Record<ProxyReasonCode, string> = {
   out_of_scope: "outside the scope",
-  denied: "the request named no host",
+  denied: "the owner excluded it",
   internal_address: "the name resolves to an address it may not reach",
   dns_failed: "the name does not resolve",
   upstream: "the host did not accept the connection",
@@ -35,7 +35,8 @@ export const proxyAddress = (value: unknown): string | undefined => (typeof valu
 /**
  * The code a proxy log line carries. A line from before the codes gives the one its decision and its words give: a
  * refusal with no reason is a host outside the scope, one that says "private or reserved address" is an address rule,
- * one that says the name "does not resolve" is a name without an address, and a failed connection is "upstream".
+ * one that says it was "excluded by the owner" is an exclusion, one that says the name "does not resolve" is a name
+ * without an address, and a failed connection is "upstream".
  * undefined for a line that is none of these (an allowed request, a closing line, words this reader does not know).
  */
 export function proxyReasonCode(line: Record<string, unknown>): ProxyReasonCode | undefined {
@@ -47,5 +48,6 @@ export function proxyReasonCode(line: Record<string, unknown>): ProxyReasonCode 
   if (!reason) return "out_of_scope";
   if (reason.includes("private or reserved")) return "internal_address";
   if (reason.includes("does not resolve")) return "dns_failed";
+  if (reason.includes("excluded by the owner")) return "denied";
   return undefined;
 }
