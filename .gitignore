@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.openhack/
+.DS_Store
+.wrangler/
+# Python pentest engine (src/harnesses/pentest/engine)
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+src/harnesses/pentest/engine/runs/
