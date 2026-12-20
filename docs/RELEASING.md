@@ -49,7 +49,7 @@ If the job fails after the draft was made, delete the draft and run the failed j
 | Job | What it does | Can it write or see the key? |
 |---|---|---|
 | `check` | Runs `bun scripts/release.ts check`: the tag is a stable version, equal to `package.json`'s; `CHANGELOG.md` has an entry for it; `RELEASE_KEYS` holds a real Ed25519 key; `RELEASE_REPOSITORY` is this repository; and the tagged commit is on `main`. | No. |
-| `tests` | Runs the jobs of `.github/workflows/tests.yml` (types, tests and the production build on three systems, the engine's tests, the dependency audit) on the tagged commit. | No. |
+| `tests` | Runs the jobs of `.github/workflows/tests.yml` (lint, types, tests and the production build on three systems, the engine's tests, the dependency audit) on the tagged commit. | No. |
 | `build` | Builds each of the six executables on a machine of its own kind, runs it with no runtime on the path, and packs it with its checksum file. | No. |
 | `sbom` | Writes the component list with `bun scripts/release.ts sbom`. | No. |
 | `release` | Waits for the `release` environment, downloads what the others made, signs every archive (the Windows zips too) with `bun run sign:release`, deletes the key, checks that the release is complete and every signature verifies, writes `SHA256SUMS`, attests the provenance and publishes. | Yes: the only job that does. |
