@@ -89,8 +89,8 @@ async function fixture() {
     },
     decide: (chat: Chat, action: ChatAction, body: unknown) => fetch(`${url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify(body) }),
     async actions(chat: Chat): Promise<ChatAction[]> { return (await workspace.getChat(chat.id)).messages.flatMap(message => message.actions ?? []); },
-    /** What the dialog sends when its box is ticked: the hosts it listed. */
-    ticked: (action: ChatAction) => ({ decision: "run", consent: { agreed: true, targets: action.consent!.targets } }),
+    /** What the dialog sends when its box is ticked: the hosts it listed and the name it opened with (the card's own). */
+    ticked: (action: ChatAction, authorizedBy = action.consent!.authorizedBy) => ({ decision: "run", consent: { agreed: true, targets: action.consent!.targets, authorizedBy } }),
     /** Moves a card's expiry in the saved chat, as the passing of time would. */
     async setExpiry(chat: Chat, expiresAt: string | undefined) {
       const file = join(home, "chats", `${chat.id}.json`);
@@ -141,13 +141,19 @@ test("Run without the dialog's answer, or with other hosts, starts nothing and l
   const bare = await app.decide(chat, action, { decision: "run" });
   expect(bare.status).toBe(400);
   expect(await errorOf(bare)).toContain("consent dialog");
+  const by = "Kartik";
   const attempts = [
-    { agreed: false, targets: action.consent!.targets },
-    { agreed: true, targets: [] },
-    { agreed: true, targets: ["evil.example.com"] },
-    { agreed: true, targets: [...action.consent!.targets, "evil.example.com"] },
-    { agreed: true, targets: ["LOCALHOST:18766"] },
-    { targets: action.consent!.targets },
+    { agreed: false, targets: action.consent!.targets, authorizedBy: by },
+    { agreed: true, targets: [], authorizedBy: by },
+    { agreed: true, targets: ["evil.example.com"], authorizedBy: by },
+    { agreed: true, targets: [...action.consent!.targets, "evil.example.com"], authorizedBy: by },
+    { agreed: true, targets: ["LOCALHOST:18766"], authorizedBy: by },
+    { targets: action.consent!.targets, authorizedBy: by },
+    // The right hosts, but nobody named as the authorizer: a missing name, a blank one, one that is not text.
+    { agreed: true, targets: action.consent!.targets },
+    { agreed: true, targets: action.consent!.targets, authorizedBy: "" },
+    { agreed: true, targets: action.consent!.targets, authorizedBy: "   " },
+    { agreed: true, targets: action.consent!.targets, authorizedBy: 7 },
   ];
   for (const consent of attempts) expect((await app.decide(chat, action, { decision: "run", consent })).status).toBe(400);
   expect(await errorOf(await app.decide(chat, action, { decision: "run", consent: attempts[2] }))).toContain("does not name this card's targets");
@@ -189,15 +195,55 @@ test("with the dialog's answer the run starts, and its record says it was approv
   expect(app.launched).toHaveLength(1);
 });
 
-test("a run started from the pentest's own page carries no Assistant approval, and needs none", async () => {
+test("a run started from the pentest's own page carries no Assistant approval: its record is the dashboard's own", async () => {
   const app = await fixture();
   const pentest = await app.pentest();
-  const started = await fetch(`${app.url}/api/pentests/${pentest.id}/runs`, { method: "POST", headers, body: "{}" });
+  const consent = { agreed: true, authorizedBy: "Kartik", targets: ["localhost:18766"] };
+  const started = await fetch(`${app.url}/api/pentests/${pentest.id}/runs`, { method: "POST", headers, body: JSON.stringify({ consent }) });
   expect(started.status).toBe(202);
   await until(() => app.launched.length === 1);
   const [run] = await app.workspace.pentests.runs(pentest.id);
   expect(run).toBeDefined();
-  expect("approvals" in run!).toBe(false);
+  expect(run!.approvals).toEqual([{ via: "dashboard", action: "start", at: expect.any(String), authorizedBy: "Kartik", reference: "SOW-7", targets: ["localhost:18766"] }]);
+  expect(run!.approvals!.some(approval => approval.via === "assistant")).toBe(false);
+});
+
+test("the authorizer the person leaves in the dialog is the one recorded, on the run and on a pentest the card creates", async () => {
+  const app = await fixture();
+  const pentest = await app.pentest();
+  // The dialog opens with the pentest's own name (Kartik); the person corrects it before confirming.
+  const start = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }], "Run it");
+  expect((await app.decide(start.chat, start.action, app.ticked(start.action, "  Dana Whitfield  "))).status).toBe(200);
+  await until(() => app.launched.length === 1);
+  const [run] = await app.workspace.pentests.runs(pentest.id);
+  expect(run!.approvals).toEqual([{ via: "assistant", action: "start", at: expect.any(String), authorizedBy: "Dana Whitfield", reference: "SOW-7", targets: ["localhost:18766"], chat: start.chat.id, card: start.action.id }]);
+  // The engine is told the same name as the run's record, and the pentest keeps its own until someone edits it.
+  expect(app.launched[0]!.engagement).toMatchObject({ authorization: { authorized_by: "Dana Whitfield", reference: "SOW-7", confirmed: true } });
+  expect((await app.workspace.pentests.get(pentest.id)).pentest.authorization.authorizedBy).toBe("Kartik");
+
+  // A card that creates a pentest records the name the person left, not the one the Assistant wrote on the card.
+  const made = await prepared(app, createCall({ name: "Shop 3" }), "Set up another one");
+  expect((await app.decide(made.chat, made.action, app.ticked(made.action, "Dana Whitfield"))).status).toBe(200);
+  const created = (await app.workspace.pentests.list()).find(item => item.name === "Shop 3")!;
+  expect(created.authorization).toEqual({ authorizedBy: "Dana Whitfield", reference: "SOW-7", confirmed: true });
+
+  // So does a card that moves where the test may go: the pentest is saved under the name the person confirmed.
+  const moved = await prepared(app, updateCall(created.id, { target_url: "http://localhost:18767", scope: "localhost:18767", authorized_by: "Kartik" }), "Point it elsewhere");
+  expect((await app.decide(moved.chat, moved.action, app.ticked(moved.action, "Sam Rivera"))).status).toBe(200);
+  expect((await app.workspace.pentests.get(created.id)).pentest).toMatchObject({ targetUrl: "http://localhost:18767", authorization: { authorizedBy: "Sam Rivera", reference: "SOW-7", confirmed: true } });
+});
+
+test("an answer that names nobody starts nothing and leaves the card waiting", async () => {
+  const app = await fixture();
+  const pentest = await app.pentest();
+  const { chat, action } = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }]);
+  for (const authorizedBy of ["", "   "]) expect((await app.decide(chat, action, app.ticked(action, authorizedBy))).status).toBe(400);
+  expect(app.launched).toHaveLength(0);
+  expect(await app.workspace.pentests.runs(pentest.id)).toEqual([]);
+  expect((await app.actions(chat))[0]).toMatchObject({ state: "pending" });
+  // With a name the same card runs.
+  expect((await app.decide(chat, action, app.ticked(action, "Kartik"))).status).toBe(200);
+  await until(() => app.launched.length === 1);
 });
 
 test("an expired card cannot run: it shows as expired, answers the dialog with a refusal, and starts nothing", async () => {
@@ -249,7 +295,7 @@ test("a card prepared before cards carried the consent dialog cannot run: it sho
 
   expect((await app.actions(chat))[0]).toMatchObject({ state: "expired" });
   // Not even a well-formed answer brings it back.
-  expect((await app.decide(chat, action, { decision: "run", consent: { agreed: true, targets: ["localhost:18766"] } })).status).toBe(409);
+  expect((await app.decide(chat, action, { decision: "run", consent: { agreed: true, targets: ["localhost:18766"], authorizedBy: "Kartik" } })).status).toBe(409);
   expect((await app.decide(chat, action, { decision: "run" })).status).toBe(409);
   expect(app.launched).toHaveLength(0);
 });
@@ -278,7 +324,7 @@ test("a card that resumes a run opens the dialog too, and the run keeps both app
   await until(() => app.launched.length === 2);
   const run = await app.workspace.pentests.getRun(pentest.id, first!.id);
   expect(run.resumes).toBe(1);
-  expect(run.approvals!.map(approval => [approval.action, approval.card])).toEqual([["start", start.action.id], ["resume", resume.id]]);
+  expect(run.approvals!.map(approval => [approval.action, approval.via === "assistant" ? approval.card : undefined])).toEqual([["start", start.action.id], ["resume", resume.id]]);
   expect(run.approvals!.every(approval => approval.via === "assistant" && approval.authorizedBy === "Kartik" && approval.targets.join() === "localhost:18766")).toBe(true);
 });
 
