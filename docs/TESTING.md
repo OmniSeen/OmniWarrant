@@ -14,6 +14,8 @@ bun test tests/docs.test.ts            # one file
 bun test -t "a risky action"           # tests whose title matches
 bun run check           # typecheck, tests and the production build
 bun run test:package    # packs the CLI, unpacks it in a temporary folder and runs it, dashboard included
+bun run lint            # Biome, the same command CI runs
+bun run verify          # everything CI runs, one step after the other, with a summary (see "Replaying CI")
 bun audit               # known vulnerabilities in dependencies
 ```
 
@@ -28,6 +30,31 @@ PYTHONPATH=src .venv/bin/python -m pytest tests/test_marker.py     # one file
 ```
 
 CI is defined in `.github/workflows/tests.yml`. Read it for the exact jobs and platforms.
+
+## Replaying CI
+
+`bun run verify` (`scripts/verify.ts`) runs on your machine the commands CI runs, one after the other, and ends with a summary: lint, types, the TypeScript tests, the engine's pytest, the production build and the packed-CLI check. It needs no key and no Docker, and it stops at the first step that fails.
+
+```sh
+bun run verify                       # the default steps, stopping at the first failure
+bun run verify --keep-going          # run every step, then list all the failures and the command to rerun each
+bun run verify --only types,tests    # just these steps (--skip engine leaves one out)
+bun run verify --install --audit     # also run bun install --frozen-lockfile first and bun audit last
+bun run verify --dry-run             # print the steps and their commands, run nothing
+```
+
+- The engine step uses the engine's own `.venv` when there is one (set it up as above), then `python` on PATH. It needs Python 3.11 or later with the engine's packages and pytest installed (what `pip install -e ".[test]"` gives you), and says what is missing when it finds none; `--python <path>` names another. CI tests Python 3.11 and 3.12, the replay runs the one it finds.
+- The packed-CLI step needs the output of the build step, so leave the build out only when it has already run.
+- A step has no time limit here (CI stops a job after 25 minutes, and pytest after 10). Ctrl+C stops the run.
+- `tests/verify-ci.test.ts` fails when `scripts/verify.ts` and `.github/workflows/tests.yml` stop matching. Add a check to one and the test asks you to add it to the other.
+
+## Lint
+
+`bun run lint` runs Biome (`biome ci .`) with the settings in `biome.jsonc`. It is the command CI runs in its Lint step and the one the replay runs first.
+
+- For now Biome only lints. The formatter is off: turning it on rewrites about 200 files, so it has to be a commit of its own, made when no other branch is open (the comment in `biome.jsonc` says how).
+- Rules that already report something in the existing code are switched off in `biome.jsonc`, each by name, so that CI fails only on new problems in every other rule. To enforce one of them, fix what it reports and delete its line.
+- Optional guard before each commit: `git config core.hooksPath scripts/git-hooks` makes git run `scripts/git-hooks/pre-commit`, which lints the staged files. It only reads and prints, and `git config --unset core.hooksPath` turns it off.
 
 ## What a test must not do
 
@@ -47,6 +74,7 @@ Logic that belongs to a dashboard screen goes in a plain function that a test ca
 
 - `tests/harnesses/pentest/pentests.test.ts::FAKE_HARNESS` is a small script that stands in for the Python engine: no model, no containers. `localLauncher` runs it in place of the container.
 - `tests/harnesses/pentest/images.test.ts::fakeDocker` records the Docker commands the image code would run, and answers them.
+- `tests/harnesses/pentest/hardening.test.ts::fakeDocker` does the same for the engine's container, and can answer that Docker dropped a limit; `src/harnesses/pentest/engine/tests/test_hardening.py::class FakeDocker` stands in for the engine's own Docker calls when it starts the agent and the proxy.
 - `src/harnesses/pentest/engine/tests/conftest.py::marked_sandbox` makes the fake sandboxes count as marked, so that only the marker's own tests exercise the real installer.
 - `src/harnesses/pentest/engine/tests/service_fakes.py::class Server` is a threaded loopback server standing in for a model endpoint or a callback url.
 

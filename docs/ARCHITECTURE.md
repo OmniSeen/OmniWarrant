@@ -43,7 +43,7 @@ Everything runs on the user's machine. OmniWarrant has no server of its own, nee
 | `src/harnesses/pentest/` | The pentest harness on the host: Docker handling, images, the runner, and the store for engagements, runs and triage. |
 | `src/harnesses/pentest/engine/` | The Python engine that runs inside its own container: its tests, Dockerfiles and proxy. |
 | `web/` | The React and Vite dashboard. Shared controls are in `web/src/components/controls/`. |
-| `scripts/` | Build, packaging, signing and package-test scripts. |
+| `scripts/` | Build, packaging, signing and package-test scripts, and `scripts/verify.ts`, which replays CI on a developer's machine. |
 | `tests/` | TypeScript tests, mirroring `src/`. |
 | `docs/` | These documents. |
 
@@ -61,8 +61,8 @@ The scan sends the source excerpts it needs to the model provider the user chose
 ## A pentest
 
 1. **Engagement.** The person describes the target, the scope, who authorized the test, the rules, test accounts and limits in the dashboard (`web/src/pages/pentests/`), or approves a card proposed by the Assistant. The server validates it with `src/shared/pentest.ts` and stores it (`src/harnesses/pentest/pentests.ts`). Test-account passwords and header values stay on the server; the API returns only labels and names.
-2. **Consent.** Starting or resuming a run goes through the consent dialog, `web/src/pages/pentests/PentestConsent.tsx`, whether the person starts it from a page of the dashboard or from an Assistant's card.
-3. **Preparation.** The server checks that Docker and a model are ready, makes the three sandbox images present (`src/harnesses/pentest/images.ts`) and writes the engine's engagement file.
+2. **Consent.** Starting or resuming a run goes through the consent dialog, `web/src/pages/pentests/PentestConsent.tsx`, whether the person starts it from a page of the dashboard or from an Assistant's card. The dialog asks who authorized the test, and the server keeps each consent, dated, on the run's record (`src/core/run-consent.ts` for the dashboard's pages, `src/core/chat-consent.ts` for the cards).
+3. **Preparation.** The server checks that Docker and a model are ready, makes the three sandbox images present (`src/harnesses/pentest/images.ts`), pulled by a recorded digest or built from Dockerfiles whose base images are pinned and whose downloads are checked ("Pinned builds" in `docs/SANDBOX.md`), and writes the engine's engagement file.
 4. **Launch.** The runner starts the engine in its own container, hands it the engagement and the key, and reads its progress as JSON lines (`src/harnesses/pentest/runner.ts`).
 5. **The engine** (`src/harnesses/pentest/engine/src/ph4/pentest.py`) starts the sandbox (`src/harnesses/pentest/engine/src/ph4/sandbox.py`), marks the traffic (`src/harnesses/pentest/engine/src/ph4/marker.py`), maps the application (`src/harnesses/pentest/engine/src/ph4/recon.py`), and tests it with several workers on a shared graph (`src/harnesses/pentest/engine/src/ph4/loop.py`, `src/harnesses/pentest/engine/src/ph4/swarm.py` and `src/harnesses/pentest/engine/src/ph4/graph.py`). A review pass merges and filters the reports (`src/harnesses/pentest/engine/src/ph4/review.py`), an independent replay confirms each finding (`src/harnesses/pentest/engine/src/ph4/validate.py`), and a proof-of-concept script is run twice, once as the attack and once as a control that must fail (`src/harnesses/pentest/engine/src/ph4/poc.py`). The engine writes the report (`src/harnesses/pentest/engine/src/ph4/report.py`).
 6. **Results.** The results are copied out of the container into the run's folder. Findings join the shared Findings inbox, with triage kept apart from the report. A run can be stopped, and one that stopped or paused at a limit can be resumed as the same run.
@@ -79,6 +79,7 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
 ~/.omniwarrant/                  (or the folder named by OMNIWARRANT_HOME or --home)
   settings.json                  settings
   credentials.json               saved provider keys, readable by the owner only
+  data-version.json              the data version the folder is at, written when every file is current
   chats/                         the Assistant's conversations
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
@@ -94,6 +95,16 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
 ```
 
 Files are written atomically, in owner-only folders where the platform supports it (`src/core/files.ts`). Storage refuses symbolic links.
+
+### Data versions
+
+Settings, chats, scan reports, engagements and run records carry a `schemaVersion` as their first key (`src/core/migrations.ts`). A file without one is version 0: how OmniWarrant 2.1.1 wrote it. Credentials, triage, project markers and the engine's own reports are not versioned and are never rewritten by an update.
+
+- **Starting.** The command line and the dashboard call `LocalWorkspace.prepareData()` (`src/core/workspace.ts`) before they read anything. When `<data folder>/data-version.json` says the folder is current, that is one small read. Otherwise, under a lock, every older file is converted by the steps of `MIGRATIONS` in order, and the marker is written last.
+- **Copies.** Before a file is rewritten it is copied beside itself, byte for byte and readable by its owner only, as `name.json.v0.bak` (the number is the version the copy holds, so a later step never overwrites an earlier copy), and the copy is read back and checked. A file that changed while it was converted is not overwritten. Deleting a chat or a pentest deletes its copies too.
+- **Newer data.** If the marker or any versioned file comes from a newer OmniWarrant, the program refuses to start (`DataTooNewError`) before it changes anything, and says which version wrote the data. `omniwarrant update`, `omniwarrant docker` and `omniwarrant dashboard status` or `stop` do not read the data, so they still work.
+- **Unknown settings** are still tolerated when settings are read: one that this version does not have is left out and said once.
+- **Changing a stored format.** Append a step to `MIGRATIONS` that converts the kinds of file it changes (never edit or reorder a step that has shipped), write every file of that kind through `stamp`, and add a fixture of the old format to `tests/migrations.test.ts`. A test fails if the steps are not numbered 1, 2, 3 without a gap.
 
 ## What may leave the machine
 

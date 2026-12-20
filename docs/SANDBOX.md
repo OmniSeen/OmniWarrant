@@ -14,7 +14,7 @@ Each image is built from a Dockerfile in `src/harnesses/pentest/engine/docker/`.
 | agent | `src/harnesses/pentest/engine/docker/agent.Dockerfile` | The sandbox the model's commands run in: a browser, an HTTP client, the tools below. |
 | proxy | `src/harnesses/pentest/engine/docker/proxy.Dockerfile` | The egress proxy, `src/harnesses/pentest/engine/docker/egress_proxy.py`. |
 
-The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python with `requests`, `pyjwt` and Playwright (with Chromium), sqlmap and jwt_tool (each pinned to an exact commit), ffuf (pinned by version) and discovery wordlists (pinned by commit). Pinning means a rebuild gives the same tools and a changed upstream cannot slip in. `rules.scanners` tells the tester whether it may use fuzzers and scanners such as ffuf and sqlmap.
+The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python with `requests`, `pyjwt` and Playwright (with Chromium), sqlmap and jwt_tool (each pinned to an exact commit), ffuf (pinned by version and by the SHA-256 of its archive) and discovery wordlists (pinned by commit, each with a recorded SHA-256). Pinning means a rebuild gives the same tools and a changed upstream cannot slip in; "Pinned builds" below says exactly what is pinned and what is not. `rules.scanners` tells the tester whether it may use fuzzers and scanners such as ffuf and sqlmap.
 
 ## What runs for one pentest
 
@@ -33,9 +33,22 @@ The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python
   hosts in the engagement's scope only
 ```
 
-- The **engine container** holds the engagement and the model key (copied in with `docker cp`, deleted from the host's scratch folder before the run starts). It calls the model provider and gives the agent one shell tool.
+- The **engine container** holds the engagement and the model key (copied in with `docker cp`, deleted from the host's scratch folder before the run starts). It calls the model provider and gives the agent one shell tool. It is the one container that holds the Docker socket, so it is started hardened (see the next section).
 - The **proxy container** is on the default network, which gives it a way out, and on the internal network, where the agent can reach it as `proxy`.
 - The **agent container** is on the internal network only. That network is created with `--internal`, so it has no route out. Its HTTP and HTTPS proxy settings point at the proxy and nothing is excluded from them.
+
+## The engine container
+
+`src/harnesses/pentest/hardening.ts` holds the flags `src/harnesses/pentest/runner.ts` creates it with. It is the most sensitive of the three, because the Docker socket it holds is equivalent to root on the host, so it gets everything that does not stop it from working:
+
+- all Linux capabilities dropped (`--cap-drop ALL`) and `no-new-privileges`;
+- a 2 GB memory limit with no swap (`--memory-swap` equal to `--memory`), and a limit of 4096 processes and threads. The numbers are sized for the engine and its Docker clients, not for the model's commands, which run in the agent container. Each command the engine runs is a Docker command-line process with a dozen threads or more, and up to 8 workers run 4 commands at once, so a lower limit could stop a busy run; a higher one would no longer stop a runaway engine.
+
+The root filesystem stays writable on purpose: the engagement goes in and the results come out with `docker cp`, which cannot write into a read-only container. The engine runs as root in its container because the socket belongs to root, or to a group whose number differs from one machine to the next; with every capability dropped, that root cannot override file permissions, mount or load anything.
+
+Docker can drop a limit its kernel does not support without failing, so the flags are not taken on trust. Right after the container is created, OmniWarrant reads its settings back with `docker inspect`. When the capabilities, the privilege setting, the memory limit or the process limit is not there, it removes the container and refuses to run. The engagement and the model key are copied in only after that check passes, so a refused run has put nothing into the container and sent nothing to the target. Nothing in the app, the settings or the environment turns these flags off.
+
+The Pentests page shows a "Hardened engine" line while Docker is ready. `docker inspect omniwarrant-pentest-<job id>` shows the same settings while a run is on.
 
 ## The agent container
 
@@ -43,28 +56,45 @@ The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python
 
 - a read-only root filesystem, and small writable in-memory folders for `/tmp`, `/work` and the agent's home;
 - all Linux capabilities dropped and `no-new-privileges`;
-- an unprivileged user (uid 10001), a 4 GB memory cap and a limit on the number of processes;
+- an unprivileged user (uid 10001), a 4 GB memory cap with no swap and a limit on the number of processes;
+- an init process (`--init`), so processes a command leaves behind are reaped instead of piling up against the process limit;
+- a ceiling of four CPUs, lowered to the number Docker's machine has, because Docker refuses a ceiling above that and a small machine (Colima starts with two CPUs) must still work. `/tmp` is not mounted `noexec`: Chromium and sqlmap have not been tried with it;
 - no host mounts, no Docker socket and no privileged mode.
 
-`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, so a run shows what it ran under.
+`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, with the container runtime it ran under, so a run shows what it ran under.
+
+## A stronger runtime for the agent (optional)
+
+By default the agent runs under Docker's own runtime. To put a stronger one under the model's commands, such as gVisor's `runsc`, register it with Docker and start OmniWarrant with `OMNIWARRANT_SANDBOX_RUNTIME` set to its name. It is off unless you set it, it sends nothing anywhere, and it can only add isolation: every other flag stays.
+
+- The dashboard hands the name to the engine (as `PH4_SANDBOX_RUNTIME`), which checks that Docker has a runtime of that name before it creates anything. When Docker does not, or the name is not a runtime's name, the run stops with a message that says so, and nothing is started or sent. The name is never ignored, so a typo cannot leave the sandbox on the default.
+- Only the agent runs under it. The proxy stays on Docker's own runtime, because it resolves the targets' names and runs no model code.
+- Docker's name lookup between containers is reported not to answer under some runtimes, gVisor among them, so the agent is given the proxy's address instead of finding it by name. If the sandbox still cannot reach its proxy, the run stops with a message that names the variable.
+- The Pentests page shows the runtime next to "Hardened engine", or says that the name is not valid.
+- This has not been tried with gVisor, or with Chromium and sqlmap under it. If the browser or a tool fails under the runtime, unset the variable.
 
 ## The proxy
 
-`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
+`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap, no swap, a one-CPU ceiling and an init process. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
 
 - **Scope.** A request to a host that is not in the allowlist gets a 403 before anything is sent. An entry can be a host, `host:port`, or `*.example.com`.
-- **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, link-local or reserved one. A name allowed only through a wildcard never reaches an internal address.
+- **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, shared (`100.64.0.0/10`, which carrier-grade NAT and many VPNs use), link-local or reserved one. A name allowed only through a wildcard never reaches an internal address. The proxy keeps its own written list of what is internal (`INTERNAL_RANGES`) instead of trusting the Python in its image, which calls `100.64.0.0/10`, Alibaba's `100.100.100.200` and Azure's `168.63.129.16` public.
+- **Never opened.** Cloud metadata addresses and the proxy's own are never connected to, whatever the scope says: the link-local range `169.254.0.0/16` (where AWS, Google Cloud, Azure and others answer), Azure's `168.63.129.16`, Alibaba's `100.100.100.200`, `192.0.0.192`, the AWS and Google Cloud IPv6 metadata addresses, the IPv6 link-local range, `0.0.0.0` and `::` (`NEVER_OPENED`). Naming such a host in the scope does not open it, and neither does a local-only name or a name rewritten to the Docker host: one such address among a name's answers refuses the name. An IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64, 6to4) is judged as the address it carries, and is never better than internal.
 - **Pacing.** A token bucket spaces requests evenly. Inside an HTTPS tunnel the proxy cannot see requests, so each burst of data counts as one.
 - **Marker.** On plain HTTP the proxy sets `X-OmniWarrant-Engagement` and replaces any value the agent set. It also replaces the agent's `Host` header, so a shared server cannot be asked for another site.
-- **Log.** Every decision (allowed, blocked, upstream error) is one JSON line. The engine saves them with the run's results.
+- **Log.** Every decision (allowed, blocked, upstream error) is one JSON line. A name refused because of the address it resolves to says why in plain words; a host outside the scope is logged without a reason. The engine saves them with the run's results, and the run's report lists each blocked host beside its reason (the run page shows them under Testing and traffic).
 
 ## HTTPS and the traffic marker
 
 The proxy cannot add a header inside an HTTPS tunnel, so before anything is sent the engine configures the sandbox's own clients (`src/harnesses/pentest/engine/src/ph4/marker.py`): curl, ffuf and Python's HTTP client, which sqlmap, jwt_tool and the mapping probe use, and every browser context Playwright opens. It reads the result back, and if the sandbox cannot be marked the run stops before it sends a single request. A tool added to the image must be marked the same way.
 
+## The browser guide
+
+Besides the test checklist, the engine places a short guide in the sandbox at `/tmp/ph4/browser.md` (the file is `src/harnesses/pentest/engine/src/ph4/assets/browser.md`) and tells the tester where it is. The tester reads it when it wants a browser, so a run that never opens one pays for a single sentence. The guide covers one saved session per account (Playwright's storage state, kept in the sandbox), reading a page as text before acting on it, waiting for the network, a screenshot as proof, no stealth options, and stopping at a CAPTCHA or a login code the tester cannot get. It is advice and enforces nothing: the marker, the scope and the pacing come from the sandbox, as described above. A screenshot stays in the sandbox and is deleted with it when the run ends, so the guide has the tester quote what the page shows in the finding's evidence.
+
 ## Targets on your machine
 
-When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`), the proxy rewrites those names to the Docker host gateway (`host.docker.internal`) and treats them as internal by design. For every other name, an internal address is refused.
+When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`), the proxy rewrites those names to the Docker host gateway (`host.docker.internal`) and treats them as internal by design. For every other name, an internal address is refused, except for a host the engagement names itself or a local-only name that was internal from its first lookup: a staging box on the local network, or a host behind a VPN in `100.64.0.0/10`. Cloud metadata is not reachable this way, by any name.
 
 ## Data in and out
 
@@ -76,13 +106,41 @@ When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.doc
 
 Each image is tagged with a hash of the files it is built from (`src/harnesses/pentest/images.ts`), so a new OmniWarrant version gets new images and an unchanged one reuses what it has. Prebuilt images are pulled only by a recorded digest (`src/harnesses/pentest/engine/image-digests.json`), never by a tag, because a tag can be overwritten and the engine image is started with the Docker socket. An image with no recorded digest, or a machine that cannot pull, builds the image locally instead.
 
+While the images are prepared, the progress reported says `Verified the <image>` for each one (it shows in the run's Progress list when a run starts the preparation): for a pulled image, that it matches the digest recorded with this version; for a built one, that its Dockerfile passes the reading described below. If a Dockerfile does not pass, the image is still built and the progress says `Warning: ...` with the first problem instead, so "verified" is never said of a file that is not pinned. An image that is already on the machine is not prepared again, and says nothing.
+
+## Pinned builds
+
+A rebuild must give the same images, and a changed upstream must not be able to slip into the sandbox, whether the image is pulled or built on the machine. These are the pins:
+
+- **Base images.** Every `FROM` in `src/harnesses/pentest/engine/docker/` is written `name:tag@sha256:<digest>`: the Python base of all three images, and Docker's own image of the Docker client (`docker:27.5.1-cli`), from which the engine image copies the client instead of downloading it. The registry checks what it sends against the digest. The tag stays beside the digest so a person can see which release it is.
+- **ffuf.** `src/harnesses/pentest/engine/docker/agent.Dockerfile` records the SHA-256 of each architecture's release archive. The archive is downloaded to a file, checked, and only then unpacked.
+- **Wordlists.** `src/harnesses/pentest/engine/docker/wordlists.json` lists each SecLists file with its address at a commit (never a branch), its SHA-256 and its number of lines.
+- **The downloader.** `src/harnesses/pentest/engine/docker/fetch_verified.py` fetches the ffuf archive and the wordlists. It takes plain https addresses only, refuses a file whose SHA-256 (or line count) is not the recorded one, and leaves nothing behind when it refuses: the build stops, and a wordlist is put in place only when every list passed.
+- **sqlmap and jwt_tool.** Each is fetched at a full commit, and the build checks that it got that commit.
+
+Not covered: the Debian and Python packages the agent image installs, and the browser Playwright downloads. They come with their package managers' own checks and version ranges.
+
+`src/harnesses/pentest/image-pins.ts::dockerfileProblems` reads a Dockerfile for these rules, and the tests hold the repository to them: `tests/harnesses/pentest/image-pins.test.ts` (every `FROM`, `COPY --from` and `# syntax` is pinned, no raw `curl` or `wget` download, the tools stay pinned, and an image's tag follows every file its Dockerfile copies in, so a change to one is built) and `src/harnesses/pentest/engine/tests/test_fetch_verified.py` (a file is kept only when it is the recorded one, and the shipped manifest is well formed).
+
+### Moving a pin
+
+The checks above fail until each part of a change agrees, which is the point. Nothing here is automatic, so a pin is moved by a person who has looked at what changed:
+
+- **The Python base.** Read the new digest from the registry, for example `docker buildx imagetools inspect python:3.12-slim-bookworm`, and write it with its tag in all three Dockerfiles (a test fails when they differ). Do the same for `docker:27.5.1-cli` in `src/harnesses/pentest/engine/docker/runner.Dockerfile`, or change the version in the tag and the digest together.
+- **ffuf.** Change `FFUF_VERSION` and both `FFUF_SHA256_*` values together. The release publishes a checksum list; compare it with the `sha256sum` of the archives you downloaded.
+- **A wordlist.** Change the commit in every address and in `commit`, then each list's `sha256` (`sha256sum` of the file) and `lines` (`grep -c ''`, which counts a last line without a newline). The build fails on any value that is wrong.
+
+### Releasing the digests
+
+Prebuilt images are pulled only by a digest recorded in `src/harnesses/pentest/engine/image-digests.json`. When OmniWarrant publishes images (a registry set in `src/shared/identity.ts`), the "Pentest sandbox images" workflow, `.github/workflows/pentest-images.yml`, builds them for amd64 and arm64 and writes each image's digest to that file's format in its job summary and as the `image-digests` artifact. Commit the file before the release is tagged, and run `bun scripts/check-image-digests.ts`: it fails when an image of this version has no digest. With no registry nothing is published, the file stays `{}`, and every image is built on the machine that uses it.
+
 ## Cleanup
 
 Each run's containers and network carry the label `ph4.job=<job id>`. The engine removes them when it ends. When a run is stopped or killed, OmniWarrant removes whatever is left (`removeLeftovers` in `src/harnesses/pentest/runner.ts`), and only the containers its own data folder started.
 
 ## Limits
 
-- The engine container has the host's Docker socket, so it can control Docker on the host. The agent never sees that socket.
+- The engine container has the host's Docker socket, so it can control Docker on the host. The agent never sees that socket. Hardening the engine's container limits what a fault in the engine can do besides that; it does not make the socket safe. A filter between the engine and the socket, letting through only the calls a run needs (create, start, exec, inspect, remove, network) with the options it expects, would stop a compromised engine from asking Docker for a privileged container or a host mount. It is not built yet.
 - The proxy marks and paces what it can see. It cannot see inside HTTPS, so there the marker comes from the sandbox's clients and the rate is per burst of data.
 - A request built by hand over a raw socket to an HTTPS target is not marked by anything but the tester's own care.
 - The sandbox contains the model's commands and limits where they can go. It does not make a fragile target safe: a target can still fall over under honest testing.
@@ -90,6 +148,7 @@ Each run's containers and network carry the label `ph4.job=<job id>`. The engine
 ## Changing the sandbox
 
 - Keep the agent's network internal and the proxy as its only exit. Do not give the agent a host mount, the Docker socket or extra capabilities.
-- A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file.
+- Do not add a flag, a setting or an environment variable that removes any of the engine container's hardening, and keep the read-back that refuses an engine whose limits Docker dropped.
+- A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file. What it downloads goes through `src/harnesses/pentest/engine/docker/fetch_verified.py` with a recorded SHA-256, and a new `FROM` is pinned by digest (see "Pinned builds"); the tests refuse a raw `curl` or `wget` download and an unpinned image.
 - Do not add other scanning engines to the sandbox. Results already produced by nmap, httpx, ffuf or nuclei can be imported as unverified leads, never as findings.
-- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/docker.test.ts` and `src/harnesses/pentest/engine/tests/test_shell.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.
+- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/images-verified.test.ts`, `tests/harnesses/pentest/images-workflow.test.ts`, `tests/harnesses/pentest/image-pins.test.ts`, `tests/harnesses/pentest/docker.test.ts`, `tests/harnesses/pentest/hardening.test.ts`, `src/harnesses/pentest/engine/tests/test_hardening.py`, `src/harnesses/pentest/engine/tests/test_shell.py` and `src/harnesses/pentest/engine/tests/test_fetch_verified.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.

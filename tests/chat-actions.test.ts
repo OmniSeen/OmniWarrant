@@ -104,7 +104,7 @@ test("a risky action becomes a card that only runs on Run, and Cancel does nothi
   expect((await app.workspace.pentests.list())).toHaveLength(0);
 
   // Creating a pentest is confirmed in the consent dialog: Run carries its answer (see tests/chat-consent.test.ts for the refusals).
-  const ran = await fetch(`${app.url}/api/chats/${chat.id}/actions/${first!.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: first!.consent!.targets } }) });
+  const ran = await fetch(`${app.url}/api/chats/${chat.id}/actions/${first!.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: first!.consent!.targets, authorizedBy: first!.consent!.authorizedBy } }) });
   const after = (await ran.json() as { chat: Chat }).chat.messages[1]!.actions!;
   expect(after[0]).toMatchObject({ state: "done", result: "Created pentest Local shop." });
   expect(after[0]!.link).toMatch(/^#\/pentests\/[a-f0-9-]{36}$/);
@@ -112,7 +112,7 @@ test("a risky action becomes a card that only runs on Run, and Cancel does nothi
   expect((await app.workspace.pentests.list()).map(item => item.name)).toEqual(["Local shop"]);
 
   // A decided card can't run again.
-  const again = await fetch(`${app.url}/api/chats/${chat.id}/actions/${first!.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: first!.consent!.targets } }) });
+  const again = await fetch(`${app.url}/api/chats/${chat.id}/actions/${first!.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: first!.consent!.targets, authorizedBy: first!.consent!.authorizedBy } }) });
   expect(again.status).toBe(409);
   expect((await app.workspace.pentests.list())).toHaveLength(1);
 });
