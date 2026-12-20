@@ -1,0 +1,64 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Biome reads .gitignore, so dist/, node_modules/, .omniwarrant/ and the engine's .venv are skipped.
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "ignoreUnknown": true },
+  // Lint only, for now. The formatter would rewrite about 200 files at once and collide with every branch that is
+  // still open. Turn it on in one commit of its own, once nothing else is in flight: set "enabled" to true (with
+  // "indentStyle": "space"), run `bun x biome format --write .` and commit that alone. `biome ci`, which the Lint
+  // step runs, then checks the formatting too.
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      // Every rule below already reports something in the existing code. They are off so that `biome ci` fails
+      // only on new problems in every other rule. Fix a rule's findings, then delete its line here to enforce it.
+      // `noNonNullAssertion` is the exception: `!` after a check is how this code works with noUncheckedIndexedAccess.
+      "a11y": {
+        "noAriaHiddenOnFocusable": "off",
+        "noLabelWithoutControl": "off",
+        "noNoninteractiveTabindex": "off",
+        "noSvgWithoutTitle": "off",
+        "useAriaPropsSupportedByRole": "off",
+        "useFocusableInteractive": "off",
+        "useKeyWithClickEvents": "off",
+        "useSemanticElements": "off",
+        "useValidAnchor": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off",
+        "noUselessEscapeInRegex": "off",
+        "noUselessFragments": "off",
+        "useMathMinMax": "off",
+        "useOptionalChain": "off"
+      },
+      "correctness": {
+        "noChildrenProp": "off",
+        "noUnusedFunctionParameters": "off",
+        "noUnusedImports": "off",
+        "noUnusedVariables": "off",
+        "useExhaustiveDependencies": "off",
+        "useHookAtTopLevel": "off"
+      },
+      "style": {
+        "noDescendingSpecificity": "off",
+        "noNonNullAssertion": "off",
+        "useImportType": "off",
+        "useTemplate": "off"
+      },
+      "suspicious": {
+        "noArrayIndexKey": "off",
+        "noAssignInExpressions": "off",
+        "noControlCharactersInRegex": "off",
+        "noEmptyBlock": "off",
+        "noExplicitAny": "off",
+        "noImplicitAnyLet": "off",
+        "noPrototypeBuiltins": "off",
+        "noRedeclare": "off",
+        "noTemplateCurlyInString": "off"
+      }
+    }
+  }
+}
