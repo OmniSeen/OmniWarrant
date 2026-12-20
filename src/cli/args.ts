@@ -30,7 +30,7 @@ export function scanOptions(values: CliValues): Omit<StartScanInput, "path"> {
   return startScanSchema.omit({ path: true }).parse(options);
 }
 
-const aliases: Record<string, string> = { history: "scans", list: "findings", settings: "config", doctor: "providers" };
+const aliases: Record<string, string> = { history: "scans", list: "findings", settings: "config" };
 export const commandName = (name?: string): string | undefined => name === undefined ? undefined : aliases[name] ?? name;
 const commands: Record<string, { usage: string; description: string; flags: string[]; min: number; max: number }> = {
   scan: { usage: "scan [directory]", description: "Scan the current directory, or a supplied project path.\n\nProvider: --codex | --claude-code | --openai | --anthropic | --provider ID\nOptions:  --model ID --workers 1..100 --steps 1..30\n          --reasoning LEVEL --context TEXT --fail-on SEVERITY --json\n\nExamples:\n  omniwarrant scan\n  omniwarrant scan --codex\n  omniwarrant scan --claude-code\n  omniwarrant scan ../project --openai --model gpt-5-mini\n\nProvider shortcuts apply only to this scan; they do not change saved settings.\nExit codes: 0 complete, 1 failed/partial, 2 fail-on threshold, 130 cancelled.", flags: [...providerFlags, "provider", "model", "workers", "steps", "reasoning", "context", "fail-on", "json"], min: 0, max: 1 },
@@ -41,7 +41,8 @@ const commands: Record<string, { usage: string; description: string; flags: stri
   resume: { usage: "resume <scan-id> [--steps 1..30] [--fail-on LEVEL] [--json]", description: "Resume unfinished work using its saved project, provider, model and settings.\nThe source snapshot must be unchanged. Ctrl+C saves a checkpoint.", flags: ["steps", "fail-on", "json"], min: 1, max: 1 },
   status: { usage: "status <scan-id:finding-id> <open|resolved|dismissed> [--json]", description: "Update a finding's triage status. Use dashboard status for server status.", flags: ["json"], min: 2, max: 2 },
   note: { usage: "note <scan-id:finding-id> <text> [--json]", description: "Save a finding note. Quote text containing spaces; use an empty string to clear it.", flags: ["json"], min: 2, max: 2 },
-  providers: { usage: "providers [--json]", description: "Check API-key configuration and existing Codex/Claude Code subscription logins.\nSubscription providers use the installed CLI login without extra configuration.\nAlias: doctor.", flags: ["json"], min: 0, max: 0 },
+  providers: { usage: "providers [--json]", description: "Check API-key configuration and existing Codex/Claude Code subscription logins.\nSubscription providers use the installed CLI login without extra configuration.\nomniwarrant doctor repeats this check as one part of its report.", flags: ["json"], min: 0, max: 0 },
+  doctor: { usage: "doctor [--json] [--port PORT]", description: "Check this installation and say what to fix: the data folder and its disk space, the dashboard port,\nDocker (command, engine, buildx, socket), WSL 2 on Windows, the sandbox images, the model providers\n(the same check as omniwarrant providers) and updates. It also shows where each setting comes from:\nthe default, the settings file or an environment variable.\nIt only looks at this machine: nothing is sent anywhere, no key is shown and nothing is changed.\n--port PORT checks that port instead of the saved one. With --json the providers are under \"providers\".\nExit codes: 0 no problem found, 1 a check found a problem.", flags: ["json", "port"], min: 0, max: 0 },
   config: { usage: "config [set <key> <value>] [--json]", description: "Show settings, or set provider, model, workers, steps, reasoning, context, port or updateCheck.\nUse reasoning default to clear an override. updateCheck takes on or off and is off until you turn it on. Configure API keys in the dashboard\nor with OPENAI_API_KEY / ANTHROPIC_API_KEY. Alias: settings.", flags: ["json"], min: 0, max: 3 },
   docker: { usage: "docker [status] [--json]", description: "Pentests run in a Docker sandbox.\nShows whether Docker is installed and running, and where to get it when it is missing.\nOmniWarrant does not install Docker for you.", flags: ["json"], min: 0, max: 1 },
   version: { usage: "version", description: "Print the installed OmniWarrant version.", flags: [], min: 0, max: 0 },
@@ -92,7 +93,8 @@ Run omniwarrant to open the local dashboard, starting it in the background if ne
   status <scan-id:finding-id> <open|resolved|dismissed>
   note <scan-id:finding-id> <text>
   dashboard [start|stop|status] Manage the dashboard; no action runs foreground
-  providers                   Check provider availability (alias: doctor)
+  providers                   Check provider availability
+  doctor                      Check the installation: Docker, WSL 2, port, images
   config [set <key> <value>]   Show or update settings (alias: settings)
   docker [status]              Check Docker for pentests
   update [check]               Update OmniWarrant to the newest release
