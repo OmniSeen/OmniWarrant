@@ -16,12 +16,17 @@ export function ProofBadge({ basis, short = false }: { basis: ProofBasis | undef
   );
 }
 
-/** The measured impact as one labelled line: the number with its denominator, or a plain "not measured". */
-export function MeasuredImpact({ text, recorded = true }: { text: string | undefined; recorded?: boolean }) {
+/**
+ * The measured impact as one labelled line: the number with its denominator, or a plain statement that
+ * there is none. `recorded` is false for a run saved before the field existed; `emptyText` is for a
+ * finding that can never have one (a code scan measures nothing).
+ */
+export function MeasuredImpact({ text, recorded = true, emptyText }: { text: string | undefined; recorded?: boolean; emptyText?: string }) {
+  const none = emptyText ?? (recorded ? "Not measured: the tester gave no number." : "Not recorded for this run.");
   return (
     <p className="fd-measured">
       <span className="fd-measured-label">Measured impact</span>
-      {text ? <span className="fd-measured-text">{text}</span> : <span className="muted">{recorded ? "Not measured: the tester gave no number." : "Not recorded for this run."}</span>}
+      {text ? <span className="fd-measured-text">{text}</span> : <span className="muted">{none}</span>}
     </p>
   );
 }

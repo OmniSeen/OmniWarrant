@@ -31,7 +31,7 @@ import type {
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { proofBasisOf } from "../../../src/shared/proof";
 import { PentestFindingDetail } from "./PentestFindingDetail";
-import { ProofBadge } from "./ProofBadge";
+import { MeasuredImpact, ProofBadge } from "./ProofBadge";
 import { SourceLocation } from "./SourceLocation";
 import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
@@ -711,6 +711,7 @@ export function FindingDetail({
         <section className="fd-section">
           <h3>Impact</h3>
           <FindingMarkdown file={finding.file}>{finding.impact}</FindingMarkdown>
+          <MeasuredImpact text={undefined} emptyText="Not measured: a scan reads the code and runs nothing." />
         </section>
         <section className="fd-section">
           <h3>Evidence</h3>
