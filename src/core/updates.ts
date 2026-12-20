@@ -7,20 +7,31 @@ import { z } from "zod";
 import { atomicJson, isMissing, privateDirectory, readRegular } from "./files";
 import { standalone as builtStandalone } from "../server/embedded";
 import { version as builtVersion } from "../../package.json";
-import { INSTALL_COMMAND, type UpdateView } from "../shared/updates";
+import type { UpdateView } from "../shared/updates";
+import { RELEASE_KEYS, RELEASE_REPOSITORY, releaseSource, type ReleaseSource } from "../shared/identity";
 
-const LATEST_URL = "https://api.github.com/repos/openhackai/OpenHack/releases/latest";
-const DOWNLOAD_URL = "https://github.com/openhackai/OpenHack/releases/download";
 const NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "BUN-LICENSE.md", "FONT-LICENSE.txt", "DEPENDENCY-LICENSES.txt"] as const;
-/**
- * The keys OmniWarrant signs its releases with (Ed25519 public keys). An update is installed only when one of
- * them signed it, so a release changed by anyone else is refused even if its checksum was changed to match.
- * The private halves are held by OmniWarrant's maintainers and are never in this repository. To rotate, add the
- * new key here one release before signing with it.
- */
-export const RELEASE_KEYS = ["MCowBQYDK2VwAyEAMyg0ZNrxS78cH/YhLpaKmCkIfi85E2p3Nf7ds8QrelI="] as const;
+// Where releases come from and which keys sign them are in src/shared/identity.ts, empty until the owner publishes
+// a release. An update is installed only when one of those keys signed it, so a release changed by anyone else is
+// refused even if its checksum was changed to match.
 /** What a release signature covers: the archive's name, so one release cannot stand in for another, and its SHA-256. */
 export const signedMessage = (archive: string, sha256: string) => Buffer.from(`${archive}\n${sha256}\n`);
+
+/** True for an Ed25519 public key in base64 DER (SPKI) form. */
+export function isReleaseKey(key: string): boolean {
+  try { return createPublicKey({ key: Buffer.from(key, "base64"), format: "der", type: "spki" }).asymmetricKeyType === "ed25519"; }
+  catch { return false; }
+}
+
+/** The SHA-256 (hex) of a release key's DER bytes: what people compare to check they hold the same key. */
+export const keyFingerprint = (key: string) => createHash("sha256").update(Buffer.from(key, "base64")).digest("hex");
+
+/**
+ * Whether the person has turned automatic checks on. They are off unless the setting says true, and
+ * OMNIWARRANT_NO_UPDATE_CHECK=1 turns them off whatever the setting says. A check the person asks for always runs.
+ */
+export const automaticChecksOn = (setting: boolean | undefined, env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.OMNIWARRANT_NO_UPDATE_CHECK !== "1" && setting === true;
 
 /** True when one of the keys signed this archive name and digest. */
 export function signedByOmniWarrant(archive: string, sha256: string, signature: string, keys: readonly string[] = RELEASE_KEYS): boolean {
@@ -35,7 +46,8 @@ export function signedByOmniWarrant(archive: string, sha256: string, signature: 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const MAX_ARCHIVE_BYTES = 400 * 1024 * 1024;
 const stable = /^(\d+)\.(\d+)\.(\d+)$/;
-const cacheSchema = z.object({ checkedAt: z.string(), latest: z.string().regex(stable).optional() }).strict();
+// The repository is saved with the answer: an answer is only reused for the repository it came from.
+const cacheSchema = z.object({ checkedAt: z.string(), latest: z.string().regex(stable).optional(), repository: z.string().optional() }).strict();
 
 /** True when `candidate` is a later stable release than `current`. */
 export function newer(candidate: string, current: string): boolean {
@@ -62,9 +74,11 @@ export interface UpdaterOptions {
   execPath?: string;
   target?: string;
   fetch?: typeof fetch;
-  /** The public keys a release may be signed with. */
+  /** The GitHub repository releases come from ("owner/name"). Without one this copy never asks anyone about updates. */
+  repository?: string;
+  /** The public keys a release may be signed with. Without any, nothing is checked or installed. */
   keys?: readonly string[];
-  /** False when the person turned automatic checks off; a check they ask for still runs. */
+  /** Whether the person turned automatic checks on. They are off unless this says so; a check the person asks for still runs. */
   automatic?: () => Promise<boolean>;
   /** Runs once the new executable is in place: the dashboard restarts itself on it. */
   afterInstall?: () => Promise<void>;
@@ -77,6 +91,7 @@ export class Updater {
   private readonly execPath: string;
   private readonly target?: string;
   private readonly fetcher: typeof fetch;
+  private readonly source?: ReleaseSource;
   private readonly keys: readonly string[];
   private readonly automatic: () => Promise<boolean>;
   private readonly afterInstall?: () => Promise<void>;
@@ -95,27 +110,41 @@ export class Updater {
     this.execPath = options.execPath ?? process.execPath;
     this.target = "target" in options ? options.target : releaseTarget();
     this.fetcher = options.fetch ?? fetch;
-    this.keys = options.keys ?? RELEASE_KEYS;
-    this.automatic = options.automatic ?? (async () => process.env.OMNIWARRANT_NO_UPDATE_CHECK !== "1");
+    this.source = releaseSource("repository" in options ? options.repository : RELEASE_REPOSITORY);
+    // A key that is not a real Ed25519 public key can verify nothing, so it does not count.
+    this.keys = (options.keys ?? RELEASE_KEYS).filter(isReleaseKey);
+    this.automatic = options.automatic ?? (async () => false);
     this.afterInstall = options.afterInstall;
   }
 
   private get cachePath(): string { return join(this.home, "updates.json"); }
 
+  /** Whether this copy knows both where releases are published and a key that signs them. Without both it stays silent. */
+  get configured(): boolean { return !!this.source && this.keys.length > 0; }
+
+  private get unconfiguredReason(): string {
+    const missing = !this.source && !this.keys.length ? "release repository and no signing key" : !this.source ? "release repository" : "signing key";
+    return `Updates are off: this copy of OmniWarrant has no ${missing} yet, so it neither looks for updates nor installs one.`;
+  }
+
   private async load(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
+    if (!this.configured) return;
     try {
       const parsed = cacheSchema.safeParse(JSON.parse(await readRegular(this.cachePath, 4096)));
-      if (parsed.success) { this.latest = parsed.data.latest; this.checkedAt = parsed.data.checkedAt; }
+      // An answer saved for another repository, or before the repository was saved with it, is not trusted.
+      if (parsed.success && parsed.data.repository === this.source?.repository) { this.latest = parsed.data.latest; this.checkedAt = parsed.data.checkedAt; }
     } catch { /* no earlier check, or an unreadable one: check again */ }
   }
 
   /** Asks GitHub for the newest release and says whether it answered. A failed check keeps the last known answer. */
   private check(): Promise<boolean> {
+    const source = this.source;
+    if (!source || !this.configured) return Promise.resolve(false);
     this.checking ??= (async () => {
       try {
-        const response = await this.fetcher(LATEST_URL, {
+        const response = await this.fetcher(source.latestUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "omniwarrant-updater" },
           signal: AbortSignal.timeout(8000),
         });
@@ -127,7 +156,7 @@ export class Updater {
         this.checkedAt = new Date().toISOString();
         if (!this.busy) this.error = undefined;
         await privateDirectory(this.home);
-        await atomicJson(this.cachePath, { checkedAt: this.checkedAt, latest: this.latest });
+        await atomicJson(this.cachePath, { checkedAt: this.checkedAt, latest: this.latest, repository: source.repository });
         return true;
       } catch {
         if (!this.busy && this.state !== "failed") this.error = "Could not check for updates. Check your connection and try again.";
@@ -137,28 +166,36 @@ export class Updater {
     return this.checking;
   }
 
-  private async installable(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  private async installable(): Promise<{ ok: true; source: ReleaseSource } | { ok: false; reason: string }> {
+    const source = this.source;
+    if (!source || !this.keys.length) return { ok: false, reason: this.unconfiguredReason };
     if (!this.standalone) return { ok: false, reason: "This copy runs from source. Update it with git." };
     if (!this.target) return { ok: false, reason: "There is no release download for this system." };
     try { await access(dirname(await realpath(this.execPath)), constants.W_OK); }
-    catch { return { ok: false, reason: "OmniWarrant cannot write to the folder it is installed in." }; }
-    return { ok: true };
+    catch { return { ok: false, reason: "OmniWarrant cannot write to the folder it is installed in. Update it by hand." }; }
+    return { ok: true, source };
   }
 
-  /** The current state. `check` asks GitHub now; otherwise it asks only when the last answer is old and automatic checks are on. */
+  /**
+   * The current state. `check` asks GitHub now; otherwise it asks only when the person turned automatic checks on and
+   * the last answer is old. A copy with no repository or no signing key asks nobody, whatever is requested.
+   */
   async view(options: { check?: boolean } = {}): Promise<UpdateView> {
     await this.load();
-    const automatic = await this.automatic().catch(() => true);
+    // If the setting cannot be read, the answer is no.
+    const automatic = await this.automatic().catch(() => false);
     const due = !this.checkedAt || Date.now() - Date.parse(this.checkedAt) > CHECK_EVERY_MS;
-    if (!this.busy && (options.check || (automatic && due))) await this.check();
+    if (this.configured && !this.busy && (options.check || (automatic && due))) await this.check();
     const installable = await this.installable();
     return {
       current: this.current,
       ...(this.latest ? { latest: this.latest } : {}),
-      available: !!this.latest && newer(this.latest, this.current),
+      available: this.configured && !!this.latest && newer(this.latest, this.current),
+      configured: this.configured,
+      ...(this.source ? { repository: this.source.repository } : {}),
+      keys: this.keys.map(keyFingerprint),
       canInstall: installable.ok,
       ...(installable.ok ? {} : { reason: installable.reason }),
-      command: INSTALL_COMMAND,
       ...(this.checkedAt ? { checkedAt: this.checkedAt } : {}),
       automatic,
       state: this.state,
@@ -181,7 +218,8 @@ export class Updater {
     let work: string | undefined;
     try {
       const installable = await this.installable();
-      if (!installable.ok) throw new Error(`${installable.reason} To update, run: ${INSTALL_COMMAND}`);
+      if (!installable.ok) throw new Error(installable.reason);
+      const { source } = installable;
       await this.load();
       if (!(await this.check())) throw new Error("Could not reach GitHub (network).");
       const latest = this.latest;
@@ -192,16 +230,16 @@ export class Updater {
       work = await mkdtemp(join(directory, ".omniwarrant-update-"));
       const name = `omniwarrant-${latest}-${this.target}`;
       const archive = join(work, "archive.tar.gz");
-      const actual = await this.download(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz`, archive);
-      const listed = await this.fetcher(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
+      const actual = await this.download(`${source.downloadBase}/v${latest}/${name}.tar.gz`, archive);
+      const listed = await this.fetcher(`${source.downloadBase}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
       if (!listed.ok) { await listed.body?.cancel(); throw new Error("Could not download the release checksum."); }
       const expected = /^([0-9a-f]{64})\s+(\S+)\s*$/.exec(await small(listed, 4096));
       if (!expected || expected[2] !== `${name}.tar.gz`) throw new Error("The release checksum file is not valid.");
       if (expected[1] !== actual) throw new Error("The download did not match its published checksum.");
       // The checksum sits beside the download, so it only catches a damaged file. The signature is what
       // says OmniWarrant published it.
-      const signed = await this.fetcher(`${DOWNLOAD_URL}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
-      if (!signed.ok) { await signed.body?.cancel(); throw new Error(`This release has no OmniWarrant signature, so it was not installed. To update, run: ${INSTALL_COMMAND}`); }
+      const signed = await this.fetcher(`${source.downloadBase}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
+      if (!signed.ok) { await signed.body?.cancel(); throw new Error("This release has no OmniWarrant signature, so it was not installed."); }
       if (!signedByOmniWarrant(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
       this.state = "installing"; this.progress = undefined;
       // Only named members are read out of the archive; nothing is extracted by its own path.

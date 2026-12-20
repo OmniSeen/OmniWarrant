@@ -8,39 +8,9 @@ The v2 harness maps your codebase, assigns focused source reviews, challenges ca
 
 ## Install
 
-On macOS or Linux:
+OmniWarrant has not published a release yet, so there is nothing to download, nothing for `install.sh` to install (it stops before it downloads anything), and nothing to update to. Until it does, run OmniWarrant from a copy of the source (see [Development](#development)). The in-app updater will install only releases signed with the project's own key.
 
-```sh
-curl -fsSL https://install.openhack.com | sh
-```
-
-The installer currently selects **v2.1.1**. It detects your OS and processor, downloads the matching GitHub release archive, verifies its SHA-256 checksum, and installs `omniwarrant` in `~/.local/bin`. License notices are preserved in `~/.local/bin/omniwarrant-licenses`. It needs no sudo, does not modify shell profiles, and does not start the app automatically. If needed, add the directory to your current terminal's PATH:
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-omniwarrant
-```
-
-To select a version or installation directory:
-
-```sh
-curl -fsSL https://install.openhack.com | sh -s -- --version 2.1.1 --install-dir "$HOME/.local/bin"
-```
-
-**Release status:** [v2.1.1 is available](https://github.com/openhackai/OpenHack/releases/tag/v2.1.1) for macOS and Linux. Both macOS builds are Developer ID signed and Apple notarized. Windows downloads are deferred until publisher signing is ready. Earlier releases use the previous harness and are not installed by this script.
-
-To install manually, use the standalone downloads on [GitHub Releases](https://github.com/openhackai/OpenHack/releases). Choose the archive matching your operating system and processor:
-
-| Operating system | Processor | Archive suffix |
-| --- | --- | --- |
-| macOS | Apple Silicon | `darwin-arm64.tar.gz` |
-| macOS | Intel | `darwin-x64.tar.gz` |
-| Linux | ARM64 | `linux-arm64.tar.gz` |
-| Linux | x64 | `linux-x64.tar.gz` |
-
-The standalone executable includes the Bun runtime, dashboard assets and the pentest engine. It requires no separate Bun, Node.js, Python, or package installation; pentests also need Docker (see [Pentests](#pentests)). Linux archives target glibc systems; Alpine/musl is not supported by these builds.
-
-Extract the archive, then run `omniwarrant`. You can place the executable in a directory on your `PATH` to run it from any terminal. Archives also include licenses and a build manifest; a separate SHA-256 checksum file accompanies each download.
+`bun run build:standalone` builds a standalone executable that includes the Bun runtime, dashboard assets and the pentest engine. It requires no separate Bun, Node.js, Python, or package installation; pentests also need Docker (see [Pentests](#pentests)). Linux builds target glibc systems; Alpine/musl is not supported.
 
 An AI provider is required to scan. API-key mode needs no additional provider software. To use a Codex or Claude Code subscription, install and sign in to that provider's official CLI.
 
@@ -115,7 +85,6 @@ Switching the saved provider chooses its default model. A model supplied for an 
 - **Scans:** all projects, live activity, agent tasks, coverage, findings, and controls to stop or resume scans.
 - **Findings:** code and pentest findings in one inbox: source or request/response evidence, validation, proof of concept, remediation guidance, notes, and manual open/resolved/dismissed status.
 - **Pentests:** engagements against running web apps, their runs with live progress, and what each run found. See [Pentests](#pentests).
-- **OmniWarrant Pro:** learn about the enterprise product's business-impact assessment, triage, automatic fixes, and Slack integration. These are Pro capabilities, not integrations enabled in the local scanner.
 - **Settings:** provider credentials, model, reasoning effort, worker count, tool rounds, system instructions, and local configuration.
 
 A scan with useful results and unfinished work is marked **Partial**. Its findings remain available, and resume retries unfinished tasks. A partial scan does not mean the codebase is clean.
@@ -133,15 +102,9 @@ What a pentest needs:
 - **Docker**, running (Docker Desktop, OrbStack or Colima). When one is installed but stopped, the Pentests page starts it. When none is installed, the page links to [Docker's install page](https://docs.docker.com/get-started/get-docker/); OmniWarrant does not download or install Docker for you.
 - **A model** from OpenAI, Morph or a custom OpenAI-compatible endpoint. Pentests use the default provider when it can run them, otherwise the first of those that is connected.
 
-Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are downloaded before the first pentest and reused after that; a build that has not been published builds them locally instead.
+Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are built on your machine before the first pentest and reused after that. OmniWarrant has not published prebuilt images, so nothing is pulled from a registry; once it does, they are pulled only by a digest recorded in the install.
 
-### Email verification (optional OmniWarrant sign-in)
-
-This feature is off by default while the hosted mailbox is being set up; start OmniWarrant with `OMNIWARRANT_ACCOUNT=1` to turn it on.
-
-Many apps send a code or a link by email before a new account can sign in. To test those, a pentest needs an inbox of its own. In **Settings → OmniWarrant account**, choose **Sign in with OmniWarrant** and approve the code in your browser. From then on each run is given a few receive-only addresses at `inbox.openhack.com`. The tester uses them to register accounts and reads the confirmation codes and links that arrive.
-
-Signing in is optional, and nothing else in OmniWarrant needs it. Without it, pentests run as before and skip flows that need email. When signed in, the only things sent to OmniWarrant are the request for addresses (how many, and a label made from the target's host name) and the checks for new mail. Mail sent to those addresses is received by OmniWarrant and deleted after seven days. Your source code, findings, reports and model keys stay on your machine. Sign out in the same place; the sign-in is stored in `account.json` in the workspace, readable only by you.
+Flows that need an email (sign-up confirmations, one-time codes, magic links) are not tested: OmniWarrant has no mailbox service, and a pentest has no inbox of its own.
 
 Each engagement sets a time limit and a spend limit; a run stops at whichever comes first. The spend limit needs the model's price: Morph publishes its prices, and OpenAI prices are in `src/harnesses/pentest/engine/prices.json`. For other models only the time limit applies, and the Pentests page says so. Test-account passwords stay in the engagement file, are never returned by the dashboard API, and leave the host's disk as soon as they are handed to the engine's container.
 
@@ -182,7 +145,6 @@ OmniWarrant listens on loopback and stores its workspace under `~/.omniwarrant`:
 ```text
 settings.json
 credentials.json
-account.json              # the optional OmniWarrant sign-in, when you use it
 dashboard-<port>.json
 dashboard-<port>.log
 projects/<project-hash>/
@@ -207,37 +169,32 @@ Project code is read, not executed. Required source excerpts and paths are sent 
 
 ## Updating
 
-OmniWarrant checks GitHub for a newer release a few times a day. When there is one, the dashboard shows a notice with an **Update** button, and Settings → Workspace has the same button. From a terminal:
+OmniWarrant never looks for updates on its own unless you turn that on (Settings → Workspace, or `omniwarrant config set updateCheck on`). A copy with no release repository or no signing key built in asks nobody at all, even when you ask it to check. Settings → Workspace → Updates shows where updates would come from and the fingerprint of the key that signs them. Today it shows neither: OmniWarrant has not published a release, so there is nothing to update to.
 
 ```sh
-omniwarrant update          # download, check and install the newest release
+omniwarrant update          # download, verify and install the newest release
 omniwarrant update check    # only say whether there is one
 ```
 
-An update downloads the release for your system from GitHub, checks it against its published SHA-256 and OmniWarrant's signature, confirms the new executable runs, and replaces the installed one. A running background dashboard restarts on the new version. Scan data stays in your workspace. An update is refused while a scan or pentest is running.
+Once releases exist, an update downloads the release for your system from the repository named in Settings, checks it against its published SHA-256 and the project's signature, confirms the new executable runs, and replaces the installed one. A running background dashboard restarts on the new version. Scan data stays in your workspace. An update is refused while a scan or pentest is running.
 
-The check asks GitHub for the latest release and sends nothing about you or your work. Turn it off in Settings, with `omniwarrant config set updateCheck off`, or with `OMNIWARRANT_NO_UPDATE_CHECK=1`; you can still update by hand.
+A check asks the repository for its latest release and sends nothing about you or your work. `OMNIWARRANT_NO_UPDATE_CHECK=1` turns automatic checks off whatever the setting says. A copy run from source is updated with git, and Windows downloads are replaced by hand.
 
-Version 2.0.0 has no updater. Run the installer again once to get one: `curl -fsSL https://install.openhack.com | sh`. A copy run from source is updated with git, and Windows downloads are replaced by hand.
+## Privacy
 
-## Anonymous install and update event
+OmniWarrant has no telemetry, no usage events, no account and no automatic update check, and it sends nothing to the people who make it. What leaves your machine is only what you set up yourself:
 
-OmniWarrant sends one event when it is installed and one each time it is updated. That is the only telemetry. An event contains:
+- requests to the AI provider you chose: source excerpts for scans, and target data for pentests (the consent screen names the provider);
+- the requests a pentest sends to the targets in its scope, through its egress proxy;
+- downloads you ask for: the packages and sandbox images a pentest needs, and an update when you request one.
 
-- the OmniWarrant version, and on an update the version it replaced
-- the operating system and processor type (for example `darwin`, `arm64`)
-- a random ID made for this install, stored in `telemetry.json` in your data folder
-
-It does not contain anything about your projects, code, targets, findings, providers, models or how you use OmniWarrant. The event goes to OmniWarrant's own server (`telemetry.openhack.com`), not to an analytics company. The server stores the event and the time it arrived. It does not store your IP address or a location.
-
-Turn it off in Settings → Workspace, with `omniwarrant config set telemetry off`, or by setting `OMNIWARRANT_TELEMETRY=0` or `DO_NOT_TRACK=1`. Nothing is sent in CI or from a copy run from source. Set `OMNIWARRANT_TELEMETRY_DEBUG=1` to print each event as it is sent.
+The code OpenHack used for its own update service, install event, hosted account and mailbox, and its "Pro" page was removed (see [ORIGINE.md](ORIGINE.md)). Every address that points outside this repository (release repository, signing keys, image registry, documentation and source links) is in `src/shared/identity.ts`, empty until it is filled in, and `tests/identity.test.ts` fails if an OpenHack address or its release key comes back.
 
 ## Development
 
-Install the Bun version pinned in `.bun-version`, then:
+Install the Bun version pinned in `.bun-version`, then, in a copy of the source:
 
 ```sh
-git clone https://github.com/openhackai/OpenHack.git
 cd OmniWarrant
 bun install --frozen-lockfile
 bun run dev
@@ -286,7 +243,7 @@ bun run build:standalone --target=bun-linux-x64
 bun run package:standalone bun-linux-x64
 ```
 
-Cross-platform executables are written to `dist/standalone/<platform>/`; versioned archives and checksums go to `dist/releases/`. `bun run sign:release` signs each archive with the release key named by `OMNIWARRANT_RELEASE_KEY_FILE`; the in-app updater installs only signed releases. CI builds and smoke-tests each of the six targets on its corresponding operating system and architecture, including dashboard assets and start/reuse/stop behavior with no runtime on `PATH`.
+Cross-platform executables are written to `dist/standalone/<platform>/`; versioned archives and checksums go to `dist/releases/`. `bun run release:key FILE` makes the release signing key pair: it writes the private key to FILE, which must be outside this repository, and prints the public key and its fingerprint for `RELEASE_KEYS` in `src/shared/identity.ts`. `bun run sign:release` signs each archive with the private key named by `OMNIWARRANT_RELEASE_KEY_FILE`; the in-app updater installs only signed releases. The private key never belongs in this repository. CI builds and smoke-tests each of the six targets on its corresponding operating system and architecture, including dashboard assets and start/reuse/stop behavior with no runtime on `PATH`.
 
 The general build workflow uploads unsigned CI artifacts. The separate **Signed macOS builds** workflow runs manually from `main`: it signs with Developer ID, requires Apple notarization to succeed, tests the signed executable on its native architecture, and only then packages the archive and final checksums. It never publishes a release automatically. Windows publisher signing remains a separate release prerequisite. A successful cross-compile alone is not a native runtime test.
 
@@ -300,6 +257,6 @@ Copyright (c) 2026 OmniWarrant. OmniWarrant is licensed under the **GNU Affero G
 
 This license applies from the license-change commit onward. The previously published **v2.0.0** release and earlier MIT-licensed revisions retain their original MIT terms.
 
-Source code and build instructions are available in [this repository](https://github.com/openhackai/OpenHack). For a release, use its matching Git tag to obtain the corresponding source.
+Source code and build instructions are in this repository. OmniWarrant is derived from OpenHack v2.1.1; see [NOTICE.md](NOTICE.md) and [ORIGINE.md](ORIGINE.md).
 
 Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Standalone distributions include Bun, font, and dependency license notices.
