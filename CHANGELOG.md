@@ -24,6 +24,7 @@ How to keep it up to date:
 - An "Engine tests" job in `.github/workflows/tests.yml` runs the pentest engine's Python tests on Ubuntu with Python 3.11 and 3.12, and `tests/ci-workflow.test.ts` fails if the job is removed, renamed or narrowed. The owner still has to mark both checks as required in the repository settings once the repository is hosted.
 - Approval cards in the Assistant for changing settings (each value shown as before and after) and for starting a source scan (folder, provider that receives excerpts, model and limits), and for triage and Docker actions once the same answer has read text that came from elsewhere. Nothing runs before the person presses Run.
 - `bun run release:key FILE` lets the owner create the release signing key pair outside the repository. The private key is never printed and never overwritten.
+- Settings > Workspace > Updates now says whether this copy's signature was checked. An update checks a release's signature when it installs it and keeps a note of that on this machine (the version, the fingerprint of the key whose signature held, the SHA-256 of the executable it installed, and the time). The card shows "Signed version" with that key only while the running copy is that executable; any other copy (installed another way, run from source, or replaced since) is told that OmniWarrant has no record of a check, because nothing is checked when it starts. Nothing new is sent anywhere.
 
 ### Changed
 
