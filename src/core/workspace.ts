@@ -16,6 +16,7 @@ import { stateFor, type Report } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { LocalChats } from "./chats";
+import { DataBackups } from "./backup";
 import { Outbound } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -71,6 +72,8 @@ export class LocalWorkspace {
   }
 
   private readonly chats: LocalChats;
+  /** Backing up and restoring this data folder (src/core/backup.ts). Refused while this process runs a scan or a pentest. */
+  readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
 
@@ -107,6 +110,14 @@ export class LocalWorkspace {
         pentests: this.pentests,
       },
     });
+    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation) });
+  }
+  /** What this process is doing that a backup or a restore must wait for. A restore also waits for the Assistant, which saves its chat as it answers. */
+  private workInProgress(operation: "backup" | "restore"): string | undefined {
+    if (this.active.size) return "A scan is running.";
+    if (this.pentests.activeCount) return "A pentest is running.";
+    if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
+    return undefined;
   }
   /** Scan settings with the chosen provider and model (else that provider's saved model). */
   /**

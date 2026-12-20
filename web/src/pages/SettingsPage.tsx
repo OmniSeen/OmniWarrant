@@ -22,13 +22,15 @@ import { updateSummary } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
 import { PrivacyTab } from "./PrivacyTab";
+import { DataTab } from "./DataTab";
 
-/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/privacy, #/settings/health. */
+/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
   ["provider", "Provider"],
   ["instructions", "System instructions"],
   ["limits", "Limits"],
   ["workspace", "Workspace"],
+  ["data", "Data"],
   ["privacy", "Privacy"],
   ["health", "Installation health"],
 ] as const;
@@ -181,6 +183,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
+              {tab === "data" && <DataTab />}
               {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
               {tab === "health" && <InstallHealth />}
             </div>
