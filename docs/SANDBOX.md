@@ -33,9 +33,22 @@ The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python
   hosts in the engagement's scope only
 ```
 
-- The **engine container** holds the engagement and the model key (copied in with `docker cp`, deleted from the host's scratch folder before the run starts). It calls the model provider and gives the agent one shell tool.
+- The **engine container** holds the engagement and the model key (copied in with `docker cp`, deleted from the host's scratch folder before the run starts). It calls the model provider and gives the agent one shell tool. It is the one container that holds the Docker socket, so it is started hardened (see the next section).
 - The **proxy container** is on the default network, which gives it a way out, and on the internal network, where the agent can reach it as `proxy`.
 - The **agent container** is on the internal network only. That network is created with `--internal`, so it has no route out. Its HTTP and HTTPS proxy settings point at the proxy and nothing is excluded from them.
+
+## The engine container
+
+`src/harnesses/pentest/hardening.ts` holds the flags `src/harnesses/pentest/runner.ts` creates it with. It is the most sensitive of the three, because the Docker socket it holds is equivalent to root on the host, so it gets everything that does not stop it from working:
+
+- all Linux capabilities dropped (`--cap-drop ALL`) and `no-new-privileges`;
+- a 2 GB memory limit with no swap (`--memory-swap` equal to `--memory`), and a limit of 4096 processes and threads. The numbers are sized for the engine and its Docker clients, not for the model's commands, which run in the agent container. Each command the engine runs is a Docker command-line process with a dozen threads or more, and up to 8 workers run 4 commands at once, so a lower limit could stop a busy run; a higher one would no longer stop a runaway engine.
+
+The root filesystem stays writable on purpose: the engagement goes in and the results come out with `docker cp`, which cannot write into a read-only container. The engine runs as root in its container because the socket belongs to root, or to a group whose number differs from one machine to the next; with every capability dropped, that root cannot override file permissions, mount or load anything.
+
+Docker can drop a limit its kernel does not support without failing, so the flags are not taken on trust. Right after the container is created, OmniWarrant reads its settings back with `docker inspect`. When the capabilities, the privilege setting, the memory limit or the process limit is not there, it removes the container and refuses to run. The engagement and the model key are copied in only after that check passes, so a refused run has put nothing into the container and sent nothing to the target. Nothing in the app, the settings or the environment turns these flags off.
+
+The Pentests page shows a "Hardened engine" line while Docker is ready. `docker inspect omniwarrant-pentest-<job id>` shows the same settings while a run is on.
 
 ## The agent container
 
@@ -43,14 +56,26 @@ The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python
 
 - a read-only root filesystem, and small writable in-memory folders for `/tmp`, `/work` and the agent's home;
 - all Linux capabilities dropped and `no-new-privileges`;
-- an unprivileged user (uid 10001), a 4 GB memory cap and a limit on the number of processes;
+- an unprivileged user (uid 10001), a 4 GB memory cap with no swap and a limit on the number of processes;
+- an init process (`--init`), so processes a command leaves behind are reaped instead of piling up against the process limit;
+- a ceiling of four CPUs, lowered to the number Docker's machine has, because Docker refuses a ceiling above that and a small machine (Colima starts with two CPUs) must still work. `/tmp` is not mounted `noexec`: Chromium and sqlmap have not been tried with it;
 - no host mounts, no Docker socket and no privileged mode.
 
-`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, so a run shows what it ran under.
+`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, with the container runtime it ran under, so a run shows what it ran under.
+
+## A stronger runtime for the agent (optional)
+
+By default the agent runs under Docker's own runtime. To put a stronger one under the model's commands, such as gVisor's `runsc`, register it with Docker and start OmniWarrant with `OMNIWARRANT_SANDBOX_RUNTIME` set to its name. It is off unless you set it, it sends nothing anywhere, and it can only add isolation: every other flag stays.
+
+- The dashboard hands the name to the engine (as `PH4_SANDBOX_RUNTIME`), which checks that Docker has a runtime of that name before it creates anything. When Docker does not, or the name is not a runtime's name, the run stops with a message that says so, and nothing is started or sent. The name is never ignored, so a typo cannot leave the sandbox on the default.
+- Only the agent runs under it. The proxy stays on Docker's own runtime, because it resolves the targets' names and runs no model code.
+- Docker's name lookup between containers is reported not to answer under some runtimes, gVisor among them, so the agent is given the proxy's address instead of finding it by name. If the sandbox still cannot reach its proxy, the run stops with a message that names the variable.
+- The Pentests page shows the runtime next to "Hardened engine", or says that the name is not valid.
+- This has not been tried with gVisor, or with Chromium and sqlmap under it. If the browser or a tool fails under the runtime, unset the variable.
 
 ## The proxy
 
-`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
+`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap, no swap, a one-CPU ceiling and an init process. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
 
 - **Scope.** A request to a host that is not in the allowlist gets a 403 before anything is sent. An entry can be a host, `host:port`, or `*.example.com`.
 - **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, link-local or reserved one. A name allowed only through a wildcard never reaches an internal address.
@@ -82,7 +107,7 @@ Each run's containers and network carry the label `ph4.job=<job id>`. The engine
 
 ## Limits
 
-- The engine container has the host's Docker socket, so it can control Docker on the host. The agent never sees that socket.
+- The engine container has the host's Docker socket, so it can control Docker on the host. The agent never sees that socket. Hardening the engine's container limits what a fault in the engine can do besides that; it does not make the socket safe. A filter between the engine and the socket, letting through only the calls a run needs (create, start, exec, inspect, remove, network) with the options it expects, would stop a compromised engine from asking Docker for a privileged container or a host mount. It is not built yet.
 - The proxy marks and paces what it can see. It cannot see inside HTTPS, so there the marker comes from the sandbox's clients and the rate is per burst of data.
 - A request built by hand over a raw socket to an HTTPS target is not marked by anything but the tester's own care.
 - The sandbox contains the model's commands and limits where they can go. It does not make a fragile target safe: a target can still fall over under honest testing.
@@ -90,6 +115,7 @@ Each run's containers and network carry the label `ph4.job=<job id>`. The engine
 ## Changing the sandbox
 
 - Keep the agent's network internal and the proxy as its only exit. Do not give the agent a host mount, the Docker socket or extra capabilities.
+- Do not add a flag, a setting or an environment variable that removes any of the engine container's hardening, and keep the read-back that refuses an engine whose limits Docker dropped.
 - A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file.
 - Do not add other scanning engines to the sandbox. Results already produced by nmap, httpx, ffuf or nuclei can be imported as unverified leads, never as findings.
-- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/docker.test.ts` and `src/harnesses/pentest/engine/tests/test_shell.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.
+- Keep the tests that cover the sandbox: `tests/harnesses/pentest/images.test.ts`, `tests/harnesses/pentest/docker.test.ts`, `tests/harnesses/pentest/hardening.test.ts`, `src/harnesses/pentest/engine/tests/test_hardening.py` and `src/harnesses/pentest/engine/tests/test_shell.py`, plus the safeguard tests in `docs/PENTEST-SAFEGUARDS.md`.
