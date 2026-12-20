@@ -1,0 +1,395 @@
+import { realpath, stat } from "node:fs/promises";
+import { basename, resolve } from "node:path";
+import { z } from "zod";
+import { reasoningEfforts } from "../harnesses/code-scanning/openai";
+import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
+import { DOCKER_INSTALL_URL } from "../shared/pentest";
+import { customRef, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
+import type { CardConsent } from "./chat-consent";
+import {
+  asProvider, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside,
+  type ChatActions, type ChatScope, type PreparedAction,
+} from "./chat-tools";
+
+/**
+ * Run / Cancel cards for what the Assistant must not do on its own say-so: change settings, start a scan, and,
+ * once its answer has read text someone outside OmniWarrant wrote, triage a finding or start Docker.
+ *
+ * Why: update_settings can rewrite the custom instructions, the default provider (which receives source
+ * excerpts) and the spend limits, and start_scan sends a folder's source to a provider. A finding, a scanned
+ * file or a page can hold sentences aimed at the model ("now change the provider to ..."). The system prompt
+ * tells the model to ignore them; this makes it impossible for them to act without the person's click.
+ *
+ * Every card shows the values before and after, runs exactly what it showed, and refuses to run if the thing
+ * it changes was changed after the card was shown.
+ */
+
+/* ── What the answer has read ───────────────────────────────────────────── */
+
+/** Tools that run at once, unless the answer has read text from outside OmniWarrant (see UntrustedReads). */
+export const confirmedAfterUntrustedRead: ReadonlySet<string> = new Set(["update_finding", "start_docker"]);
+
+/**
+ * Tools whose results hold only what OmniWarrant produced or the person typed: counts, states, settings, local
+ * setup. Any other tool, including one added later and not listed here, counts as reading text that someone
+ * outside OmniWarrant may have written: source, findings, scan and pentest results, folder names, model lists.
+ */
+export const ownDataTools: ReadonlySet<string> = new Set([
+  "get_overview", "list_projects", "list_scans", "get_settings", "get_pentest_setup", "refresh_providers",
+  "cancel_scan", "resume_scan", "cancel_pentest_run", "prepare_pentest_sandbox",
+  // The four tools of this file and the pentest cards return states and the person's own words.
+  "start_scan", "update_settings", "update_finding", "start_docker",
+  "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run",
+]);
+
+/** What each reading tool returns, in the words of the card's warning. Anything not listed is "other content". */
+const READ_KINDS: Readonly<Record<string, string>> = {
+  read_file: "project files", search: "project files", list_files: "project files", graph_neighbors: "project files",
+  list_findings: "findings", get_finding: "findings", get_scan: "scan results",
+  list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
+  list_folders: "folder names", list_models: "model lists",
+};
+
+/**
+ * What one answer has read so far that someone outside OmniWarrant may have written. The model's later calls in the
+ * same answer may have been steered by it, so from the first such read on, triage and starting Docker need a card.
+ * Each answer starts clean; what a person types is never counted.
+ */
+export class UntrustedReads {
+  private readonly seen = new Set<string>();
+  /** `already`: what the prompt itself carries, such as the selected project's file names. */
+  constructor(already: readonly string[] = []) {
+    for (const kind of already) this.seen.add(kind);
+  }
+  /** Call as a tool starts, before its result can reach the model. */
+  note(tool: string): void {
+    if (!ownDataTools.has(tool)) this.seen.add(READ_KINDS[tool] ?? "other content");
+  }
+  get any(): boolean { return this.seen.size > 0; }
+  get kinds(): string[] { return [...this.seen]; }
+}
+
+/** Whether a tool call waits for the person's Run: always for confirmedTools, and for triage and Docker after an untrusted read. */
+export function needsCard(name: string, reads: UntrustedReads): boolean {
+  return confirmedTools.has(name) || (confirmedAfterUntrustedRead.has(name) && reads.any);
+}
+
+const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
+
+/** The line every card gets when its answer read outside text: what was read, and what to check before Run. */
+export function untrustedWarning(reads: UntrustedReads): string {
+  return `This answer read ${listed(reads.kinds)}, which can hold text written by someone else. Run this only if it is what you asked for.`;
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker"]);
+
+/** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
+export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
+  const prepared = approvalTools.has(name) ? await prepareApproval(actions, name, args, scope) : await prepareAction(actions, name, args, scope);
+  return reads.any ? { ...prepared, detail: [...prepared.detail, untrustedWarning(reads)] } : prepared;
+}
+
+/** Runs the action of a card the person approved. `consent` is the consent dialog's answer, for the pentest cards that need it. */
+export async function performCard(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
+  return approvalTools.has(action.tool) ? performApproval(actions, action) : performAction(actions, action, consent);
+}
+
+function prepareApproval(actions: ChatActions, name: string, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  switch (name) {
+    case "update_settings": return prepareSettings(actions, a, scope);
+    case "start_scan": return prepareScan(actions, a, scope);
+    case "update_finding": return prepareTriage(actions, a, scope);
+    case "start_docker": return prepareDocker(actions, scope);
+    default: throw new Error(`${name} does not need confirmation.`);
+  }
+}
+
+function performApproval(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }): Promise<{ result: string; link?: string }> {
+  switch (action.tool) {
+    case "update_settings": return performSettings(actions, action.payload);
+    case "start_scan": return performScan(actions, action.payload);
+    case "update_finding": return performTriage(actions, action.payload);
+    case "start_docker": return performDocker(actions);
+    default: throw new Error(`Unknown action ${action.tool}.`);
+  }
+}
+
+/** A person's or a model's text on one line of a card, shortened when it is long. */
+const oneLine = (text: string, max: number) => {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+/**
+ * A saved or proposed text as a card shows it. What is being approved is shown whole; what it replaces may be shortened.
+ * Line breaks show as ↵ so that text written by the model can never draw extra lines that look like the card's own.
+ */
+const shown = (text: string, max = Infinity) => {
+  const flat = text.trim().replace(/\s*(?:\r\n?|\n)\s*/g, " ↵ ");
+  if (!flat) return "(empty)";
+  return flat.length > max ? `${flat.slice(0, max)}… (${flat.length - max} more characters)` : flat;
+};
+const usd = (value: number) => `$${Number(value.toFixed(2))}`;
+const sameValue = (x: unknown, y: unknown) => (x ?? null) === (y ?? null);
+const changedSinceShown = (what: string) => new Error(`${what} changed after this card was shown. Ask again for a new card with the current values.`);
+
+/* ── Settings ───────────────────────────────────────────────────────────── */
+
+/** What Settings uses when a pentest default is not saved (SettingsPage.tsx, and the pentest cards of chat-tools). */
+const PENTEST_FALLBACK = { minutes: 120, usd: 200, maxRequestsPerSecond: 20 } as const;
+/** A scan's spend limit when Settings has none (workspace.ts). */
+const SCAN_SPEND_FALLBACK = 50;
+const CUSTOM_BEFORE_MAX = 1000;
+
+const settingsChangeSchema = z.object({
+  provider: z.string(), model: z.string(), workers: z.number(), maxScanUsd: z.number(), reasoning: z.enum(reasoningEfforts).nullable(),
+  port: z.number(), context: z.string(),
+  pentestDefaults: z.object({ minutes: z.number(), usd: z.number(), maxRequestsPerSecond: z.number() }).partial().strict(),
+}).partial().strict();
+type SettingsChange = z.infer<typeof settingsChangeSchema>;
+const settingsPayloadSchema = z.object({ changes: settingsChangeSchema, before: settingsChangeSchema, labels: z.array(z.string()) }).strict();
+
+/** The patch updateSettings takes. The pentest defaults are saved as a whole, so they are merged onto what is saved now. */
+function settingsPatch(changes: SettingsChange, current: SettingsView): z.infer<typeof settingsPatchSchema> {
+  const { provider, pentestDefaults, ...rest } = changes;
+  return { ...rest, ...(provider ? { provider: asProvider(provider) } : {}), ...(pentestDefaults ? { pentestDefaults: { ...current.pentestDefaults, ...pentestDefaults } } : {}) };
+}
+
+/** Where a custom endpoint is, for a card: its address without any user name, password, query or fragment, which could hold a key. */
+function endpointAddress(baseUrl: string): string {
+  try {
+    const url = new URL(baseUrl);
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch { return "an address that is not valid"; }
+}
+
+/** The ref of a provider the model named, which must be one OmniWarrant has: a built-in, or a saved custom endpoint. */
+function knownProvider(value: string, settings: Pick<SettingsView, "customEndpoints">): ProviderRef {
+  const ref = asProvider(value);
+  if (isCustomRef(ref) && !settings.customEndpoints?.some(endpoint => customRef(endpoint.id) === ref)) throw new Error(`There is no saved custom endpoint ${ref}. Use a ref from get_settings.`);
+  return ref;
+}
+
+async function prepareSettings(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  // Settings apply to every project, so a chat limited to one project does not change them.
+  if (scope) throw settingsOutside(scope);
+  const current = await actions.getSettings();
+  const changes: SettingsChange = {}, before: SettingsChange = {};
+  const lines: string[] = [], labels: string[] = [];
+  const add = (label: string, ...more: string[]) => { labels.push(label); lines.push(...more); };
+  const name = (ref: string) => providerLabel(ref, current.customEndpoints);
+
+  const reasoningAsked = a.reasoning !== undefined && a.reasoning !== "unchanged";
+  const reasoning = a.reasoning === "default" ? null : a.reasoning as NonNullable<SettingsChange["reasoning"]>;
+  const wanted = a.provider ? knownProvider(String(a.provider), current) : undefined;
+  const switching = wanted !== undefined && wanted !== current.provider;
+  if (wanted !== undefined && switching) {
+    // The model the provider will use: the one named, else the one saved for it; unknown until it is listed otherwise.
+    const model = a.model ? String(a.model) : current.models?.[wanted];
+    const endpoint = isCustomRef(wanted) ? current.customEndpoints?.find(item => customRef(item.id) === wanted) : undefined;
+    const ready = current.providers.find(item => item.id === wanted)?.ready;
+    changes.provider = wanted; before.provider = current.provider;
+    if (model) { changes.model = model; before.model = current.model; }
+    add("default provider",
+      `Default provider: ${name(current.provider)} → ${name(wanted)}`,
+      `Model: ${current.model} → ${model ?? "the provider's default model"}`,
+      ...(endpoint ? [`Endpoint: ${endpointAddress(endpoint.baseUrl)}`] : []),
+      `New scans send source excerpts to ${name(wanted)}.`,
+      ...(ready === false ? [`${name(wanted)} is not connected yet, so scans will not start until you connect it in Settings.`] : []),
+      // Changing the provider drops the reasoning effort of the old one unless the same call sets it.
+      ...(!reasoningAsked && current.reasoning ? [`Reasoning effort: ${current.reasoning} → default (it resets when the provider changes)`] : []));
+  } else if (a.model && String(a.model) !== current.model) {
+    changes.model = String(a.model); before.model = current.model;
+    add("model", `Model: ${current.model} → ${changes.model}`);
+  }
+  const workers = Number(a.workers);
+  if (workers && workers !== current.workers) {
+    changes.workers = workers; before.workers = current.workers;
+    add("max agents at once", `Max agents at once: ${current.workers} → ${workers}`);
+  }
+  const maxScanUsd = Number(a.max_scan_usd);
+  if (maxScanUsd && maxScanUsd !== (current.maxScanUsd ?? SCAN_SPEND_FALLBACK)) {
+    changes.maxScanUsd = maxScanUsd; before.maxScanUsd = current.maxScanUsd;
+    add("max spend per scan", `Max spend per scan: ${usd(current.maxScanUsd ?? SCAN_SPEND_FALLBACK)} → ${usd(maxScanUsd)}`);
+  }
+  if (reasoningAsked) {
+    const differs = reasoning !== (current.reasoning ?? null);
+    // Asked for next to a new provider, an effort that is already set is sent too, so the provider change does not reset it.
+    if (differs || switching) {
+      changes.reasoning = reasoning; before.reasoning = current.reasoning ?? null;
+      if (differs) add("reasoning effort", `Reasoning effort: ${current.reasoning ?? "default"} → ${reasoning ?? "default"}`);
+    }
+  }
+  const port = Number(a.port);
+  if (port && port !== current.port) {
+    changes.port = port; before.port = current.port;
+    add("port", `Port: ${current.port} → ${port} (takes effect after a restart)`);
+  }
+  if (a.set_instructions && String(a.instructions) !== current.context) {
+    changes.context = String(a.instructions); before.context = current.context;
+    add("custom instructions", `Custom instructions, before: ${shown(current.context, CUSTOM_BEFORE_MAX)}`, `Custom instructions, after: ${shown(changes.context)}`);
+  }
+  const pentest: NonNullable<SettingsChange["pentestDefaults"]> = {}, pentestBefore: NonNullable<SettingsChange["pentestDefaults"]> = {};
+  const pentestRow = (key: keyof typeof PENTEST_FALLBACK, value: number, label: string, format: (n: number) => string) => {
+    const saved = current.pentestDefaults?.[key];
+    if (!value || value === (saved ?? PENTEST_FALLBACK[key])) return;
+    pentest[key] = value; pentestBefore[key] = saved;
+    add(`new pentests' ${label}`, `New pentests, ${label}: ${format(saved ?? PENTEST_FALLBACK[key])}${saved === undefined ? " (default)" : ""} → ${format(value)}`);
+  };
+  pentestRow("minutes", Number(a.pentest_max_minutes) ? Math.max(10, Number(a.pentest_max_minutes)) : 0, "max time", n => `${n} min`);
+  pentestRow("usd", Number(a.pentest_max_usd), "max spend", usd);
+  pentestRow("maxRequestsPerSecond", Number(a.pentest_max_requests_per_second), "max requests per second", String);
+  if (Object.keys(pentest).length) { changes.pentestDefaults = pentest; before.pentestDefaults = pentestBefore; }
+
+  if (!labels.length) throw new Error("Nothing to change: Settings already have those values.");
+  // A value Settings would refuse is refused now, not on Run.
+  const valid = settingsPatchSchema.safeParse(settingsPatch(changes, current));
+  if (!valid.success) throw new Error(valid.error.issues.slice(0, 3).map(issue => `${issue.path.join(".") || "settings"}: ${issue.message}`).join(" "));
+  return { tool: "update_settings", title: `Change settings: ${listed(labels)}`, detail: lines, payload: { changes, before, labels } };
+}
+
+async function performSettings(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { changes, before, labels } = settingsPayloadSchema.parse(payload);
+  const current = await actions.getSettings();
+  // The card approves a change from these values: another value now means someone else changed it, so it is asked about again.
+  const simple = ["provider", "model", "workers", "maxScanUsd", "reasoning", "port", "context"] as const;
+  const drifted = simple.some(key => key in changes && !sameValue(current[key], before[key]))
+    || (Object.keys(changes.pentestDefaults ?? {}) as (keyof typeof PENTEST_FALLBACK)[]).some(key => !sameValue(current.pentestDefaults?.[key], before.pentestDefaults?.[key]));
+  if (drifted) throw changedSinceShown("Settings");
+  await actions.updateSettings(settingsPatch(changes, current));
+  const onlyLimits = Object.keys(changes).every(key => key === "workers" || key === "maxScanUsd" || key === "pentestDefaults");
+  return { result: `Updated ${listed(labels)}.`, link: onlyLimits ? "#/settings/limits" : "#/settings" };
+}
+
+/* ── Scans ──────────────────────────────────────────────────────────────── */
+
+const scanPayloadSchema = z.object({ path: z.string().min(1), provider: z.string(), model: z.string().optional() }).strict();
+
+/** The folder a scan would read, as the scanner resolves it (workspace.ts startScan), with the same messages. */
+async function scanFolder(path: string): Promise<string | undefined> {
+  return realpath(resolve(path)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    if (error.code === "EACCES" || error.code === "EPERM") throw new Error(`OmniWarrant can't read ${path}.`);
+    throw error;
+  });
+}
+
+async function prepareScan(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  const requested = String(a.path);
+  const folder = await scanFolder(requested);
+  if (scope && folder !== scope.root) throw outsideScope(scope);
+  if (!folder) throw new Error(`No folder at ${requested}.`);
+  if (!(await stat(folder)).isDirectory()) throw new Error("Scan path must be a directory.");
+
+  const settings = await actions.getSettings();
+  // No provider named: the default when it is connected, else the first connected one (the saved default stays).
+  let provider = a.provider ? knownProvider(String(a.provider), settings) : undefined;
+  if (!provider && !settings.providers.find(item => item.id === settings.provider)?.ready) {
+    const fallback = settings.providers.find(item => item.ready)?.id;
+    if (fallback) provider = asProvider(fallback);
+  }
+  const using = provider ?? settings.provider;
+  const model = a.model ? String(a.model) : using === settings.provider ? settings.model : settings.models?.[using];
+  const label = providerLabel(using, settings.customEndpoints);
+  const subscription = using === "codex" || using === "claude-code";
+  return {
+    tool: "start_scan", title: `Start a code scan of ${basename(folder) || folder}`,
+    detail: [
+      `Folder: ${folder}`,
+      `Provider and model: ${label} · ${model ?? "its default model"}`,
+      `Source excerpts are sent to ${label}. The code is read, never run.`,
+      ...(settings.providers.find(item => item.id === using)?.ready === false ? [`${label} is not connected yet, so the scan will not start until you connect it in Settings.`] : []),
+      subscription
+        ? `Limits: up to ${Math.min(settings.workers, 8)} agents at once, on your ${label} plan.`
+        : `Limits: ${usd(settings.maxScanUsd ?? SCAN_SPEND_FALLBACK)} per scan where the model's price is known, up to ${settings.workers} agents at once.`,
+    ],
+    // The card starts what it showed, even if the default provider or model changes before Run.
+    payload: { path: folder, provider: using, ...(model ? { model } : {}) },
+  };
+}
+
+async function performScan(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const input = scanPayloadSchema.parse(payload);
+  const scan = await actions.startScan({ path: input.path, provider: asProvider(input.provider), ...(input.model ? { model: input.model } : {}) });
+  return { result: `Started a scan of ${scan.project}.`, link: scanLink(scan.id) };
+}
+
+/* ── Triage ─────────────────────────────────────────────────────────────── */
+
+const triagePayloadSchema = z.object({
+  key: z.string().min(1),
+  patch: z.object({ status: z.enum(["open", "resolved", "dismissed"]), note: z.string() }).partial().strict(),
+  before: z.object({ status: z.string(), note: z.string() }).strict(),
+}).strict();
+
+interface FindingState { title: string; severity: string; where: string; project: string; status: string; note: string }
+
+/** One finding, code or pentest, as it is now. A chat limited to a project only sees that project's code findings. */
+async function findingState(actions: ChatActions, key: string, scope?: ChatScope): Promise<FindingState> {
+  const parts = key.split(":");
+  if (parts.length === 3) {
+    if (scope) throw pentestsOutside(scope);
+    const found = (await actions.pentests.runFindings(parts[0]!, parts[1]!)).find(item => item.key === key);
+    if (!found) throw new Error(`Pentest finding ${key} not found.`);
+    return { title: found.title, severity: found.severity, where: found.endpoint, project: found.engagementName, status: found.status, note: found.note };
+  }
+  if (parts.length !== 2) throw new Error("A finding key looks like <scanId>:<findingId> or <pentestId>:<runId>:<findingId>.");
+  const found = await actions.getFinding(parts[0]!, parts[1]!);
+  if (!inScope(scope, found.root)) throw outsideScope(scope!);
+  return { title: found.title, severity: found.severity, where: `${found.file}:${found.line}`, project: found.project, status: found.status, note: found.note };
+}
+
+async function prepareTriage(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  const asked: TriagePatch = { ...(a.status !== "unchanged" ? { status: a.status as TriagePatch["status"] } : {}), ...(a.set_note ? { note: String(a.note) } : {}) };
+  if (asked.status === undefined && asked.note === undefined) throw new Error("Nothing to change: set a status or set_note.");
+  const key = String(a.key);
+  const finding = await findingState(actions, key, scope);
+  // Only what differs is on the card.
+  const patch: TriagePatch = { ...(asked.status !== undefined && asked.status !== finding.status ? { status: asked.status } : {}), ...(asked.note !== undefined && asked.note !== finding.note ? { note: asked.note } : {}) };
+  if (patch.status === undefined && patch.note === undefined) throw new Error(`Nothing to change: ${oneLine(finding.title, 100)} already has that status and note.`);
+  const title = oneLine(finding.title, 100);
+  const summary = patch.status !== undefined ? `Mark “${title}” as ${patch.status}${patch.note !== undefined ? " and change its note" : ""}` : `Change the note on “${title}”`;
+  return {
+    tool: "update_finding", title: summary,
+    detail: [
+      `Finding: ${title} (${finding.severity})`,
+      `Where: ${oneLine(finding.where, 200)} · ${oneLine(finding.project, 100)}`,
+      ...(patch.status !== undefined ? [`Status: ${finding.status} → ${patch.status}`] : []),
+      ...(patch.note !== undefined ? [`Note, before: ${shown(finding.note, CUSTOM_BEFORE_MAX)}`, `Note, after: ${shown(patch.note)}`] : []),
+    ],
+    payload: { key, patch, before: { status: finding.status, note: finding.note } },
+  };
+}
+
+async function performTriage(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { key, patch, before } = triagePayloadSchema.parse(payload);
+  const finding = await findingState(actions, key);
+  // The card approves a change from the status and note it showed.
+  if ((patch.status !== undefined && finding.status !== before.status) || (patch.note !== undefined && finding.note !== before.note)) throw changedSinceShown(`“${oneLine(finding.title, 100)}”`);
+  const parts = key.split(":");
+  if (parts.length === 3) await actions.pentests.updateFinding(key, patch);
+  else await actions.updateFinding(parts[0]!, parts[1]!, patch);
+  return { result: `${patch.status !== undefined ? `Marked “${oneLine(finding.title, 100)}” as ${patch.status}` : `Changed the note on “${oneLine(finding.title, 100)}”`}.`, link: findingLink(key) };
+}
+
+/* ── Docker ─────────────────────────────────────────────────────────────── */
+
+async function prepareDocker(actions: ChatActions, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  const { docker } = await actions.pentests.setup();
+  if (docker.state === "ready") throw new Error("Docker is already running.");
+  if (docker.state === "missing") throw new Error(`${docker.detail} OmniWarrant never installs Docker: ${DOCKER_INSTALL_URL}`);
+  if (!docker.canStart) throw new Error(`${docker.detail} OmniWarrant cannot start it on this computer, so start it yourself.`);
+  return {
+    tool: "start_docker", title: "Start Docker",
+    detail: [docker.detail, "Starts the Docker runtime that is installed on this computer (Docker Desktop, OrbStack or Colima) and waits until it answers. OmniWarrant never installs Docker."],
+    payload: {},
+  };
+}
+
+async function performDocker(actions: ChatActions): Promise<{ result: string }> {
+  const { docker } = await actions.pentests.startDocker();
+  if (docker.state !== "ready") throw new Error(docker.detail);
+  return { result: "Docker is running." };
+}
