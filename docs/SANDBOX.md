@@ -78,10 +78,11 @@ By default the agent runs under Docker's own runtime. To put a stronger one unde
 `src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap, no swap, a one-CPU ceiling and an init process. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
 
 - **Scope.** A request to a host that is not in the allowlist gets a 403 before anything is sent. An entry can be a host, `host:port`, or `*.example.com`.
-- **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, link-local or reserved one. A name allowed only through a wildcard never reaches an internal address.
+- **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, shared (`100.64.0.0/10`, which carrier-grade NAT and many VPNs use), link-local or reserved one. A name allowed only through a wildcard never reaches an internal address. The proxy keeps its own written list of what is internal (`INTERNAL_RANGES`) instead of trusting the Python in its image, which calls `100.64.0.0/10`, Alibaba's `100.100.100.200` and Azure's `168.63.129.16` public.
+- **Never opened.** Cloud metadata addresses and the proxy's own are never connected to, whatever the scope says: the link-local range `169.254.0.0/16` (where AWS, Google Cloud, Azure and others answer), Azure's `168.63.129.16`, Alibaba's `100.100.100.200`, `192.0.0.192`, the AWS and Google Cloud IPv6 metadata addresses, the IPv6 link-local range, `0.0.0.0` and `::` (`NEVER_OPENED`). Naming such a host in the scope does not open it, and neither does a local-only name or a name rewritten to the Docker host: one such address among a name's answers refuses the name. An IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64, 6to4) is judged as the address it carries, and is never better than internal.
 - **Pacing.** A token bucket spaces requests evenly. Inside an HTTPS tunnel the proxy cannot see requests, so each burst of data counts as one.
 - **Marker.** On plain HTTP the proxy sets `X-OmniWarrant-Engagement` and replaces any value the agent set. It also replaces the agent's `Host` header, so a shared server cannot be asked for another site.
-- **Log.** Every decision (allowed, blocked, upstream error) is one JSON line. The engine saves them with the run's results.
+- **Log.** Every decision (allowed, blocked, upstream error) is one JSON line. A name refused because of the address it resolves to says why in plain words; a host outside the scope is logged without a reason. The engine saves them with the run's results, and the run's report lists each blocked host beside its reason (the run page shows them under Testing and traffic).
 
 ## HTTPS and the traffic marker
 
@@ -93,7 +94,7 @@ Besides the test checklist, the engine places a short guide in the sandbox at `/
 
 ## Targets on your machine
 
-When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`), the proxy rewrites those names to the Docker host gateway (`host.docker.internal`) and treats them as internal by design. For every other name, an internal address is refused.
+When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`), the proxy rewrites those names to the Docker host gateway (`host.docker.internal`) and treats them as internal by design. For every other name, an internal address is refused, except for a host the engagement names itself or a local-only name that was internal from its first lookup: a staging box on the local network, or a host behind a VPN in `100.64.0.0/10`. Cloud metadata is not reachable this way, by any name.
 
 ## Data in and out
 

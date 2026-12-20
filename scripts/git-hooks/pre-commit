@@ -1,0 +1,11 @@
+#!/bin/sh
+# Optional guard before each commit: lints the files you are about to commit with the repository's Biome settings
+# (biome.jsonc), the same rules CI applies. It reads files and prints; it changes nothing and contacts no server.
+#   Turn it on, once per clone:   git config core.hooksPath scripts/git-hooks
+#   Turn it off again:            git config --unset core.hooksPath
+# A commit it stops can still be made with: git commit --no-verify
+if ! command -v bun >/dev/null 2>&1; then
+  echo "pre-commit: bun is not on PATH, so the staged files were not linted." >&2
+  exit 1
+fi
+exec bun run lint:staged
