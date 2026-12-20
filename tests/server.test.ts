@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, symlink, writeFile, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startDashboard, type DashboardWorkspace } from "../src/server";
@@ -11,6 +11,7 @@ import { LocalWorkspace } from "../src/core/workspace";
 import type { AgentClient } from "../src/harnesses/code-scanning/openai";
 import { withReviews } from "./harnesses/code-scanning/review-fixture";
 import { version } from "../package.json";
+import { makeLink, needsSymlink } from "./platform";
 
 const servers: Bun.Server<void>[] = [];
 const directories: string[] = [];
@@ -247,14 +248,20 @@ describe("dashboard assets", () => {
     expect((await fetch(`${app.url}/assets/missing.js`)).status).toBe(404);
   });
 
-  test("never serves dotfiles, traversal paths, or symlinks outside the web root", async () => {
+  test("never serves dotfiles or traversal paths outside the web root", async () => {
     const app = await setup();
     await writeFile(join(app.root, "private.txt"), "PRIVATE");
     await writeFile(join(app.webDir, ".env"), "PRIVATE");
-    await symlink(join(app.root, "private.txt"), join(app.webDir, "assets/leak.txt"));
-    for (const path of ["/.env", "/../private.txt", "/%2e%2e/private.txt", "/assets/leak.txt", "/%00", "/assets\\private.txt"]) {
+    for (const path of ["/.env", "/../private.txt", "/%2e%2e/private.txt", "/%00", "/assets\\private.txt"]) {
       expect(await dashboardFile(app.webDir, path)).toBeNull();
     }
+  });
+
+  needsSymlink("never serves a symlink that points outside the web root", async () => {
+    const app = await setup();
+    await writeFile(join(app.root, "private.txt"), "PRIVATE");
+    await makeLink(join(app.root, "private.txt"), join(app.webDir, "assets/leak.txt"));
+    expect(await dashboardFile(app.webDir, "/assets/leak.txt")).toBeNull();
     expect((await fetch(`${app.url}/assets/leak.txt`)).status).toBe(404);
   });
 });
