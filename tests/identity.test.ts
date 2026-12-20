@@ -17,8 +17,11 @@ const brand = ["open", "hack"].join("");
 const forbidden = [new RegExp(`${brand}\\.com`, "i"), new RegExp(`${brand}ai`, "i")];
 // OpenHack's release key, kept only as the SHA-256 of its bytes. OmniWarrant must never accept what it signed.
 const THEIR_KEY_FINGERPRINT = "bd8bf35cf0b200d9cae97b0d225fe49905f3b6e481f180f57c4dc895733a45ca";
-/** Files that name OpenHack's repository on purpose: they record where the code came from. */
-const PROVENANCE = new Set(["NOTICE.md", "ORIGINE.md"]);
+/**
+ * Files that name OpenHack's repository on purpose: they record where the code came from. tests/docs.test.ts
+ * writes the same words only to keep them out of the project's documents.
+ */
+const PROVENANCE = new Set(["NOTICE.md", "ORIGINE.md", "tests/docs.test.ts"]);
 
 /** Every file the repository holds or is about to hold, without anything git ignores. */
 function repositoryFiles(): string[] {

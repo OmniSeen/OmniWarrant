@@ -1,5 +1,6 @@
 import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
 import { projectLinks } from "../../../src/shared/identity";
+import { ProjectDocLinks } from "./ProjectDocs";
 
 /** The documentation and source links, only when src/shared/identity.ts has them: OmniWarrant has no address of its own yet. */
 const LINKS = projectLinks().map(({ kind, label, href }) => ({ href, label, Icon: kind === "docs" ? File : GitHub }));
@@ -42,6 +43,7 @@ export function SidebarLinks({
           <span>{label}</span>
         </a>
       ))}
+      <ProjectDocLinks rail={rail} />
       <a className="sidebar-link" href={settingsHref} aria-label="Settings" title={rail ? "Settings" : undefined} aria-current={active ? "page" : undefined}>
         <IconNavSettings size={16} />
         <span>Settings</span>
