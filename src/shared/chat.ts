@@ -2,8 +2,10 @@ import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
 
 /**
- * A risky action the assistant prepared (create, edit or delete a pentest, or
- * start a pentest run). It runs only when the person clicks Run on its card.
+ * A risky action the assistant prepared (create, edit or delete a pentest, start
+ * a pentest run, change settings, start a scan, and, after reading text from
+ * outside OmniWarrant, triage a finding or start Docker). It runs only when the
+ * person clicks Run on its card.
  */
 export const chatActionSchema = z.object({
   id: z.string(),
