@@ -11,8 +11,7 @@ import { startDashboard } from "../server";
 import { standalone } from "../server/embedded";
 import { openBrowser } from "./browser";
 import { safe } from "./display";
-import { Updater } from "../core/updates";
-import { reportVersion } from "../core/telemetry";
+import { Updater, automaticChecksOn } from "../core/updates";
 
 const runtimeSchema = z.object({
   version: z.literal(1), home: z.string(), port: z.number().int(), pid: z.number().int().positive(),
@@ -163,7 +162,8 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   };
   const updater = new Updater({
     home: workspace.home, afterInstall: restart,
-    automatic: async () => process.env.OMNIWARRANT_NO_UPDATE_CHECK !== "1" && (await workspace.getConfiguration()).updateCheck !== false,
+    // Off unless the person turned it on in Settings; a copy with no release repository or key never asks anyway.
+    automatic: async () => automaticChecksOn((await workspace.getConfiguration()).updateCheck),
   });
   await privateDirectory(workspace.home);
   try {
@@ -185,8 +185,6 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
   }
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
-  // The install or update event, if this version has not been reported. It never delays or fails the dashboard.
-  void workspace.getConfiguration().then(settings => reportVersion({ home: workspace.home, setting: settings.telemetry })).catch(() => {});
   console.log(`OmniWarrant dashboard: ${url}\nData: ${safe(workspace.home)}\nPress Ctrl+C to stop.`);
   if (!noOpen) await openBrowser(url).catch(() => console.error(`Open ${url} in your browser.`));
   return server;

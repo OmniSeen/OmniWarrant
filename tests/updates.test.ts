@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RELEASE_KEYS, Updater, newer, releaseTarget, signedByOmniWarrant, signedMessage } from "../src/core/updates";
+import { Updater, automaticChecksOn, keyFingerprint, newer, releaseTarget, signedByOmniWarrant, signedMessage } from "../src/core/updates";
 import { startDashboard, type DashboardWorkspace } from "../src/server";
 
 const roots: string[] = [];
@@ -13,9 +13,11 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 
-// A key made for these tests stands in for OmniWarrant's release key.
+// A key made for these tests stands in for OmniWarrant's release key, and a made-up repository for its releases.
 const testKey = generateKeyPairSync("ed25519");
 const keys = [testKey.publicKey.export({ type: "spki", format: "der" }).toString("base64")];
+const repository = "example-owner/example-repo";
+const latestUrl = `https://api.github.com/repos/${repository}/releases/latest`;
 
 /** A release archive whose "executable" is a script that prints its version, and a fake GitHub that serves it. */
 async function release(version: string, options: { prints?: string; checksum?: string; signature?: "none" | "stranger" | "endless" } = {}) {
@@ -34,7 +36,7 @@ async function release(version: string, options: { prints?: string; checksum?: s
   const fake = (async (input: RequestInfo | URL) => {
     const url = String(input);
     requests.push(url);
-    if (url === "https://api.github.com/repos/openhackai/OpenHack/releases/latest") return Response.json({ tag_name: `v${version}` });
+    if (url === latestUrl) return Response.json({ tag_name: `v${version}` });
     if (url.endsWith(`/v${version}/${name}.tar.gz`)) return new Response(archive, { headers: { "content-length": String(archive.byteLength) } });
     if (url.endsWith(`/v${version}/${name}.tar.gz.sha256`)) return new Response(`${sha}  ${name}.tar.gz\n`);
     if (url.endsWith(`/v${version}/${name}.tar.gz.sig`) && options.signature === "endless") {
@@ -68,7 +70,7 @@ test("versions compare as numbers, and only stable releases count", () => {
 test("an update is downloaded, checked, and swapped in for the running executable", async () => {
   const app = await release("9.9.9");
   let restarted = 0;
-  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys, afterInstall: async () => { restarted++; } });
+  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys, automatic: async () => true, afterInstall: async () => { restarted++; } });
   const before = await updater.view();
   expect(before).toMatchObject({ current: "2.1.0", latest: "9.9.9", available: true, canInstall: true, state: "idle" });
   const after = await updater.install();
@@ -82,7 +84,7 @@ test("an update is downloaded, checked, and swapped in for the running executabl
 
 test("a download that does not match its checksum changes nothing", async () => {
   const app = await release("9.9.9", { checksum: "0".repeat(64) });
-  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
   await expect(updater.install()).rejects.toThrow("did not match its published checksum");
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
   expect(await readdir(app.bin)).toEqual(["omniwarrant"]);
@@ -93,7 +95,7 @@ test("a release OmniWarrant did not sign is not installed, even when its checksu
   // Someone able to publish a release can publish a matching checksum beside it, but cannot sign it.
   for (const signature of ["none", "stranger"] as const) {
     const app = await release("9.9.9", { signature });
-    const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+    const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
     await expect(updater.install()).rejects.toThrow(signature === "none" ? "has no OmniWarrant signature" : "is not signed by OmniWarrant");
     expect(await readFile(app.execPath, "utf8")).toContain("echo old");
     expect(await readdir(app.bin)).toEqual(["omniwarrant"]);
@@ -106,12 +108,11 @@ test("a release OmniWarrant did not sign is not installed, even when its checksu
   expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", "b".repeat(64), signature, keys)).toBe(false);
   expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", digest, signature)).toBe(false);
   expect(signedByOmniWarrant("omniwarrant-9.9.9-test-x64.tar.gz", digest, "not a signature", keys)).toBe(false);
-  expect(RELEASE_KEYS.length).toBeGreaterThan(0);
 });
 
 test("an oversized signature file is dropped instead of being read into memory", async () => {
   const app = await release("9.9.9", { signature: "endless" });
-  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
   await expect(updater.install()).rejects.toThrow("A release file is larger than expected.");
   expect(app.served()).toBeLessThan(1024 * 1024);
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
@@ -119,31 +120,31 @@ test("an oversized signature file is dropped instead of being read into memory",
 
 test("a download that reports another version is not installed", async () => {
   const app = await release("9.9.9", { prints: "1.0.0" });
-  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
   await expect(updater.install()).rejects.toThrow("did not start on this system");
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
 });
 
 test("the newest version is not installed again, and a source checkout is never replaced", async () => {
   const app = await release("2.1.0");
-  const current = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const current = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
   expect((await current.view()).available).toBe(false);
   await expect(current.install()).rejects.toThrow("already up to date");
-  const source = new Updater({ home: app.home, version: "2.0.0", standalone: false, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const source = new Updater({ home: app.home, version: "2.0.0", standalone: false, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys, automatic: async () => true });
   expect(await source.view()).toMatchObject({ available: true, canInstall: false, reason: "This copy runs from source. Update it with git." });
-  await expect(source.install()).rejects.toThrow("curl -fsSL https://install.openhack.com | sh");
+  await expect(source.install()).rejects.toThrow("This copy runs from source. Update it with git.");
   expect(await readFile(app.execPath, "utf8")).toContain("echo old");
 });
 
 test("with automatic checks off nothing is asked until the person asks, and one answer is reused", async () => {
   const app = await release("9.9.9");
-  const off = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys, automatic: async () => false });
+  const off = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys, automatic: async () => false });
   expect(await off.view()).toMatchObject({ available: false, automatic: false });
   expect(app.requests).toEqual([]);
   expect((await off.view({ check: true })).latest).toBe("9.9.9");
   expect(app.requests).toHaveLength(1);
   // A second copy reads the saved answer instead of asking again.
-  const next = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, keys });
+  const next = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
   expect((await next.view()).latest).toBe("9.9.9");
   expect(app.requests).toHaveLength(1);
 });
@@ -152,7 +153,7 @@ test("a failed check says so and keeps the last known version", async () => {
   const app = await release("9.9.9");
   let down = false;
   const flaky = (async (input: RequestInfo | URL) => { if (down) throw new Error("fetch failed"); return app.fake(input); }) as typeof fetch;
-  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: flaky, keys });
+  const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: flaky, repository, keys, automatic: async () => true });
   expect((await updater.view()).latest).toBe("9.9.9");
   down = true;
   const view = await updater.view({ check: true });
@@ -161,7 +162,7 @@ test("a failed check says so and keeps the last known version", async () => {
 
 test("the dashboard reports, checks and starts an update, and refuses while work is running", async () => {
   const calls: string[] = [];
-  const view = { current: "2.1.0", latest: "9.9.9", available: true, canInstall: true, command: "curl", automatic: true, state: "idle" as const };
+  const view = { current: "2.1.0", latest: "9.9.9", available: true, configured: true, repository, keys: [], canInstall: true, automatic: true, state: "idle" as const };
   const updater = { busy: false, view: async (options?: { check?: boolean }) => { calls.push(options?.check ? "check" : "view"); return view; }, install: async () => { calls.push("install"); return view; } };
   let active = 1;
   const server = startDashboard({ workspace: {} as DashboardWorkspace, port: 0, updater, lifecycle: { home: "/fixture", instanceId: "i", token: "t", activeScans: () => active, shutdown: async () => {} } });
@@ -185,7 +186,7 @@ test("the dashboard reports, checks and starts an update, and refuses while work
 });
 
 test("nothing new starts in the dashboard while an update is installing", async () => {
-  const view = { current: "2.1.0", latest: "9.9.9", available: true, canInstall: true, command: "curl", automatic: true, state: "downloading" as const };
+  const view = { current: "2.1.0", latest: "9.9.9", available: true, configured: true, repository, keys: [], canInstall: true, automatic: true, state: "downloading" as const };
   const updater = { busy: true, view: async () => view, install: async () => view };
   let started = 0;
   const workspace = { startScan: async () => { started++; return {}; } } as unknown as DashboardWorkspace;
@@ -203,4 +204,90 @@ test("nothing new starts in the dashboard while an update is installing", async 
   expect((await fetch(`${base}/health`)).status).not.toBe(409);
   updater.busy = false;
   expect((await fetch(`${base}/scans`, { method: "POST", headers, body: JSON.stringify({ path: "/fixture" }) })).status).not.toBe(409);
+});
+
+// What follows needs no archive, so it runs wherever the tests do.
+
+/** A fake update source that answers with a newer version and records every request made to it. */
+function feed() {
+  const requests: string[] = [];
+  const fake = (async (input: RequestInfo | URL) => { requests.push(String(input)); return Response.json({ tag_name: "v9.9.9" }); }) as typeof fetch;
+  return { requests, fake };
+}
+async function emptyHome() {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-update-home-")));
+  roots.push(home);
+  return home;
+}
+const standalone = { version: "2.1.0", standalone: true, target: "test-x64" } as const;
+
+test("a copy with no release repository or no signing key asks nobody, even when asked to check", async () => {
+  const cases = [
+    { options: { repository: undefined, keys: [] }, missing: "no release repository and no signing key", shown: [] },
+    { options: { repository, keys: [] }, missing: "no signing key", shown: [] },
+    { options: { repository: undefined, keys }, missing: "no release repository", shown: [keyFingerprint(keys[0]!)] },
+    // A key that is not an Ed25519 public key can verify nothing, so it does not count.
+    { options: { repository, keys: ["not a key", Buffer.from("plainly not a key").toString("base64")] }, missing: "no signing key", shown: [] },
+  ];
+  for (const { options, missing, shown } of cases) {
+    const source = feed();
+    const updater = new Updater({ home: await emptyHome(), ...standalone, fetch: source.fake, automatic: async () => true, ...options });
+    const view = await updater.view({ check: true });
+    expect(view).toMatchObject({ configured: false, available: false, canInstall: false, keys: shown });
+    expect(view.latest).toBeUndefined();
+    expect(view.reason).toContain(`Updates are off: this copy of OmniWarrant has ${missing} yet`);
+    await expect(updater.install()).rejects.toThrow("Updates are off");
+    expect(source.requests).toEqual([]);
+  }
+});
+
+test("automatic checks are off unless the person turns them on, and the key is shown as its fingerprint", async () => {
+  const source = feed();
+  const updater = new Updater({ home: await emptyHome(), ...standalone, fetch: source.fake, repository, keys });
+  const idle = await updater.view();
+  expect(idle).toMatchObject({ configured: true, repository, keys: [keyFingerprint(keys[0]!)], automatic: false, available: false });
+  expect(keyFingerprint(keys[0]!)).toBe(createHash("sha256").update(Buffer.from(keys[0]!, "base64")).digest("hex"));
+  expect(source.requests).toEqual([]);
+  // The person asks: one request, to the repository's own address and nowhere else.
+  expect(await updater.view({ check: true })).toMatchObject({ latest: "9.9.9", available: true });
+  expect(source.requests).toEqual([latestUrl]);
+  // Turned on, the answer is refreshed when it is old and reused while it is fresh.
+  const on = feed();
+  const watching = new Updater({ home: await emptyHome(), ...standalone, fetch: on.fake, repository, keys, automatic: async () => true });
+  expect((await watching.view()).latest).toBe("9.9.9");
+  await watching.view();
+  expect(on.requests).toEqual([latestUrl]);
+  // A setting that cannot be read counts as no.
+  const unreadable = feed();
+  const broken = new Updater({ home: await emptyHome(), ...standalone, fetch: unreadable.fake, repository, keys, automatic: async () => { throw new Error("unreadable"); } });
+  expect(await broken.view()).toMatchObject({ automatic: false, available: false });
+  expect(unreadable.requests).toEqual([]);
+});
+
+test("the setting and the environment decide whether OmniWarrant checks on its own", () => {
+  expect(automaticChecksOn(undefined, {})).toBe(false);
+  expect(automaticChecksOn(false, {})).toBe(false);
+  expect(automaticChecksOn(true, {})).toBe(true);
+  expect(automaticChecksOn(true, { OMNIWARRANT_NO_UPDATE_CHECK: "1" })).toBe(false);
+});
+
+test("an answer is trusted only for the repository it came from", async () => {
+  const stamp = new Date().toISOString();
+  const saved = [
+    [{ checkedAt: stamp, latest: "9.9.9" }, undefined],
+    [{ checkedAt: stamp, latest: "9.9.9", repository: "someone-else/other-repo" }, undefined],
+    [{ checkedAt: stamp, latest: "9.9.9", repository }, "9.9.9"],
+  ] as const;
+  for (const [file, expected] of saved) {
+    const home = await emptyHome();
+    await writeFile(join(home, "updates.json"), JSON.stringify(file), { mode: 0o600 });
+    const source = feed();
+    const view = await new Updater({ home, ...standalone, fetch: source.fake, repository, keys }).view();
+    expect(view.latest).toBe(expected);
+    expect(source.requests).toEqual([]);
+  }
+  // Nothing saved is read at all by a copy that has no repository: it has nothing to compare it with.
+  const home = await emptyHome();
+  await writeFile(join(home, "updates.json"), JSON.stringify({ checkedAt: stamp, latest: "9.9.9", repository }), { mode: 0o600 });
+  expect((await new Updater({ home, ...standalone, repository: undefined, keys }).view()).latest).toBeUndefined();
 });

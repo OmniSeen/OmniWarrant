@@ -16,25 +16,22 @@ import {
 import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
 import { ErrorBanner, Loading, Spinner } from "../components/ui";
-import { OmniWarrantAccountSettings, useOmniWarrantAccount } from "../components/OmniWarrantAccount";
 import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
+import { updateSummary } from "../../../src/shared/updates";
 
-/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/workspace, #/settings/account. */
+/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace. */
 export const SETTINGS_TABS = [
   ["provider", "Provider"],
   ["instructions", "System instructions"],
   ["limits", "Limits"],
   ["workspace", "Workspace"],
-  ["account", "OmniWarrant account"],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 const tabHref = (tab: SettingsTab) => (tab === "provider" ? routeHash("settings") : routeHash("settings", tab));
 
 export function SettingsPage({ tab: requested }: { tab?: string }) {
-  const { available: accountAvailable } = useOmniWarrantAccount();
-  const tabs = SETTINGS_TABS.filter(([key]) => key !== "account" || accountAvailable);
-  const tab: SettingsTab = tabs.some(([key]) => key === requested) ? (requested as SettingsTab) : "provider";
+  const tab: SettingsTab = SETTINGS_TABS.some(([key]) => key === requested) ? (requested as SettingsTab) : "provider";
   const action = useRequestGate();
   const [settings, setSettings] = useState<SettingsView>();
   const [error, setError] = useState<string | null>(null);
@@ -142,7 +139,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
       ) : (
         <div className="settings-layout">
           <nav className="view-tabs settings-tabs" aria-label="Settings sections">
-            {tabs.map(([key, label]) => (
+            {SETTINGS_TABS.map(([key, label]) => (
               <a key={key} href={tabHref(key)} aria-current={tab === key ? "page" : undefined}>
                 {label}
               </a>
@@ -177,7 +174,6 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
-              {tab === "account" && <OmniWarrantAccountSettings />}
             </div>
           </div>
         </div>
@@ -321,12 +317,15 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
   );
 }
 
-/** The installed version, the update button, and the two things OmniWarrant sends on its own, each with an off switch. */
+/**
+ * The installed version, where updates would come from and which key signs them, and the one thing OmniWarrant may do
+ * on its own, off until it is turned on. A copy with no update source or no key never asks anyone.
+ */
 function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange: (next: SettingsView) => void }) {
   const { view, target, error, checking } = useUpdate();
   const [saveError, setSaveError] = useState<string | null>(null);
   useEffect(() => { void loadUpdate(); }, []);
-  async function save(patch: { updateCheck?: boolean; telemetry?: boolean }) {
+  async function save(patch: { updateCheck?: boolean }) {
     setSaveError(null);
     try {
       const response = await request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify(patch) });
@@ -334,9 +333,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
       if (patch.updateCheck !== undefined) void loadUpdate();
     } catch (failure) { setSaveError(errorMessage(failure)); }
   }
-  const status = !view ? "" : target ? `Updating to ${target}…`
-    : view.available ? `Version ${view.latest} is available.`
-    : view.latest ? "You have the newest version." : "";
+  const { status, source, keys } = updateSummary(view, target);
   return (
     <section className="settings-card">
       <div className="settings-card-header">
@@ -350,36 +347,51 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
             <span className="settings-row-title">OmniWarrant {view?.current ?? ""}</span>
             <span className="settings-row-desc" role="status">
               {status}
-              {view?.available && !view.canInstall ? ` ${view.reason} Run ${view.command} in a terminal.` : ""}
             </span>
           </div>
-          <div className="settings-row-control settings-update-actions">
-            {view?.available && view.canInstall ? (
-              <Button className="button primary" disabled={!!target} onClick={() => void installUpdate()}>
-                {target ? <Spinner size={12} /> : null}
-                {target ? "Updating…" : `Update to ${view.latest}`}
-              </Button>
-            ) : (
-              <Button className="button" disabled={checking || !view} onClick={() => void loadUpdate(true)}>
-                {checking ? <Spinner size={12} /> : <RefreshCw size={12} />}
-                {checking ? "Checking…" : "Check for updates"}
-              </Button>
-            )}
+          {(!view || view.configured) && (
+            <div className="settings-row-control settings-update-actions">
+              {view?.available && view.canInstall ? (
+                <Button className="button primary" disabled={!!target} onClick={() => void installUpdate()}>
+                  {target ? <Spinner size={12} /> : null}
+                  {target ? "Updating…" : `Update to ${view.latest}`}
+                </Button>
+              ) : (
+                <Button className="button" disabled={checking || !view} onClick={() => void loadUpdate(true)}>
+                  {checking ? <Spinner size={12} /> : <RefreshCw size={12} />}
+                  {checking ? "Checking…" : "Check for updates"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-title">Update source</span>
+            <span className="settings-row-desc">
+              {view?.repository
+                ? <>Updates are downloaded from <code>{source}</code>, and only when you ask, or when you turn on automatic checks below.</>
+                : "None. Without an update source OmniWarrant never asks anyone about updates."}
+            </span>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-row-title">Release signing key</span>
+            <span className="settings-row-desc">
+              {keys.length
+                ? "An update is installed only when it is signed by one of these keys (SHA-256 fingerprints)."
+                : "None. Without a signing key an update cannot be verified, so none is installed."}
+            </span>
+            {keys.map(fingerprint => <code key={fingerprint} className="settings-fingerprint">{fingerprint}</code>)}
           </div>
         </div>
         <div className="settings-row">
           <div className="settings-row-text">
             <label className="settings-row-title" htmlFor="settings-update-check">Check for updates automatically</label>
-            <span className="settings-row-desc">Asks GitHub for the newest OmniWarrant version a few times a day. Nothing about you or your work is sent.</span>
+            <span className="settings-row-desc">Off unless you turn it on. When on, OmniWarrant asks the update source for the newest version a few times a day. Nothing about you or your work is sent.</span>
           </div>
-          <Checkbox id="settings-update-check" checked={settings.updateCheck !== false} onCheckedChange={checked => void save({ updateCheck: checked })} />
-        </div>
-        <div className="settings-row">
-          <div className="settings-row-text">
-            <label className="settings-row-title" htmlFor="settings-telemetry">Send an anonymous install and update event</label>
-            <span className="settings-row-desc">One event when OmniWarrant is installed and one when it is updated: the version, operating system and processor type, with a random ID. Nothing about your code, targets or findings.</span>
-          </div>
-          <Checkbox id="settings-telemetry" checked={settings.telemetry !== false} onCheckedChange={checked => void save({ telemetry: checked })} />
+          <Checkbox id="settings-update-check" checked={settings.updateCheck === true} disabled={!view?.configured} onCheckedChange={checked => void save({ updateCheck: checked })} />
         </div>
       </div>
       <ErrorBanner message={saveError ?? error ?? (view?.state === "idle" ? view.error ?? null : null)} />

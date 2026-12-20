@@ -16,7 +16,7 @@ export function useUpdate(): UpdateState {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => state);
 }
 
-/** Reads the update state; `check` asks GitHub now instead of using the last answer. */
+/** Reads the update state; `check` asks the update source now instead of using the last answer (it asks nobody when there is none). */
 export async function loadUpdate(check = false): Promise<void> {
   if (state.target) return;
   if (check) set({ checking: true, error: undefined });
