@@ -88,6 +88,8 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
   // Live model lists for every connected provider (the API, or the signed-in CLI).
   const readyKey = settings?.providers.filter((item) => item.ready).map((item) => item.id).join(",") ?? "";
   const endpointKey = (settings?.customEndpoints ?? []).map((e) => `${e.id}:${e.baseUrl}:${e.api}:${e.auth}`).join("|");
+  // While strict offline mode is on only the default provider can be asked, so changing which one it is asks again.
+  const strictKey = settings?.strictOffline ? settings.provider : "";
   useEffect(() => {
     if (!readyKey) return;
     const controller = new AbortController();
@@ -97,7 +99,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
         .catch((failure) => { if (!controller.signal.aborted) setLists((current) => ({ ...current, [id]: { error: errorMessage(failure) } })); });
     }
     return () => controller.abort();
-  }, [readyKey, endpointKey, listVersion]);
+  }, [readyKey, endpointKey, listVersion, strictKey]);
 
   async function refreshAvailability() {
     const signal = action.begin();
