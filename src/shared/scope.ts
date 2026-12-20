@@ -46,7 +46,7 @@ export function wildcardScopeError(entry: string): string | undefined {
   const base = wildcardBase(entry) ?? "";
   const shown = entry.trim().toLowerCase().slice(0, 80);
   if (problem === "tld") return `"${shown}" would cover every site under .${base}, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.${base}.`;
-  if (problem === "suffix") return `"${shown}" would cover every site under ${base}, which belong to many different owners, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.${base}.`;
+  if (problem === "suffix") return `"${shown}" would cover every site under ${base}, a name shared by many different owners, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.${base}.`;
   if (problem === "address") return `"${shown}" can't be used: a wildcard works on a domain name, not an address. List an address by itself, or use a domain such as *.example.com.`;
   return `"${shown}" is not a valid wildcard. It must be *. followed by a domain you own, such as *.example.com.`;
 }
