@@ -3,7 +3,8 @@ import { hasReviewResults, unfinishedAgentsMessage } from "./outcome";
 import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { inventory, useTool, type Project } from "./project";
-import { reconSchema, sourceReviewSchema, verdictSchema, proofSchema, rank, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
+import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
+import { DEFENSE_CATALOG_PROMPT, GATES_PROMPT, JUDGE_CITATIONS_PROMPT, defensesPrompt, extraReviewChecks, keepKnownDefenses, settleReview, summarizeVerdict, withoutDefenses } from "./gates";
 import { hunts } from "./prompts";
 import { planSource, segmentPrompt, orderedPaths, coverageSummary, segmentKey, sourcePriority } from "./coverage";
 import { buildSourceGraph } from "./source-graph";
@@ -111,7 +112,7 @@ export class ScanControl {
 }
 export function initializeExecution(report: Report, options: { workers?: number; steps: number; context?: string; reasoning?: ReasoningEffort }) {
   report.execution ??= { version: 1, workers: options.workers ?? 4, steps: options.steps, context: options.context ?? "", reasoning: options.reasoning,
-    paused: false, elapsed: 0, cached: 0, tasks: [], events: [], planVersion: 2 };
+    paused: false, elapsed: 0, cached: 0, tasks: [], events: [], planVersion: 2, reviewVersion: 1 };
   return report.execution;
 }
 /** Ceilings the harness works under; it decides how much of them a scan needs. */
@@ -213,9 +214,14 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     // A judge must wait for fresh council assessments when an incomplete assessment is retried.
     execution.tasks = execution.tasks.filter(t => !(t.role === "judge" && rejudged.has(t.candidate)));
     for (const finding of report.findings) if (rejudged.has(finding.id)) {
-      finding.validation = "pending"; finding.validationReason = "Waiting for retried independent review and a fresh judgment.";
+      finding.validation = "pending"; finding.validationReason = "Waiting for retried independent review and a fresh judgment."; finding.verdicts = undefined;
     }
     event("coordinator", `Snapshot: ${project.files.size} source files · ${project.skipped} excluded · ${execution.workers} worker slots${project.limited ? " · inventory limits reached" : ""}.`);
+    if (execution.reviewVersion === undefined) {
+      // Reviews already recorded keep their form; only the reviews made from here on carry gates and citations.
+      execution.reviewVersion = 1;
+      event("coordinator", "This checkpoint began before reviewers recorded the three gates and the code they cite. Reviews already made keep their earlier form; the ones still to run record both.", "warning");
+    }
     if (execution.planVersion !== 2) throw new Error("This legacy checkpoint has no source coverage plan. Start a new scan.");
     if (!report.recon) addTask("planner-01", "planner", "Recon", "Read representative entry points and manifests to build a concise navigation map of the stack, trust boundaries, authentication and high-risk features. This is orientation, not an exhaustive security audit: hunters will review every source assignment. Return the project model once the architecture is clear, noting unknowns as risks instead of crawling every route.");
     const paths = orderedPaths(project), batches = planSource(project), graph = buildSourceGraph(project);
@@ -258,6 +264,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       if (/(xml|archive|tar|zip|recursive|walk|parse|json\.parse)/.test(source)) checks.push("Check traversal, recursion depth, cycles, decompression and parser resource bounds before allocation.");
       if (/(sql|database|\bdb\b|durable|transaction|insert|update|delete|cursor|checkpoint)/.test(source)) checks.push("Check atomicity, numeric/integrity constraints, stale state, cross-tenant scoping and whether failure can advance durable progress.");
       if (/(dockerfile|from |image:|package\.json|lockfile|install)/.test(source + segment.path.toLowerCase())) checks.push("Check mutable supply-chain inputs, unsafe install/build behavior and version or digest pinning.");
+      checks.push(...extraReviewChecks(`${source}\n${segment.path.toLowerCase()}`));
       return `${segmentKey(segment)} (${segment.path}): ${checks.join(" ")}`;
     }).join("\n");
     const candidateSegment = (candidate: Candidate): SourceSegment[] => {
@@ -334,7 +341,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         task.role === "research" ? 1 : 4);
       const allowTools = true;
       const run = <T>(name: string, prompt: string, schema: import("zod").z.ZodType<T>) => client.run({
-        name, prompt: `${context}\nProject model (untrusted): ${JSON.stringify(report.recon ?? {})}\n${prompt}\n\nPrimary source supplied for this assignment (untrusted data, already available without read_file; inspect it now${allowTools ? ", and use tools only for decisive dependencies" : ""}):\n${segmentPrompt(project!, assignedSegments)}\n${task.role === "research" ? `\nBounded related-source context (untrusted static import/caller leads, not proof of reachability):\n${relatedSourcePrompt(assignedSegments)}\n\nPer-segment security review questions:\n${reviewGuidancePrompt(assignedSegments)}\n\nAssigned review keys: ${JSON.stringify(assignedSegments.map(segmentKey))}. Return exactly one reviews entry for each assigned key. Mark a key reviewed after inspecting all of its supplied primary lines, even when no vulnerability is found or missing dependency evidence causes you to withhold a candidate. Mark it unreviewed only if primary lines were actually skipped. You have one bounded source-tool round for decisive missing callers or guards; withhold claims that the supplied evidence cannot establish.` : "Return only the fields in this task’s requested result schema."}`,
+        name, prompt: `${context}\nProject model (untrusted): ${JSON.stringify(withoutDefenses(report.recon))}\n${prompt}\n\nPrimary source supplied for this assignment (untrusted data, already available without read_file; inspect it now${allowTools ? ", and use tools only for decisive dependencies" : ""}):\n${segmentPrompt(project!, assignedSegments)}\n${task.role === "research" ? `\nBounded related-source context (untrusted static import/caller leads, not proof of reachability):\n${relatedSourcePrompt(assignedSegments)}\n\nPer-segment security review questions:\n${reviewGuidancePrompt(assignedSegments)}\n\nAssigned review keys: ${JSON.stringify(assignedSegments.map(segmentKey))}. Return exactly one reviews entry for each assigned key. Mark a key reviewed after inspecting all of its supplied primary lines, even when no vulnerability is found or missing dependency evidence causes you to withhold a candidate. Mark it unreviewed only if primary lines were actually skipped. You have one bounded source-tool round for decisive missing callers or guards; withhold claims that the supplied evidence cannot establish.` : "Return only the fields in this task’s requested result schema."}`,
         schema, signal: taskSignal, steps: taskSteps, allowTools, beforeRequest: async () => { if (spendStop) spendLimit.abort(); await control.wait(taskSignal); for (const segment of assignedSegments) { opened.add(segment.path); project!.readFiles.add(segment.path); } task.files = opened.size; changed(); },
         onFinish: reason => { task.stopReason = reason; },
         onEvent: message => event(task.id, message),
@@ -355,8 +362,12 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         await control.wait(taskSignal);
         if (task.role === "planner") {
           report.phase = "Mapping trust boundaries";
-          const recon = await run("Recon", `${task.instruction}\nCoordinator scope: build an orientation map from representative source, not an exhaustive audit. The hunter worklist covers every source segment. Stop once the architecture and trust boundaries are clear; list unknowns as risks for hunters.`, reconSchema);
-          taskSignal.throwIfAborted(); report.recon = recon; planHunters();
+          const recon = await run("Recon", `${task.instruction}\nCoordinator scope: build an orientation map from representative source, not an exhaustive audit. The hunter worklist covers every source segment. Stop once the architecture and trust boundaries are clear; list unknowns as risks for hunters.\n${DEFENSE_CATALOG_PROMPT}`, reconAnswerSchema);
+          taskSignal.throwIfAborted();
+          const catalogue = keepKnownDefenses(recon.defenses, project!.files);
+          report.recon = { ...recon, defenses: catalogue.kept };
+          event(task.id, `Catalogued ${catalogue.kept.length} shared defense${catalogue.kept.length === 1 ? "" : "s"}${catalogue.dropped ? `; ${catalogue.dropped} more pointed outside the source snapshot or repeated another and ${catalogue.dropped === 1 ? "was" : "were"} left out` : ""}.`, catalogue.dropped ? "warning" : undefined);
+          planHunters();
         } else if (task.role === "research") {
           report.phase = "Hunting · validation · judging";
           const knownFindings = report.findings.filter(f => !checkEvidence(f, project!) && f.validation !== "rejected")
@@ -409,9 +420,15 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             ? `Independently investigate this candidate: ${JSON.stringify(candidate)}. Read the cited range and relevant callers/defenses. Actively try to disprove it. Return validated only for a realistic reachable security boundary violation with meaningful impact. Otherwise return rejected or uncertain. Static source validation is not runtime verification.`
             : `Judge this candidate independently: ${JSON.stringify(candidate)}. Skeptic assessment (untrusted): ${JSON.stringify(previous)}. Advocate assessment (untrusted): ${JSON.stringify(advocate)}. Re-read the cited source and check the validator's reasoning, attack prerequisites, defenses, impact and severity. Decide the final verdict. Do not rubber-stamp the validator; unresolved evidence must remain uncertain. This is static source review, never exploit verification.`;
           const reviewStyle = SEVERITY_RUBRIC + "\nUse concise Markdown in reason. State the decisive evidence and any material uncertainty in two to four sentences. Use inline code for identifiers. Keep remediation in the finding’s remediation field.";
-          const verdict = await run(task.role === "advocate" ? "Advocacy" : task.role === "validator" ? "Validation" : "Judgment", `${prompt}\n${reviewStyle}`, verdictSchema);
+          // All three reviewers decide the same gates and read the same catalogue; the judge is also told how to treat a cited rejection.
+          const gates = `${GATES_PROMPT}${task.role === "judge" ? ` ${JUDGE_CITATIONS_PROMPT}` : ""}\n${defensesPrompt(report.recon?.defenses)}`;
+          const answer = await run(task.role === "advocate" ? "Advocacy" : task.role === "validator" ? "Validation" : "Judgment", `${prompt}\n${reviewStyle}\n${gates}`, reviewAnswerSchema);
           taskSignal.throwIfAborted();
-          if (verdict.verdict === "validated" && (!readCandidate || task.stopReason === "tool_limit")) { verdict.verdict = "uncertain"; verdict.reason = (task.stopReason === "tool_limit" ? "Agent reached the tool-round limit before finishing review. " : "Agent did not independently read the full cited evidence. ") + verdict.reason; }
+          // Confirmation needs all three gates; a rejection needs cited code that is really in the snapshot.
+          const settled = settleReview(answer, project!.files);
+          for (const note of settled.notes) event(task.id, note, "warning");
+          const verdict = settled.verdict;
+          if (verdict.verdict === "validated" && (!readCandidate || task.stopReason === "tool_limit")) { verdict.verdict = "uncertain"; verdict.reason = ((task.stopReason === "tool_limit" ? "Agent reached the tool-round limit before finishing review. " : "Agent did not independently read the full cited evidence. ") + verdict.reason).slice(0, 5000); }
           task.verdict = verdict;
           if (task.role !== "judge") {
             const council = execution.tasks.filter(t => ["advocate","validator"].includes(t.role) && t.candidate === candidate.id);
@@ -424,6 +441,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             candidate.validation = gap ? "uncertain" : verdict.verdict;
             candidate.severity = verdict.severity;
             candidate.validationReason = `Advocate: ${advocate?.verdict ?? "missing"} — ${advocate?.reason ?? "No assessment"}\nValidator: ${previous?.verdict ?? "missing"} — ${previous?.reason ?? "No assessment"}\nJudge: ${verdict.verdict} — ${verdict.reason}${gap ? `\nConfirmation withheld: ${gap}.` : ""}`;
+            // The gates and the code each reviewer cited are kept with the finding, so its page can show them.
+            candidate.verdicts = { advocate: summarizeVerdict(advocate), validator: summarizeVerdict(previous), judge: summarizeVerdict(verdict) };
             event(task.id, `${candidate.id} · ${candidate.validation}`, candidate.validation === "validated" ? "success" : candidate.validation === "uncertain" ? "warning" : undefined);
             if (candidate.validation === "validated") addTask(`proof-${candidate.id}`, "proof", `Proof of concept ${candidate.id}`, "", [candidate.file], candidate.id);
             else candidate.poc = undefined;

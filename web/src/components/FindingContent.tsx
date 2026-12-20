@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { CopyForAgent } from "./CopyForAgent";
 import Markdown from "react-markdown";
 import { lazyWithFallback } from "../stale-build";
+import { REVIEW_ROLES, citationLocation, gatePills, GATE_LABELS, type ReviewSummary } from "../review-gates";
+import type { Finding } from "../../../src/shared/contracts";
 
 // Plain, unhighlighted code if the highlighter's file can't load (a tab left open across an update).
 const SyntaxTokens = lazyWithFallback(
@@ -145,11 +147,34 @@ export function FindingMarkdown({ children, file = "" }: { children: unknown; fi
 }
 
 /**
+ * The three gates one reviewer decided, as a pill each. They come from the finding's stored verdicts,
+ * so a review recorded before the gates existed shows none.
+ */
+function GatePills({ review }: { review?: ReviewSummary }) {
+  const pills = gatePills(review?.gates);
+  if (!pills.length) return null;
+  return <ul className="fd-gates" aria-label="Gates">
+    {pills.map(pill => <li key={pill.gate} className={`fd-badge fd-badge-${pill.tone}`}>{pill.text}</li>)}
+  </ul>;
+}
+
+/** The code a reviewer cited, exactly as it is in the source, with the gate it speaks to. */
+function CitedCode({ review }: { review?: ReviewSummary }) {
+  if (!review?.citations?.length) return null;
+  return <div className="fd-cites">
+    {review.citations.map(cited => <CodeSnippet
+      key={`${cited.gate}:${cited.file}:${cited.line}`} title={`Cited code · ${GATE_LABELS[cited.gate]}`}
+      location={citationLocation(cited)} language={cited.file} source={cited.code} startLine={cited.line} />)}
+  </div>;
+}
+
+/**
  * The Judge, Advocate and Validator reviews behind a verdict. They are
  * supplementary detail, so the whole section is one accordion that stays
- * collapsed until the reader opens it.
+ * collapsed until the reader opens it. With the finding's stored `verdicts`,
+ * each review also shows its three gates and the code it cited.
  */
-export function ValidationReason({ reason, file }: { reason: unknown; file: string }) {
+export function ValidationReason({ reason, file, verdicts }: { reason: unknown; file: string; verdicts?: Finding["verdicts"] }) {
   const text = asMarkdown(reason);
   const matches = [...text.matchAll(/^(Advocate|Validator|Judge): (validated|uncertain|rejected|missing) — /gm)];
   const structured = matches.map(match => match[1]).join(",") === "Advocate,Validator,Judge" && matches[0]?.index === 0;
@@ -157,9 +182,12 @@ export function ValidationReason({ reason, file }: { reason: unknown; file: stri
     ? matches.map((match, i) => {
         const role = match[1]!, verdict = match[2]!;
         const segment = text.slice(match.index! + match[0].length, matches[i + 1]?.index).trim();
+        const review = verdicts?.[REVIEW_ROLES[role as keyof typeof REVIEW_ROLES]];
         return <div key={role} className="fd-review">
           <h4>{role} <span className={`validation validation-${verdict}`}>{verdict}</span></h4>
+          <GatePills review={review} />
           <FindingMarkdown file={file}>{segment}</FindingMarkdown>
+          <CitedCode review={review} />
         </div>;
       })
     : <FindingMarkdown file={file}>{text || "This finding has not yet been reviewed."}</FindingMarkdown>;

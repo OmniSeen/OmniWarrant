@@ -135,7 +135,7 @@ test("coordinator assigns focused recovery agents and stops when recovery makes 
       const report=newReport(root,"test");
       const client:AgentClient={async run<T>(o:AgentOptions<T>){
         await o.beforeRequest?.(); o.onFinish?.("completed");
-        if(o.name==="Recon")return o.schema.parse(recon);
+        if(o.name==="Recon")return o.schema.parse(withReviews(recon,o.prompt));
         const reviews=reviewed(o.prompt).map(r=>({...r,status:recover && o.name.startsWith("Recover ")?"reviewed":"unreviewed",reason:"Need to trace a guard"}));
         return o.schema.parse({findings:[],reviews});
       }};
@@ -163,9 +163,9 @@ test("a reviewed segment that describes an unfiled defect gets a recovery agent 
     const client:AgentClient={async run<T>(o:AgentOptions<T>){
       await o.beforeRequest?.(); o.onFinish?.("completed");
       (prompts[o.name.split(" ")[0]!] ??= []).push(o.prompt);
-      if(o.name==="Recon")return o.schema.parse(recon);
+      if(o.name==="Recon")return o.schema.parse(withReviews(recon,o.prompt));
       if(o.name.startsWith("Recover "))return o.schema.parse({findings:[finding],reviews:reviewed(o.prompt).map(r=>({...r,defect:"reported"}))});
-      if(["Advocacy","Validation","Judgment"].includes(o.name))return o.schema.parse({verdict:"validated",severity:"critical",reason:"Fixture"});
+      if(["Advocacy","Validation","Judgment"].includes(o.name))return o.schema.parse(withReviews({verdict:"validated",severity:"critical",reason:"Fixture"},o.prompt));
       return o.schema.parse({findings:[],reviews:reviewed(o.prompt).map(r=>({...r,defect:"unreported",reason:"GET returns any order by ID without an ownership check."}))});
     }};
     await scan({report,store:new Store(root, join(root, ".omniwarrant")),client,steps:2,workers:4,signal:AbortSignal.timeout(2000),onChange(){}});
@@ -196,7 +196,7 @@ test("recovery replaces a parent budget warning with the remaining source blocke
     const report=newReport(root,"test");
     const client:AgentClient={async run<T>(o:AgentOptions<T>){
       await o.beforeRequest?.();
-      if(o.name==="Recon"){o.onFinish?.("completed");return o.schema.parse(recon);}
+      if(o.name==="Recon"){o.onFinish?.("completed");return o.schema.parse(withReviews(recon,o.prompt));}
       const recovery=o.name.startsWith("Recover ");
       o.onFinish?.(recovery?"completed":"tool_limit");
       return o.schema.parse({findings:[],reviews:reviewed(o.prompt).map(r=>({...r,status:"unreviewed",reason:"Required authorization module is absent"}))});

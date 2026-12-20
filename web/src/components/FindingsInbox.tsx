@@ -752,7 +752,7 @@ export function FindingDetail({
           <FindingMarkdown file={finding.file}>{finding.remediation}</FindingMarkdown>
         </section>
         <section className="fd-section">
-          <ValidationReason reason={finding.validationReason} file={finding.file} />
+          <ValidationReason reason={finding.validationReason} file={finding.file} verdicts={finding.verdicts} />
         </section>
         <section className="fd-section fd-triage">
           <h3>Notes</h3>
