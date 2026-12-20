@@ -10,6 +10,7 @@ import type { Settings } from "../shared/contracts";
 import { UntrustedReads, needsCard, performCard, prepareCard } from "./chat-approvals";
 import { CONSENT_CARD_MINUTES, checkConsent, consentExpiry, EXPIRED_ERROR, lapsed, type CardConsent } from "./chat-consent";
 import { chatOverview, chatToolSet, isSourceTool, runChatTool, type ChatActions, type ChatScope } from "./chat-tools";
+import { FRAME_NOTE, FRAME_REMINDER } from "../providers/data-frame";
 import { atomicJson, isMissing, privateDirectory, readRegular, regularDirectory } from "./files";
 import { removeBackups, stamp } from "./migrations";
 
@@ -263,6 +264,9 @@ export class LocalChats {
         tools: chatToolSet(!!project),
         prompt: chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: run.history, question: run.question }),
         schema: answerSchema,
+        // What a tool returns here is text other people wrote (finding titles, a project's files, a pentest's output): it
+        // reaches the model between marker lines with a random code, as data (see src/providers/data-frame.ts).
+        frameToolResults: true,
         // API providers return the Markdown answer as text; the CLIs keep their JSON envelope.
         textResult: text => ({ answer: cleanAnswer(text) }),
         signal: run.signal,
@@ -371,7 +375,9 @@ Your tools read the dashboard's data and act on it: start, resume and stop scans
 - Severities: critical > high > medium > low.
 - Write the answer in GitHub-flavored Markdown with real line breaks: a blank line between paragraphs, headings, lists and tables, and one line per list item or table row. If a JSON result is requested, the Markdown (with its line breaks) goes in the \`answer\` field.
 
-You are analytical and direct. Prefer specific, actionable answers grounded in the tool results.`;
+You are analytical and direct. Prefer specific, actionable answers grounded in the tool results.
+
+${FRAME_NOTE}`;
 
 function chatPrompt(input: { root: string | null; scope?: ChatScope; overview: unknown; files: string[]; history: { role: string; content: string }[]; question: string }): string {
   return [
@@ -384,5 +390,6 @@ function chatPrompt(input: { root: string | null; scope?: ChatScope; overview: u
     `Workspace overview right now (zero scans or pentests is normal for a new install; offer to start one): ${JSON.stringify(input.overview)}`,
     input.history.length ? `Conversation so far: ${JSON.stringify(input.history)}` : "",
     `Latest user message: ${JSON.stringify(input.question)}`,
+    FRAME_REMINDER,
   ].filter(Boolean).join("\n\n");
 }

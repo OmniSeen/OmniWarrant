@@ -9,6 +9,7 @@ import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
 import { consentTargets } from "../shared/pentest-consent";
+import { budgetText } from "../shared/pentest-limits";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
 
@@ -408,7 +409,8 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       ...(a.authorized_by ? { authorization: { ...pentest.authorization, authorizedBy: String(a.authorized_by), confirmed: true as const } }
         : deny ? { authorization: { ...pentest.authorization, confirmed: true as const } } : {}),
       ...(a.destructive !== "unchanged" || Number(a.max_requests_per_second) ? { rules: { ...pentest.rules, ...(a.destructive !== "unchanged" ? { destructive: a.destructive === "yes" } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
-      ...(Number(a.budget_minutes) || Number(a.budget_usd) ? { budget: { minutes: Number(a.budget_minutes) || pentest.budget.minutes, usd: Number(a.budget_usd) || pentest.budget.usd } } : {}),
+      // An edit of time or spend replaces the whole budget, so the caps on tokens and turns the pentest already has are carried over.
+      ...(Number(a.budget_minutes) || Number(a.budget_usd) ? { budget: { ...pentest.budget, minutes: Number(a.budget_minutes) || pentest.budget.minutes, usd: Number(a.budget_usd) || pentest.budget.usd } } : {}),
     };
     if (!Object.keys(patch).length) throw new Error("Nothing to change.");
     const outside = scopeError(patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope);
@@ -430,7 +432,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const setup = await actions.pentests.setup();
     return {
       tool: name, title: `Start a pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, `Budget: ${pentest.budget.minutes} min, $${pentest.budget.usd}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, `Budget: ${budgetText(pentest.budget)}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
       // The card approves this exact version of the pentest (target, scope, rules, limits).
       payload: { id: pentest.id, revision: pentest.updatedAt },
       consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny),
@@ -442,7 +444,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     if (run.state !== "cancelled" && !run.paused) throw new Error("Only a run that was stopped, or paused at a limit, can be resumed. Start a new run instead.");
     return {
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh ${pentest.budget.minutes} min and $${pentest.budget.usd}.`, CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh allowance: ${budgetText(pentest.budget)}.`, CONSENT_LINE],
       payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt },
       consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny),
     };
