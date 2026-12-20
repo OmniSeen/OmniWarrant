@@ -19,16 +19,18 @@ import { ErrorBanner, Loading, Spinner } from "../components/ui";
 import { Checkbox } from "../components/controls/Checkbox";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
 import { updateSummary } from "../../../src/shared/updates";
+import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
 import { PrivacyTab } from "./PrivacyTab";
 
-/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/privacy. */
+/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
   ["provider", "Provider"],
   ["instructions", "System instructions"],
   ["limits", "Limits"],
   ["workspace", "Workspace"],
   ["privacy", "Privacy"],
+  ["health", "Installation health"],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 const tabHref = (tab: SettingsTab) => (tab === "provider" ? routeHash("settings") : routeHash("settings", tab));
@@ -180,6 +182,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "workspace" && <WorkspaceTab settings={settings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
               {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
+              {tab === "health" && <InstallHealth />}
             </div>
           </div>
         </div>

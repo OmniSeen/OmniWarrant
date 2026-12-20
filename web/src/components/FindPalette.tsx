@@ -36,6 +36,7 @@ const SETTINGS: { label: string; href: string; keywords: string; icon: ReactNode
   { label: "System instructions", href: routeHash("settings", "instructions"), keywords: "system instructions prompt heading", icon: <File size={16} /> },
   { label: "Limits", href: routeHash("settings", "limits"), keywords: "limits max agents workers spend budget cost pentest time request rate", icon: <IconNavSettings size={16} /> },
   { label: "Workspace settings", href: routeHash("settings", "workspace"), keywords: "workspace port home folder data location restart", icon: <IconNavSettings size={16} /> },
+  { label: "Installation health", href: routeHash("settings", "health"), keywords: "installation health doctor check docker wsl buildx port images disk ready diagnose", icon: <IconNavSettings size={16} /> },
 ];
 /** Theme actions, shown when they differ from the current choice. */
 const THEMES: { value: ThemeChoice; label: string; icon: ReactNode }[] = [

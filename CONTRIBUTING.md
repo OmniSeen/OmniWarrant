@@ -18,6 +18,7 @@ OmniWarrant is a local tool that tests only what its user is authorized to test.
 - **No other scanning engines in the sandbox.** Results already produced by nmap, httpx, ffuf or nuclei may be imported as unverified leads, never as findings.
 - **No automatic remediation.** Scans and pentests report; they do not change the user's code.
 - **No secrets in the repository.** Never commit credentials, keys, tokens, local scan data, build output or `node_modules`, and never log a credential value.
+- **Actions are pinned.** Every `uses:` in `.github/workflows/` names a full commit, with its release in a comment (`# v4.4.0`), and no workflow that a pull request starts can write. `tests/release-workflow.test.ts` fails otherwise, and Dependabot proposes the updates. `docs/RELEASING.md` says how to pin one.
 - **Tests use fakes.** An automated test must not call a real network service, a paid model API or a container engine.
 - **Interface.** Use the shared Base UI controls and the existing styles. Icons come from one module; the Nucleo icons are being replaced by Lucide, so add no Nucleo icon and no other icon library. Interface text is English, and goes through the translation helper once it exists.
 - **License and provenance.** OmniWarrant is AGPL-3.0-only. Code or text taken from another project is listed in `NOTICE.md` with its origin, version and license, in the same commit that adds it.
@@ -69,4 +70,5 @@ A change must not add a failing test compared with the branch you started from, 
 - `docs/PENTEST-SAFEGUARDS.md`: each safeguard, the files that enforce it and the tests that cover it.
 - `docs/SANDBOX.md`: the pentest sandbox, its network and its limits.
 - `docs/TESTING.md`: how to run and write tests.
+- `docs/RELEASING.md`: how a release is built, signed and published, and how to check one.
 - `NOTICE.md`, `ORIGINE.md`: provenance of the code.

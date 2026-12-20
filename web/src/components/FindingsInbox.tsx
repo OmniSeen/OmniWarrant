@@ -29,7 +29,9 @@ import type {
   Status as FindingStatus,
 } from "../../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
+import { proofBasisOf } from "../../../src/shared/proof";
 import { PentestFindingDetail } from "./PentestFindingDetail";
+import { MeasuredImpact, ProofBadge } from "./ProofBadge";
 import { SourceLocation } from "./SourceLocation";
 import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
@@ -559,6 +561,7 @@ function FindingRow({
           {finding.validation === "rejected" && (
             <span className="validation">Rejected</span>
           )}
+          <ProofBadge basis={proofBasisOf(finding)} short />
         </span>
       </span>
     </a>
@@ -695,6 +698,10 @@ export function FindingDetail({
               {finding.validation}
             </span>
           </div>
+          <div className="fd-meta-item">
+            <span className="fd-meta-label">Proof basis</span>
+            <ProofBadge basis={proofBasisOf(finding)} />
+          </div>
           {found && <span className="fd-found">Found {found}</span>}
         </div>
         <section className="fd-section">
@@ -704,6 +711,7 @@ export function FindingDetail({
         <section className="fd-section">
           <h3>Impact</h3>
           <FindingMarkdown file={finding.file}>{finding.impact}</FindingMarkdown>
+          <MeasuredImpact text={undefined} emptyText="Not measured: a scan reads the code and runs nothing." />
         </section>
         <section className="fd-section">
           <h3>Evidence</h3>

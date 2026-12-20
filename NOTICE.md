@@ -52,6 +52,15 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The 21 address ranges that ARTEX's sandbox exit does not open by default (private networks, loopback, the shared range 100.64.0.0/10, multicast, reserved, IPv6 documentation, 6to4, Teredo), the addresses that no scope opens there (the link-local range 169.254.0.0/16 and the Azure and Alibaba Cloud metadata addresses, `fd00:ec2::254` and `fd20:ce::254`, `0.0.0.0` and `::`), and the rule that an IPv4-mapped, NAT64 or 6to4 address is judged as the IPv4 address it carries. It is a list of facts about address space, rewritten in Python in this project's own structure; no Go code was copied. Added here: `192.0.0.192`, and the sorting into addresses that are never opened and addresses that only a host the engagement names itself may reach. |
 
+### The release workflow, the Dependabot entries and the changelog extractor (ARTEX)
+
+| | |
+|---|---|
+| Files here | `.github/workflows/release.yml`, `.github/dependabot.yml`, `scripts/release/changelog.ts` |
+| Taken from | ARTEX, `.github/workflows/release.yml`, `.github/dependabot.yml` and `scripts/extract-changelog-section.sh`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog), the weekly Dependabot entries for actions and Docker with their commit prefixes, and the rule that keeps the Python base image on its line. The behavior of the changelog extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty). Rewritten for Bun and for OmniWarrant's own signing, the extractor in TypeScript instead of shell; no file was copied as it was. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
