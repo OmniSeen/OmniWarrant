@@ -21,16 +21,29 @@ How to keep it up to date:
 - `DECISIONS.md`, the owner's product decisions, and a rewritten `AGENTS.md` for OmniWarrant.
 - Named request rates for pentests: Quiet (2 requests per second), Balanced (5) and Standard (20, the existing default), with Custom for a number of the person's own. There is no pace without a limit and none faster than Standard among the three, and Custom keeps the bounds of 0.1 to 100.
 
+- An "Engine tests" job in `.github/workflows/tests.yml` runs the pentest engine's Python tests on Ubuntu with Python 3.11 and 3.12, and `tests/ci-workflow.test.ts` fails if the job is removed, renamed or narrowed. The owner still has to mark both checks as required in the repository settings once the repository is hosted.
+- Approval cards in the Assistant for changing settings (each value shown as before and after) and for starting a source scan (folder, provider that receives excerpts, model and limits), and for triage and Docker actions once the same answer has read text that came from elsewhere. Nothing runs before the person presses Run.
+- `bun run release:key FILE` lets the owner create the release signing key pair outside the repository. The private key is never printed and never overwritten.
+
 ### Changed
 
 - The project is renamed OmniWarrant: the `omniwarrant` command, the package name, the data folder (`~/.omniwarrant`), the environment variables (`OMNIWARRANT_*`), the interface text and the documentation.
 
+- Tests that Windows cannot run (shell scripts, the macOS and Linux installer, automatic updates, symbolic links without the right, permission bits) are now skipped for a named cause instead of failing, and the TypeScript tests also run on `windows-latest`. A chat answer no longer stays "stopped" when a save is refused for a moment on Windows.
+- The automatic check for updates is off by default and is inert until the owner fills in a release repository and a signing key in `src/shared/identity.ts`. Settings > Workspace > Updates shows both values.
+- Two engine tests no longer wait for real retry pauses (8 minutes) or call the real Docker command.
+
 ### Removed
 
 - The upstream project's demo animation.
+- Everything that tied the app to the upstream project's services: its update repository and signing key, its image registry, the installer event sent to its server, the hosted account and mailbox (the account settings tab, `/api/account`), the Pro page and the links to its site. Outside addresses now live in one file, `src/shared/identity.ts`, empty until the owner publishes something, and empty means the feature is off. A test fails if one of the upstream addresses or its key comes back.
 
 ### Security
 
+- The shell guard reads each command in several forms (quotes and backslashes removed, URL-decoded, SQL comments removed, escape codes decoded) and reads the commands hidden inside it (`bash -c`, `eval`, here-documents, `$( )`, base64 and hex text) up to three levels deep. New rules refuse recursive removal of the root, the home folder or system folders, writes to a disk, `kill -1`, Redis flushes, Mongo drops, `find -delete`, and DELETE on a whole collection or purge endpoint. A frozen copy of the earlier rules in the tests proves that everything refused before is still refused. The guard is stricter, never looser.
+- A scope entry must now be one host or host:port. An entry holding a comma, a space or a control character is refused by the engine: the proxy reads the scope as a comma-separated list, so an entry such as `x.example.com,*.com` used to reach it as a second, unchecked wildcard. This only narrows what a scope can cover.
+- The Assistant can no longer change settings or start a scan without a card the person approves, and a card created after the answer read outside text carries a warning. A tool that is not on the list of tools returning only OmniWarrant's own data counts as reading outside text. No pentest safeguard was changed.
+- Nothing is pulled from, or sent to, the upstream project's servers any more: no update check, no image pull, no install event, no hosted account. The traffic marker, authorization, consent, scope, pacing and non-destructive default are untouched.
 - The traffic marker header is now `X-OmniWarrant-Engagement` (it carried the upstream project's name). The egress proxy still sets it on plain HTTP and replaces any value the tester sets, and the sandbox's own clients still send it inside HTTPS. No safeguard was relaxed.
 - The shell guard now fails closed. A command runs only on a clear allow: a guard that raises an error, answers with something unknown or asks for an approval refuses the command, and the refusal says which rule refused it and why. Every shell of a run, workers and the engine's remote shell included, now carries the guard, and a shell that cannot carry it is not used. Refusals show in the run's activity as "Refused automatically". A request for approval inside an autonomous run is answered with a refusal, which is recorded. The guard is stricter, never looser.
 - A wildcard in a pentest's scope must now sit on a domain someone can register. Entries such as `*.com` or `*.co.uk` (a top-level domain or a public suffix) are refused by the engine and by the dashboard, using one short hand-written list of suffixes, which is partial. A pentest saved earlier with such an entry is refused at start, with a message that names it. This only narrows what a scope can cover.
