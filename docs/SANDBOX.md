@@ -62,6 +62,10 @@ The agent image holds bash, curl, jq, netcat, openssl, git and DNS tools, Python
 
 The proxy cannot add a header inside an HTTPS tunnel, so before anything is sent the engine configures the sandbox's own clients (`src/harnesses/pentest/engine/src/ph4/marker.py`): curl, ffuf and Python's HTTP client, which sqlmap, jwt_tool and the mapping probe use, and every browser context Playwright opens. It reads the result back, and if the sandbox cannot be marked the run stops before it sends a single request. A tool added to the image must be marked the same way.
 
+## The browser guide
+
+Besides the test checklist, the engine places a short guide in the sandbox at `/tmp/ph4/browser.md` (the file is `src/harnesses/pentest/engine/src/ph4/assets/browser.md`) and tells the tester where it is. The tester reads it when it wants a browser, so a run that never opens one pays for a single sentence. The guide covers one saved session per account (Playwright's storage state, kept in the sandbox), reading a page as text before acting on it, waiting for the network, a screenshot as proof, no stealth options, and stopping at a CAPTCHA or a login code the tester cannot get. It is advice and enforces nothing: the marker, the scope and the pacing come from the sandbox, as described above. A screenshot stays in the sandbox and is deleted with it when the run ends, so the guide has the tester quote what the page shows in the finding's evidence.
+
 ## Targets on your machine
 
 When the target is on this machine (`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`), the proxy rewrites those names to the Docker host gateway (`host.docker.internal`) and treats them as internal by design. For every other name, an internal address is refused.
