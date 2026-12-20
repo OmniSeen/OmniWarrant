@@ -1,4 +1,5 @@
 import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
+import { ProjectDocLinks } from "./ProjectDocs";
 
 const LINKS = [
   { href: "https://openhack.com/docs", label: "Docs", Icon: File },
@@ -43,6 +44,7 @@ export function SidebarLinks({
           <span>{label}</span>
         </a>
       ))}
+      <ProjectDocLinks rail={rail} />
       <a className="sidebar-link" href={settingsHref} aria-label="Settings" title={rail ? "Settings" : undefined} aria-current={active ? "page" : undefined}>
         <IconNavSettings size={16} />
         <span>Settings</span>
