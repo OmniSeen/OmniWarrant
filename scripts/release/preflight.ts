@@ -15,6 +15,10 @@ export interface PreflightInput {
   repository: string | undefined;
   /** The repository this workflow runs in (GITHUB_REPOSITORY), when it runs in CI. */
   hostRepository?: string;
+  /** IMAGE_REGISTRY from src/shared/identity.ts: where the sandbox images are published. None means that none are, and the images are built on each machine. */
+  imageRegistry?: string;
+  /** The sandbox images of these sources that image-digests.json holds no digest for, as `<name>:<tag>` (`missingDigests`). */
+  imagesWithoutDigest?: readonly string[];
 }
 
 const STABLE = /^\d+\.\d+\.\d+$/;
@@ -28,7 +32,9 @@ const STABLE = /^\d+\.\d+\.\d+$/;
  * - the release body comes from the CHANGELOG.md section of that version;
  * - a copy of OmniWarrant installs an update only when one of the release keys built into it signed it, so with no
  *   key the signing step could not produce anything any copy would accept;
- * - a copy of OmniWarrant asks only the repository named in identity.ts for updates.
+ * - a copy of OmniWarrant asks only the repository named in identity.ts for updates;
+ * - when the sandbox images are published, an install downloads one only by a digest recorded in image-digests.json, so
+ *   an image of these sources with no digest there would be built on every machine instead (docs/SANDBOX.md).
  */
 export function preflightProblems(input: PreflightInput): string[] {
   const problems: string[] = [];
@@ -53,6 +59,9 @@ export function preflightProblems(input: PreflightInput): string[] {
     problems.push("RELEASE_REPOSITORY in src/shared/identity.ts is not set, so no copy of OmniWarrant would look for this release.");
   } else if (input.hostRepository !== undefined && input.hostRepository.toLowerCase() !== input.repository.toLowerCase()) {
     problems.push(`This release would be published to ${input.hostRepository}, but copies of OmniWarrant look for releases in ${input.repository} (RELEASE_REPOSITORY in src/shared/identity.ts).`);
+  }
+  if (input.imageRegistry !== undefined && input.imagesWithoutDigest?.length) {
+    problems.push(`image-digests.json has no digest for ${input.imagesWithoutDigest.join(", ")}, so every copy of this release would build those sandbox images instead of downloading them. Take the digests from the "Pentest sandbox images" workflow run of this commit on main (its image-digests artifact), run bun scripts/image-publish.ts record <that file>, and commit the result.`);
   }
   return problems;
 }
