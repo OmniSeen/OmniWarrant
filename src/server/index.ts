@@ -22,13 +22,14 @@ import { openFindingSource, sourceEditors } from "./editors";
 import { timingSafeEqual } from "node:crypto";
 import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
+import { backupRoute, type DashboardBackups } from "./backups";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"] };
+> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
@@ -409,6 +410,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
           if (!workspace.privacy) throw new HttpError(404, "Not found.");
           return json({ privacy: await workspace.privacy() });
+        }
+        // Backing up and restoring the data folder (src/server/backups.ts).
+        if (path === "/api/backups" || path.startsWith("/api/backups/")) {
+          if (!workspace.backups) throw new HttpError(404, "Not found.");
+          const answer = await backupRoute({ path, method, request, backups: workspace.backups, body, json, longRunning: () => server.timeout(request, 0) });
+          if (answer) return answer;
         }
         if (path === "/api/settings") {
           if (method === "GET") return json({ settings: await workspace.getSettings() });

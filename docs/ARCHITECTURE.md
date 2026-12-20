@@ -98,12 +98,17 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
     triage.json                  status and notes for its findings
     runs/<run id>.json           a run's state and recorded setup
     runs/<run id>/               the engine's report, events, transcript and proxy log, as written, owner-only (the transcript and proxy log sealed when encryption is on)
+  backups/                       the archives of `omniwarrant backup`, owner-only (see Backups below)
   dashboard-<port>.json          the background dashboard's state
   dashboard-<port>.log
   pentest/                       the engine, extracted by standalone executables
 ```
 
 Files are written atomically, in owner-only folders where the platform supports it (`src/core/files.ts`). Storage refuses symbolic links.
+
+### Backups
+
+`omniwarrant backup`, `omniwarrant restore` and Settings > Data (`web/src/pages/DataTab.tsx`) save the data folder to one archive and put one back (`src/core/backup.ts`, `src/core/backup-archive.ts`). What goes in is chosen by name: saved provider keys, key files, account tokens and the test accounts and header values of pentests are never in an archive, and no option adds them. An archive is read back and checked when it is made. A restore reads and checks all of an archive before it changes anything, keeps a verified copy of what it replaces, swaps the data in all or nothing, and is refused while a scan or a pentest runs. `docs/BACKUP.md` has the whole of it.
 
 ### Data versions
 

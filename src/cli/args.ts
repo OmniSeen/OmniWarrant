@@ -14,6 +14,7 @@ export function parseCli(args: string[]) {
     workers: { type: "string" }, steps: { type: "string" }, reasoning: { type: "string" },
     context: { type: "string" }, "fail-on": { type: "string" }, state: { type: "string" },
     severity: { type: "string" }, yes: { type: "boolean" },
+    keep: { type: "string" }, to: { type: "string" },
   } });
 }
 export type CliValues = ReturnType<typeof parseCli>["values"];
@@ -47,6 +48,8 @@ const commands: Record<string, { usage: string; description: string; flags: stri
   docker: { usage: "docker [status] [--json]", description: "Pentests run in a Docker sandbox.\nShows whether Docker is installed and running, and where to get it when it is missing.\nOmniWarrant does not install Docker for you.", flags: ["json"], min: 0, max: 1 },
   secrets: { usage: "secrets [status|enable|disable|rotate|reset] [--json] [--yes]", description: "Encrypt the saved API keys, the test-account passwords and request-header values of pentests, and the raw traces of their runs, with AES-256-GCM.\nIt is off until you turn it on. The key is not kept in the data folder: it is the OMNIWARRANT_SECRET_KEY variable (base64 or hex, 32 bytes) when that is set, otherwise a secret.key file in your configuration folder, made readable by you only and never overwritten.\nIt protects a copy or a backup of the data folder, not a program running under your account, and not a backup that also copies the key file.\nstatus: show whether it is on, where the key is, and how much is sealed (the default; nothing is changed).\nenable: make the key if there is none, seal what is saved, and seal what is saved from now on. Run it again to seal what is still readable.\ndisable: write everything back as readable text. The key file is kept.\nrotate: seal everything again under a new key (a key file only; a variable is yours to change).\nreset --yes: when the key is lost, forget every secret it protected so that they can be entered again. It cannot be undone.\nA lost key means entering the secrets again; OmniWarrant never makes a new key over sealed data.", flags: ["json", "yes"], min: 0, max: 1 },
   version: { usage: "version", description: "Print the installed OmniWarrant version.", flags: [], min: 0, max: 0 },
+  backup: { usage: "backup [list] [--keep N] [--to DIRECTORY] [--json]", description: "Save your data to one dated archive, and keep the newest N backups (10 unless --keep says otherwise).\nIt holds your scans and findings, pentests with their runs and evidence, chats and settings.\nIt leaves out your saved provider keys, the test-account passwords and header values of pentests, key files and account tokens,\nand there is no option that puts them in. A pentest's test accounts are added again after a restore.\nThe archive is written under a temporary name, read back and checked, and only then named; it is readable by you only.\nA backup is refused while a scan or a pentest runs.\nIt goes to <data folder>/backups, or to --to DIRECTORY (made if it is not there). Never inside the data it saves.\nAn archive of encrypted data cannot be read without its key, which a backup never holds: keep that key somewhere safe, apart from the archive.\nlist: show the backups in the folder (--to names another).", flags: ["keep", "to", "json"], min: 0, max: 1 },
+  restore: { usage: "restore <archive> [--yes] [--json]", description: "Check a backup and say what restoring it would do; with --yes, do it.\n<archive> is a file, or the name of a backup in <data folder>/backups. Every file in it is read and checked before anything changes,\nand an archive that is damaged, made by a newer OmniWarrant, or holds anything but this program's own data is refused.\nRestoring replaces your scans, findings, pentests, chats and settings with the archive's. What is here is saved first, as a copy that keeps\nits pentests' test accounts, in <data folder>/backups; restoring that copy goes back. Your saved provider keys are never touched.\nRefused while a scan or a pentest runs, and while the dashboard is running (restore from Settings > Data there instead).\nNothing is started: a pentest still asks for its consent when it is run.", flags: ["yes", "json"], min: 1, max: 1 },
   update: { usage: "update [check] [--json]", description: "Download the newest OmniWarrant release, check it against its published checksum and signature, and replace this copy.\nA running background dashboard is restarted on the new version. Refused while a scan or pentest is running.\ncheck: only say whether a newer version exists.\nA copy with no release repository or signing key never looks for updates, and says so.\nOmniWarrant checks on its own only if you turn it on: omniwarrant config set updateCheck on", flags: ["json", "port"], min: 0, max: 1 },
 };
 
@@ -69,6 +72,10 @@ export function validateCli(positionals: string[], values: CliValues): void {
   if (name === "update") {
     if (positionals[1] !== undefined && positionals[1] !== "check") throw new Error("Use omniwarrant update or omniwarrant update check.");
     if (values.json && positionals[1] !== "check") throw new Error("--json applies to omniwarrant update check.");
+  }
+  if (name === "backup") {
+    if (positionals[1] !== undefined && positionals[1] !== "list") throw new Error("Use omniwarrant backup, or omniwarrant backup list.");
+    if (values.keep !== undefined && positionals[1] === "list") throw new Error("--keep applies to making a backup, not to listing them.");
   }
   if (name === "secrets") {
     const action = positionals[1];
@@ -103,6 +110,8 @@ Run omniwarrant to open the local dashboard, starting it in the background if ne
   doctor                      Check the installation: Docker, WSL 2, port, images
   config [set <key> <value>]   Show or update settings (alias: settings)
   docker [status]              Check Docker for pentests
+  backup [list]                Save your data to a dated archive (keys left out), or list the backups
+  restore <archive>            Check a backup, and with --yes replace this machine's data with it
   update [check]               Update OmniWarrant to the newest release
   secrets [status|enable|disable|rotate|reset]  Encrypt saved keys and passwords at rest
   help [command]              Show command-specific help

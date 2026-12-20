@@ -15,10 +15,11 @@ import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { version } from "../../package.json";
 import { Updater } from "../core/updates";
 import { runDoctor, type DoctorDependencies } from "./doctor";
+import { runBackup, runRestore, type BackupDependencies } from "./backup";
 import { runSecrets } from "./secrets";
 
 /** What a test can replace in a command: Docker and the machine `doctor` looks at. */
-export interface CliDependencies { doctor?: DoctorDependencies }
+export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies }
 
 export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace, dependencies: CliDependencies = {}) {
   const {values, positionals} = parseCli(args);
@@ -36,7 +37,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads
   // the data, and a dashboard that a newer OmniWarrant started must still be possible to look at and to stop. `doctor` only
   // looks too: it changes nothing, and it is the command that has to be able to say that the data is too new.
-  const looksOnly = command === "update" || command === "docker" || command === "doctor" || (command === "dashboard" && (positionals[1] === "status" || positionals[1] === "stop"));
+  // `restore` replaces the data, so converting what it is about to replace would be wasted, and could fail on the very damage it is there to undo.
+  const looksOnly = command === "update" || command === "docker" || command === "doctor" || command === "restore" || (command === "dashboard" && (positionals[1] === "status" || positionals[1] === "stop"));
   if (!looksOnly) await workspace.prepareData();
   const json = (value: unknown) => console.log(JSON.stringify(value, null, 2));
   const requireArg = (index: number, description: string) => {
@@ -134,6 +136,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     return show(await docker.status());
   }
   if (command === "doctor") { await runDoctor(workspace, values, dependencies.doctor); return; }
+  if (command === "backup") return runBackup(workspace, positionals, values, dependencies.backup);
+  if (command === "restore") return runRestore(workspace, positionals, values, dependencies.backup);
   if (command === "secrets") return runSecrets(workspace, positionals, values);
   if (command === "providers") {
     const providers = await providerStatuses(true, await readCredentials(workspace.home), (await workspace.getConfiguration()).customEndpoints ?? []);
