@@ -15,6 +15,8 @@ export const chatConsentRequestSchema = z.object({
   kind: z.enum(consentKinds),
   /** The hosts the dialog lists: the scope, or the target's own host. */
   targets: z.array(z.string()).min(1),
+  /** The hosts, domains, addresses and ranges the owner excluded, which the dialog lists in red; absent when there are none. */
+  excluded: z.array(z.string()).max(100).optional(),
   /** Who the pentest names as the authorizer, shown in the dialog so the person can check it. */
   authorizedBy: z.string(),
   reference: z.string(),
@@ -101,6 +103,8 @@ export type ChatAsk = z.infer<typeof chatAskSchema>;
 export const chatConsentGivenSchema = z.object({
   agreed: z.literal(true),
   targets: z.array(z.string().max(300)).min(1).max(100),
+  /** The excluded hosts the dialog listed; absent when it listed none. */
+  excluded: z.array(z.string().max(300)).max(100).optional(),
   /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
   authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().min(1, AUTHORIZER_REQUIRED).max(200),
 }).strict();
