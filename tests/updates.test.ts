@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Updater, automaticChecksOn, keyFingerprint, newer, releaseTarget, signedByOmniWarrant, signedMessage } from "../src/core/updates";
+import { Updater, automaticChecksOn, keyFingerprint, newer, releaseTarget, signedByOmniWarrant, signedMessage, signingKey } from "../src/core/updates";
 import { startDashboard, type DashboardWorkspace } from "../src/server";
 import { needsPosix } from "./platform";
 
@@ -294,4 +294,117 @@ test("an answer is trusted only for the repository it came from", async () => {
   const home = await emptyHome();
   await writeFile(join(home, "updates.json"), JSON.stringify({ checkedAt: stamp, latest: "9.9.9", repository }), { mode: 0o600 });
   expect((await new Updater({ home, ...standalone, repository: undefined, keys }).view()).latest).toBeUndefined();
+});
+
+// "Signed version" in Settings (X5): an update's signature is checked when it is installed, and OmniWarrant keeps a note of that
+// for the executable it installed. The note says nothing about any other executable.
+
+const noteAt = "2026-12-20T10:30:00.000Z";
+const digestOfText = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** A data folder holding the note an update leaves, and the executable that update installed (the note is written by hand, so this runs on every system). */
+async function installedCopy(executable = "the executable of 9.9.9") {
+  const root = await emptyHome();
+  const execPath = join(root, "omniwarrant");
+  const home = join(root, "home");
+  await mkdir(home);
+  await writeFile(execPath, executable);
+  const note = { version: "9.9.9", key: keyFingerprint(keys[0]!), executable: digestOfText(executable), at: noteAt };
+  await writeFile(join(home, "installed-update.json"), JSON.stringify(note), { mode: 0o600 });
+  return { home, execPath, note };
+}
+const copyRunning = (copy: { home: string; execPath: string }, options: Partial<ConstructorParameters<typeof Updater>[0]> = {}) =>
+  new Updater({ home: copy.home, execPath: copy.execPath, version: "9.9.9", standalone: true, target: "test-x64", fetch: feed().fake, repository, keys, ...options });
+
+test("the key that signed a release is the one named, among several", () => {
+  const other = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  const archive = "omniwarrant-9.9.9-test-x64.tar.gz";
+  const digest = "a".repeat(64);
+  const signature = sign(null, signedMessage(archive, digest), testKey.privateKey).toString("base64");
+  expect(signingKey(archive, digest, signature, [other, keys[0]!])).toBe(keys[0]!);
+  expect(signingKey(archive, digest, signature, [keys[0]!, other])).toBe(keys[0]!);
+  expect(signingKey(archive, digest, signature, [other])).toBeUndefined();
+  expect(signingKey(archive, digest, signature, [])).toBeUndefined();
+  expect(signingKey(archive, digest, "not a signature", keys)).toBeUndefined();
+  expect(signingKey("omniwarrant-9.9.8-test-x64.tar.gz", digest, signature, keys)).toBeUndefined();
+});
+
+test("a copy whose executable is the one an update installed shows that the update's signature was checked", async () => {
+  const copy = await installedCopy();
+  const source = feed();
+  const view = await copyRunning(copy, { fetch: source.fake }).view();
+  expect(view.verified).toEqual({ version: "9.9.9", key: keyFingerprint(keys[0]!), at: noteAt });
+  // The note is read from disk: nobody is asked anything.
+  expect(source.requests).toEqual([]);
+});
+
+test("the note is not claimed for another version, another executable, a source checkout or a copy with nothing to check against", async () => {
+  const copy = await installedCopy();
+  expect((await copyRunning(copy, { version: "9.9.8" }).view()).verified).toBeUndefined();
+  expect((await copyRunning(copy, { version: "10.0.0" }).view()).verified).toBeUndefined();
+  expect((await copyRunning(copy, { standalone: false }).view()).verified).toBeUndefined();
+  expect((await copyRunning(copy, { keys: [] }).view()).verified).toBeUndefined();
+  expect((await copyRunning(copy, { repository: undefined }).view()).verified).toBeUndefined();
+  expect((await copyRunning({ home: await emptyHome(), execPath: copy.execPath }).view()).verified).toBeUndefined();
+  // Same version number, other bytes: the executable was replaced after the update, so it is not the one that was checked.
+  await writeFile(copy.execPath, "the executable of 9.9.9, replaced");
+  expect((await copyRunning(copy).view()).verified).toBeUndefined();
+  // And one that cannot be read is not claimed either.
+  await rm(copy.execPath);
+  expect((await copyRunning(copy).view()).verified).toBeUndefined();
+});
+
+test("a note that is not exactly what the app writes is ignored", async () => {
+  const copy = await installedCopy();
+  const digest = copy.note.executable;
+  const bad: unknown[] = [
+    "not json at all", "[]", "null", "{}",
+    { ...copy.note, extra: true },
+    { ...copy.note, version: "9.9.9-beta.1" },
+    { ...copy.note, key: "ab" },
+    { ...copy.note, key: "AB".repeat(32) },
+    { ...copy.note, executable: digest.slice(1) },
+    { ...copy.note, at: "yesterday" },
+    { ...copy.note, at: 1760000000000 },
+    "x".repeat(5000),
+  ];
+  for (const note of bad) {
+    await writeFile(join(copy.home, "installed-update.json"), typeof note === "string" ? note : JSON.stringify(note), { mode: 0o600 });
+    expect((await copyRunning(copy).view()).verified, JSON.stringify(note).slice(0, 80)).toBeUndefined();
+  }
+  // The right note still works afterwards.
+  await writeFile(join(copy.home, "installed-update.json"), JSON.stringify(copy.note), { mode: 0o600 });
+  expect((await copyRunning(copy).view()).verified?.version).toBe("9.9.9");
+});
+
+needsPosix("an update that OmniWarrant installs is remembered as signed, for the executable it installed and no other", async () => {
+  const app = await release("9.9.9");
+  const options = { home: app.home, standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys } as const;
+  const updater = new Updater({ ...options, version: "2.1.0" });
+  expect((await updater.view()).verified).toBeUndefined();
+  await updater.install();
+  // The copy that is still running is the old one, and does not claim the new one's check.
+  expect((await updater.view()).verified).toBeUndefined();
+  // The next start is the new version running the executable that was installed.
+  const view = await new Updater({ ...options, version: "9.9.9" }).view();
+  expect(view.verified).toMatchObject({ version: "9.9.9", key: keyFingerprint(keys[0]!) });
+  expect(Math.abs(Date.now() - Date.parse(view.verified!.at))).toBeLessThan(5 * 60_000);
+  // The note is four plain facts: no path, no signature, no key.
+  const note = JSON.parse(await readFile(join(app.home, "installed-update.json"), "utf8")) as Record<string, string>;
+  expect(Object.keys(note).sort()).toEqual(["at", "executable", "key", "version"]);
+  expect(note.executable).toBe(createHash("sha256").update(await readFile(app.execPath)).digest("hex"));
+  expect(JSON.stringify(note)).not.toContain(keys[0]!);
+  // Another executable under the same version number is not the one whose signature was checked.
+  await writeFile(app.execPath, "#!/bin/sh\necho 9.9.9\n# changed afterwards\n");
+  expect((await new Updater({ ...options, version: "9.9.9" }).view()).verified).toBeUndefined();
+});
+
+needsPosix("an update that is refused leaves no note, so nothing it did not check is shown as signed", async () => {
+  const refused = [{ checksum: "0".repeat(64) }, { signature: "none" }, { signature: "stranger" }, { prints: "1.0.0" }] as const;
+  for (const options of refused) {
+    const app = await release("9.9.9", options);
+    const updater = new Updater({ home: app.home, version: "2.1.0", standalone: true, execPath: app.execPath, target: "test-x64", fetch: app.fake, repository, keys });
+    await expect(updater.install()).rejects.toThrow();
+    expect(await readdir(app.home)).not.toContain("installed-update.json");
+  }
 });
