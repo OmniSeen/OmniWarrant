@@ -70,6 +70,15 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | Two ideas: attaching a provenance record and a component list (SBOM) to each image that is published, and checking after a push that the image can be downloaded without signing in (an empty Docker configuration, a few attempts, a message that says to make the package public), because a new package of GitHub's registry is private until its owner changes that. Rewritten in TypeScript in this project's own structure: the check reads the digests file and asks for the address an install asks for. No YAML or shell was copied as it was. |
 
+### Encryption of saved secrets at rest (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/core/secrets.ts`, `src/core/secrets-files.ts`, `src/cli/secrets.ts` |
+| Taken from | ARTEX, `db/secrets.go`, `db/secrets_test.go` and `scripts/rotate-secrets.sh`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The design, not the code: AES-256-GCM with a random nonce for each value and the place it belongs to as authenticated data (`<file>.<field>` here, `<table>.<column>` there), the `enc:v1:` prefix over the base64 of nonce and ciphertext, empty values staying empty, a key taken from a variable (base64 or hex) before a `secret.key` file created owner-only with `O_EXCL`, never making a key over sealed data, checking the key before using it, and a rotation that re-seals everything before the new key takes the old one's place. Rewritten in TypeScript for OmniWarrant's JSON files; no Go or shell code was copied. Added here: the key outside the data folder, the marker with the key's id, the sealing of a pentest's accounts and run traces, a rotation that can be finished after it stopped, and `reset` for a lost key. |
+
 ### The wrapper forms of the guard's evasion tests (ARTEX)
 
 | | |

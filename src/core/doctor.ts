@@ -10,6 +10,7 @@ import { DOCKER_INSTALL_URL, type PentestSetup } from "../shared/pentest";
 import { IMAGE_REGISTRY } from "../shared/identity";
 import { providerDefinitions, isCustomRef, type ProviderStatus } from "../shared/providers";
 import { dataVersionSummary, type DataVersionView } from "../shared/data";
+import { SECRET_KEY_VARIABLE, secretsSummary, type SecretsView } from "../shared/secrets";
 import { formatFingerprint, type UpdateView } from "../shared/updates";
 import type { Docker } from "../harnesses/pentest/docker";
 import { IMAGE_SPECS, imageTag, localImage } from "../harnesses/pentest/images";
@@ -296,10 +297,13 @@ function settingsCheck(input: DoctorInput): DoctorCheck {
 }
 
 /** The file of saved provider keys: that it can be read, and how many keys it holds. Never the keys themselves. */
-function credentialsCheck(input: DoctorInput): DoctorCheck {
+export function credentialsCheck(input: Pick<DoctorInput, "credentials">): DoctorCheck {
   const { credentials } = input;
+  // Sealed keys that cannot be opened read as "none saved" below, which would be wrong: say what is the matter.
+  if (credentials.secrets?.state === "locked") return check("data.credentials", "omniwarrant", "Saved keys", "fail", secretsSummary(credentials.secrets).detail, { fix: `Restore the key file, or set ${SECRET_KEY_VARIABLE} to the key. If it is lost, omniwarrant secrets reset --yes forgets what it protected, and the keys are entered again in Settings.` });
+  const sealed = credentials.secrets?.state === "on" ? " They are encrypted at rest." : "";
   if (credentials.error) return check("data.credentials", "omniwarrant", "Saved keys", "fail", credentials.error, { fix: "Fix the file's permissions (owner only, chmod 600, on macOS and Linux), or enter the keys again in Settings.", blocks: ["scans", "pentests"] });
-  return check("data.credentials", "omniwarrant", "Saved keys", "ok", credentials.count ? `${credentials.count} provider key${credentials.count === 1 ? " is" : "s are"} saved. Their values are never shown.` : "No key is saved in the data folder.");
+  return check("data.credentials", "omniwarrant", "Saved keys", "ok", credentials.count ? `${credentials.count} provider key${credentials.count === 1 ? " is" : "s are"} saved. Their values are never shown.${sealed}` : "No key is saved in the data folder.");
 }
 
 function portCheck(input: DoctorInput): DoctorCheck {
@@ -427,7 +431,7 @@ export interface DoctorInput {
   /** The data folder's version, as its marker says. Reading it changes nothing. */
   data?: DataVersionView;
   /** How many provider keys are saved, or why the file of saved keys cannot be read. */
-  credentials: { count: number; error?: string };
+  credentials: { count: number; error?: string; /** Whether they are encrypted at rest, and whether the key to them can be used. */ secrets?: SecretsView };
   port: { value: number; origin: SettingOrigin; occupant: "free" | "this dashboard" | "other"; runningPort?: number };
   providers: ProviderStatus[];
   /** The update state as saved on disk. It must be read without asking anyone: a doctor never contacts an update source. */

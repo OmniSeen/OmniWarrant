@@ -27,6 +27,8 @@ const invalidSettings = (home: string) => `Saved OmniWarrant settings are invali
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
+import { secretsView } from "./secrets";
+import { enableSecrets, type SecretsChange } from "./secrets-files";
 
 export interface WorkspaceOptions {
   home?: string;
@@ -369,7 +371,14 @@ export class LocalWorkspace {
     const credentials = await readCredentials(this.home);
     const effective = effectiveCredentials(credentials);
     const apiKeyConfigured = (settings.provider === "openai" || settings.provider === "anthropic" || settings.provider === "morph") && !!effective[settings.provider];
-    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home)};
+    // What Settings says about encryption never stops Settings from opening: a folder whose marker cannot be read shows no secrets line.
+    const secrets = await secretsView(this.home).catch(() => undefined);
+    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home), ...(secrets ? {secrets} : {})};
+  }
+  /** Turns encryption of the saved secrets on, from Settings. Turning it off or changing the key is `omniwarrant secrets`: it is not offered over the dashboard's API. */
+  async enableSecrets(): Promise<{ settings: SettingsView; change: SecretsChange }> {
+    const change = await enableSecrets(this.home);
+    return { settings: await this.getSettings(), change };
   }
   /**
    * Checks a key before it is saved by listing the provider's models with it.
