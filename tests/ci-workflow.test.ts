@@ -15,14 +15,15 @@ interface Step {
 }
 interface Job {
   name?: string; "runs-on"?: string; "continue-on-error"?: unknown; if?: unknown; services?: unknown; needs?: unknown;
-  strategy?: { matrix?: { python?: string[] } };
+  strategy?: { matrix?: { python?: string[]; [other: string]: unknown } };
   defaults?: { run?: { "working-directory"?: string } };
   steps?: Step[];
 }
 interface Trigger { branches?: string[]; paths?: string[]; "paths-ignore"?: string[] }
 interface Workflow { on?: { push?: Trigger; pull_request?: Trigger }; jobs?: Record<string, Job> }
 
-const workflow = () => Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/tests.yml"), "utf8")) as Workflow;
+const workflowText = () => readFileSync(join(ROOT, ".github/workflows/tests.yml"), "utf8");
+const workflow = () => Bun.YAML.parse(workflowText()) as Workflow;
 
 function engineJob(): Job {
   const job = workflow().jobs?.engine;
@@ -42,6 +43,12 @@ function pytestStep(job: Job): Step {
 const setupPython = (job: Job) => job.steps?.find(step => /^actions\/setup-python@/.test(step.uses ?? ""));
 const parse = (text: string): [number, number] => { const [major = 0, minor = 0] = text.split(".").map(Number); return [major, minor]; };
 const atLeast = (a: string, b: string) => { const [x, y] = [parse(a), parse(b)]; return x[0] > y[0] || (x[0] === y[0] && x[1] >= y[1]); };
+
+/** The checks the repository settings must require: "Engine tests (Python X)", one per Python in the matrix. */
+const requiredCheckNames = (job: Job) => (job.strategy?.matrix?.python ?? []).map(python => `Engine tests (Python ${python})`);
+/** The names GitHub shows for the job's checks: its `name` with `${{ matrix.python }}` replaced by each Python. */
+const shownCheckNames = (job: Job) =>
+  (job.strategy?.matrix?.python ?? []).map(python => (job.name ?? "").replace(/\$\{\{\s*matrix\.python\s*\}\}/g, python));
 
 test("the engine's Python tests run on every push and pull request to main, whatever files changed", () => {
   const { on } = workflow();
@@ -78,6 +85,26 @@ test("the engine is tested on the oldest Python it supports and on the one in it
   for (const python of tested) expect(atLeast(python, oldest!)).toBe(true);
   // The Python that runs comes from that matrix, not from a fixed number that could drift away from it.
   expect(setupPython(job)?.with?.["python-version"]).toBe("${{ matrix.python }}");
+});
+
+test("the matrix is only the list of Pythons: no exclude, include or other dimension changes which jobs run", () => {
+  // The list can look right while an exclude takes a version out of the run, an include adds a Python the list does not
+  // show (an older one, say), or another dimension runs the same job name twice.
+  expect(Object.keys(engineJob().strategy?.matrix ?? {})).toEqual(["python"]);
+});
+
+test("the engine checks keep the names the repository settings require: \"Engine tests (Python X)\" for each tested Python", () => {
+  const job = engineJob();
+  expect(job.strategy?.matrix?.python?.length).toBeGreaterThan(0);
+  // Branch protection (or a ruleset) finds a check by its name. After a rename the required check never reports, so
+  // every merge stays blocked, or the owner un-requires it to get out and the engine tests are optional without anyone seeing.
+  expect(shownCheckNames(job)).toEqual(requiredCheckNames(job));
+});
+
+test("the comment above the engine job names every check to mark as required", () => {
+  // The owner follows this comment when ticking the checks in the repository settings, so it must list each of them.
+  const comment = workflowText().split("\n").filter(line => /^\s*#/.test(line)).map(line => line.replace(/^\s*#\s*/, "")).join(" ");
+  expect(requiredCheckNames(engineJob()).filter(name => !comment.includes(name))).toEqual([]);
 });
 
 test("a failing engine test fails the job: nothing makes the job or its steps optional, skippable or narrowed", () => {
