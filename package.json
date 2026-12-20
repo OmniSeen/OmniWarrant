@@ -33,6 +33,9 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test --timeout 30000",
     "check": "bun run typecheck && bun run test && bun run build",
+    "lint": "biome ci .",
+    "lint:staged": "biome check --staged --no-errors-on-unmatched",
+    "verify": "bun scripts/verify.ts",
     "prepack": "bun run build",
     "test:package": "bun scripts/test-package.ts"
   },
@@ -50,6 +53,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

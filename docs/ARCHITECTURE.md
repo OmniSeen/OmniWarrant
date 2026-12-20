@@ -43,7 +43,7 @@ Everything runs on the user's machine. OmniWarrant has no server of its own, nee
 | `src/harnesses/pentest/` | The pentest harness on the host: Docker handling, images, the runner, and the store for engagements, runs and triage. |
 | `src/harnesses/pentest/engine/` | The Python engine that runs inside its own container: its tests, Dockerfiles and proxy. |
 | `web/` | The React and Vite dashboard. Shared controls are in `web/src/components/controls/`. |
-| `scripts/` | Build, packaging, signing and package-test scripts. |
+| `scripts/` | Build, packaging, signing and package-test scripts, and `scripts/verify.ts`, which replays CI on a developer's machine. |
 | `tests/` | TypeScript tests, mirroring `src/`. |
 | `docs/` | These documents. |
 
