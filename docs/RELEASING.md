@@ -24,7 +24,7 @@ The release notes are the section of `CHANGELOG.md` for that version. Every arch
 None of this can be done from the repository, and none of it puts a secret in the repository.
 
 1. **Make the key pair**, outside the repository: `bun run release:key <private-key-file>` (`scripts/release-key.ts`). It writes the private key to the file you name and prints the public key and its fingerprint. Keep a backup of the private key somewhere safe: without it no release can be signed.
-2. **Put the public key in `src/shared/identity.ts`** (`RELEASE_KEYS`), and the repository in `RELEASE_REPOSITORY`. Publish the fingerprint where people can compare it. Every copy of OmniWarrant built from then on trusts that key.
+2. **Put the public key in `src/shared/identity.ts`** (`RELEASE_KEYS`), and the repository in `RELEASE_REPOSITORY`. Write the same two values near the top of `install.sh` (`release_repository`, `release_keys`) and of `install.ps1` (`$ReleaseRepository`, `$ReleaseKeys`): `tests/identity.test.ts` and `tests/installer-windows.test.ts` fail while they differ. Publish the fingerprint where people can compare it. Every copy of OmniWarrant built from then on trusts that key.
 3. **Create the environment.** In the repository's settings, create an environment named `release`. Add yourself, and anyone else who may approve a release, as required reviewers. Under deployment branches and tags, allow only tags named `v*`.
 4. **Add the key as a secret of that environment** (not a repository secret): a secret named `OMNIWARRANT_RELEASE_KEY` whose value is the text of the private key file. With the GitHub command line: `gh secret set OMNIWARRANT_RELEASE_KEY --env release < <private-key-file>`. A repository secret would be readable by every workflow; an environment secret is readable only by a job that names the environment and that the reviewers have approved.
 5. **Protect the tags and the branch.** A ruleset that lets only maintainers create `v*` tags and forbids deleting or moving them, and a protected `main` that requires the checks named in `.github/workflows/tests.yml`.
@@ -33,7 +33,7 @@ None of this can be done from the repository, and none of it puts a secret in th
 ## Cutting a release
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it. That section is the release notes.
-2. Set `version` in `package.json` to `x.y.z`. The archives are named after it, and the updater looks for files named after the tag, so the two must agree.
+2. Set `version` in `package.json` to `x.y.z`, and the default version near the top of `install.sh` and `install.ps1` (`tests/installer-windows.test.ts` fails if they differ). The archives are named after it, and the updater looks for files named after the tag, so the two must agree.
 3. Run `bun run release:check vx.y.z`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository. Fix what it lists.
 4. Merge that to `main`. Releases are cut from `main` only.
 5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand makes the same first check, so steps 1 to 4 must be done first. Then it tests and builds everything and writes the component list. It never signs, attests or publishes.
@@ -72,7 +72,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 gh attestation verify omniwarrant-<version>-linux-x64.tar.gz --repo <owner>/<repository>
 ```
 
-The first line catches a damaged or swapped file, but `SHA256SUMS` sits beside the files, so it cannot tell who published them. The second checks GitHub's signed statement of which workflow built the file. The Ed25519 signature is what OmniWarrant itself checks: its updater installs an archive only if the `.sig` beside it verifies under one of the keys built into the app (`src/core/updates.ts::signedByOmniWarrant`). The Windows zips are signed too, for anyone who verifies by hand; the in-app updater has no Windows download yet.
+The first line catches a damaged or swapped file, but `SHA256SUMS` sits beside the files, so it cannot tell who published them. The second checks GitHub's signed statement of which workflow built the file. The Ed25519 signature is what OmniWarrant itself checks: its updater installs an archive only if the `.sig` beside it verifies under one of the keys built into the app (`src/core/updates.ts::signedByOmniWarrant`). The Windows zips are signed in the same way, and the updater and `install.ps1` check them as they check the other archives.
 
 The component list names every package in the executables with its exact version and hash, and marks the build tools (`vite`, `typescript` and the like) as excluded because they ran on the build machine and are not in the executable. It is made from `bun.lock`, the Bun version in `.bun-version` and the font the dashboard embeds (`scripts/release/sbom.ts::cycloneDx`). It does not describe the pentest sandbox images.
 
@@ -90,6 +90,7 @@ To pin an action by hand, take the commit that the release tag points at in the 
 
 ## Limits
 
+- The Windows executables are not signed with Authenticode yet. Windows SmartScreen may warn about a program that was downloaded with a browser; the signature OmniWarrant checks is its own, not Microsoft's.
 - The macOS executables in a release are not signed or notarized by Apple. `.github/workflows/macos-signed.yml` does that by hand and is not part of the release workflow.
 - The signing key lives in GitHub's secret storage while a release is made. Anyone who can change the workflow on `main` and approve the environment can sign. Keep the reviewers few and the protections above on.
 - The workflow was written without being run: nothing here has been tried on GitHub. Rehearse it by hand (step 5 of "Cutting a release") before the first real tag.

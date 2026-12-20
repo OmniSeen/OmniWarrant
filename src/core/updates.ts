@@ -11,6 +11,7 @@ import type { UpdateView } from "../shared/updates";
 import { RELEASE_KEYS, RELEASE_REPOSITORY, releaseSource, type ReleaseSource } from "../shared/identity";
 import { hostnameOf, isOutboundRefusal } from "../shared/outbound";
 import type { Fetcher, Outbound } from "./outbound";
+import { extractZipMember } from "./zip";
 
 const NOTICES = ["LICENSE", "THIRD_PARTY_NOTICES.md", "BUN-LICENSE.md", "FONT-LICENSE.txt", "DEPENDENCY-LICENSES.txt"] as const;
 // Where releases come from and which keys sign them are in src/shared/identity.ts, empty until the owner publishes
@@ -67,10 +68,89 @@ export function newer(candidate: string, current: string): boolean {
   return false;
 }
 
-/** The release download for this machine, or undefined where none is published. */
+/**
+ * The release download for this machine, or undefined where none is published. Windows is called "windows" in the names of the
+ * downloads, as in Bun's own build targets, not "win32" as Node calls it.
+ */
 export function releaseTarget(platform: string = process.platform, arch: string = process.arch): string | undefined {
-  if ((platform !== "darwin" && platform !== "linux") || (arch !== "arm64" && arch !== "x64")) return undefined;
-  return `${platform}-${arch}`;
+  if (arch !== "arm64" && arch !== "x64") return undefined;
+  if (platform === "win32") return `windows-${arch}`;
+  if (platform === "darwin" || platform === "linux") return `${platform}-${arch}`;
+  return undefined;
+}
+
+/**
+ * The archive a release holds for a download target, and the executable inside it. Windows releases are a .zip (the kind of archive
+ * Windows writes and opens itself) holding omniwarrant.exe; the others are a .tar.gz holding omniwarrant. The names are the ones
+ * scripts/package-standalone.ts gives them (tests/updates.test.ts compares the two for every target).
+ */
+export function releaseArchive(version: string, target: string): { name: string; file: string; executable: string; zip: boolean } {
+  const zip = target.startsWith("windows-");
+  const name = `omniwarrant-${version}-${target}`;
+  return { name, file: `${name}.${zip ? "zip" : "tar.gz"}`, executable: zip ? "omniwarrant.exe" : "omniwarrant", zip };
+}
+
+/** What an update on Windows renames the running program to: the new one takes its place, and this is deleted once nothing runs it. */
+export const REPLACED_SUFFIX = ".old";
+const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
+const COULD_NOT_REPLACE = "OmniWarrant could not replace its own program file. Close any other OmniWarrant window or terminal, then try again.";
+const hasCode = (error: unknown, codes: ReadonlySet<string>) => !!error && typeof error === "object" && "code" in error && typeof error.code === "string" && codes.has(error.code);
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/**
+ * Runs a file operation that Windows refuses for a moment while something else holds the file (a virus scanner reading what was
+ * just written, say). It tries again a few times, and any other error, or the last one, is the answer.
+ */
+export async function whileBusy<T>(operation: () => Promise<T>, options: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<T> {
+  const attempts = options.attempts ?? 12, delayMs = options.delayMs ?? 150, sleep = options.sleep ?? wait;
+  for (let attempt = 1; ; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      if (attempt >= attempts || !hasCode(error, BUSY)) throw error;
+      await sleep(delayMs);
+    }
+  }
+}
+
+/**
+ * Puts the new program where the installed one is. Elsewhere that is one rename over it. Windows refuses to overwrite or delete
+ * the file of a program that is running, which is this one, but it lets it be renamed: so the running program is renamed aside,
+ * the new one takes its name, and the old one is deleted the next time OmniWarrant starts (removeReplacedExecutable). If the new one
+ * cannot be put in place, the old one is put back.
+ */
+export async function replaceExecutable(executable: string, staged: string, moveAside: boolean): Promise<void> {
+  if (!moveAside) return rename(staged, executable);
+  const aside = `${executable}${REPLACED_SUFFIX}`;
+  // Left by an earlier update: it can be deleted once the copy that was running then has stopped, and if it has not, the rename below says so.
+  await rm(aside, { force: true }).catch(() => {});
+  try { await whileBusy(() => rename(executable, aside)); }
+  catch { throw new Error(COULD_NOT_REPLACE); }
+  try { await whileBusy(() => rename(staged, executable)); }
+  catch {
+    await rename(aside, executable).catch(() => {});
+    throw new Error(COULD_NOT_REPLACE);
+  }
+}
+
+/**
+ * Deletes the old program an update on Windows renamed aside. It cannot be deleted while the copy that was running is still
+ * running, and that copy may take a moment to stop after it has started the new one, so this tries again for a while. It does
+ * nothing for a copy that is not a release executable, and nothing where no update renames a program aside. It never keeps the
+ * program alive and never throws.
+ */
+export async function removeReplacedExecutable(options: { execPath?: string; standalone?: boolean; platform?: string; attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<boolean> {
+  if (!(options.standalone ?? builtStandalone) || (options.platform ?? process.platform) !== "win32") return false;
+  const aside = `${options.execPath ?? process.execPath}${REPLACED_SUFFIX}`;
+  const attempts = options.attempts ?? 15, delayMs = options.delayMs ?? 1000;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => { const timer = setTimeout(resolve, ms); timer.unref?.(); }));
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      if (!(await lstat(aside).catch(error => { if (isMissing(error)) return undefined; throw error; }))) return true;
+      await rm(aside, { force: true });
+      return true;
+    } catch { if (attempt < attempts) await sleep(delayMs); }
+  }
+  return false;
 }
 
 export interface UpdaterOptions {
@@ -251,27 +331,28 @@ export class Updater {
       if (!latest || !newer(latest, this.current)) throw new Error("OmniWarrant is already up to date.");
       const executable = await realpath(this.execPath);
       const directory = dirname(executable);
+      if (!this.target) throw new Error("There is no release download for this system.");
+      const release = releaseArchive(latest, this.target);
       // Staged beside the executable so the final rename stays on one filesystem.
       work = await mkdtemp(join(directory, ".omniwarrant-update-"));
-      const name = `omniwarrant-${latest}-${this.target}`;
-      const archive = join(work, "archive.tar.gz");
-      const actual = await this.download(`${source.downloadBase}/v${latest}/${name}.tar.gz`, archive);
-      const listed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${name}.tar.gz.sha256`, { signal: AbortSignal.timeout(30_000) });
+      const archive = join(work, release.zip ? "archive.zip" : "archive.tar.gz");
+      const actual = await this.download(`${source.downloadBase}/v${latest}/${release.file}`, archive);
+      const listed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${release.file}.sha256`, { signal: AbortSignal.timeout(30_000) });
       if (!listed.ok) { await listed.body?.cancel(); throw new Error("Could not download the release checksum."); }
       const expected = /^([0-9a-f]{64})\s+(\S+)\s*$/.exec(await small(listed, 4096));
-      if (!expected || expected[2] !== `${name}.tar.gz`) throw new Error("The release checksum file is not valid.");
+      if (!expected || expected[2] !== release.file) throw new Error("The release checksum file is not valid.");
       if (expected[1] !== actual) throw new Error("The download did not match its published checksum.");
       // The checksum sits beside the download, so it only catches a damaged file. The signature is what
       // says OmniWarrant published it.
-      const signed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${name}.tar.gz.sig`, { signal: AbortSignal.timeout(30_000) });
+      const signed = await this.request("update-download")(`${source.downloadBase}/v${latest}/${release.file}.sig`, { signal: AbortSignal.timeout(30_000) });
       if (!signed.ok) { await signed.body?.cancel(); throw new Error("This release has no OmniWarrant signature, so it was not installed."); }
-      if (!signedByOmniWarrant(`${name}.tar.gz`, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
+      if (!signedByOmniWarrant(release.file, actual, await small(signed, 512), this.keys)) throw new Error("The download is not signed by OmniWarrant, so it was not installed.");
       this.state = "installing"; this.progress = undefined;
       // Only named members are read out of the archive; nothing is extracted by its own path.
-      const staged = join(work, "omniwarrant");
-      await extract(archive, `${name}/omniwarrant`, staged);
+      const staged = join(work, release.executable);
+      await extract(archive, `${release.name}/${release.executable}`, staged, release.zip);
       await chmod(staged, 0o755);
-      for (const notice of NOTICES) await extract(archive, `${name}/${notice}`, join(work, notice));
+      for (const notice of NOTICES) await extract(archive, `${release.name}/${notice}`, join(work, notice), release.zip);
       const reported = await run(staged, ["--version"], 30_000);
       if (reported.trim() !== latest) throw new Error("The downloaded OmniWarrant did not start on this system.");
       const notices = join(directory, "omniwarrant-licenses");
@@ -279,14 +360,15 @@ export class Updater {
       if (existing?.isSymbolicLink()) throw new Error("The license folder must not be a link.");
       await mkdir(notices, { recursive: true });
       for (const notice of NOTICES) await rename(join(work, notice), join(notices, notice));
-      await rename(staged, executable);
+      await replaceExecutable(executable, staged, release.zip);
       this.state = this.afterInstall ? "restarting" : "installed";
     } catch (error) {
       this.state = "failed"; this.progress = undefined;
       this.error = error instanceof Error && (isOutboundRefusal(error) || !/fetch|ECONN|ENOTFOUND|timed? ?out|abort|socket|network/i.test(error.message)) ? error.message : "The download failed. Check your connection and try again.";
       throw new Error(this.error);
     } finally {
-      if (work) await rm(work, { recursive: true, force: true }).catch(() => {});
+      // Windows may hold the unpacked program for a moment (a virus scan): wait, so that the folder does not stay beside the executable.
+      if (work) await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
     }
     if (this.afterInstall) void this.afterInstall().catch(() => { this.state = "installed"; });
     return this.view();
@@ -336,8 +418,13 @@ async function small(response: Response, maxBytes: number): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Writes one archive member to a new file, using the system tar. */
-async function extract(archive: string, member: string, destination: string): Promise<void> {
+/** Writes one archive member to a new file: from a .zip with the reader in zip.ts, from a .tar.gz with the system tar. */
+async function extract(archive: string, member: string, destination: string, zip: boolean): Promise<void> {
+  if (zip) {
+    await extractZipMember(archive, member, destination, { maxBytes: MAX_ARCHIVE_BYTES });
+    if (!(await lstat(destination)).size) throw new Error("The release download is missing a file.");
+    return;
+  }
   const file = await open(destination, "wx", 0o600);
   try {
     await new Promise<void>((resolve, reject) => {

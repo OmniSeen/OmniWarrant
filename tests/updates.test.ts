@@ -20,8 +20,8 @@ const keys = [testKey.publicKey.export({ type: "spki", format: "der" }).toString
 const repository = "example-owner/example-repo";
 const latestUrl = `https://api.github.com/repos/${repository}/releases/latest`;
 
-// Self-update exists only for macOS and Linux (releaseTarget has no Windows build). The tests below that use release() pack it with
-// tar and install a shell-script "executable", so they need a POSIX system.
+// The tests below that use release() pack a .tar.gz with tar and install a shell-script "executable", so they need a POSIX system.
+// The update of a Windows copy (a .zip, and a running program renamed aside) is in tests/updates-windows.test.ts.
 /** A release archive whose "executable" is a script that prints its version, and a fake GitHub that serves it. */
 async function release(version: string, options: { prints?: string; checksum?: string; signature?: "none" | "stranger" | "endless" } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-update-")));
@@ -67,7 +67,8 @@ test("versions compare as numbers, and only stable releases count", () => {
   expect(newer("2.0.9", "2.1.0")).toBe(false);
   expect(newer("3.0.0-beta.1", "2.1.0")).toBe(false);
   expect(releaseTarget("darwin", "arm64")).toBe("darwin-arm64");
-  expect(releaseTarget("win32", "x64")).toBeUndefined();
+  expect(releaseTarget("win32", "x64")).toBe("windows-x64");
+  expect(releaseTarget("freebsd", "x64")).toBeUndefined();
 });
 
 needsPosix("an update is downloaded, checked, and swapped in for the running executable", async () => {

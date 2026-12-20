@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { version } from "../package.json";
+import { zipMembers } from "../src/core/zip";
 import { executableName, releaseTarget, releaseTargets } from "./targets";
 
 const expectedBun = (await Bun.file(new URL("../.bun-version", import.meta.url)).text()).trim();
@@ -55,6 +56,12 @@ for (const target of targets) {
         { ...process.env, OMNIWARRANT_ARCHIVE_SOURCE: folder, OMNIWARRANT_ARCHIVE_DEST: archivePath });
     } else {
       await run(["zip", "-qr", archivePath, name], staging);
+    }
+    // The updater and install.ps1 read the program out of the zip by its name, with the reader in src/core/zip.ts: stop here, before
+    // anything is signed, if that reader cannot find it (PowerShell's Compress-Archive writes backslashes, which the reader accepts).
+    if (windows) {
+      const wanted = `${name}/${binary}`;
+      if (!(await zipMembers(archivePath)).some(member => member.name === wanted)) throw new Error(`${archive} does not hold ${wanted}, where the updater looks for the program.`);
     }
     const hash = createHash("sha256").update(Buffer.from(await Bun.file(archivePath).arrayBuffer())).digest("hex");
     await writeFile(`${archivePath}.sha256`, `${hash}  ${archive}\n`);
