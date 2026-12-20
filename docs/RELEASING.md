@@ -34,7 +34,7 @@ None of this can be done from the repository, and none of it puts a secret in th
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and start a new empty `## [Unreleased]` above it. That section is the release notes.
 2. Set `version` in `package.json` to `x.y.z`. The archives are named after it, and the updater looks for files named after the tag, so the two must agree.
-3. Run `bun run release:check vx.y.z`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository. Fix what it lists.
+3. Run `bun run release:check vx.y.z`. It lists everything that would stop the release: a tag that is not `package.json`'s version, no changelog entry, no release key, no release repository, and, when the sandbox images are published (`IMAGE_REGISTRY` in `src/shared/identity.ts`), a sandbox image with no digest in `src/harnesses/pentest/engine/image-digests.json`. Fix what it lists. For the digests, take the `image-digests` artifact of the "Pentest sandbox images" run of the commit you are releasing, run `bun scripts/image-publish.ts record <the file>` and commit the result (`docs/SANDBOX.md` has the whole order).
 4. Merge that to `main`. Releases are cut from `main` only.
 5. To rehearse, run the Release workflow by hand (Actions, Release, Run workflow, on `main`). A run started by hand makes the same first check, so steps 1 to 4 must be done first. Then it tests and builds everything and writes the component list. It never signs, attests or publishes.
 6. Tag the merge commit and push the tag: `git tag vx.y.z` then `git push origin vx.y.z`.
@@ -48,7 +48,7 @@ If the job fails after the draft was made, delete the draft and run the failed j
 
 | Job | What it does | Can it write or see the key? |
 |---|---|---|
-| `check` | Runs `bun scripts/release.ts check`: the tag is a stable version, equal to `package.json`'s; `CHANGELOG.md` has an entry for it; `RELEASE_KEYS` holds a real Ed25519 key; `RELEASE_REPOSITORY` is this repository; and the tagged commit is on `main`. | No. |
+| `check` | Runs `bun scripts/release.ts check`: the tag is a stable version, equal to `package.json`'s; `CHANGELOG.md` has an entry for it; `RELEASE_KEYS` holds a real Ed25519 key; `RELEASE_REPOSITORY` is this repository; when sandbox images are published, each image of these sources has a digest recorded; and the tagged commit is on `main`. | No. |
 | `tests` | Runs the jobs of `.github/workflows/tests.yml` (lint, types, tests and the production build on three systems, the engine's tests, the dependency audit) on the tagged commit. | No. |
 | `build` | Builds each of the six executables on a machine of its own kind, runs it with no runtime on the path, and packs it with its checksum file. | No. |
 | `sbom` | Writes the component list with `bun scripts/release.ts sbom`. | No. |
@@ -86,7 +86,9 @@ To pin an action by hand, take the commit that the release tag points at in the 
 
 ## The sandbox images workflow
 
-`.github/workflows/pentest-images.yml` has two jobs. A pull request only builds the images, with a read-only token and no registry login. Publishing is a separate job, the only one with `packages: write`, and it runs only on `main`. Before this was split, the workflow granted write access to packages to every run, pull requests included. Digests of the published images are still printed to the run's summary, for `src/harnesses/pentest/engine/image-digests.json`.
+`.github/workflows/pentest-images.yml` has two jobs. A pull request only builds the images, with a read-only token and no registry login. Publishing is a separate job, the only one with `packages: write`, and it runs only on `main`. Before this was split, the workflow granted write access to packages to every run, pull requests included.
+
+The publishing job checks first that the registry in `src/shared/identity.ts` is one its token can publish to (`ghcr.io/<owner of the repository>`), and with no registry it publishes nothing. Each image it builds carries a provenance record and a component list. It then writes each image's digest to its job summary and to the `image-digests` artifact for `src/harnesses/pentest/engine/image-digests.json`, and fails when that file lacks a digest for an image of the commit, or when an image cannot be downloaded without signing in (a new package of GitHub's registry is private until its owner makes it public, which only the owner can do). The job cannot write to the repository: a person records the digests and commits them before tagging, and `bun run release:check` stops a release that lacks one. `docs/SANDBOX.md` ("Releasing the digests") has the steps in order.
 
 ## Limits
 

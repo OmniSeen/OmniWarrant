@@ -61,6 +61,15 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The shape of a release started by a tag (a dry run by hand, builds, a component list in the CycloneDX format, a checksum list, a provenance attestation, a release body from the changelog), the weekly Dependabot entries for actions and Docker with their commit prefixes, and the rule that keeps the Python base image on its line. The behavior of the changelog extractor (a heading matched whole, the blank lines around a section dropped, a section of blank lines counted as empty). Rewritten for Bun and for OmniWarrant's own signing, the extractor in TypeScript instead of shell; no file was copied as it was. |
 
+### The image attestations and the anonymous download check (ARTEX)
+
+| | |
+|---|---|
+| Files here | `.github/workflows/pentest-images.yml`, `scripts/image-publish.ts` |
+| Taken from | ARTEX, `.github/workflows/release.yml` (the jobs that publish its sandbox images and its panel image), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | Two ideas: attaching a provenance record and a component list (SBOM) to each image that is published, and checking after a push that the image can be downloaded without signing in (an empty Docker configuration, a few attempts, a message that says to make the package public), because a new package of GitHub's registry is private until its owner changes that. Rewritten in TypeScript in this project's own structure: the check reads the digests file and asks for the address an install asks for. No YAML or shell was copied as it was. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.

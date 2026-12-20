@@ -2,14 +2,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { license, version } from "../package.json";
 import { isReleaseKey } from "../src/core/updates";
-import { RELEASE_KEYS, RELEASE_REPOSITORY } from "../src/shared/identity";
+import { missingDigests } from "../src/harnesses/pentest/images";
+import { IMAGE_REGISTRY, RELEASE_KEYS, RELEASE_REPOSITORY } from "../src/shared/identity";
 import { CHECKSUMS, releaseProblems, sbomName, writeChecksums } from "./release/assets";
 import { releaseNotes } from "./release/changelog";
 import { preflightProblems } from "./release/preflight";
 import { cycloneDx, declaredLicense, installPath, type BunLock } from "./release/sbom";
 
 // The steps of .github/workflows/release.yml that are more than a command, and the check to run before tagging:
-//   bun run release:check [tag]          is this checkout ready to be released? (the workflow's first job)
+//   bun run release:check [tag]          is this checkout ready to be released? (the workflow's first job; it also asks that
+//                                        every sandbox image of these sources has a digest, once images are published)
 //   bun scripts/release.ts notes <x.y.z> prints the release notes: the CHANGELOG.md section of that version
 //   bun scripts/release.ts sbom [dir]    writes the component list (CycloneDX) into dir (default dist/sbom)
 //   bun scripts/release.ts verify [dir]  checks that dir holds a complete, signed release (default dist/releases)
@@ -32,6 +34,7 @@ switch (command) {
     const problems = preflightProblems({
       tag, version, changelog: await changelog(), keys: RELEASE_KEYS, validKey: isReleaseKey,
       repository: RELEASE_REPOSITORY, hostRepository: process.env.GITHUB_REPOSITORY || undefined,
+      imageRegistry: IMAGE_REGISTRY, imagesWithoutDigest: missingDigests(join(root, "src/harnesses/pentest/engine")),
     });
     if (problems.length) fail(problems);
     console.log(`Ready: ${tag} can be released.`);
