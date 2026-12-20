@@ -1,7 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { FindingRecord, Report, SettingsResponse } from "../../../src/shared/contracts";
-import type { Chat, ChatAction, ChatResponse, ChatSummary, ChatsResponse } from "../../../src/shared/chat";
+import { EXPIRED_RESULT, type Chat, type ChatAction, type ChatConsentGiven, type ChatResponse, type ChatSummary, type ChatsResponse } from "../../../src/shared/chat";
 import type { PentestFindingRecord, PentestsResponse } from "../../../src/shared/pentest";
 import { providerLabel, type ProviderModel, type ProviderModelsResponse, type ProviderRef } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
@@ -14,6 +14,8 @@ import type { InboxFinding } from "../components/FindingsInbox";
 import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug, Square, Trash, X } from "../components/nucleo-icons";
 import { GroundMark, relative, Spinner } from "../components/ui";
 import { ProviderIcon } from "../components/provider-icons";
+import { authorizerText, cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
+import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
 import "./home.css";
@@ -160,16 +162,19 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
 
   const links: ChatLinks = useMemo(() => ({ findings, scans, pentests, open: (entry: SheetEntry) => setSheet([entry]) }), [findings, scans, pentests]);
 
-  async function decide(action: ChatAction, decision: "run" | "cancel") {
+  async function decide(action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven) {
     if (!chat || deciding) return;
     setDeciding(action.id);
     setError(null);
     try {
-      const result = await request<ChatResponse>(`/chats/${encodeURIComponent(chat.id)}/actions/${encodeURIComponent(action.id)}`, { method: "POST", body: JSON.stringify({ decision }) });
+      const result = await request<ChatResponse>(`/chats/${encodeURIComponent(chat.id)}/actions/${encodeURIComponent(action.id)}`, { method: "POST", body: decisionBody(decision, consent) });
       if (result.chat.id === chatId) setChat(result.chat);
       if (decision === "run") { loadPentests(); void refresh(); }
     } catch (failure) {
       setError(errorMessage(failure));
+      // A refusal can change the card (one that expired shows as expired): read the chat as the server has it now.
+      const openChat = chat.id;
+      void request<ChatResponse>(`/chats/${encodeURIComponent(openChat)}`).then((result) => { if (result.chat.id === chatId) setChat(result.chat); }).catch(() => {});
     } finally {
       setDeciding(undefined);
     }
@@ -268,7 +273,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
             </a>
           </div>
         </header>
-        <Transcript chat={chat} links={links} deciding={deciding} onDecide={(action, decision) => void decide(action, decision)} />
+        <Transcript chat={chat} links={links} deciding={deciding} onDecide={(action, decision, consent) => void decide(action, decision, consent)} />
         <div className="home-chat-composer">
           {error && <p className="home-error" role="alert">{error}</p>}
           {composer("chat")}
@@ -312,7 +317,10 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
   );
 }
 
-function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: ChatLinks; deciding?: string; onDecide: (action: ChatAction, decision: "run" | "cancel") => void }) {
+/** A card's Run or Cancel. A run that needs the consent dialog carries the dialog's answer. */
+type DecideAction = (action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven) => void;
+
+function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: ChatLinks; deciding?: string; onDecide: DecideAction }) {
   const end = useRef<HTMLDivElement>(null);
   const count = chat?.messages.length ?? 0;
   const latest = chat?.messages.at(-1);
@@ -333,7 +341,7 @@ function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: C
   );
 }
 
-function Answer({ message, links, deciding, onDecide }: { message: Chat["messages"][number]; links: ChatLinks; deciding?: string; onDecide: (action: ChatAction, decision: "run" | "cancel") => void }) {
+function Answer({ message, links, deciding, onDecide }: { message: Chat["messages"][number]; links: ChatLinks; deciding?: string; onDecide: DecideAction }) {
   const live = message.state === "pending";
   return (
     <div className="home-answer">
@@ -393,15 +401,23 @@ function WorkLog({ steps, live, startedAt, finishedAt }: { steps: string[]; live
 }
 
 
-/** A risky action the assistant prepared: it runs only when the person clicks Run. */
-function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; busy: boolean; blocked: boolean; onDecide: (action: ChatAction, decision: "run" | "cancel") => void }) {
-  const state = busy ? "running" : action.state;
+/**
+ * A risky action the assistant prepared: it runs only when the person clicks Run. A card that creates or
+ * starts a pentest, resumes a run or moves a target has no Run of its own: its button opens the consent
+ * dialog the dashboard uses (box unticked each time), and the card runs only from that dialog.
+ */
+function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; busy: boolean; blocked: boolean; onDecide: DecideAction }) {
+  const [asking, setAsking] = useState(false);
+  const state = busy ? "running" : cardState(action, Date.now());
+  const consent = action.consent;
+  const until = validUntil(action, Date.now(), (date) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date));
   return (
     <div className="action-card" data-state={state}>
       <div className="action-card-head">
         <span className="action-card-title">{action.title}</span>
         {state === "done" && <span className="action-card-status">Ran</span>}
         {state === "cancelled" && <span className="action-card-status">Cancelled</span>}
+        {state === "expired" && <span className="action-card-status">Expired</span>}
         {state === "failed" && <span className="action-card-status action-card-failed">Failed</span>}
       </div>
       {action.detail.length > 0 && (
@@ -409,9 +425,10 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
           {action.detail.map((line) => <li key={line}>{line}</li>)}
         </ul>
       )}
-      {action.result && (state === "done" || state === "failed") && (
+      {until && state === "pending" && <p className="action-card-note">{until}</p>}
+      {(state === "done" || state === "failed" || state === "expired") && (action.result || state === "expired") && (
         <p className={state === "failed" ? "action-card-result action-card-failed" : "action-card-result"}>
-          {action.result}
+          {action.result ?? EXPIRED_RESULT}
           {action.link && state === "done" && (
             <a className="action-card-link" href={action.link}>View<ArrowUpRight size={12} /></a>
           )}
@@ -419,12 +436,23 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
       )}
       {(state === "pending" || state === "running") && (
         <div className="action-card-actions">
-          <button type="button" className="button primary" disabled={blocked || busy} aria-busy={busy || undefined} onClick={() => onDecide(action, "run")}>
+          <button type="button" className="button primary" disabled={blocked || busy} aria-busy={busy || undefined} onClick={() => (consent ? setAsking(true) : onDecide(action, "run"))}>
             {busy && <Spinner size={12} />}
-            Run
+            {runLabel(action)}
           </button>
           <button type="button" className="button" disabled={blocked || busy} onClick={() => onDecide(action, "cancel")}>Cancel</button>
         </div>
+      )}
+      {consent && (
+        <PentestConsentDialog
+          open={asking}
+          targets={consent.targets}
+          authorizedBy={authorizerText(consent)}
+          note="The Assistant prepared this from your chat. Check the targets and who authorized the test: only you can confirm them."
+          action={consentButton(consent.kind)}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => { setAsking(false); onDecide(action, "run", consentGiven(consent)); }}
+        />
       )}
     </div>
   );

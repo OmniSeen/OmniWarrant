@@ -1,0 +1,48 @@
+import type { ChatAction, ChatConsentGiven, ChatConsentRequest } from "../../src/shared/chat";
+
+/**
+ * The Assistant's cards that create or start a pentest, resume a run or move a target open the consent
+ * dialog before they run (decision 8 in DECISIONS.md). The logic of that step lives here, away from the
+ * screen, so tests can reach it; the server checks the same rules again (src/core/chat-consent.ts).
+ */
+
+/** What the consent dialog's button says for what running the card does. */
+export function consentButton(kind: ChatConsentRequest["kind"]): string {
+  switch (kind) {
+    case "create": return "Create pentest";
+    case "create_and_start": return "Create and start";
+    case "update": return "Save changes";
+    case "resume": return "Resume run";
+    case "start": return "Start pentest";
+  }
+}
+
+/** The card's own button: it opens the dialog and runs nothing by itself. */
+export const runLabel = (action: Pick<ChatAction, "consent">): string => (action.consent ? "Review and run" : "Run");
+
+/** The dialog's answer, which only its confirm button (enabled once the box is ticked) sends: the hosts it listed. */
+export const consentGiven = (request: ChatConsentRequest): ChatConsentGiven => ({ agreed: true, targets: [...request.targets] });
+
+/** The request body for a card's decision. Cancelling never carries consent. */
+export function decisionBody(decision: "run" | "cancel", consent?: ChatConsentGiven): string {
+  return JSON.stringify(decision === "run" && consent ? { decision, consent } : { decision });
+}
+
+/** Who authorized the test, as the dialog recalls it: "Jordan Lee (SOW-12)". Empty when nobody is named. */
+export function authorizerText(request: Pick<ChatConsentRequest, "authorizedBy" | "reference">): string {
+  const name = request.authorizedBy.trim(), reference = request.reference.trim();
+  return name && reference ? `${name} (${reference})` : name;
+}
+
+/** A card that waits but whose time is up shows as expired without waiting for the next reload. */
+export function cardState(action: Pick<ChatAction, "state" | "consent" | "expiresAt">, nowMs: number): ChatAction["state"] {
+  if (action.state !== "pending" || !action.consent) return action.state;
+  const expires = action.expiresAt ? Date.parse(action.expiresAt) : NaN;
+  return !Number.isFinite(expires) || expires <= nowMs ? "expired" : action.state;
+}
+
+/** "Valid until 3:42 PM." for a waiting card that expires; nothing for the others. */
+export function validUntil(action: Pick<ChatAction, "state" | "consent" | "expiresAt">, nowMs: number, format: (date: Date) => string): string | undefined {
+  if (cardState(action, nowMs) !== "pending" || !action.expiresAt) return undefined;
+  return `Valid until ${format(new Date(action.expiresAt))}.`;
+}

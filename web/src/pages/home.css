@@ -529,7 +529,9 @@
 .action-card-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 19px; color: var(--fg-2); }
 .action-card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
 .action-card-actions { display: flex; gap: 8px; }
+.action-card-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .action-card[data-state="cancelled"],
+.action-card[data-state="expired"],
 .action-card[data-state="done"] { background: transparent; }
 
 /* Composer model picker: providers first, each provider's models in a second menu beside it. No mono text. */

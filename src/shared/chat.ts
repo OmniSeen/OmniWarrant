@@ -1,9 +1,29 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
 
+/** What a card says once its time is up (a card that needs the consent dialog is valid for a short while). */
+export const EXPIRED_RESULT = "This card expired. Ask the Assistant again for a new one.";
+
+/**
+ * What a card that creates a pentest, starts or resumes a run, or moves a pentest's target needs
+ * before it runs: the person's consent in the same dialog the dashboard uses (PentestConsentDialog).
+ */
+export const consentKinds = ["create", "create_and_start", "update", "start", "resume"] as const;
+export const chatConsentRequestSchema = z.object({
+  /** What running the card does; it decides the dialog's button. */
+  kind: z.enum(consentKinds),
+  /** The hosts the dialog lists: the scope, or the target's own host. */
+  targets: z.array(z.string()).min(1),
+  /** Who the pentest names as the authorizer, shown in the dialog so the person can check it. */
+  authorizedBy: z.string(),
+  reference: z.string(),
+});
+export type ChatConsentRequest = z.infer<typeof chatConsentRequestSchema>;
+
 /**
  * A risky action the assistant prepared (create, edit or delete a pentest, or
- * start a pentest run). It runs only when the person clicks Run on its card.
+ * start or resume a pentest run). It runs only when the person clicks Run on its
+ * card; a card that creates or starts a pentest also needs the consent dialog.
  */
 export const chatActionSchema = z.object({
   id: z.string(),
@@ -11,12 +31,16 @@ export const chatActionSchema = z.object({
   title: z.string(),
   detail: z.array(z.string()),
   payload: z.record(z.string(), z.unknown()),
-  state: z.enum(["pending", "running", "done", "failed", "cancelled"]),
+  state: z.enum(["pending", "running", "done", "failed", "cancelled", "expired"]),
   /** What happened when it ran. */
   result: z.string().optional(),
   /** Dashboard route to see the outcome ("#/pentests/<id>"). */
   link: z.string().optional(),
   decidedAt: z.string().optional(),
+  /** Set when running the card needs the consent dialog: what the dialog names. */
+  consent: chatConsentRequestSchema.optional(),
+  /** A card that needs the consent dialog stops being valid at this time (ISO). */
+  expiresAt: z.string().optional(),
 });
 export type ChatAction = z.infer<typeof chatActionSchema>;
 
@@ -66,8 +90,18 @@ export const chatAskSchema = z.object({
 }).strict();
 export type ChatAsk = z.infer<typeof chatAskSchema>;
 
+/**
+ * The consent dialog's answer: its box was ticked, in a dialog that listed these hosts. Only the dialog
+ * builds it, and only a card with a `consent` request accepts it (src/core/chat-consent.ts).
+ */
+export const chatConsentGivenSchema = z.object({
+  agreed: z.literal(true),
+  targets: z.array(z.string().max(300)).min(1).max(100),
+}).strict();
+export type ChatConsentGiven = z.infer<typeof chatConsentGivenSchema>;
+
 /** The person's answer to an action card. */
-export const chatDecisionSchema = z.object({ decision: z.enum(["run", "cancel"]) }).strict();
+export const chatDecisionSchema = z.object({ decision: z.enum(["run", "cancel"]), consent: chatConsentGivenSchema.optional() }).strict();
 export type ChatDecision = z.infer<typeof chatDecisionSchema>;
 
 export interface ChatsResponse { chats: ChatSummary[] }

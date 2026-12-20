@@ -216,7 +216,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method === "POST") return json({ chat: await workspace.createChat(chatAskSchema.parse(await body(request))) }, 202);
           throw new HttpError(405, "Method not allowed.");
         }
-        // An action card's Run / Cancel: POST /api/chats/<id>/actions/<actionId> {decision}.
+        // An action card's Run / Cancel: POST /api/chats/<id>/actions/<actionId> {decision, consent?}. A card that creates or starts a
+        // pentest, resumes a run or moves a target runs only with the consent dialog's answer (src/core/chat-consent.ts).
         const actionRoute = path.match(/^\/api\/chats\/([^/]+)\/actions\/([a-zA-Z0-9-]+)$/);
         if (actionRoute) {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
