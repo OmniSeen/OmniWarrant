@@ -21,13 +21,15 @@ import { installUpdate, loadUpdate, useUpdate } from "../update";
 import { updateSummary } from "../../../src/shared/updates";
 import { InstallHealth } from "../components/InstallHealth";
 import { dataVersionSummary } from "../../../src/shared/data";
+import { PrivacyTab } from "./PrivacyTab";
 
-/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/health. */
+/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
   ["provider", "Provider"],
   ["instructions", "System instructions"],
   ["limits", "Limits"],
   ["workspace", "Workspace"],
+  ["privacy", "Privacy"],
   ["health", "Installation health"],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
@@ -89,6 +91,8 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
   // Live model lists for every connected provider (the API, or the signed-in CLI).
   const readyKey = settings?.providers.filter((item) => item.ready).map((item) => item.id).join(",") ?? "";
   const endpointKey = (settings?.customEndpoints ?? []).map((e) => `${e.id}:${e.baseUrl}:${e.api}:${e.auth}`).join("|");
+  // While strict offline mode is on only the default provider can be asked, so changing which one it is asks again.
+  const strictKey = settings?.strictOffline ? settings.provider : "";
   useEffect(() => {
     if (!readyKey) return;
     const controller = new AbortController();
@@ -98,7 +102,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
         .catch((failure) => { if (!controller.signal.aborted) setLists((current) => ({ ...current, [id]: { error: errorMessage(failure) } })); });
     }
     return () => controller.abort();
-  }, [readyKey, endpointKey, listVersion]);
+  }, [readyKey, endpointKey, listVersion, strictKey]);
 
   async function refreshAvailability() {
     const signal = action.begin();
@@ -177,6 +181,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
+              {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
               {tab === "health" && <InstallHealth />}
             </div>
           </div>

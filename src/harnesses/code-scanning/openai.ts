@@ -3,6 +3,7 @@ import { systemPrompt } from "./prompts";
 
 import { scanTools, scanToolSet, type ToolSet } from "./tools";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "../../providers/bounded-json";
+import { isOutboundRefusal } from "../../shared/outbound";
 const tools = scanTools.map(tool => ({type: "function", strict: true, ...tool}));
 export interface AgentOptions<T> {
   name: string; prompt: string; schema: z.ZodType<T>; signal: AbortSignal; steps: number;
@@ -73,6 +74,8 @@ export class OpenAIClient implements AgentClient {
         if (response.ok) return responseSchema.parse(await readJsonLimited(response, MAX_COMPLETION_BYTES, "OpenAI"));
       } catch (error: any) {
         if (signal.aborted) throw signal.reason;
+        // Strict offline mode refused this connection: say so, instead of calling it a bad answer.
+        if (isOutboundRefusal(error)) throw error;
         const transient = error instanceof TypeError || ["TimeoutError", "AbortError"].includes(error?.name) || ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE"].includes(error?.code);
         if (!transient) throw new Error(`${this.label} returned an invalid response; this pass is incomplete.`);
         if (attempt === 2) throw new Error(`${this.label} request failed after 3 attempts (timeout or connection failure). The task can be resumed.`);

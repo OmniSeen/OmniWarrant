@@ -83,6 +83,8 @@ Logic that belongs to a dashboard screen goes in a plain function that a test ca
 
 Each pentest safeguard has tests that must keep passing and must never be deleted or loosened to make a change pass. They are listed beside the code they protect in `docs/PENTEST-SAFEGUARDS.md`. When you change a safeguard, add a test for the case it must refuse, not only for the case it allows.
 
+The texts that steer the models have one too: `src/harnesses/pentest/engine/tests/test_instruction_integrity.py` and `tests/instruction-integrity.test.ts` fail when a prompt, a checklist or a skill file tells a model to ignore the scope, leave out the traffic marker, skip the consent or switch the command guard off, or when a file does not read cleanly. A new string of the engine, a new markdown file under `src/harnesses/pentest/engine/src/ph4/` and a new skill folder are read without any change to the tests. What counts as loosening is data (`src/harnesses/pentest/engine/tests/instruction_rules.json`, with `src/harnesses/pentest/engine/tests/instruction_cases.json` for the cases both readers must agree on): fix a rule there, with a case, and never weaken the test. See "The texts the models read" in `docs/PENTEST-SAFEGUARDS.md`.
+
 ## Windows and other platforms
 
 CI runs the TypeScript tests on Ubuntu, macOS and Windows (`.github/workflows/tests.yml`). On every platform a test either passes or is skipped for one named cause, with the helper whose name says what is missing:

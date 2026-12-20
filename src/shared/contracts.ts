@@ -34,6 +34,11 @@ export const settingsSchema = z.object({
   /** Whether OmniWarrant checks for a newer version on its own. Unset means no: it asks only when the person does. */
   updateCheck: z.boolean().optional(),
   /**
+   * Strict offline mode: OmniWarrant connects only to the model provider chosen above (and this machine) and refuses every other
+   * host. Unset means off; it is a choice the person makes on the Privacy screen, never a default.
+   */
+  strictOffline: z.boolean().optional(),
+  /**
    * First-run setup, kept with the workspace so it resumes after a reload and
    * shows only once. `done` is set when the first scan starts or setup is skipped.
    */
@@ -48,7 +53,7 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 export interface SettingsView extends Settings { home: string; apiKeyConfigured: boolean; providers: ProviderStatus[]; /** The format of the files in `home`. */ data?: DataVersionView }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, onboarding: true, pentestDefaults: true, updateCheck: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export const triagePatchSchema = z.object({status: z.enum(["open", "resolved", "dismissed"]).optional(), note: z.string().max(10000).optional()}).strict().refine(value => value.status !== undefined || value.note !== undefined, "Provide status or note.");
 export type TriagePatch = z.infer<typeof triagePatchSchema>;

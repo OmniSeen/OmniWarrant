@@ -1,0 +1,190 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { LocalWorkspace } from "../src/core/workspace";
+import { automaticChecksOn } from "../src/core/updates";
+import { securityHeaders } from "../src/server/security";
+import { API_HOSTS, hostnameOf } from "../src/shared/outbound";
+import { MORPH_BASE_URL } from "../src/shared/providers";
+
+/**
+ * The list of every place OmniWarrant's code can reach the network, and every outside host written into it.
+ *
+ * The record of connections (src/core/outbound.ts) only sees what is sent through it. So this test reads the code: a file that
+ * starts to use fetch, a socket or a web socket, or that names a new outside host, fails here until the person who added it
+ * either sends it through the gate or says why it needs no record. That is what keeps "everything that leaves is on the record"
+ * true as the code changes. The Python engine has the same list in its own tests (engine/tests/test_network_inventory.py).
+ */
+
+const root = resolve(import.meta.dir, "..");
+/** Where code lives that ships or runs; tests are not looked at. */
+const SCANNED = ["src", "web/src", "scripts", "bin"];
+const SKIPPED = new Set(["node_modules", "dist", ".git", "engine", "__pycache__"]);
+const EXTENSIONS = /\.(?:ts|tsx|js|mjs|cjs)$/;
+
+function sources(directory: string): string[] {
+  const found: string[] = [];
+  let entries;
+  try { entries = readdirSync(join(root, directory), { withFileTypes: true }); } catch { return found; }
+  for (const entry of entries) {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) { if (!SKIPPED.has(entry.name)) found.push(...sources(path)); }
+    else if (entry.isFile() && (EXTENSIONS.test(entry.name) || directory === "bin")) found.push(path);
+  }
+  return found;
+}
+const FILES = SCANNED.flatMap(sources).sort();
+
+/** The code with its comments blanked: a word in a comment is not a connection. Line breaks stay. */
+function code(file: string): string {
+  const text = readFileSync(join(root, file), "utf8");
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, block => block.replace(/[^\n]/g, " "))
+    .replace(/(^|\s)\/\/[^\n]*/g, (_, before: string) => before);
+}
+
+/** What can open a connection from a program. `fetch` as a word, but not as the method of an object (`outbound.fetch(`). */
+const PRIMITIVES = /(?<![\w.])fetch\b|globalThis\.fetch|Bun\.fetch|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|from "node:(?:http|https|http2|net|tls|dgram|dns)"|from "(?:http|https|net|tls|dgram|dns)"|Bun\.connect|Bun\.udpSocket|createConnection\(|Bun\.serve/;
+const PRIMITIVES_ALL = new RegExp(PRIMITIVES.source, "g");
+
+const RAW: Record<string, string> = {
+  "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made.",
+  "src/core/updates.ts": "The updater's fallback when it is built without the gate (a test). The dashboard and the command line always give it one; a test below pins that.",
+  "src/harnesses/code-scanning/openai.ts": "A model client's fallback when it is built without the gate (a test). createClient always gives one; a test pins that for every provider.",
+  "src/providers/anthropic.ts": "Same: the client's fallback when built without the gate.",
+  "src/providers/chat-completions.ts": "Same: the client's fallback when built without the gate.",
+  "src/providers/models.ts": "Same: the model list and the price list take the gate as a parameter, and fall back to fetch when called without one (tests).",
+  "src/harnesses/code-scanning/scanner.ts": "Text only: advice shown to the reviewer, which names fetch calls; the scanner makes no request.",
+  "src/core/doctor-install.ts": "Names the updater's fetch option in a type only. The updater it builds never checks (it has no automatic check), so it makes no request; a test below pins that.",
+  "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, and a check of whether a port is open there.",
+  "src/server/index.ts": "The dashboard's own server, which listens on 127.0.0.1 only.",
+  "src/server/security.ts": "Names a request header (sec-fetch-site); it makes no request.",
+  "web/src/api.ts": "The dashboard's page talking to its own local API.",
+  "scripts/test-package.ts": "A packaging test talking to a dashboard it starts on this machine.",
+  "scripts/test-standalone.ts": "A packaging test talking to a dashboard it starts on this machine.",
+};
+
+test("every place the code can reach the network is listed, with the reason it needs no record of its own", () => {
+  const found = FILES.filter(file => PRIMITIVES.test(code(file)));
+  const unlisted = found.filter(file => !(file in RAW));
+  expect(unlisted, `${unlisted.join(", ")} can reach the network but is not in tests/outbound-inventory.test.ts. Send its requests through the gate (src/core/outbound.ts: Outbound.fetch, handOver) so they are recorded and strict offline mode can refuse them, or add the file to RAW with the reason it needs no record.`).toEqual([]);
+  // The gate's own file must be the only one that calls the runtime's fetch for something that leaves this machine.
+  expect(code("src/core/outbound.ts").match(PRIMITIVES_ALL)?.length ?? 0).toBeGreaterThan(0);
+});
+
+/** An outside host is allowed to be written into the code only for a reason. */
+const HOSTS: Record<string, string> = {
+  "api.openai.com": "OpenAI's API: a model provider the person may choose (API_HOSTS).",
+  "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
+  "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
+  "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
+  "api.github.com": "The release repository's API; used only when the owner has set a repository and a signing key in src/shared/identity.ts.",
+  "github.com": "The release repository's downloads; same condition.",
+  "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
+  "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "api.fireworks.ai": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "api.groq.com": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "api.mistral.ai": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "api.together.xyz": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "api.x.ai": "A preset for a custom endpoint: contacted only if the person picks it.",
+  "openrouter.ai": "A preset for a custom endpoint, and the one provider whose key check is asked directly: only if the person picks it.",
+  "desktop.docker.com": "A link to Docker's installer, shown to the person. Never fetched.",
+  "docs.docker.com": "A link to Docker's documentation, shown to the person. Never fetched.",
+  "a.com": "A placeholder in a form.",
+};
+/** Names that cannot reach anyone: this machine, and the names reserved for examples and tests. */
+const HARMLESS = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|www\.w3\.org)$|(?:^|\.)example\.(?:com|net|org|test)\.?$|\.test$|\.invalid$/;
+
+test("every outside host written into the code is one of the model providers, the release repository, a preset the person must pick, or a link", () => {
+  const unknown: string[] = [];
+  for (const file of FILES.filter(file => file.startsWith("src/") || file.startsWith("web/src/"))) {
+    for (const match of readFileSync(join(root, file), "utf8").matchAll(/https?:\/\/([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {
+      const host = match[1]!.toLowerCase();
+      if (!(host in HOSTS) && !HARMLESS.test(host)) unknown.push(`${file}: ${host}`);
+    }
+  }
+  expect(unknown, "These hosts are written into the code but not listed in tests/outbound-inventory.test.ts. An address that OmniWarrant connects to must be recorded on the Privacy screen; add it to HOSTS with the reason, and to API_HOSTS in src/shared/outbound.ts if it is a model provider.").toEqual([]);
+  // Strict offline mode lets the chosen provider reach exactly its API_HOSTS, so each of them is named here too.
+  for (const host of Object.values(API_HOSTS).flat()) expect(host in HOSTS, host).toBe(true);
+  expect(hostnameOf(MORPH_BASE_URL)).toBe(API_HOSTS.morph[0]);
+});
+
+/** The text of a call, from its name to its closing bracket. */
+function callsOf(text: string, name: string): string[] {
+  const calls: string[] = [];
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) {
+    // The name ends with the call's opening bracket, so one bracket is open already.
+    let depth = name.endsWith("(") ? 1 : 0, end = at + name.length;
+    for (; end < text.length; end++) {
+      if (text[end] === "(") depth++;
+      else if (text[end] === ")" && --depth === 0) break;
+    }
+    calls.push(text.slice(at, end + 1));
+  }
+  return calls;
+}
+const callsIn = (file: string, name: string) => callsOf(code(file), name);
+
+test("what builds a client, a list or an updater gives it the gate, so its requests are recorded and can be refused", () => {
+  // The dashboard and the update command build the updater with the workspace's gate.
+  const updaters = FILES.flatMap(file => callsIn(file, "new Updater(").map(call => ({ file, call })));
+  expect(updaters.filter(({ call }) => call.includes("outbound")).length).toBeGreaterThanOrEqual(2);
+  for (const { file, call } of updaters) {
+    // The installation check reads the answer the updater saved. It is given no automatic check, so it never connects.
+    if (file === "src/core/doctor-install.ts") expect(call, call).not.toMatch(/automatic|check/);
+    else expect(call, `${file}: ${call}`).toContain("outbound");
+  }
+  // The workspace builds every client, list and price request with it.
+  const workspace = "src/core/workspace.ts";
+  expect(callsIn(workspace, "createClient(")).toHaveLength(1);
+  expect(callsIn(workspace, "createClient(")[0]).toContain("this.outbound");
+  const catalogs = callsIn(workspace, "morphCatalog(");
+  expect(catalogs.length).toBeGreaterThanOrEqual(1);
+  for (const call of catalogs) expect(call, call).toContain("this.outbound.fetch(");
+  const lists = callsIn(workspace, "this.modelLister(");
+  expect(lists.length).toBeGreaterThanOrEqual(2);
+  for (const call of lists) expect(call, call).toMatch(/request/);
+  expect(callsIn(workspace, "this.checkEndpointKey(").every(call => call.includes("request"))).toBe(true);
+  // A scan, a resumed scan and a chat refuse a provider strict offline mode does not allow, before anything is sent.
+  expect(callsIn(workspace, "this.allowProvider(")).toHaveLength(3);
+  // The pentest harness is given the gate for Docker's downloads and the engine's model requests.
+  expect(callsIn(workspace, "new LocalPentests(")[0]).toContain("outbound: this.outbound");
+  expect(callsIn("src/harnesses/pentest/pentests.ts", "prepareImages(")[0]).toContain("outbound");
+  expect(callsIn("src/harnesses/pentest/pentests.ts", ".handOver(")[0]).toContain('"pentest-model"');
+  expect(callsIn("src/harnesses/pentest/images.ts", ".handOver(").map(call => call.match(/"image-(?:pull|build)"/)?.[0])).toEqual(['"image-pull"', '"image-build"']);
+});
+
+test("the dashboard page loads nothing from outside: no address in its page or styles, and a policy that allows only this machine", () => {
+  const csp = securityHeaders["Content-Security-Policy"];
+  for (const directive of ["default-src 'self'", "connect-src 'self'", "script-src 'self'", "font-src 'self'", "img-src 'self' data:", "frame-ancestors 'none'"]) expect(csp, directive).toContain(directive);
+  expect(csp).not.toMatch(/https?:|\*/);
+  const page = readFileSync(join(root, "web/index.html"), "utf8");
+  expect(page).not.toMatch(/https?:\/\//);
+  for (const file of readdirSync(join(root, "web/src"), { recursive: true }).map(String).filter(name => name.endsWith(".css"))) {
+    expect(readFileSync(join(root, "web/src", file), "utf8"), file).not.toMatch(/url\(\s*["']?https?:|@import[^;]*https?:/);
+  }
+});
+
+test("the pentest harness never gives the engine a mailbox or a remote sandbox: nothing it starts connects to a service of its own", () => {
+  for (const file of ["src/harnesses/pentest/runner.ts", "src/harnesses/pentest/pentests.ts", "src/shared/pentest.ts"]) {
+    expect(readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, ""), file).not.toMatch(/mailbox|remote_sandbox|RemoteSandbox|control_url|service_url/i);
+  }
+});
+
+test("nothing that reaches outside is on in a new workspace: no automatic update check, no switch of any kind", async () => {
+  const home = await mkdtemp(join(tmpdir(), "omniwarrant-defaults-"));
+  try {
+    const workspace = new LocalWorkspace({ home });
+    const settings = await workspace.getConfiguration();
+    expect(settings.updateCheck).not.toBe(true);
+    expect(automaticChecksOn(settings.updateCheck, {})).toBe(false);
+    // Strict offline mode is a choice that is made, never a default: it is off, and nothing is recorded until something connects.
+    expect(settings.strictOffline).not.toBe(true);
+    const view = await workspace.privacy();
+    expect(view).toMatchObject({ strictOffline: false, totals: [], recent: [], trimmed: false });
+    expect(view.channels.filter(channel => channel.state === "on")).toEqual([]);
+    await workspace.shutdown();
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
