@@ -193,7 +193,7 @@ test("an action card can be run after a follow-up in another scope, and only onc
   await send(app.url, { message: "What about app?", provider: "morph", root: app.projects.app }, chat.id);
   await settled(app.workspace, chat.id);
   // Creating a pentest is confirmed in the consent dialog: Run carries its answer.
-  const ran = await fetch(`${app.url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: action.consent!.targets } }) });
+  const ran = await fetch(`${app.url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: action.consent!.targets, authorizedBy: action.consent!.authorizedBy } }) });
   expect(ran.status).toBe(200);
   expect((await app.workspace.pentests.list()).map(item => item.name)).toEqual(["Shop"]);
   const again = await fetch(`${app.url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "cancel" }) });
@@ -256,7 +256,7 @@ test("a start-run card refuses to launch a pentest that changed after it was sho
   await Bun.sleep(5);
   await app.workspace.pentests.update(pentest.id, { targetUrl: "http://localhost:18767", scope: [], authorization: { authorizedBy: "Kartik", reference: "", confirmed: true } });
   // The person ticks the box for the hosts the card showed, then the pentest turns out to have changed.
-  await fetch(`${app.url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: action.consent!.targets } }) });
+  await fetch(`${app.url}/api/chats/${chat.id}/actions/${action.id}`, { method: "POST", headers, body: JSON.stringify({ decision: "run", consent: { agreed: true, targets: action.consent!.targets, authorizedBy: action.consent!.authorizedBy } }) });
   const after = (await app.workspace.getChat(chat.id)).messages[1]!.actions![0]!;
   expect(after.state).toBe("failed");
   expect(String(after.result)).toContain("was changed after this card was shown");

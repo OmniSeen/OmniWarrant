@@ -14,7 +14,7 @@ import type { InboxFinding } from "../components/FindingsInbox";
 import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug, Square, Trash, X } from "../components/nucleo-icons";
 import { GroundMark, relative, Spinner } from "../components/ui";
 import { ProviderIcon } from "../components/provider-icons";
-import { authorizerText, cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
+import { cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
 import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
@@ -447,11 +447,12 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
         <PentestConsentDialog
           open={asking}
           targets={consent.targets}
-          authorizedBy={authorizerText(consent)}
+          authorizedBy={consent.authorizedBy}
+          reference={consent.reference}
           note="The Assistant prepared this from your chat. Check the targets and who authorized the test: only you can confirm them."
           action={consentButton(consent.kind)}
           onCancel={() => setAsking(false)}
-          onConfirm={() => { setAsking(false); onDecide(action, "run", consentGiven(consent)); }}
+          onConfirm={(answer) => { setAsking(false); onDecide(action, "run", consentGiven(answer)); }}
         />
       )}
     </div>
