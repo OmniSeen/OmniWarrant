@@ -6,6 +6,7 @@ import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
 import type { ChatConsentRequest } from "../shared/chat";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
+import { pentestProofBasis } from "../shared/proof";
 import { consentTargets } from "../shared/pentest-consent";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
@@ -145,8 +146,8 @@ type AnyFinding = FindingRecord | PentestFindingRecord;
 const isPentest = (finding: AnyFinding): finding is PentestFindingRecord => "source" in finding && finding.source === "pentest";
 function findingSummary(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, link: findingLink(finding.key) }
-    : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, link: findingLink(finding.key) };
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
+    : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
   const open = findings.filter(finding => finding.status === "open");

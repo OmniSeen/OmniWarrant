@@ -1,0 +1,60 @@
+version: 2
+
+# Dependabot proposes updates as pull requests, which then go through the same checks as any other change.
+# It runs on GitHub, not in OmniWarrant: nothing here makes the app contact anyone.
+#
+# - Every update waits a week after its release before it is proposed (a release found to be malicious is
+#   usually withdrawn within days). Security updates are not delayed.
+# - Actions are pinned by commit. Dependabot understands the "# vX.Y.Z" comment beside each pin and moves both.
+# - The engine's base images stay on the Python line the engine is tested on (tests/ci-workflow.test.ts):
+#   a new minor or major Python is a deliberate change, while patch updates and digest refreshes come through.
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(actions)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The dashboard and the CLI: package.json and bun.lock. (Dependabot's "bun" ecosystem is the one that keeps
+  # bun.lock in step with package.json; the "npm" one would leave the lockfile behind.)
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(npm)"
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # The pentest engine's three images: the engine runner, the agent sandbox and the egress proxy.
+  - package-ecosystem: "docker"
+    directory: "/src/harnesses/pentest/engine/docker"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(docker)"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+  # The pentest engine's Python package (pyproject.toml).
+  - package-ecosystem: "pip"
+    directory: "/src/harnesses/pentest/engine"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(pip)"

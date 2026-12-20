@@ -69,6 +69,12 @@ The scan sends the source excerpts it needs to the model provider the user chose
 
 The sandbox is described in `docs/SANDBOX.md`, and the rules a run must obey in `docs/PENTEST-SAFEGUARDS.md`. The engine's own README is `src/harnesses/pentest/engine/README.md`.
 
+## Checking an installation
+
+`omniwarrant doctor` (`src/cli/doctor.ts`) and the dashboard's Settings > Installation health panel (`web/src/components/InstallHealth.tsx`) show the same report: the version, the data folder and its free disk space, the dashboard port, the pentest engine's files, Docker (the command, the engine, buildx and the socket), WSL 2 on Windows, the three sandbox images, the model providers, the update state and the release signing key, and for each setting whether its value is the default, comes from the settings file or from an environment variable. The checks are in `src/core/doctor.ts`, the answers of the real machine are collected in `src/core/doctor-install.ts`, and the report's shape and its plain-text form are shared in `src/shared/doctor.ts`.
+
+The doctor only looks at this machine: it runs the docker command, `wsl.exe` and file reads, never the network, a model provider or an update source, whatever the automatic update setting says. A key is never read into a report, only whether one is saved and which variable supplies it. `GET /api/ready` is the short form for scripts: it returns the pentest setup (`pentests.setup()`) and status 503 when a pentest cannot start. `GET /api/doctor` returns the full report to the panel. The tests are `tests/doctor.test.ts` and `tests/doctor-server.test.ts`.
+
 ## The Assistant
 
 The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data and the selected project's source with the scanner's read-only tools. Its tools are defined in `src/core/chat-tools.ts`. A risky action (creating, editing, deleting, starting or resuming a pentest) never runs by itself: the tool only produces a card, and the action happens when the person answers it. A card that creates a pentest, starts or resumes a run, or moves a pentest's target, scope or authorizer opens the consent dialog first, and the server refuses it without the dialog's answer or once it has expired (`src/core/chat-consent.ts`). A chat scoped to one project cannot touch other projects or pentests.
