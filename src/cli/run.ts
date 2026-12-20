@@ -14,8 +14,12 @@ import { Docker, type DockerStatus } from "../harnesses/pentest/docker";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { version } from "../../package.json";
 import { Updater } from "../core/updates";
+import { runDoctor, type DoctorDependencies } from "./doctor";
 
-export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace) {
+/** What a test can replace in a command: Docker and the machine `doctor` looks at. */
+export interface CliDependencies { doctor?: DoctorDependencies }
+
+export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace, dependencies: CliDependencies = {}) {
   const {values, positionals} = parseCli(args);
   if (positionals[0] === "help") {
     if (positionals.length > 2) throw new Error("Usage: omniwarrant help [command]");
@@ -122,6 +126,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace)
     const show = (status: DockerStatus) => values.json ? json(status) : console.log(safe(status.state === "ready" ? `${status.detail}. Pentests can run.` : status.state === "missing" ? `${status.detail}\nGet Docker: ${DOCKER_INSTALL_URL}` : status.detail));
     return show(await docker.status());
   }
+  if (command === "doctor") { await runDoctor(workspace, values, dependencies.doctor); return; }
   if (command === "providers") {
     const providers = await providerStatuses(true, await readCredentials(workspace.home), (await workspace.getConfiguration()).customEndpoints ?? []);
     return values.json ? json(providers) : console.log(providers.map(provider => `${provider.id} ${provider.ready ? "ready" : "setup required"}\n  ${safe(provider.detail)}`).join("\n\n"));

@@ -6,7 +6,8 @@ import type { LocalPentests } from "../harnesses/pentest/pentests";
 import type { CredentialProvider } from "../core/credentials";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
-import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch } from "../shared/pentest";
+import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
+import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { chatAskSchema } from "../shared/chat";
 import { dashboardFile } from "./static";
@@ -51,6 +52,8 @@ export interface DashboardOptions {
   lifecycle?: { home: string; instanceId: string; token: string; activeScans: () => number; shutdown: () => Promise<void> };
   /** Checks for and installs new versions; absent where the dashboard is embedded in a test. */
   updater?: Pick<Updater, "view" | "install" | "busy">;
+  /** The installation check behind GET /api/doctor (what `omniwarrant doctor` prints). It looks at this machine only. */
+  diagnose?: (options: { refresh: boolean }) => Promise<DoctorReport>;
 }
 
 class HttpError extends Error {
@@ -105,6 +108,23 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
   }
   const pickDirectory = options.pickDirectory ?? pickNativeFolder;
   let picking = false;
+  // A monitor may ask often, and each answer runs Docker commands: one answer is shared for a moment, and a second request
+  // that arrives while one is being worked out waits for it.
+  let readiness: { at: number; pending: Promise<PentestSetup> } | undefined;
+  const readySetup = (pentests: DashboardPentests) => {
+    if (!readiness || Date.now() - readiness.at > 1500) {
+      const pending = pentests.setup();
+      readiness = { at: Date.now(), pending };
+      pending.catch(() => { if (readiness?.pending === pending) readiness = undefined; });
+    }
+    return readiness.pending;
+  };
+  const diagnosing = new Map<boolean, Promise<DoctorReport>>();
+  const diagnoseOnce = (diagnose: NonNullable<DashboardOptions["diagnose"]>, refresh: boolean) => {
+    let pending = diagnosing.get(refresh);
+    if (!pending) { pending = diagnose({ refresh }).finally(() => diagnosing.delete(refresh)); diagnosing.set(refresh, pending); }
+    return pending;
+  };
   const port = options.port ?? 6969;
   let shutdownRequested = false;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid dashboard port.");
@@ -135,6 +155,21 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         if (path === "/api/health" && method === "GET") {
           const home = options.lifecycle?.home ?? (await workspace.getSettings()).home;
           return json({ app: "omniwarrant", version, home, ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
+        }
+        // Whether a pentest can start: the answer of pentests.setup(), with status 200 when it can and 503 when it cannot, so that
+        // `curl --fail` works as a check. `/api/health` says only that the dashboard is up.
+        if (path === "/api/ready") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
+          const setup = await readySetup(workspace.pentests);
+          return json({ ready: setup.ready, version, setup } satisfies ReadyResponse, setup.ready ? 200 : 503);
+        }
+        // The full installation check, for the Settings page: the report `omniwarrant doctor` prints. ?refresh=1 asks the Codex and
+        // Claude Code programs for their login again.
+        if (path === "/api/doctor") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!options.diagnose) throw new HttpError(404, "Not found.");
+          return json({ report: await diagnoseOnce(options.diagnose, url.searchParams.get("refresh") === "1") } satisfies DoctorResponse);
         }
         // An update ends with a restart, which would stop anything started in the meantime.
         if (options.updater?.busy && method !== "GET" && path !== "/api/shutdown" && !path.startsWith("/api/update")) throw new HttpError(409, "OmniWarrant is updating. Try again when it has restarted.");
