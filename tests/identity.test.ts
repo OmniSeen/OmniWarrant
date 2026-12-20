@@ -91,6 +91,14 @@ test("the installer and the updater name the same release repository, or both na
   expect(named).toBe(RELEASE_REPOSITORY ?? "");
 });
 
+test("the installer and the updater trust the same release keys, or both trust none", () => {
+  const installer = readFileSync(join(root, "install.sh"), "utf8");
+  const named = /^release_keys='(.*)'$/m.exec(installer)?.[1];
+  expect(named).toBeDefined();
+  // The installer keeps them as one text, separated by spaces: the same keys, whatever the order.
+  expect(named!.split(" ").filter(Boolean).sort()).toEqual([...RELEASE_KEYS].sort());
+});
+
 test("a release repository is a plain owner/name, so a typo cannot become another host or path", () => {
   expect(releaseSource(undefined)).toBeUndefined();
   expect(releaseSource("example-owner/example-repo")).toEqual({
