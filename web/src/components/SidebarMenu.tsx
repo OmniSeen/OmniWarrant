@@ -1,9 +1,9 @@
 import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
+import { DOCS_URL, SOURCE_URL, projectLinks } from "../../../src/shared/identity";
+import { ProjectDocLinks } from "./ProjectDocs";
 
-const LINKS = [
-  { href: "https://openhack.com/docs", label: "Docs", Icon: File },
-  { href: "https://github.com/openhackai/OpenHack", label: "GitHub", Icon: GitHub },
-] as const;
+/** The documentation and source links, only when src/shared/identity.ts has them: OmniWarrant has no address of its own yet. */
+const LINKS = projectLinks(DOCS_URL, SOURCE_URL).map(({ kind, label, href }) => ({ href, label, Icon: kind === "docs" ? File : GitHub }));
 
 export type ThemeChoice = "system" | "light" | "dark";
 
@@ -14,8 +14,8 @@ const THEMES = [
 ] as const;
 
 /**
- * The bottom of the sidebar, shown in place: Docs, GitHub, Settings and the
- * theme switch. On the collapsed rail the links are icons and the theme switch
+ * The bottom of the sidebar, shown in place: the Docs and Source code links when
+ * they exist, Settings and the theme switch. On the collapsed rail the links are icons and the theme switch
  * is one button that steps through the three themes.
  */
 export function SidebarLinks({
@@ -43,6 +43,7 @@ export function SidebarLinks({
           <span>{label}</span>
         </a>
       ))}
+      <ProjectDocLinks rail={rail} />
       <a className="sidebar-link" href={settingsHref} aria-label="Settings" title={rail ? "Settings" : undefined} aria-current={active ? "page" : undefined}>
         <IconNavSettings size={16} />
         <span>Settings</span>

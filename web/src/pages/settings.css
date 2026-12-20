@@ -426,18 +426,15 @@
   color: var(--fg-3);
 }
 
-.account-code {
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  color: var(--fg);
-}
-.account-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
 .settings-update-actions {
   display: flex;
   justify-content: flex-end;
+}
+.settings-fingerprint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
 }

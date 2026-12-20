@@ -16,16 +16,14 @@ import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { LocalChats } from "./chats";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
-import { OmniWarrantAccount, type AccountOptions } from "./account";
 
-/** Sign-in with OmniWarrant and its pentest mailbox stay hidden until OMNIWARRANT_ACCOUNT=1: the hosted side is not live yet. */
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
-export function accountEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OMNIWARRANT_ACCOUNT?.trim() === "1";
-}
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
+
+/** Settings an earlier build saved and this one no longer has. They are dropped without a warning: nothing is wrong with the file. */
+const RETIRED_SETTINGS: ReadonlySet<string> = new Set(["telemetry"]);
 
 export interface WorkspaceOptions {
   home?: string;
@@ -36,8 +34,6 @@ export interface WorkspaceOptions {
   checkEndpointKey?: typeof checkEndpointKey;
   /** Overrides for the pentest harness (tests use a fake harness). */
   pentests?: Partial<Omit<PentestsOptions, "home">>;
-  /** Overrides for the OmniWarrant account (tests use a fake app). Giving them turns the account on. */
-  account?: Omit<AccountOptions, "home">;
 }
 interface ActiveScan { report: Report; abort: AbortController; control: ScanControl; done: Promise<Report> }
 
@@ -57,9 +53,6 @@ export class LocalWorkspace {
   private readonly chats: LocalChats;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
-  /** The optional OmniWarrant sign-in; it only unlocks hosted extras such as pentest inbox addresses. */
-  /** The optional OmniWarrant account: off unless OMNIWARRANT_ACCOUNT=1 (its hosted mailbox is not live yet). */
-  readonly account?: OmniWarrantAccount;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -67,12 +60,9 @@ export class LocalWorkspace {
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
-    if (options.account || accountEnabled()) this.account = new OmniWarrantAccount({ home: this.home, ...options.account });
-    const account = this.account;
     this.pentests = new LocalPentests({
       home: this.home,
       model: choice => this.pentestModel(choice),
-      ...(account ? { mailbox: (count: number, label: string) => account.requestMailbox(count, label) } : {}),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       ...options.pentests,
     });
@@ -242,6 +232,7 @@ export class LocalWorkspace {
     const ignored: string[] = [];
     const fields = settingsPatchSchema.shape as Record<string, z.ZodType>;
     for (const [key, value] of Object.entries(raw)) {
+      if (RETIRED_SETTINGS.has(key)) continue;
       const parsed = fields[key]?.safeParse(value);
       if (parsed?.success) (saved as Record<string, unknown>)[key] = parsed.data;
       else ignored.push(key);
@@ -487,6 +478,5 @@ export class LocalWorkspace {
     const entries = [...this.active.values()];
     for (const entry of entries) entry.abort.abort(new Error("Scanner shutting down."));
     await Promise.allSettled([...entries.map(entry => entry.done), this.chats.shutdown(), this.pentests.shutdown()]);
-    this.account?.shutdown();
   }
 }

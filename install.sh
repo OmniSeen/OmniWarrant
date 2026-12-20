@@ -4,6 +4,12 @@
 # downloads or installs Docker.
 set -eu
 
+# The GitHub repository whose releases this installs, written owner/name. It is empty until OmniWarrant publishes
+# a release, and while it is empty the installer stops before it downloads anything. The checksum this script checks
+# is published beside the archive, so it cannot tell a forged release from a genuine one: fill the repository in
+# only together with a check of the release signature.
+release_repository=''
+
 fail() { printf 'OmniWarrant: %s\n' "$*" >&2; exit 1; }
 usage() {
   printf '%s\n' 'Usage: install.sh [--version 2.1.1] [--install-dir /absolute/path]' \
@@ -40,6 +46,8 @@ main() {
       *) fail "Unknown option: $1" ;;
     esac
   done
+  [ -n "$release_repository" ] \
+    || fail 'No release has been published yet, so there is nothing to install and nothing was downloaded. To run OmniWarrant today, use a copy of the source (see Development in the README).'
   # Release names become URL and archive path components; accept stable v2+ only.
   printf '%s\n' "$version" | awk -F. 'NF != 3 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ || $1 < 2 {exit 1} END {if (NR != 1) exit 1}' \
     || fail 'Use a stable version such as 2.1.1 (v2 or newer).'
@@ -71,10 +79,10 @@ main() {
   work=$(mktemp -d "${TMPDIR:-/tmp}/omniwarrant-install.XXXXXX")
   name="omniwarrant-$version-$platform-$arch"
   archive="$name.tar.gz"
-  base="https://github.com/openhackai/OpenHack/releases/download/v$version"
+  base="https://github.com/$release_repository/releases/download/v$version"
   printf 'Downloading OmniWarrant %s for %s-%s…\n' "$version" "$platform" "$arch"
   download "$base/$archive?download=1" "$work/$archive" \
-    || fail "Could not download v$version for $platform-$arch. Check your connection and that this version is published at https://github.com/openhackai/OpenHack/releases. Draft releases are not installable."
+    || fail "Could not download v$version for $platform-$arch. Check your connection and that this version is published at https://github.com/$release_repository/releases. Draft releases are not installable."
   download "$base/$archive.sha256?download=1" "$work/checksum" || fail 'Could not download the release checksum; nothing was installed.'
   expected=$(awk -v file="$archive" 'NR == 1 && NF == 2 && $2 == file && length($1) == 64 && $1 !~ /[^0-9a-f]/ {hash=$1} END {if(NR != 1 || hash == "") exit 1; print hash}' "$work/checksum") \
     || fail 'Invalid release checksum file; nothing was installed.'

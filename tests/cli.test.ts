@@ -79,3 +79,22 @@ test("ignored options, conflicting providers and extra arguments fail before sca
     expect(await new LocalWorkspace({ home: result.home }).listScans()).toEqual([]);
   }
 }, 30_000);
+
+test("the telemetry setting is gone: setting it says so, and the help promises no event", async () => {
+  const result = await run(["config", "set", "telemetry", "off"]);
+  expect(result.code).toBe(1);
+  expect(result.out).toBe("");
+  expect(result.err).toContain("OmniWarrant has no telemetry, so there is nothing to turn off.");
+  const help = await run(["help"]);
+  expect(help.code).toBe(0);
+  expect(help.out).toContain("no account, no telemetry and no automatic update check");
+  expect(help.out).not.toMatch(/anonymous event|config set telemetry/);
+  // The update check is a setting the person turns on, never one they must turn off.
+  const config = await run(["help", "config"]);
+  expect(config.out).toContain("updateCheck takes on or off and is off until you turn it on");
+  const saved = await run(["config", "set", "updateCheck", "on"], help.home);
+  expect(saved.code).toBe(0);
+  expect(JSON.parse(saved.out).updateCheck).toBe(true);
+  expect(JSON.parse((await run(["config"], saved.home)).out).updateCheck).toBe(true);
+  expect(JSON.parse((await run(["config"])).out).updateCheck).toBeUndefined();
+}, 60_000);

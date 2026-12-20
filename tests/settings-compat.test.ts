@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalWorkspace } from "../src/core/workspace";
@@ -117,4 +117,29 @@ test("an endpoint with no model yet says so by name instead of calling the reque
   // With a model it is saved as before.
   const saved = await workspace.updateSettings({ provider: `custom:${id}` as never, model: "team-model" });
   expect(saved.model).toBe("team-model");
+});
+
+test("the telemetry setting of an earlier build is dropped without a warning and never written back", async () => {
+  const directory = await home({ provider: "anthropic", model: "claude-fixture", workers: 5, steps: 12, port: 7000, context: "", telemetry: false });
+  const warn = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const workspace = new LocalWorkspace({ home: directory });
+    const settings = await workspace.getConfiguration();
+    expect(settings).toMatchObject({ provider: "anthropic", workers: 5, steps: 12 });
+    expect("telemetry" in settings).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    await workspace.updateSettings({ steps: 15 });
+    expect(JSON.parse(await readFile(join(directory, "settings.json"), "utf8"))).not.toHaveProperty("telemetry");
+    // There is nothing left to turn off, so the setting cannot be set either.
+    await expect(workspace.updateSettings({ telemetry: false } as never)).rejects.toThrow();
+  } finally { warn.mockRestore(); }
+});
+
+test("automatic update checks stay off until the setting is saved as on", async () => {
+  const directory = await home({ provider: "anthropic", model: "claude-fixture", workers: 5, steps: 12, port: 7000, context: "" });
+  const workspace = new LocalWorkspace({ home: directory });
+  expect((await workspace.getConfiguration()).updateCheck).toBeUndefined();
+  expect((await workspace.updateSettings({ steps: 13 })).updateCheck).toBeUndefined();
+  expect((await workspace.updateSettings({ updateCheck: true })).updateCheck).toBe(true);
+  expect((await new LocalWorkspace({ home: directory }).getConfiguration()).updateCheck).toBe(true);
 });

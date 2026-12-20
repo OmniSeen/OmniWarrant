@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { effectiveCredentials, readCredentials, removeCredential, saveCredential, type ApiCredentials } from "../../src/core/credentials";
@@ -7,6 +7,7 @@ import { LocalWorkspace } from "../../src/core/workspace";
 import { requireProvider } from "../../src/providers";
 import type { AgentClient } from "../../src/harnesses/code-scanning/openai";
 import { withReviews } from "../harnesses/code-scanning/review-fixture";
+import { expectMode, makeLink, needsPosix, needsSymlink } from "../platform";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, {recursive: true, force: true}))); });
@@ -35,8 +36,8 @@ describe("private API credentials", () => {
     await saveCredential(home, "anthropic", "fixture-anthropic-key");
     await saveCredential(home, "openai", "replacement-openai-key");
     expect(await readCredentials(home)).toEqual({openai: "replacement-openai-key", anthropic: "fixture-anthropic-key"});
-    expect((await stat(home)).mode & 0o777).toBe(0o700);
-    expect((await stat(join(home, "credentials.json"))).mode & 0o777).toBe(0o600);
+    await expectMode(home, 0o700);
+    await expectMode(join(home, "credentials.json"), 0o600);
     await removeCredential(home, "openai");
     expect(await readCredentials(home)).toEqual({anthropic: "fixture-anthropic-key"});
   });
@@ -86,17 +87,24 @@ describe("private API credentials", () => {
       } finally { await app.shutdown(); }
     });
   });
-  test("rejects symlink storage, non-private files, invalid keys and malformed content without echoing keys", async () => {
+  test("rejects invalid keys and malformed content without echoing keys", async () => {
     const base = await directory(), home = join(base, "home"); await mkdir(home, {mode: 0o700});
     await expect(saveCredential(home, "openai", "secret bad\nkey")).rejects.toThrow("without whitespace");
+    await writeFile(join(home, "credentials.json"), "private-secret malformed json", {mode: 0o600});
+    const failure = await readCredentials(home).catch(error => error);
+    expect(failure).toBeInstanceOf(Error); expect(String(failure)).not.toContain("private-secret");
+  });
+  needsSymlink("refuses to save keys through a symlink", async () => {
+    const base = await directory(), home = join(base, "home"); await mkdir(home, {mode: 0o700});
     const outside = join(base, "outside.json"); await writeFile(outside, '{"openai":"outside-secret"}', {mode: 0o600});
-    await symlink(outside, join(home, "credentials.json"));
+    await makeLink(outside, join(home, "credentials.json"));
     await expect(saveCredential(home, "openai", "new-key")).rejects.toThrow();
     expect(await readFile(outside, "utf8")).toContain("outside-secret");
-    await rm(join(home, "credentials.json"));
+  });
+  // Windows has no owner-only mode bits to check, so readCredentials only checks them elsewhere.
+  needsPosix("rejects a credentials file other users can read", async () => {
+    const home = join(await directory(), "home"); await mkdir(home, {mode: 0o700});
     await writeFile(join(home, "credentials.json"), '{"openai":"private-secret"}', {mode: 0o600}); await chmod(join(home, "credentials.json"), 0o644);
     await expect(readCredentials(home)).rejects.toThrow("owner-only permissions");
-    await chmod(join(home, "credentials.json"), 0o600); await writeFile(join(home, "credentials.json"), "private-secret malformed json");
-    try { await readCredentials(home); throw new Error("expected failure"); } catch (error) { expect(String(error)).not.toContain("private-secret"); }
   });
 });

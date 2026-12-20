@@ -45,6 +45,22 @@ async function syncDirectory(path: string): Promise<void> {
   catch (error) { if (!hasCode(error, "EINVAL") && !hasCode(error, "ENOTSUP")) throw error; }
   finally { await directory.close(); }
 }
+/**
+ * Moves a finished temporary file over the real one. Windows refuses (EPERM, EBUSY or EACCES) while any other handle has the
+ * target open, as a dashboard polling the same file does for a few milliseconds, and an answer whose last save was refused stays
+ * unfinished on disk. That handle closes almost at once, so retry for about a second before giving up. Elsewhere a rename over an
+ * open file just works, and the first error is the answer.
+ */
+async function replaceFile(temp: string, path: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await rename(temp, path); }
+    catch (error) {
+      const busy = hasCode(error, "EPERM") || hasCode(error, "EBUSY") || hasCode(error, "EACCES");
+      if (process.platform !== "win32" || !busy || attempt >= 20) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5 * (attempt + 1)));
+    }
+  }
+}
 export async function atomicJson(path: string, value: unknown, options: { durable?: boolean } = {}): Promise<void> {
   const content = `${JSON.stringify(value, null, 2)}\n`;
   const existing = await lstat(path).catch(error => { if (isMissing(error)) return null; throw error; });
@@ -54,7 +70,7 @@ export async function atomicJson(path: string, value: unknown, options: { durabl
   try {
     try { await handle.writeFile(content); if (options.durable) await handle.sync(); }
     finally { await handle.close(); }
-    await rename(temp, path);
+    await replaceFile(temp, path);
     if (options.durable) await syncDirectory(dirname(path));
   } finally { await unlink(temp).catch(() => {}); }
 }

@@ -6,6 +6,7 @@ import { LocalWorkspace } from "../src/core/workspace";
 import { getDashboardStatus, runDashboard, startDashboardBackground, stopDashboard } from "../src/cli/dashboard";
 import { startDashboard } from "../src/server";
 import { processAlive } from "../src/core/files";
+import { expectMode, needsPosix } from "./platform";
 
 const roots: string[] = [];
 const managed: { workspace: LocalWorkspace; port: number }[] = [];
@@ -32,7 +33,7 @@ test("managed foreground status and authenticated shutdown keep the token privat
   managed.push(app);
   expect((await getDashboardStatus(app.workspace, app.port)).state).toBe("running");
   const runtime = JSON.parse(await readFile(app.record, "utf8"));
-  expect((await stat(app.record)).mode & 0o777).toBe(0o600);
+  await expectMode(app.record, 0o600);
   expect(runtime.token).toHaveLength(64);
   const health = await fetch(`${app.url}/api/health`).then(response => response.json());
   expect(health.instanceId).toBe(runtime.instanceId);
@@ -108,13 +109,14 @@ test("starts a detached dashboard with private logs and stops its exact instance
   managed.push(app);
   const first = JSON.parse(await readFile(app.record, "utf8"));
   expect(first.pid).not.toBe(process.pid);
-  expect((await stat(join(app.home, `dashboard-${app.port}.log`))).mode & 0o777).toBe(0o600);
+  await expectMode(join(app.home, `dashboard-${app.port}.log`), 0o600);
   expect((await startDashboardBackground(app.workspace, app.port, { entrypoint, open: false })).state).toBe("running");
   expect(JSON.parse(await readFile(app.record, "utf8")).instanceId).toBe(first.instanceId);
   expect((await stopDashboard(app.workspace, app.port)).state).toBe("stopped");
 });
 
-test("refuses symlink log targets before spawning a background process", async () => {
+// The refusal is O_NOFOLLOW on the log file, a flag Windows does not have: there a link is followed.
+needsPosix("refuses symlink log targets before spawning a background process", async () => {
   const app = await fixture();
   const protectedPath = join(app.home, "protected.txt");
   await writeFile(protectedPath, "unchanged");
