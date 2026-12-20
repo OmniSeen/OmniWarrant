@@ -51,6 +51,8 @@ bun run test:package   # the packed CLI and its dashboard
 cd src/harnesses/pentest/engine && PYTHONPATH=src python -m pytest
 ```
 
+`bun run verify` runs all of these, plus the lint step CI has, and ends with a summary of what failed (see `docs/TESTING.md`). To have your staged files linted on every commit, run `git config core.hooksPath scripts/git-hooks` once; the hook is optional and changes none of your files.
+
 A change must not add a failing test compared with the branch you started from, run on the same machine. If you touched the pentest harness, the shell guard, the proxy, the consent screens or the authorization checks, also run the safeguard tests listed in `docs/PENTEST-SAFEGUARDS.md`.
 
 ## Pull requests
