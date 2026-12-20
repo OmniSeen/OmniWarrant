@@ -132,6 +132,8 @@ export async function stopDashboard(workspace: Pick<LocalWorkspace, "home">, por
 
 /** Foreground runner shared by explicit dashboard commands and detached launches. */
 export async function runDashboard(workspace: LocalWorkspace, port: number, noOpen = false): Promise<Bun.Server<void> | undefined> {
+  // A dashboard never starts on data written by a newer OmniWarrant (and the first start after an update converts it).
+  await workspace.prepareData();
   const url = dashboardUrl(port);
   const runtime: Runtime = { version: 1, home: workspace.home, port, pid: process.pid, instanceId: crypto.randomUUID(), token: randomBytes(32).toString("hex") };
   let server: Bun.Server<void> | undefined;
