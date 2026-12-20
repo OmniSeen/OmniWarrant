@@ -12,6 +12,9 @@ import type { PentestEngagement } from "../shared/pentest";
 /** The dialog listed other hosts than the pentest has now: it was edited after the dialog opened, in another tab. */
 export const CONSENT_STALE = "This pentest's targets changed after the consent dialog listed them, so nothing ran. Review the targets and confirm again.";
 
+/** The dialog listed other excluded hosts than the pentest has now (they were edited after it opened, in another tab). */
+export const CONSENT_STALE_EXCLUDED = "This pentest's excluded hosts changed after the consent dialog listed them, so nothing ran. Review the excluded hosts and confirm again.";
+
 export type RunConsentCheck = { ok: true; approval: DashboardRunApproval } | { ok: false; message: string };
 
 /**
@@ -23,15 +26,18 @@ export type RunConsentCheck = { ok: true; approval: DashboardRunApproval } | { o
 export function dashboardApproval(
   consent: RunConsent,
   action: DashboardRunApproval["action"],
-  pentest: Pick<PentestEngagement, "targetUrl" | "scope" | "authorization">,
+  pentest: Pick<PentestEngagement, "targetUrl" | "scope" | "authorization"> & { deny?: readonly string[] },
   nowMs: number,
 ): RunConsentCheck {
   if (!sameTargets(consent.targets, consentTargets(pentest.targetUrl, pentest.scope))) return { ok: false, message: CONSENT_STALE };
+  // The dialog must also have shown what the owner excluded: the person confirms what the test may and may not reach.
+  if (!sameTargets(consent.excluded ?? [], pentest.deny ?? [])) return { ok: false, message: CONSENT_STALE_EXCLUDED };
   return {
     ok: true,
     approval: {
       via: "dashboard", action, at: new Date(nowMs).toISOString(),
       authorizedBy: consent.authorizedBy.trim(), reference: (pentest.authorization.reference ?? "").trim(), targets: [...consent.targets],
+      ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}),
     },
   };
 }

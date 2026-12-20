@@ -70,6 +70,27 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The design, not the code: AES-256-GCM with a random nonce for each value and the place it belongs to as authenticated data (`<file>.<field>` here, `<table>.<column>` there), the `enc:v1:` prefix over the base64 of nonce and ciphertext, empty values staying empty, a key taken from a variable (base64 or hex) before a `secret.key` file created owner-only with `O_EXCL`, never making a key over sealed data, checking the key before using it, and a rotation that re-seals everything before the new key takes the old one's place. Rewritten in TypeScript for OmniWarrant's JSON files; no Go or shell code was copied. Added here: the key outside the data folder, the marker with the key's id, the sealing of a pentest's accounts and run traces, a rotation that can be finished after it stopped, and `reset` for a lost key. |
 
+### The wrapper forms of the guard's evasion tests (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/tests/test_guardrails_evasion.py` (`SHELL_WRAPPERS`, and the wrapped commands in the families of `REFUSED`) |
+| Taken from | ARTEX, `intercept/argv_failclosed_test.go` and the property about wrapped and dynamic commands in `intercept/property_invariants_test.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The list of ways a command can be carried to a shell: wrapper programs (su, runuser, script, unshare, setpriv, nsenter, systemd-run, firejail, catchsegv, pkexec, busybox and the other shells), here-documents and here-strings, a pipe into a shell, process substitution, `source` and `eval`, `$'...'` strings; and the idea that a command whose text cannot be read is not taken for a harmless one (here it is refused when a destructive word stands next to it). It is a list of command-line shapes, rewritten in Python as templates around destructive payloads (the Go file wraps `nmap`), with the allow and refuse answers of this project's own guard; no Go code was copied. |
+
+### The review gates and the defense catalogue (ARTEX, codeaudit)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/code-scanning/gates.ts` |
+| Taken from | ARTEX, `skills/codeaudit/SKILL.md`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| Which adapts | the methodology of VulnHunter (Capital One, Apache-2.0, maintained fork by Neal Bridges) and of bug-bounty-hunting-prompts (MIT); ARTEX credits both in that file |
+| What was taken | The ideas and their order: list the defenses that many routes share before judging a candidate; three gates a candidate must pass (reachable, controlled by the attacker, a new capability for the attacker); no rejection without the file and line of the code that stops it; and three review questions (a scoping value replaced by a wildcard, a sanitizer that does not match the context of its sink, and the callers of the callers of a sink). The prompts were written again for OmniWarrant, and some sentences stay close to the original. Added here: the harness checks every citation against the source snapshot and keeps the source text, a verdict that does not meet the gates stays uncertain, and the gates and citations are stored with the finding. Not taken: the input inventory, the executed proof of concept, the sweep and the count cross-check. |
+
+The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not held in this repository: add them before publishing.
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.

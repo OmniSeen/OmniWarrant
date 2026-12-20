@@ -669,6 +669,9 @@
   margin: 0 0 6px;
   font-size: 13px;
 }
+/* The three gates one reviewer decided, a pill each, and the code it cited. */
+.fd-gates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.fd-cites { margin-top: 8px; }
 /* The validation reviews collapse into one accordion, shut by default. */
 .fd-validation > summary {
   display: flex;
