@@ -23,9 +23,12 @@ export const runLabel = (action: Pick<ChatAction, "consent">): string => (action
 
 /**
  * The dialog's answer, which only its confirm button (enabled once the box is ticked and a name is there) sends: the
- * hosts it listed and who the person named as the authorizer (the dialog opens with the card's own name).
+ * hosts it listed, the excluded hosts it showed in red and who the person named as the authorizer (the dialog opens
+ * with the card's own name).
  */
-export const consentGiven = (answer: ConsentAnswer): ChatConsentGiven => ({ agreed: true, targets: [...answer.targets], authorizedBy: answer.authorizedBy.trim() });
+export const consentGiven = (answer: ConsentAnswer): ChatConsentGiven => ({
+  agreed: true, targets: [...answer.targets], ...(answer.excluded?.length ? { excluded: [...answer.excluded] } : {}), authorizedBy: answer.authorizedBy.trim(),
+});
 
 /** The request body for a card's decision. Cancelling never carries consent. */
 export function decisionBody(decision: "run" | "cancel", consent?: ChatConsentGiven): string {

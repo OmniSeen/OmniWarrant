@@ -1,0 +1,64 @@
+name: Sandbox isolation
+
+# The one test that starts the real sandbox. The ordinary suite (tests.yml) never starts a container: it judges what a
+# fake docker reports. This job asks a real Docker, so a Docker that reports the sandbox differently shows up here as a
+# failed check, and not as every pentest being refused as "not isolated". It also weakens the sandbox on purpose (a
+# privileged agent, a mounted folder, a network that is not internal) and checks that each is caught and that a run in
+# such a sandbox stops before it sends anything.
+#
+# It needs no secret and sends nothing to any outside address: the images are built from this repository, and the test
+# talks only to its own containers. It runs on every change to the sandbox or its images, on demand, and once a week so
+# a new Docker release is noticed even when nothing here changed.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+  push:
+    branches: [main, v2]
+    paths:
+      - "src/harnesses/pentest/engine/src/ph4/sandbox.py"
+      - "src/harnesses/pentest/engine/src/ph4/isolation.py"
+      - "src/harnesses/pentest/engine/docker/**"
+      - "src/harnesses/pentest/engine/e2e/**"
+      - "src/harnesses/pentest/engine/scripts/build_images.sh"
+      - ".github/workflows/sandbox-isolation.yml"
+  pull_request:
+    branches: [main, v2]
+    paths:
+      - "src/harnesses/pentest/engine/src/ph4/sandbox.py"
+      - "src/harnesses/pentest/engine/src/ph4/isolation.py"
+      - "src/harnesses/pentest/engine/docker/**"
+      - "src/harnesses/pentest/engine/e2e/**"
+      - "src/harnesses/pentest/engine/scripts/build_images.sh"
+      - ".github/workflows/sandbox-isolation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    name: Sandbox isolation (real Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: src/harnesses/pentest/engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Docker is there
+        run: docker version
+      - name: Install the engine and its test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Build the agent and proxy images
+        run: sh scripts/build_images.sh
+      - name: Check the real sandbox
+        timeout-minutes: 20
+        env:
+          PYTHONPATH: src
+        run: python -m pytest e2e -ra

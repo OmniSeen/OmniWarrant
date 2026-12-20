@@ -61,7 +61,25 @@ The Pentests page shows a "Hardened engine" line while Docker is ready. `docker 
 - a ceiling of four CPUs, lowered to the number Docker's machine has, because Docker refuses a ceiling above that and a small machine (Colima starts with two CPUs) must still work. `/tmp` is not mounted `noexec`: Chromium and sqlmap have not been tried with it;
 - no host mounts, no Docker socket and no privileged mode.
 
-`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, with the container runtime it ran under, so a run shows what it ran under.
+`Sandbox.describe` reads these settings back from Docker, and the run's report keeps them, with the container runtime it ran under, so a run shows what it ran under. Recording is not checking: the next section is the check.
+
+## The isolation check
+
+Right after the sandbox starts, and before anything is written into it or sent through it, the engine reads the running containers back from Docker and judges them (`src/harnesses/pentest/engine/src/ph4/isolation.py`, asked for by `check_isolation` in `src/harnesses/pentest/engine/src/ph4/pentest.py`, answered by `Sandbox.verify_isolation`). The run goes on only if every check holds.
+
+| Group | What must hold |
+|---|---|
+| Privileges | The agent is not privileged, has no capability (all dropped, none added), cannot gain privileges, keeps seccomp, AppArmor and SELinux on, runs as an unprivileged user and group, has a read-only root, and shares no process, IPC, UTS or user namespace with the host. |
+| Mounts | No host folder, volume, device or Docker socket is mounted into the agent. A tmpfs is memory and is fine. |
+| Network | The run's network is internal. The agent is on it and on nothing else, publishes no port, and the proxy is the only other member. Inside the agent, the routing tables hold no default route. |
+| Exit | Every proxy setting of the agent points at the proxy and nothing is excluded from them, and the proxy answers to the name `proxy` on that network. |
+| Egress proxy | The proxy is unprivileged, read-only, without capabilities or host mounts, and was started with this engagement's scope, pace, engagement id and exclusions. |
+
+It fails closed. A check that cannot be made counts as failed: a field Docker did not report, a value of an unexpected type, a container that cannot be inspected, a routing table that cannot be read, a Docker that does not answer within thirty seconds. A result with no check in it is never "verified", and a sandbox that offers no way to be looked at is refused. A refused run ends as failed, says which checks were not met and what was found, and has sent nothing to the target. The check sends no packet: it reads Docker's description of the containers and, inside the agent, its routing tables.
+
+The run's report keeps every check with what was found (`isolation` in `<run folder>/report.json`, and an `isolation` event while the run is going). The dashboard shows it on the run's Overview as "Sandbox isolation", and the Markdown report has an "Isolation" line.
+
+Two tests keep it honest. The ordinary suite judges what a fake docker reports, built from the flags `start()` really passes, so a flag taken out of `start()` fails a test. The end-to-end test asks a real Docker, weakens the sandbox on purpose (a privileged agent, a mounted folder, a network that is not internal) and checks that each is refused. It lives outside the suite, in `src/harnesses/pentest/engine/e2e/test_sandbox_isolation.py`, and `.github/workflows/sandbox-isolation.yml` runs it on every change to the sandbox and once a week.
 
 ## A stronger runtime for the agent (optional)
 
@@ -75,9 +93,10 @@ By default the agent runs under Docker's own runtime. To put a stronger one unde
 
 ## The proxy
 
-`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap, no swap, a one-CPU ceiling and an init process. It is configured with environment variables: the allowed hosts, the rate, the engagement id and the local-name rewrites.
+`src/harnesses/pentest/engine/docker/egress_proxy.py` is the only way out. It is also read-only, drops all capabilities and runs as an unprivileged user (uid 10002), with a small memory and process cap, no swap, a one-CPU ceiling and an init process. It is configured with environment variables: the allowed hosts, the excluded hosts, the rate, the engagement id and the local-name rewrites.
 
 - **Scope.** A request to a host that is not in the allowlist gets a 403 before anything is sent. An entry can be a host, `host:port`, or `*.example.com`.
+- **Exclusions.** What the owner excluded (`DENY_HOSTS`: hosts, `*.example.com`, addresses, ranges, each with an optional port) is refused before the allowlist is looked at, so a request that matches both is refused, and again on every address a name resolves to: one excluded address refuses the whole name. The proxy does not start when an entry cannot be read. It matches a name by its text, and inside an HTTPS tunnel it sees only the host and port in the CONNECT line, so an excluded name that shares an address with an allowed one is stopped only if that address is listed too.
 - **DNS.** A name is resolved in the proxy, and the connection goes to an address that was checked. A name that first resolved to a public address may not later resolve to a private, loopback, shared (`100.64.0.0/10`, which carrier-grade NAT and many VPNs use), link-local or reserved one. A name allowed only through a wildcard never reaches an internal address. The proxy keeps its own written list of what is internal (`INTERNAL_RANGES`) instead of trusting the Python in its image, which calls `100.64.0.0/10`, Alibaba's `100.100.100.200` and Azure's `168.63.129.16` public.
 - **Never opened.** Cloud metadata addresses and the proxy's own are never connected to, whatever the scope says: the link-local range `169.254.0.0/16` (where AWS, Google Cloud, Azure and others answer), Azure's `168.63.129.16`, Alibaba's `100.100.100.200`, `192.0.0.192`, the AWS and Google Cloud IPv6 metadata addresses, the IPv6 link-local range, `0.0.0.0` and `::` (`NEVER_OPENED`). Naming such a host in the scope does not open it, and neither does a local-only name or a name rewritten to the Docker host: one such address among a name's answers refuses the name. An IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64, 6to4) is judged as the address it carries, and is never better than internal.
 - **Pacing.** A token bucket spaces requests evenly. Inside an HTTPS tunnel the proxy cannot see requests, so each burst of data counts as one.
@@ -144,10 +163,13 @@ Each run's containers and network carry the label `ph4.job=<job id>`. The engine
 - The proxy marks and paces what it can see. It cannot see inside HTTPS, so there the marker comes from the sandbox's clients and the rate is per burst of data.
 - A request built by hand over a raw socket to an HTTPS target is not marked by anything but the tester's own care.
 - The sandbox contains the model's commands and limits where they can go. It does not make a fragile target safe: a target can still fall over under honest testing.
+- The isolation check reads what Docker reports and what the agent's routing tables say. It cannot show that Docker or the kernel has no flaw that lets a container escape, and it does not test what the proxy does with a request (the proxy has its own tests). Under a stronger runtime the routing tables are read from what that runtime reports: one that does not report them gets the run refused, never waved through.
+- A sandbox run by a remote service (`PH4_SANDBOX=remote`, which OmniWarrant itself never sets) is not inspected: the engine cannot look inside a sandbox it did not start. Such a run goes on, and its report says the isolation was not checked instead of claiming it was. No other kind of sandbox may go on unchecked.
 
 ## Changing the sandbox
 
 - Keep the agent's network internal and the proxy as its only exit. Do not give the agent a host mount, the Docker socket or extra capabilities.
+- A change to how a container starts that changes what the agent can reach needs its check in `src/harnesses/pentest/engine/src/ph4/isolation.py` and its case in `src/harnesses/pentest/engine/tests/test_isolation.py`. A flag that makes the check fail is a reason to look at the flag, never to loosen the check.
 - Do not add a flag, a setting or an environment variable that removes any of the engine container's hardening, and keep the read-back that refuses an engine whose limits Docker dropped.
 - A new tool in the agent image must send the traffic marker, be pinned to an exact version or commit, and be named in this file. What it downloads goes through `src/harnesses/pentest/engine/docker/fetch_verified.py` with a recorded SHA-256, and a new `FROM` is pinned by digest (see "Pinned builds"); the tests refuse a raw `curl` or `wget` download and an unpinned image.
 - Do not add other scanning engines to the sandbox. Results already produced by nmap, httpx, ffuf or nuclei can be imported as unverified leads, never as findings.
