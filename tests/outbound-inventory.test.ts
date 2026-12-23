@@ -19,8 +19,8 @@ import { MORPH_BASE_URL } from "../src/shared/providers";
  */
 
 const root = resolve(import.meta.dir, "..");
-/** Where code lives that ships or runs; tests are not looked at. */
-const SCANNED = ["src", "web/src", "scripts", "bin"];
+/** Where code lives that ships or runs; tests are not looked at. web/public holds the scripts the dashboard's page loads as they are (the theme boot script). */
+const SCANNED = ["src", "web/src", "web/public", "scripts", "bin"];
 const SKIPPED = new Set(["node_modules", "dist", ".git", "engine", "__pycache__"]);
 const EXTENSIONS = /\.(?:ts|tsx|js|mjs|cjs)$/;
 
@@ -101,7 +101,7 @@ const HARMLESS = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|www\.w3\.org)$|(?:^|\.)e
 
 test("every outside host written into the code is one of the model providers, the release repository, a preset the person must pick, or a link", () => {
   const unknown: string[] = [];
-  for (const file of FILES.filter(file => file.startsWith("src/") || file.startsWith("web/src/"))) {
+  for (const file of FILES.filter(file => file.startsWith("src/") || file.startsWith("web/src/") || file.startsWith("web/public/"))) {
     for (const match of readFileSync(join(root, file), "utf8").matchAll(/https?:\/\/([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {
       const host = match[1]!.toLowerCase();
       if (!(host in HOSTS) && !HARMLESS.test(host)) unknown.push(`${file}: ${host}`);

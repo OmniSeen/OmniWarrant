@@ -6,6 +6,7 @@ import { FindPalette } from "./components/FindPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NotFoundPage } from "./components/StatusPage";
 import { SidebarLinks, type ThemeChoice } from "./components/SidebarMenu";
+import { DARK_QUERY, THEME_STORAGE_KEY, resolveTheme, savedThemeChoice } from "./theme";
 import type {
   FindingRecord,
   FindingsResponse,
@@ -80,12 +81,10 @@ const NAV_ITEMS = [
   { page: "projects", label: "Projects", Icon: IconNavProjects },
 ] as const;
 
-const DARK_QUERY = "(prefers-color-scheme: dark)";
-/** The saved theme choice; "system" follows the OS (company/app account menu). */
+/** The saved theme choice; "system" follows the OS (company/app account menu). public/theme-boot.js reads it first, before the page is drawn. */
 function readTheme(): ThemeChoice {
   try {
-    const saved = localStorage.getItem("omniwarrant-theme");
-    return saved === "light" || saved === "system" ? saved : "dark";
+    return savedThemeChoice(localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
     return "dark";
   }
@@ -100,7 +99,7 @@ function useResolvedTheme(choice: ThemeChoice) {
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, []);
-  return choice === "system" ? (systemDark ? "dark" : "light") : choice;
+  return resolveTheme(choice, systemDark);
 }
 
 /** Below this width the sidebar is always the 56px rail (company/app v2 shell). */
@@ -247,7 +246,7 @@ export function App() {
   }, [resolvedTheme]);
   useEffect(() => {
     try {
-      localStorage.setItem("omniwarrant-theme", theme);
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {}
   }, [theme]);
   // An unknown hash route gets the full-page 404, matching the app.

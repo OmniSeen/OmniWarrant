@@ -20,10 +20,11 @@
   --fg: #191919;
   --fg-menu: #191919;
   --fg-strong: #191919;
-  --fg-nav: rgb(25 25 25 / 56%);
-  --fg-2: rgb(25 25 25 / 56%);
-  --fg-3: rgb(25 25 25 / 56%);
-  --fg-4: rgb(25 25 25 / 40%);
+  /* Muted text keeps at least 4.5:1 on every surface below, hover and chip tints included; tests/web/theme-contrast.test.ts checks each pair. */
+  --fg-nav: rgb(25 25 25 / 70%);
+  --fg-2: rgb(25 25 25 / 70%);
+  --fg-3: rgb(25 25 25 / 70%);
+  --fg-4: rgb(25 25 25 / 64%);
   --icon: rgb(25 25 25 / 56%);
   --line: rgb(0 0 0 / 8%);
   --line-2: rgb(0 0 0 / 8%);
@@ -67,8 +68,8 @@
   --fg-strong: #ffffffe6;
   --fg-nav: #ffffff85;
   --fg-2: #b3b3b3;
-  --fg-3: #8a8a8a;
-  --fg-4: #6e6e6e;
+  --fg-3: #9a9a9a;
+  --fg-4: #858585;
   --icon: #8f8f8f;
   --line: #1f1f1f;
   --line-2: #1f1f1f;
