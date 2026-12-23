@@ -79,6 +79,14 @@ The doctor only looks at this machine: it runs the docker command, `wsl.exe` and
 
 The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data and the selected project's source with the scanner's read-only tools. Its tools are defined in `src/core/chat-tools.ts`. A risky action (creating, editing, deleting, starting or resuming a pentest) never runs by itself: the tool only produces a card, and the action happens when the person answers it. A card that creates a pentest, starts or resumes a run, or moves a pentest's target, scope or authorizer opens the consent dialog first, and the server refuses it without the dialog's answer or once it has expired (`src/core/chat-consent.ts`). A chat scoped to one project cannot touch other projects or pentests.
 
+## The CWE and testing guide catalogues
+
+Two small catalogues, MITRE's weakness list (CWE) and the OWASP Web Security Testing Guide, are kept as JSON files in `src/harnesses/pentest/engine/src/ph4/assets/knowledge/`, with their sources, licences and a README. Nothing reads the network to use them. The engine reads them in `src/harnesses/pentest/engine/src/ph4/knowledge.py` and the dashboard in `src/core/knowledge.ts`; both run the same cases (`src/harnesses/pentest/engine/tests/cwe_cases.json`), so they cannot drift apart.
+
+They are used three ways. The CWE a model gives a finding is checked: a number that is in the catalogue gets its name and its MITRE link, a real CWE the catalogue's snapshot leaves out keeps its number and its link, and a number that is not a CWE becomes CWE-0 with the number it gave kept beside it. The finding itself is never dropped for it. The report and the finding pages show the name, and the CWE chip links to MITRE. And the pentest tester (`src/harnesses/pentest/engine/src/ph4/loop.py`) and the Assistant (`src/core/chat-tools.ts`) can call the read-only `knowledge_lookup` tool, which finds an entry by id or by keywords. A lookup is not a command: it never reaches the sandbox or the target, and it does not count as testing.
+
+A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/scripts/build_knowledge.py`; OmniWarrant never runs it.
+
 ## Where data lives
 
 ```text
