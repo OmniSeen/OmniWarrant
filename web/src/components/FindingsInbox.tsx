@@ -33,6 +33,7 @@ import { proofBasisOf } from "../../../src/shared/proof";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { MeasuredImpact, ProofBadge } from "./ProofBadge";
 import { SourceLocation } from "./SourceLocation";
+import { CweChip } from "./CweChip";
 import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
 import { useUrlState } from "../url-state";
@@ -659,7 +660,7 @@ export function FindingDetail({
         </header>
         <div className="fd-chips">
           <Severity value={finding.severity} />
-          <span className="fd-chip">{finding.cwe}</span>
+          <CweChip cwe={finding.cwe} info={finding.cweInfo} />
           <SourceLocation findingKey={finding.key} location={location} />
         </div>
         <div className="fd-meta">
