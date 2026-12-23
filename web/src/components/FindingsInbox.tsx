@@ -129,6 +129,7 @@ export function FindingsInbox({
   emptyListText,
   listHeader,
   detailHeader,
+  onExport,
 }: {
   findings: InboxFinding[];
   selectedId?: string;
@@ -149,6 +150,8 @@ export function FindingsInbox({
   listHeader?: ReactNode;
   /** Bar above the detail pane (company/app v2 inbox); shown above the list when narrow. */
   detailHeader?: ReactNode;
+  /** Opens the Export window for the findings ticked in the list; the bar of ticked findings offers it when the page can. */
+  onExport?: (keys: string[]) => void;
 }) {
   const narrow = useNarrow();
   // Search and filters live in the URL, so a refresh keeps the same list.
@@ -506,6 +509,11 @@ export function FindingsInbox({
               <Button className="button" onClick={() => setBulkOpen(true)}>
                 Change status…
               </Button>
+              {onExport && (
+                <Button className="button" onClick={() => onExport(chosen)}>
+                  Export…
+                </Button>
+              )}
               <Button className="button" onClick={() => setTicked(new Set())}>
                 Clear
               </Button>

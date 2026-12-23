@@ -1,0 +1,133 @@
+/* The Export window and the Report tab. */
+
+.export-dialog .export-options {
+  gap: 10px;
+}
+.export-dialog .export-options .checkbox-label {
+  margin-left: 0;
+  align-items: flex-start;
+  line-height: 18px;
+  color: var(--fg-2);
+}
+.export-dialog .export-options .control-checkbox {
+  margin-top: 1px;
+}
+.export-summary {
+  margin: 16px 0 0;
+}
+.export-notices {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-3);
+}
+.export-notices li + li {
+  margin-top: 4px;
+}
+.export-saved {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.report-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  min-width: 0;
+}
+.report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.report-bar h2 {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-footnote {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-3);
+}
+.report-view h2,
+.report-view h3,
+.report-view h4,
+.report-view h5 {
+  margin-top: 24px;
+  color: var(--fg);
+  font-weight: 500;
+}
+.report-view h2 {
+  font-size: 18px;
+  line-height: 26px;
+}
+.report-view h3 {
+  font-size: 15px;
+  line-height: 22px;
+}
+.report-view h4,
+.report-view h5 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.report-view > :first-child {
+  margin-top: 0;
+}
+.report-view pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 20px;
+  scrollbar-width: thin;
+}
+.report-view .report-table {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.report-view table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+}
+.report-view th {
+  padding: 8px 16px 8px 0;
+  border-bottom: 1px solid var(--line-2);
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.report-view td {
+  padding: 8px 16px 8px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--fg-2);
+}
+
+/* The bar of ticked findings has a third button now: it wraps rather than overflow a narrow list. */
+.inbox-bulk {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
