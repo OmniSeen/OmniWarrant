@@ -8,8 +8,10 @@ import type { ChatConsentRequest } from "../shared/chat";
 import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
+import { proofLevelOf } from "../shared/proof-level";
 import { consentTargets } from "../shared/pentest-consent";
 import { budgetText } from "../shared/pentest-limits";
+import { STOP_EXPLANATIONS } from "../shared/stop-cause";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
 import { lookupKnowledge } from "./knowledge";
@@ -61,7 +63,7 @@ const specs = [
   { name: "get_finding", description: "Everything about one finding (code or pentest) by its key from list_findings.", args: z.object({ key: id.max(400) }) },
   { name: "list_pentests", description: "Pentests (targets) with their latest run and open findings.", args: z.object({}) },
   { name: "get_pentest", description: "One pentest: target, scope, rules, budget and its runs.", args: z.object({ pentest_id: id }) },
-  { name: "get_pentest_run", description: "One pentest run: state, phase, error, cost and its findings.", args: z.object({ pentest_id: id, run_id: id }) },
+  { name: "get_pentest_run", description: "One pentest run: state, phase, error, cost, why it stopped and its findings.", args: z.object({ pentest_id: id, run_id: id }) },
   { name: "get_pentest_setup", description: "Whether pentests can run here: Docker, the sandbox images and a pentest-capable model.", args: z.object({}) },
   { name: "get_settings", description: "Default provider and model, workers, steps, reasoning, port, custom instructions and each provider's status.", args: z.object({}) },
   { name: "list_models", description: "Models a provider offers.", args: z.object({ provider: text(80).describe("openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
@@ -156,7 +158,7 @@ const isPentest = (finding: AnyFinding): finding is PentestFindingRecord => "sou
 const cweName = (finding: AnyFinding) => (finding.cweInfo?.name ? { cweName: finding.cweInfo.name } : {});
 function findingSummary(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", proofLevel: proofLevelOf(finding) ?? "not recorded", ...(finding.supersedes ? { checkedAgainAfterResume: true } : {}), link: findingLink(finding.key) }
     : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, ...cweName(finding), proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
@@ -272,7 +274,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const run = await actions.pentests.getRun(String(a.pentest_id), String(a.run_id));
       const { events: _events, report, ...rest } = run;
       return {
-        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), stopReason: report?.stop_reason, findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
+        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
         step: "Opened a pentest run",
       };
     }

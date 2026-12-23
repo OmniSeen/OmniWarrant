@@ -100,6 +100,44 @@ const verdictSummarySchema = z.object({
 export const verdictsSchema = z.object({ advocate: verdictSummarySchema.optional(), validator: verdictSummarySchema.optional(), judge: verdictSummarySchema.optional() });
 export type Verdicts = z.infer<typeof verdictsSchema>;
 export type VerdictSummary = z.infer<typeof verdictSummarySchema>;
+/**
+ * What a sweep records. After a finding is confirmed, the scan searches the snapshot for other places with
+ * the same root cause and settles each one: "finding" (a candidate for the reviewers, or one that already
+ * holds the place), "eliminated" (the code that stops it is cited, and found where it is cited) or
+ * "downgraded" (not exploitable as it stands, or not settled from the code that was read). Every place
+ * ends in exactly one of the three, so the counts of a scan add up.
+ */
+export const sweepDispositions = ["finding", "eliminated", "downgraded"] as const;
+export type SweepDisposition = typeof sweepDispositions[number];
+/** The most places one sweep settles; the rest are counted and left unreviewed, so a sweep has a ceiling on what it costs. */
+export const MAX_SWEEP_OCCURRENCES = 12;
+/** The most new candidates one sweep files: each goes on to three reviewers and a proof of concept. */
+export const MAX_SWEEP_NEW = 5;
+/** The most new candidates the sweeps of one scan file between them: the ceiling on what sweeping adds to a scan's review. */
+export const MAX_SWEEP_SCAN = 25;
+export const MAX_SWEEP_QUERIES = 6;
+export const sweepOccurrenceSchema = z.object({
+  file: z.string().min(1).max(500), line: z.number().int().positive(), endLine: z.number().int().positive(),
+  disposition: z.enum(sweepDispositions), reason: z.string().min(1).max(1500),
+  /** "eliminated": the code that stops it, as it is in the source (never the model's copy of it). */
+  defense: citationSchema.optional(),
+  /** "finding", and a place that a candidate already covered: the candidate that holds it. */
+  findingId: z.string().optional(),
+});
+export const sweepSchema = z.object({
+  status: z.enum(["swept", "unavailable"]),
+  /** The root cause that was searched for, in a sentence, and the literal strings that were searched. */
+  pattern: z.string().max(600), queries: z.array(z.string().max(200)).max(MAX_SWEEP_QUERIES),
+  occurrences: z.array(sweepOccurrenceSchema).max(MAX_SWEEP_OCCURRENCES),
+  /** Places that matched beyond MAX_SWEEP_OCCURRENCES: counted, not settled. */
+  unreviewed: z.number().int().nonnegative(),
+  /** Places in tests and documentation, which a sweep leaves out. */
+  outOfScope: z.number().int().nonnegative(),
+  /** Why a sweep is "unavailable". */
+  reason: z.string().max(1500).optional(),
+});
+export type Sweep = z.infer<typeof sweepSchema>;
+export type SweepOccurrence = z.infer<typeof sweepOccurrenceSchema>;
 export const pocLanguages = ["bash", "python", "javascript", "http"] as const;
 /** What the proof-of-concept agent returns for one confirmed finding. */
 export const proofSchema = z.object({
@@ -126,6 +164,10 @@ const reviewedCandidateSchema = candidateSchema.extend({
   cweClaimed: z.string().regex(/^CWE-\d+$/).optional(),
   /** What each reviewer decided, with its gates and the code it cited; absent on findings judged before they were kept. */
   verdicts: verdictsSchema.optional(),
+  /** What the sweep of this finding found elsewhere; set once the finding is confirmed and its sweep has run. */
+  sweep: sweepSchema.optional(),
+  /** Set on a finding that a sweep filed: the confirmed finding whose sweep found it. Such a finding is not swept again. */
+  sweepOf: z.string().optional(),
 });
 export const findingSchema = reviewedCandidateSchema.extend({
   duplicateReports: z.array(reviewedCandidateSchema).optional(),
@@ -145,7 +187,7 @@ export const staticRiskSchema = z.object({
 });
 export type StaticRisk = z.infer<typeof staticRiskSchema>;
 export const agentTaskSchema = z.object({
-  id: z.string(), role: z.enum(["planner", "research", "advocate", "validator", "judge", "proof"]), title: z.string(), scope: z.array(z.string()),
+  id: z.string(), role: z.enum(["planner", "research", "advocate", "validator", "judge", "proof", "sweep"]), title: z.string(), scope: z.array(z.string()),
   state: z.enum(["queued", "running", "complete", "failed", "blocked", "limited"]), elapsed: z.number(), duration: z.number(), files: z.number(),
   candidate: z.string().optional(), results: z.array(z.number()), trace: z.array(agentEventSchema),
   instruction: z.string().optional(), findingIds: z.array(z.string()).optional(), verdict: verdictSchema.optional(),
