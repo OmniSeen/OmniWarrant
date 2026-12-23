@@ -11,6 +11,9 @@ import {
   type ProviderRef,
 } from "../../../src/shared/providers";
 import { canSetContext } from "../../../src/shared/context";
+import type { ProviderHealthMap } from "../../../src/shared/fallback";
+import { healthBadge, healthLine, healthOf } from "../provider-fallback";
+import { ProviderFallback } from "./ProviderFallback";
 import { isPricedProvider } from "../../../src/shared/prices";
 import { Button } from "./controls/Button";
 import { Select } from "./controls/Select";
@@ -73,12 +76,18 @@ export function ProviderSettings({
   onModel,
   onReasoning,
   onContext,
+  onFallback,
+  health,
   onMetadata,
   priceFocus,
 }: {
   settings: SettingsView;
   lists: ModelLists;
   disabled: boolean;
+  /** The provider a new pentest starts with as its fallback ("" for none). Without it the menu is not shown. */
+  onFallback?: (value: string) => void;
+  /** What the engine's circuit breaker left each provider as in the last pentest run that used it. */
+  health?: ProviderHealthMap;
   onDefault: (ref: ProviderRef) => void;
   onModel: (ref: ProviderRef, model: string) => void;
   /** Reasoning effort for the default model; "" is the model's own default. */
@@ -104,6 +113,8 @@ export function ProviderSettings({
   ];
 
   return (
+    <>
+    {onFallback && <ProviderFallback settings={settings} health={health} disabled={disabled} onChange={onFallback} />}
     <ul className="provider-list" aria-label="Providers">
       {entries.map((entry) => {
         if (entry.kind === "preset") {
@@ -127,6 +138,8 @@ export function ProviderSettings({
         const model = providerModel(settings, lists, ref);
         const open = expanded === ref;
         const endpoint = isCustomRef(ref) ? settings.customEndpoints?.find((e) => e.id === customRefId(ref)) : undefined;
+        const seen = healthOf(health, ref);
+        const badge = seen ? healthBadge(seen) : undefined;
         // The price of the chosen model; a link from a run ("Cost unknown") names its own model, and leads here even when the provider
         // has no key now (the run was made with one).
         const linked = priceFocus?.provider === ref;
@@ -149,6 +162,7 @@ export function ProviderSettings({
                 </span>
               </span>
               <span className="provider-row-status">
+                {ready && badge && <span className={`provider-test-badge provider-test-${badge.tone}`} title={badge.title}>{badge.label}</span>}
                 {ready && canTestProvider(ref) && <ProviderTestBadge provider={ref} model={model} />}
                 {ready ? (model ? <ModelLabel model={model} lists={lists} refId={ref} /> : "Configured") : "Not configured"}
               </span>
@@ -185,6 +199,7 @@ export function ProviderSettings({
                 {ready && onContext && canSetContext(ref) && (
                   <ProviderContext refId={ref} settings={settings} disabled={disabled} onChange={(change) => onContext(ref, change)} />
                 )}
+                {ready && seen && <p className="provider-field-hint provider-health-line">{healthLine(seen)}</p>}
                 {ready && canTestProvider(ref) && <ProviderTest provider={ref} model={model} disabled={disabled} />}
                 <div className="provider-row-actions">
                   {ready && !isDefault && model && (
@@ -221,6 +236,7 @@ export function ProviderSettings({
         )}
       </li>
     </ul>
+    </>
   );
 }
 

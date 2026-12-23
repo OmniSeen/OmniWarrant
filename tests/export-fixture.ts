@@ -58,7 +58,7 @@ export function exchangeDetail(id: string, over: { request?: string; response?: 
   const message = (text: string) => ({ text, sha256: sha256(text), bytes: Buffer.byteLength(text), bodyBytes: 0, truncated: false, masked: 0, notes: [] });
   return {
     id, at: "2026-12-20T12:05:00.000Z", run: "attack", method: "GET", host: "staging.example.com", path: "/api/invoices/2", url: "http://staging.example.com/api/invoices/2",
-    status: 200, contentType: "application/json", requestBytes: 0, responseBytes: 20, identity: "Bearer", verified: over.verified ?? true,
+    status: 200, contentType: "application/json", requestBytes: 0, responseBytes: 20, identity: "Bearer", identityKind: "unknown", verified: over.verified ?? true,
     links: [], request: message(request), response: message(response), problems: over.verified === false ? ["request.http is not what was recorded (its SHA-256 or its size differs)"] : [], curl: "curl http://staging.example.com/api/invoices/2",
   };
 }
