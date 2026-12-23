@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type ProviderStatus } from "./providers";
+import { providerContextsSchema } from "./context";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
 import type { CweInfo } from "./knowledge";
@@ -17,6 +18,8 @@ export const settingsSchema = z.object({
   models: z.record(z.string(), modelSchema).optional(),
   /** Saved custom OpenAI-compatible endpoints; each is the provider ref `custom:<id>`. */
   customEndpoints: customEndpointsSchema.optional(),
+  /** Per provider: the context window of its model and whether pentest conversations are compacted (src/shared/context.ts). */
+  providerContext: providerContextsSchema.optional(),
   /** The most agents a scan runs at once; the scanner starts only as many as it has work for. */
   workers: z.number().int().min(1).max(100),
   /** The most a scan may spend on the model per run, where the model's prices are known. */
@@ -62,7 +65,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, providerContext: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export const triagePatchSchema = z.object({status: z.enum(["open", "resolved", "dismissed"]).optional(), note: z.string().max(10000).optional()}).strict().refine(value => value.status !== undefined || value.note !== undefined, "Provide status or note.");
 export type TriagePatch = z.infer<typeof triagePatchSchema>;
