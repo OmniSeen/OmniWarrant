@@ -46,7 +46,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "compareRunExchanges"
+  "runTraffic" | "runExchange" | "compareRunExchanges" | "runCoverage"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -405,6 +405,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = "", exchangeId] = trafficMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return exchangeId ? json({ exchange: await pentests.runExchange(id, runId, exchangeId) }) : json({ traffic: await pentests.runTraffic(id, runId) });
+          }
+          // Which routes the run attacked with which classes and as whom, for its Coverage tab: read only, from the engine's coverage record.
+          const coverageMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/coverage$/);
+          if (coverageMatch) {
+            const [, id = "", runId = ""] = coverageMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ coverage: await pentests.runCoverage(id, runId) });
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
