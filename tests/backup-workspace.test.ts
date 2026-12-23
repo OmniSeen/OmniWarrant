@@ -105,11 +105,21 @@ const answering: AgentClient = {
 };
 const authorization = { authorizedBy: "Jordan Lee", reference: "", confirmed: true as const };
 const model = async () => ({ ok: true as const, label: "Test provider", model: "gpt-test", api: "chat_completions" as const, key: "sk-test-key", prices: { input: 1, cachedInput: 0.1, output: 4 } });
-/** Pentest options whose runs do nothing and end when they are stopped. */
-function quietPentests(options: Partial<NonNullable<WorkspaceOptions["pentests"]>> = {}): NonNullable<WorkspaceOptions["pentests"]> {
+/**
+ * Pentest options whose runs do nothing and end when they are stopped. A run stopped before its engine has started ends at once
+ * and goes on writing its record in the background, so `engineStarted(n)` waits for the n-th start: only a run whose engine has
+ * started is stopped with everything it writes in place when the stop returns.
+ */
+function quietPentests(options: Partial<NonNullable<WorkspaceOptions["pentests"]>> = {}) {
   let stop: (code: number) => void = () => {};
-  const launcher: HarnessLauncher = () => ({ done: new Promise<number>(resolve => { stop = resolve; }), stop: () => stop(130) });
-  return { root: ENGINE, skipChecks: true, docker: new Docker(noDocker), launcher, model, ...options };
+  let starts = 0;
+  const launcher: HarnessLauncher = () => { starts++; return { done: new Promise<number>(resolve => { stop = resolve; }), stop: () => stop(130) }; };
+  const pentests: NonNullable<WorkspaceOptions["pentests"]> = { root: ENGINE, skipChecks: true, docker: new Docker(noDocker), launcher, model, ...options };
+  const engineStarted = async (count: number) => {
+    for (let attempt = 0; attempt < 600 && starts < count; attempt++) await Bun.sleep(5);
+    expect(starts).toBe(count);
+  };
+  return { pentests, engineStarted };
 }
 async function answered(app: LocalWorkspace, id: string) {
   for (let attempt = 0; attempt < 500; attempt++) {
@@ -119,13 +129,13 @@ async function answered(app: LocalWorkspace, id: string) {
   }
   throw new Error("The Assistant did not answer.");
 }
-/** Every file of a folder with what it holds, to show that something wrote nothing. */
+/** Every file of a folder with what it holds, to show that something wrote nothing. Temporary files, which a write makes and removes, are not files. */
 async function tree(root: string, at = ""): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const entry of await readdir(join(root, at), { withFileTypes: true })) {
     const path = at ? `${at}/${entry.name}` : entry.name;
     if (entry.isDirectory()) Object.assign(out, await tree(root, path));
-    else if (path !== "backup.lock") out[path] = await Bun.file(join(root, path)).text();
+    else if (path !== "backup.lock" && !entry.name.endsWith(".tmp")) out[path] = await Bun.file(join(root, path)).text();
   }
   return out;
 }
@@ -138,13 +148,15 @@ const refused = async (attempt: () => Promise<unknown>) => {
 
 test("while another process backs up or restores, no scan, pentest run or Assistant message can start, and each can once it is done", async () => {
   const { home, project } = await folder();
-  const app = new LocalWorkspace({ home, clientFactory: () => answering, pentests: quietPentests() });
+  const { pentests, engineStarted } = quietPentests();
+  const app = new LocalWorkspace({ home, clientFactory: () => answering, pentests });
   workspaces.push(app);
   // A scan and a run that were stopped (so that they can be resumed), and a chat that has been answered.
   const scan = await app.startScan({ path: project });
   await app.cancelScan(scan.id);
   const pentest = await app.pentests.create({ name: "Staging", targetUrl: "https://staging.example.com", authorization });
   const run = await app.pentests.startRun(pentest.id);
+  await engineStarted(1);
   await app.pentests.cancelRun(pentest.id, run.id);
   const chat = await app.createChat({ message: "First question", provider: "openai", root: null });
   await answered(app, chat.id);
@@ -171,8 +183,10 @@ test("while another process backs up or restores, no scan, pentest run or Assist
   await app.resumeScan(scan.id);
   await app.cancelScan(scan.id);
   const next = await app.pentests.startRun(pentest.id);
+  await engineStarted(2);
   await app.pentests.cancelRun(pentest.id, next.id);
   await app.pentests.resumeRun(pentest.id, run.id);
+  await engineStarted(3);
   await app.createChat({ message: "Another question", provider: "openai", root: null });
   await app.sendChatMessage(chat.id, { message: "A follow-up", provider: "openai", root: null });
   await answered(app, chat.id);
@@ -182,8 +196,9 @@ test("a scan, a pentest run and an Assistant message that are started while a re
   const { home, project } = await folder();
   let pentestId = "";
   const attempts: unknown[] = [], trees: Record<string, string>[] = [];
+  const { pentests, engineStarted } = quietPentests();
   const app: LocalWorkspace = new LocalWorkspace({
-    home, clientFactory: () => answering, pentests: quietPentests(),
+    home, clientFactory: () => answering, pentests,
     // The restore is half way through the swap, holding the lock: the moment a person starting work in another tab or terminal would hit.
     backups: {
       beforeSwap: async () => {
@@ -216,6 +231,7 @@ test("a scan, a pentest run and an Assistant message that are started while a re
   const scan = await app.startScan({ path: project });
   await app.cancelScan(scan.id);
   const run = await app.pentests.startRun(pentestId);
+  await engineStarted(1);
   await app.pentests.cancelRun(pentestId, run.id);
 });
 
@@ -224,7 +240,8 @@ test("a pentest run that is being set up counts as running, so that a backup or 
   let open: () => void = () => {};
   const gate = new Promise<void>(resolve => { open = resolve; });
   let hold = false, reached = false;
-  const app = new LocalWorkspace({ home, pentests: quietPentests({ model: async () => { if (hold) { reached = true; await gate; } return model(); } }) });
+  const { pentests, engineStarted } = quietPentests({ model: async () => { if (hold) { reached = true; await gate; } return model(); } });
+  const app = new LocalWorkspace({ home, pentests });
   workspaces.push(app);
   const pentest = await app.pentests.create({ name: "Staging", targetUrl: "https://staging.example.com", authorization });
   const archive = (await app.backups.create()).path;
@@ -242,6 +259,7 @@ test("a pentest run that is being set up counts as running, so that a backup or 
   hold = false;
   open();
   const run = await starting;
+  await engineStarted(1);
   await app.pentests.cancelRun(pentest.id, run.id);
   await expect(app.backups.create()).resolves.toBeDefined();
 });
