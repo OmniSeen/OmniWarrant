@@ -482,15 +482,11 @@ export class DataBackups {
           // Nothing here yet is nothing to keep. Anything else means there would be no way back, so nothing is replaced.
           if (!(error instanceof BackupError && error.problem === "nothing")) throw new BackupError(error instanceof BackupError ? error.problem : "failed", `A copy of what is here could not be kept first (${error instanceof Error ? error.message : "an error"}), so nothing was restored.`, { cause: error });
         }
-        // Keeping that copy took longer still: this is the last look before the folders are replaced.
-        try { await this.refuseWhenBusy("restore", options); }
+        // Keeping that copy took longer still: the swap takes the last look, right before its first move.
+        try { await this.swap(staged, old, () => this.refuseWhenBusy("restore", options)); }
         catch (error) {
-          // Nothing was replaced, so the copy made for this restore is no way back to anything. It does not stay behind as if one had happened.
-          if (safety) await unlink(safety.path).catch(() => {});
-          throw error;
-        }
-        try { await this.swap(staged, old); }
-        catch (error) {
+          // Refused by that look: nothing has moved, so nothing was replaced, and the copy made for this restore is no way back to anything. It does not stay behind as if one had happened.
+          if (error instanceof BackupError) { if (safety) await unlink(safety.path).catch(() => {}); throw error; }
           if (error instanceof SwapStuck) { keepWork = true; throw new BackupError("failed", `The restore stopped half way and could not put everything back. What was here is in ${old}; ${error.detail}`, { cause: error }); }
           throw new BackupError("failed", "The data could not be replaced (a file may be open in another program). Everything was put back as it was.", { cause: error });
         }
@@ -508,10 +504,19 @@ export class DataBackups {
     }
   }
 
-  /** Moves what is here aside and the staged data in, a name at a time; if one move fails, the ones before it are undone. */
-  private async swap(staged: string, old: string): Promise<void> {
+  /**
+   * Moves what is here aside and the staged data in, a name at a time; if one move fails, the ones before it are undone.
+   * `lastLook` is asked once, right before the first move, when nothing has changed yet: it throws to stop the swap there.
+   */
+  private async swap(staged: string, old: string, lastLook: () => Promise<void>): Promise<void> {
     const done: { from: string; to: string }[] = [];
-    const step = async (from: string, to: string) => { await this.options.beforeSwap?.(from); await move(from, to); done.push({ from, to }); };
+    let looked = false;
+    const step = async (from: string, to: string) => {
+      await this.options.beforeSwap?.(from);
+      if (!looked) { looked = true; await lastLook(); }
+      await move(from, to);
+      done.push({ from, to });
+    };
     // The copies that converting the staged settings left beside them go with them, and the ones beside the settings being replaced go aside.
     const copies = new Set<string>();
     for (const folder of [this.home, staged]) for (const name of await readdir(folder).catch(() => [] as string[])) if (/^settings\.json\.v\d+\.bak$/.test(name)) copies.add(name);

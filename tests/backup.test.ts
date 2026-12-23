@@ -537,6 +537,20 @@ describe("work that would start while a backup or a restore runs", () => {
     await expect(backups(home).restore(report.path)).resolves.toBeDefined();
     expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).provider).toBe("openai");
   });
+
+  test("the last look is the first thing the swap does: work reported only once the swap has begun stops it before anything has moved", async () => {
+    const { home, report } = await saved();
+    await put(home, "settings.json", json({ schemaVersion: 1, provider: "anthropic", steps: 3 }));
+    const before = await everything(home);
+    let swapping = false, hooks = 0;
+    const tool = backups(home, { beforeSwap: () => { swapping = true; hooks++; }, busy: () => (swapping ? "A scan is running." : undefined) });
+    await expect(tool.restore(report.path)).rejects.toMatchObject({ problem: "busy", message: expect.stringContaining("A scan is running.") });
+    // The swap announced its first move, asked once more, and moved nothing.
+    expect(hooks).toBe(1);
+    expect(await everything(home)).toEqual(before);
+    expect(await safetyCopies(home)).toEqual([]);
+    expect(await notRestoreWork(home)).toEqual([]);
+  });
 });
 
 /* ── Restoring ── */
