@@ -6,7 +6,7 @@ import { inventory, useTool, type Project } from "./project";
 import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_SWEEP_SCAN, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Finding, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
 import { DEFENSE_CATALOG_PROMPT, GATES_PROMPT, JUDGE_CITATIONS_PROMPT, defensesPrompt, extraReviewChecks, keepKnownDefenses, settleReview, summarizeVerdict, withoutDefenses } from "./gates";
 import { hunts } from "./prompts";
-import { reconcileSweeps, sweepFinding } from "./sweep";
+import { causeLookup, reconcileSweeps, sameCause, settledElsewhere, sweepFinding } from "./sweep";
 import { scanTally, sweepSentence, tallyLine } from "../../shared/sweep";
 import { planSource, segmentPrompt, orderedPaths, rankSource, batchRisk, coverageSummary, segmentKey } from "./coverage";
 import { buildSourceGraph } from "./source-graph";
@@ -335,10 +335,12 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       if (finding.validation === "validated" && !finding.sweep && !finding.sweepOf) addTask(`sweep-${finding.id}`, "sweep", `Sweep ${finding.id}`, "", [finding.file], finding.id);
     }
     // Offers a candidate that a sweep found to the scan, where it is reviewed like any other. A place that a
-    // candidate already holds (a duplicate report included) is not filed a second time: that candidate is returned.
+    // candidate already holds for the same cause (a duplicate report included) is not filed a second time: that
+    // candidate is returned. One that holds the lines for another defect does not answer for this one, which is filed beside it.
     const fileFromSweep = (task: AgentTask, parent: Finding, submitted: Candidate): { id: string; existing?: Finding } => {
       const all = report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]);
-      const covering = all.find(f => f.file === submitted.file && f.line <= submitted.endLine && submitted.line <= f.endLine);
+      const causeFor = causeLookup(all), wanted = causeFor(parent);
+      const covering = all.find(f => f.file === submitted.file && f.line <= submitted.endLine && submitted.line <= f.endLine && sameCause(causeFor(f), wanted));
       if (covering) return { id: covering.id, existing: covering };
       // Two places can read exactly alike; each is its own candidate, so the second takes the line into its id.
       let id = fingerprint(submitted);
@@ -457,14 +459,16 @@ export async function scan(options: { report: Report; store: Store; client: Agen
           // A later re-judgment that withdrew confirmation leaves nothing to sweep.
           if (candidate.validation === "validated" && !candidate.sweepOf) {
             try {
+              const all = report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]);
               const { sweep, notes } = await sweepFinding({
                 finding: candidate, files: project!.files, defenses: report.recon?.defenses,
-                known: report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]),
-                // Places that the sweeps of the other confirmed findings settled are not judged a second time.
-                settled: report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]).filter(f => f.id !== candidate.id).flatMap(f => f.sweep?.status === "swept" ? f.sweep.occurrences : []),
+                known: all,
+                // Places that the sweeps of the other confirmed findings settled for this same cause are not judged a second time;
+                // one that was settled for another defect is, since what stops one defect says nothing about another.
+                settled: settledElsewhere(all, candidate.id),
                 ask: (name, prompt, schema) => run(name, prompt, schema),
                 // What the sweeps of this scan may still add to its review is bounded as a whole, not only for each sweep.
-                room: MAX_SWEEP_SCAN - report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]).filter(f => f.sweepOf).length,
+                room: MAX_SWEEP_SCAN - all.filter(f => f.sweepOf).length,
                 file: submitted => fileFromSweep(task, candidate, submitted),
               });
               taskSignal.throwIfAborted();
@@ -587,7 +591,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         const queue = execution.tasks.filter(t => t.state === "queued").sort((a, b) => priority[b.role] - priority[a.role] ||
           (a.role === "research" && b.role === "research" ? Math.min(...a.scope.map(ranking.position)) - Math.min(...b.scope.map(ranking.position)) : 0));
         while (queue.length && active.size < slots && !spendStop && Date.now() >= resumeAt && !signal.aborted && !control.paused) {
-          // One sweep at a time: the next one starts after the one before it has recorded the places it settled, and does not judge them again.
+          // One sweep at a time: the next one starts after the one before it has recorded the places it settled, and does not judge them again for the same cause.
           const next = execution.tasks.some(t => t.role === "sweep" && t.state === "running") ? queue.findIndex(t => t.role !== "sweep") : 0;
           if (next < 0) break;
           // Keep discovery moving instead of letting review work consume every freed slot.
