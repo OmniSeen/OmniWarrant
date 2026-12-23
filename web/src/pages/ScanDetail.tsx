@@ -376,13 +376,13 @@ function Overview({ scan }: { scan: Report }) {
           </Fact>
           <Fact label="Files">{scan.inventory.files.toLocaleString()}</Fact>
           <Fact label="Tokens">{tokens.toLocaleString()}</Fact>
-          <Fact label="Cost">
+          <Fact label="Estimated cost">
             {scan.usage.costUsd === undefined ? (
-              <Tooltip content="No published price for this model, or the scan was saved before cost was recorded.">
+              <Tooltip content="No price for this model (enter one in Settings, Provider), or the scan was saved before cost was recorded.">
                 <span tabIndex={0}>Unknown</span>
               </Tooltip>
             ) : (
-              <Tooltip content="Estimated from the model's published token prices.">
+              <Tooltip content="Estimated from the model's token prices: the one you entered, else the provider's published or OmniWarrant's built-in price.">
                 <span tabIndex={0}>{scanCost(scan.usage.costUsd)}</span>
               </Tooltip>
             )}

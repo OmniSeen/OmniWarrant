@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
-import { customEndpointSchema, customKeyName, type CustomEndpoint, type ProviderStatus } from "../../../src/shared/providers";
+import { customEndpointSchema, customKeyName, customRef, type CustomEndpoint, type ProviderStatus } from "../../../src/shared/providers";
+import type { ModelPrice } from "../../../src/shared/prices";
 import { errorMessage, request } from "../api";
+import { EMPTY_PRICE_DRAFT, NO_PRICE_PROTECTION, draftFromEntry, isBlankDraft, ownEntry, parsePriceDraft, sameDraft, withEnteredPrice, type PriceDraft } from "../model-prices";
 import { Button, Dialog, DialogTitle, Input, Select } from "./controls";
+import { PriceFields } from "./ModelPrice";
 import { X } from "./nucleo-icons";
 import { ErrorBanner } from "./ui";
 
@@ -32,6 +35,9 @@ export function CustomEndpointDialog({
   const existing = endpointId ? settings.customEndpoints?.find((e) => e.id === endpointId) : undefined;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(existing ?? EMPTY);
+  // The price for every model of this endpoint (a model's own price, set under it in Settings, comes first).
+  const savedPrice = existing ? ownEntry(settings.modelPrices, customRef(existing.id), null) : undefined;
+  const [priceDraft, setPriceDraft] = useState<PriceDraft>(draftFromEntry(savedPrice));
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +45,7 @@ export function CustomEndpointDialog({
 
   function show() {
     setDraft(existing ?? EMPTY);
+    setPriceDraft(draftFromEntry(savedPrice));
     setKey("");
     setError(null);
     setOpen(true);
@@ -61,12 +68,25 @@ export function CustomEndpointDialog({
       setError("Enter the API key for this endpoint.");
       return;
     }
+    // Blank boxes mean no price for the endpoint; boxes that were typed in must be a price.
+    const typed = isBlankDraft(priceDraft) ? null : parsePriceDraft(priceDraft);
+    if (typed && !typed.ok) {
+      setError(typed.error);
+      return;
+    }
+    const priceChanged = !sameDraft(priceDraft, draftFromEntry(savedPrice));
     setBusy(true);
     setError(null);
     try {
       const endpoints = settings.customEndpoints ?? [];
       const next = existing ? endpoints.map((e) => (e.id === id ? parsed.data : e)) : [...endpoints, parsed.data];
-      let result = await patchSettings(next);
+      // The price list is read again first, so a price set elsewhere for one of this endpoint's models is kept.
+      let modelPrices: ModelPrice[] | undefined;
+      if (priceChanged) {
+        const fresh = await request<SettingsResponse>("/settings");
+        modelPrices = withEnteredPrice(fresh.settings.modelPrices, customRef(id), null, typed?.ok ? typed.price : null);
+      }
+      let result = await patchSettings(next, modelPrices ? { modelPrices } : {});
       const slot = customKeyName(id);
       if (parsed.data.auth !== "none" && key.trim()) {
         result = await request<SettingsResponse>(`/providers/${slot}/credentials`, { method: "POST", body: JSON.stringify({ key: key.trim() }) });
@@ -75,7 +95,7 @@ export function CustomEndpointDialog({
       }
       onMetadata(result.settings);
       setOpen(false);
-      if (inline) { setDraft(EMPTY); setKey(""); }
+      if (inline) { setDraft(EMPTY); setPriceDraft(EMPTY_PRICE_DRAFT); setKey(""); }
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -171,6 +191,14 @@ export function CustomEndpointDialog({
           <small>Saved on this machine in the workspace's credentials.json file with owner-only permissions.</small>
         </label>
       )}
+      <div className="field">
+        <span className="field-label">Price for every model (optional)</span>
+        <PriceFields draft={priceDraft} onChange={setPriceDraft} disabled={busy} />
+        <small>
+          USD per million tokens. Without a price OmniWarrant cannot estimate what a pentest costs. {NO_PRICE_PROTECTION} A price set for one model
+          under Settings, Provider replaces this one for that model.
+        </small>
+      </div>
       <ErrorBanner message={error} />
       <div className="custom-endpoint-actions">
         {existing && (
