@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
 import { AUTHORIZER_REQUIRED } from "./pentest-consent";
+import { addressTableSchema } from "./pentest-addresses";
 
 /** What a card says once its time is up (a card that needs the consent dialog is valid for a short while). */
 export const EXPIRED_RESULT = "This card expired. Ask the Assistant again for a new one.";
@@ -107,6 +108,8 @@ export const chatConsentGivenSchema = z.object({
   excluded: z.array(z.string().max(300)).max(100).optional(),
   /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
   authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().min(1, AUTHORIZER_REQUIRED).max(200),
+  /** The table the dialog showed, when the person asked it to look the hosts up (src/shared/pentest-addresses.ts). */
+  addresses: addressTableSchema.optional(),
 }).strict();
 export type ChatConsentGiven = z.infer<typeof chatConsentGivenSchema>;
 
