@@ -461,14 +461,18 @@ describe("the sandbox and the engine", () => {
 describe("providers and updates", () => {
   test("a connected provider is named by its label, never by a key, and pentests need one of the providers that can run them", async () => {
     const providers = [
-      { id: "anthropic" as const, ready: true, detail: "ANTHROPIC_API_KEY is configured in the environment." },
+      { id: "claude-code" as const, ready: true, detail: "Signed in to Claude Code." },
       { id: "openai" as const, ready: false, detail: "Connect an API key in OmniWarrant setup or set the provider environment variable." },
     ];
     const report = await diagnose(baseInput({ providers }), fakeDocker(RUNNING).docker, fakeHost());
-    expect(find(report.checks, "providers.connected")).toMatchObject({ status: "ok", detail: "Connected: Anthropic API." });
+    expect(find(report.checks, "providers.connected")).toMatchObject({ status: "ok", detail: "Connected: Claude Code." });
     expect(find(report.checks, "providers.pentest")).toMatchObject({ status: "warn", blocks: ["pentests"] });
+    expect(find(report.checks, "providers.pentest")!.detail).toContain("OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint");
     expect(report.scansReady).toBe(true);
     expect(report.pentestsReady).toBe(false);
+    // Anthropic's API runs pentests, with the others that do.
+    const claude = await diagnose(baseInput({ providers: [{ id: "anthropic" as const, ready: true, detail: "ANTHROPIC_API_KEY is configured in the environment." }] }), fakeDocker(RUNNING).docker, fakeHost());
+    expect(find(claude.checks, "providers.pentest")).toMatchObject({ status: "ok", detail: "Pentests can run on Anthropic API." });
     const custom = await diagnose(baseInput({ providers: [{ id: "custom:00000000-0000-4000-8000-000000000001", ready: true, detail: "Lab at https://llm.example.test/v1" }] }), fakeDocker(RUNNING).docker, fakeHost());
     expect(find(custom.checks, "providers.pentest")).toMatchObject({ status: "ok" });
   });
@@ -533,6 +537,13 @@ describe("where each setting comes from", () => {
     expect(row("model")).toMatchObject({ origin: "file" });
     expect(row("dashboard port")).toMatchObject({ value: "7070", origin: "command line" });
     expect(row("automatic update check")).toMatchObject({ value: "off", origin: "environment", variable: "OMNIWARRANT_NO_UPDATE_CHECK" });
+  });
+
+  test("counting the size of each part of a request shows as on until the settings file turns it off", async () => {
+    const row = async (input: DoctorInput) => (await diagnose(input, fakeDocker(RUNNING).docker, fakeHost())).settings.find(setting => setting.key === "pentest usage request sizes")!;
+    expect(await row(baseInput())).toMatchObject({ value: "on", origin: "default" });
+    expect(await row(baseInput({ saved: ["contextSizes"], settings: { ...baseInput().settings!, contextSizes: true } }))).toMatchObject({ value: "on", origin: "file" });
+    expect(await row(baseInput({ saved: ["contextSizes"], settings: { ...baseInput().settings!, contextSizes: false } }))).toMatchObject({ value: "off", origin: "file" });
   });
 
   test("when the settings cannot be read only the data folder is listed, and the report still finishes", async () => {
@@ -720,6 +731,16 @@ describe("an installation with saved settings and keys", () => {
     expect(row("dashboard port")).toMatchObject({ value: "7001", origin: "file" });
     expect(row("steps")).toMatchObject({ value: "20", origin: "default" });
     expect(row("system instructions")).toMatchObject({ value: "38 characters", origin: "file" });
+    // Nothing was saved about the sizes of a request's parts: they are counted, and the default says so.
+    expect(row("pentest usage request sizes")).toMatchObject({ value: "on", origin: "default" });
+  });
+
+  test("a saved switch for counting the size of each part of a request is read from the settings file and shown as off", async () => {
+    const { home, workspace } = await installation();
+    await writeFile(join(home, "settings.json"), JSON.stringify({ contextSizes: false }));
+    const report = await diagnoseInstall(workspace, { port: { occupant: async () => "free" }, docker: fakeDocker(RUNNING).docker, host: fakeHost() });
+    expect(report.settings.find(setting => setting.key === "pentest usage request sizes")).toMatchObject({ value: "off", origin: "file" });
+    expect(find(report.checks, "data.settings")).toMatchObject({ status: "ok" });
   });
 
   test("looking at the installation sends nothing: no request leaves, even for a copy with an update source and automatic checks on", async () => {

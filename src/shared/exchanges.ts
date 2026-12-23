@@ -10,6 +10,8 @@
  * cannot read without breaking the encryption: the finding says how many there were (`traffic_note`) and links none of them.
  */
 
+import { identityKindOf, type IdentityKind } from "./exchange-compare";
+
 export const EXCHANGE_ROLES = ["baseline", "proof", "control"] as const;
 export type ExchangeRole = (typeof EXCHANGE_ROLES)[number];
 
@@ -36,6 +38,9 @@ export interface PentestLinkedExchange {
   status: number;
   request_sha256: string;
   response_sha256: string;
+  /** Whose request it was, as the engine worked it out from the credentials it carried (absent from a report written before it did). */
+  identity?: string;
+  identity_kind?: IdentityKind;
 }
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
@@ -60,6 +65,7 @@ export function readLinkedTraffic(value: unknown): PentestLinkedExchange[] {
       method: text(entry.method, 16), url: text(entry.url), status: typeof entry.status === "number" && Number.isFinite(entry.status) ? entry.status : 0,
       request_sha256: SHA256.test(text(entry.request_sha256, 64)) ? text(entry.request_sha256, 64) : "",
       response_sha256: SHA256.test(text(entry.response_sha256, 64)) ? text(entry.response_sha256, 64) : "",
+      ...(text(entry.identity, 120) ? { identity: text(entry.identity, 120), identity_kind: identityKindOf(entry) } : {}),
     });
     if (links.length === MAX_LINKED) break;
   }
@@ -94,8 +100,11 @@ export interface PentestExchange {
   /** The size of the request's body and of the whole response, on the wire (the stored files may hold less). */
   requestBytes: number;
   responseBytes: number;
-  /** Whose request it was, as far as the request says: a test account's label, "Bearer", "Cookie", "Anonymous"... */
+  /** Whose request it was, from the credentials it carried: a test account's label, "Anonymous" (it carried none) or "Unknown" (one nobody owns). */
   identity: string;
+  identityKind: IdentityKind;
+  /** How the account was told: a credential the engagement holds, the session its login returned, or its password in the request. */
+  identityVia?: "credential" | "login" | "password";
   /** False when a file of the exchange is missing or is not the one that was hashed when it was written. */
   verified: boolean;
   /** The findings of the run that link this exchange, and as which role. */
@@ -201,9 +210,11 @@ export interface TrafficFilter {
   run: "all" | "attack" | "control";
   status: StatusClass | "all";
   method: string;
+  /** Whose request: an account, nobody (no credential) or somebody unknown (a credential no account owns). */
+  identity: IdentityKind | "all";
 }
 
-export const NO_FILTER: TrafficFilter = { query: "", role: "all", run: "all", status: "all", method: "all" };
+export const NO_FILTER: TrafficFilter = { query: "", role: "all", run: "all", status: "all", method: "all", identity: "all" };
 
 const haystack = (row: PentestExchange) => [row.url, row.method, String(row.status), row.identity, row.contentType, row.id, row.run,
   ...row.links.flatMap(link => [link.finding, link.role])].join("\n").toLowerCase();
@@ -214,6 +225,7 @@ export function filterExchanges<T extends PentestExchange>(rows: readonly T[], f
   return rows.filter(row => {
     if (filter.run !== "all" && row.run !== filter.run) return false;
     if (filter.method !== "all" && row.method !== filter.method) return false;
+    if (filter.identity !== "all" && row.identityKind !== filter.identity) return false;
     if (filter.status !== "all" && statusClass(row.status) !== filter.status) return false;
     if (filter.role === "unlinked" ? row.links.length > 0 : filter.role !== "all" && !row.links.some(link => link.role === filter.role)) return false;
     if (!words.length) return true;

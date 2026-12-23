@@ -47,6 +47,7 @@ import { errorMessage, request } from "../api";
 import { EmptyState, ErrorBanner, Loading, Severity, dateTime } from "./ui";
 import { CopyForAgent } from "./CopyForAgent";
 import { FindingMarkdown, CodeSnippet, ValidationReason } from "./FindingContent";
+import { IssuePills } from "./IssuePills";
 import { OccurrencePill, SweepSection } from "./SweepBlock";
 import { findingMarkdown } from "../agent-markdown";
 import "../pages/findings.css";
@@ -680,6 +681,7 @@ function FindingRow({
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
           <EvidenceLevelChip level={inboxEvidenceLevel(finding)} />
+          {isPentestFinding(finding) && <IssuePills finding={finding} />}
           {!isPentestFinding(finding) && finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </span>
       </span>
