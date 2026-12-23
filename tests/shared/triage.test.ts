@@ -5,6 +5,7 @@ import {
   type TriageEntry,
 } from "../../src/shared/triage";
 import { severities, statuses, triageSchema } from "../../src/harnesses/code-scanning/types";
+import { severityTraceOf } from "../../src/shared/severity";
 import { pentestTriagePatchSchema } from "../../src/shared/pentest";
 import { triagePatchSchema as contractsPatchSchema } from "../../src/shared/contracts";
 
@@ -104,6 +105,16 @@ describe("the owner's rating of a finding", () => {
     // A rating that is the model's own is no change, also when the model later rates the finding as the owner did.
     expect(ratedSeverity("high", "high")).toEqual({ severity: "high" });
     expect("originalSeverity" in ratedSeverity("high", "high")).toBe(false);
+  });
+
+  test("the trail of how the run rated a finding is still shown once the owner rated it otherwise", () => {
+    const trace = { declared: "high", validated: "high", final: "high" } as const;
+    // The record's severity is the owner's; the run's own rating, which the trail ends at, is beside it.
+    expect(severityTraceOf({ severity: "low", originalSeverity: "high", severity_trace: trace })).toEqual(trace);
+    expect(severityTraceOf({ severity: "high", severity_trace: trace })).toEqual(trace);
+    // A trail that ends at another rating than the run's is still dropped, as before.
+    expect(severityTraceOf({ severity: "low", severity_trace: trace })).toBeUndefined();
+    expect(severityTraceOf({ severity: "low", originalSeverity: "medium", severity_trace: trace })).toBeUndefined();
   });
 
   test("a bulk change does not take a severity: one rating for many findings is not a triage", () => {
