@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { CopyForAgent } from "./CopyForAgent";
 import Markdown from "react-markdown";
 import { lazyWithFallback } from "../stale-build";
@@ -40,16 +40,19 @@ export function CodeSnippet({ source, language, location, startLine, title }: {
 }
 
 /**
- * A request or response section: the heading and Copy on one row. Engines often describe the
+ * A request or response section: the heading (with a badge beside it when there is one) and Copy on one row. Engines often describe the
  * exchange in a sentence rather than quoting it, so a sentence reads as prose (its JSON as inline
  * code) and only a raw HTTP message gets the code view.
  */
-export function Evidence({ heading, source }: { heading: string; source: unknown }) {
+export function Evidence({ heading, source, badge }: { heading: string; source: unknown; badge?: ReactNode }) {
   const text = (typeof source === "string" ? source : asText(source)).replace(/\n$/, "");
   const raw = looksLikeHttp(text);
   return <section className="fd-section fd-evidence">
     <div className="fd-evidence-head">
-      <h3>{heading}</h3>
+      <div className="fd-evidence-title">
+        <h3>{heading}</h3>
+        {badge}
+      </div>
       <CopyForAgent markdown={() => text} label="Copy" />
     </div>
     {raw

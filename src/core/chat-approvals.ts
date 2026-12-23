@@ -4,10 +4,11 @@ import { z } from "zod";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
+import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
 import { customRef, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
 import {
-  asProvider, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside,
+  NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
 } from "./chat-tools";
 
@@ -321,11 +322,12 @@ async function performScan(actions: ChatActions, payload: Record<string, unknown
 
 const triagePayloadSchema = z.object({
   key: z.string().min(1),
-  patch: z.object({ status: z.enum(["open", "resolved", "dismissed"]), note: z.string() }).partial().strict(),
-  before: z.object({ status: z.string(), note: z.string() }).strict(),
+  patch: z.object({ status: z.enum(triageStatuses), note: z.string(), reason: z.string(), disclosure: z.enum(disclosureStates), severity: z.enum(severityLevels) }).partial().strict(),
+  before: z.object({ status: z.string(), note: z.string(), reason: z.string().optional(), disclosure: z.string().optional(), severity: z.string().optional() }).strict(),
 }).strict();
 
-interface FindingState { title: string; severity: string; where: string; project: string; status: string; note: string }
+/** `severity` is the one the finding has now (the owner's, if they set one); `modelSeverity` is what the model rated it. */
+interface FindingState { title: string; severity: string; modelSeverity: string; where: string; project: string; status: string; note: string; reason: string; disclosure: string }
 
 /** One finding, code or pentest, as it is now. A chat limited to a project only sees that project's code findings. */
 async function findingState(actions: ChatActions, key: string, scope?: ChatScope): Promise<FindingState> {
@@ -334,45 +336,70 @@ async function findingState(actions: ChatActions, key: string, scope?: ChatScope
     if (scope) throw pentestsOutside(scope);
     const found = (await actions.pentests.runFindings(parts[0]!, parts[1]!)).find(item => item.key === key);
     if (!found) throw new Error(`Pentest finding ${key} not found.`);
-    return { title: found.title, severity: found.severity, where: found.endpoint, project: found.engagementName, status: found.status, note: found.note };
+    return { title: found.title, severity: found.severity, modelSeverity: found.originalSeverity ?? found.severity, where: found.endpoint, project: found.engagementName, status: found.status, note: found.note, reason: found.reason ?? "", disclosure: found.disclosure ?? "none" };
   }
   if (parts.length !== 2) throw new Error("A finding key looks like <scanId>:<findingId> or <pentestId>:<runId>:<findingId>.");
   const found = await actions.getFinding(parts[0]!, parts[1]!);
   if (!inScope(scope, found.root)) throw outsideScope(scope!);
-  return { title: found.title, severity: found.severity, where: `${found.file}:${found.line}`, project: found.project, status: found.status, note: found.note };
+  return { title: found.title, severity: found.severity, modelSeverity: found.originalSeverity ?? found.severity, where: `${found.file}:${found.line}`, project: found.project, status: found.status, note: found.note, reason: found.reason ?? "", disclosure: found.disclosure ?? "none" };
 }
 
 async function prepareTriage(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
-  const asked: TriagePatch = { ...(a.status !== "unchanged" ? { status: a.status as TriagePatch["status"] } : {}), ...(a.set_note ? { note: String(a.note) } : {}) };
-  if (asked.status === undefined && asked.note === undefined) throw new Error("Nothing to change: set a status or set_note.");
+  const asked: TriagePatch = triageChange(a);
+  if (!changesAnything(asked)) throw new Error(NOTHING_ASKED);
   const key = String(a.key);
   const finding = await findingState(actions, key, scope);
   // Only what differs is on the card.
-  const patch: TriagePatch = { ...(asked.status !== undefined && asked.status !== finding.status ? { status: asked.status } : {}), ...(asked.note !== undefined && asked.note !== finding.note ? { note: asked.note } : {}) };
-  if (patch.status === undefined && patch.note === undefined) throw new Error(`Nothing to change: ${oneLine(finding.title, 100)} already has that status and note.`);
+  const status = asked.status !== undefined && asked.status !== finding.status ? asked.status : undefined;
+  // A reason goes with the decision it explains: with a new status, or alone when it says something else than the one saved. An open finding has no decision to explain.
+  const reason = (status ?? finding.status) !== "open" && asked.reason !== undefined && (status !== undefined || asked.reason.trim() !== finding.reason) ? asked.reason.trim() : undefined;
+  if (status === "risk_accepted" && !reason) throw new Error(`${REASON_REQUIRED} Give it in reason.`);
+  const patch: TriagePatch = {
+    ...(status !== undefined ? { status } : {}), ...(reason !== undefined ? { reason } : {}),
+    ...(asked.severity !== undefined && asked.severity !== finding.severity ? { severity: asked.severity } : {}),
+    ...(asked.disclosure !== undefined && asked.disclosure !== finding.disclosure ? { disclosure: asked.disclosure } : {}),
+    ...(asked.note !== undefined && asked.note !== finding.note ? { note: asked.note } : {}),
+  };
+  if (!changesAnything(patch)) throw new Error(`Nothing to change: ${oneLine(finding.title, 100)} already has that status, reason, severity, disclosure state and note.`);
   const title = oneLine(finding.title, 100);
-  const summary = patch.status !== undefined ? `Mark “${title}” as ${patch.status}${patch.note !== undefined ? " and change its note" : ""}` : `Change the note on “${title}”`;
+  const summary = patch.status !== undefined ? `Mark “${title}” as ${statusWords(patch.status)}${patch.note !== undefined ? " and change its note" : ""}`
+    : patch.severity !== undefined ? `Change the severity of “${title}” to ${patch.severity}`
+    : patch.disclosure !== undefined ? `Set the disclosure of “${title}” to ${disclosureLabel(patch.disclosure).toLowerCase()}`
+    : patch.reason !== undefined ? `Change the reason on “${title}”` : `Change the note on “${title}”`;
   return {
     tool: "update_finding", title: summary,
     detail: [
       `Finding: ${title} (${finding.severity})`,
       `Where: ${oneLine(finding.where, 200)} · ${oneLine(finding.project, 100)}`,
-      ...(patch.status !== undefined ? [`Status: ${finding.status} → ${patch.status}`] : []),
+      ...(patch.status !== undefined ? [`Status: ${statusWords(finding.status)} → ${statusWords(patch.status)}`] : []),
+      ...(patch.reason !== undefined ? [`Reason, before: ${shown(finding.reason, CUSTOM_BEFORE_MAX)}`, `Reason, after: ${shown(patch.reason)}`] : []),
+      // The model's rating stays on the finding either way; the line says what it was, and when this brings the finding back to it.
+      ...(patch.severity !== undefined ? [`Severity: ${finding.severity} → ${patch.severity} (${patch.severity === finding.modelSeverity ? "the model's rating" : `the model rated it ${finding.modelSeverity}`})`] : []),
+      ...(patch.disclosure !== undefined ? [`Disclosure: ${disclosureLabel(finding.disclosure).toLowerCase()} → ${disclosureLabel(patch.disclosure).toLowerCase()}`] : []),
       ...(patch.note !== undefined ? [`Note, before: ${shown(finding.note, CUSTOM_BEFORE_MAX)}`, `Note, after: ${shown(patch.note)}`] : []),
     ],
-    payload: { key, patch, before: { status: finding.status, note: finding.note } },
+    payload: { key, patch, before: { status: finding.status, note: finding.note, reason: finding.reason, disclosure: finding.disclosure, severity: finding.severity } },
   };
 }
 
 async function performTriage(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
   const { key, patch, before } = triagePayloadSchema.parse(payload);
   const finding = await findingState(actions, key);
-  // The card approves a change from the status and note it showed.
-  if ((patch.status !== undefined && finding.status !== before.status) || (patch.note !== undefined && finding.note !== before.note)) throw changedSinceShown(`“${oneLine(finding.title, 100)}”`);
+  // The card approves a change from the status, note, reason, disclosure state and severity it showed; a card from before the last three existed names none of them.
+  const moved = (patch.status !== undefined && finding.status !== before.status) || (patch.note !== undefined && finding.note !== before.note)
+    || (patch.reason !== undefined && before.reason !== undefined && finding.reason !== before.reason)
+    || (patch.disclosure !== undefined && before.disclosure !== undefined && finding.disclosure !== before.disclosure)
+    || (patch.severity !== undefined && before.severity !== undefined && finding.severity !== before.severity);
+  if (moved) throw changedSinceShown(`“${oneLine(finding.title, 100)}”`);
   const parts = key.split(":");
   if (parts.length === 3) await actions.pentests.updateFinding(key, patch);
   else await actions.updateFinding(parts[0]!, parts[1]!, patch);
-  return { result: `${patch.status !== undefined ? `Marked “${oneLine(finding.title, 100)}” as ${patch.status}` : `Changed the note on “${oneLine(finding.title, 100)}”`}.`, link: findingLink(key) };
+  const title = oneLine(finding.title, 100);
+  const done = patch.status !== undefined ? `Marked “${title}” as ${statusWords(patch.status)}`
+    : patch.severity !== undefined ? `Changed the severity of “${title}” to ${patch.severity}`
+    : patch.disclosure !== undefined ? `Set the disclosure of “${title}” to ${disclosureLabel(patch.disclosure).toLowerCase()}`
+    : patch.reason !== undefined ? `Changed the reason on “${title}”` : `Changed the note on “${title}”`;
+  return { result: `${done}.`, link: findingLink(key) };
 }
 
 /* ── Docker ─────────────────────────────────────────────────────────────── */

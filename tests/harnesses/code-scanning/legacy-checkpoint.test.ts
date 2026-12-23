@@ -60,12 +60,13 @@ test("a checkpoint saved before gates, citations and the catalogue loads, resume
       names.push(o.name); prompts[o.name] = o.prompt;
       if (o.name === "Judgment") return o.schema.parse({ verdict: "validated", severity: "critical", reason: "Read it again: still no owner check.", gates: pass, citations: [] });
       if (o.name === "Proof of concept") return o.schema.parse({ possible: false, reason: "Fixture", language: "bash", prerequisites: "", script: "", expected: "" });
+      if (o.name === "Sweep search") return o.schema.parse({ pattern: "Fixture", queries: ["no other place has this text"] });
       throw new Error(`Unexpected request: ${o.name}`);
     } };
     await scan({ report: loaded!, store, client, steps: 4, workers: 4, signal: AbortSignal.timeout(10000), onChange() {} });
 
-    // Only the judge, and the proof of concept that follows a confirmation, ran: nothing already done was done again.
-    expect(names).toEqual(["Judgment", "Proof of concept"]);
+    // Only the judge, and what follows a confirmation (the proof of concept and the sweep), ran: nothing already done was done again.
+    expect(names).toEqual(["Judgment", "Proof of concept", "Sweep search"]);
     expect(loaded!.state).toBe("complete");
     // The judge was told, truthfully, that this scan has no catalogue.
     expect(prompts.Judgment).toContain("no catalogue was recorded for this scan");
