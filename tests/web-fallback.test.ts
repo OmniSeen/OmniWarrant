@@ -113,9 +113,11 @@ describe("the health badge of a provider", () => {
   });
 
   test("only a provider that can run a pentest has any, and only after a run left some", () => {
-    const map = { openai: health(), anthropic: health({ state: "tripped" }) };
+    // Anthropic's API runs pentests since Claude is spoken natively; the command lines (Codex, Claude Code) run none.
+    const map = { openai: health(), anthropic: health({ state: "tripped" }), codex: health({ state: "tripped" }) };
     expect(healthOf(map, "openai")?.state).toBe("healthy");
-    expect(healthOf(map, "anthropic")).toBeUndefined();
+    expect(healthOf(map, "anthropic")?.state).toBe("tripped");
+    expect(healthOf(map, "codex")).toBeUndefined();
     expect(healthOf(map, "morph")).toBeUndefined();
     expect(healthOf(undefined, "openai")).toBeUndefined();
   });
