@@ -98,6 +98,8 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
     triage.json                  status and notes for its findings
     runs/<run id>.json           a run's state and recorded setup
     runs/<run id>/               the engine's report, events, transcript and proxy log, as written, owner-only (the transcript and proxy log sealed when encryption is on)
+    runs/<run id>.authorization/ the run's authorization record, owner-only: manifest.json, journal.jsonl (lines chained by SHA-256), manifest.sig.json when signing is on, and report-bundle.zip once the run has ended (see The authorization record below)
+  signing.json                   only once signing has been turned on or off: its marker, never the key
   backups/                       the archives of `omniwarrant backup`, owner-only (see Backups below)
   dashboard-<port>.json          the background dashboard's state
   dashboard-<port>.log
@@ -105,6 +107,18 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
 ```
 
 Files are written atomically, in owner-only folders where the platform supports it (`src/core/files.ts`). Storage refuses symbolic links.
+
+### The authorization record
+
+Each pentest run keeps a record of who authorized what and when, that can be checked afterwards (`src/harnesses/pentest/authorization-record.ts` writes it, `src/core/authorization-record.ts` checks it, `src/shared/authorization-record.ts` holds its shapes and its words). It lives in `<run folder>.authorization/`, beside the run's own folder and never in it, because the engine creates that one itself and copies its files into it when it ends.
+
+- **The manifest** says who authorized the test, its reference, the targets, scope, exclusions and rules, the engagement id, the time and the author of each consent, the words of the consent dialog and their SHA-256, and the versions. It never holds a secret: test accounts and header values are only counted.
+- **The journal** has a line for each start, resume and end, and for each report bundle made. Each line holds the SHA-256 of the one before it, beginning from a hash that names the run, and the manifest names the last line. A line cannot be changed, removed, moved or copied from another run without breaking the chain from there on, and the check says at which line. A journal that does not hold together when the record is written to again is marked as such in the chain and never reads as clean afterwards.
+- **The files.** When a run ends, the manifest holds the SHA-256 and size of every file the engine left. A raw trace that is sealed on disk (see Secrets at rest) is fingerprinted as the text it holds, so that turning encryption on or off does not read as a change; with its key gone it is "not checked", never "altered".
+- **The report bundle** (`report-bundle.zip`) is the copy to hand to someone: the report as the dashboard shows it, with credentials masked, the manifest, the journal and the signature. The originals, with their cookies and tokens, stay in the run's folder and are only fingerprinted. `omniwarrant verify <archive>` checks it offline (`src/core/record-bundle.ts`, `src/core/record-zip.ts`): the archive is read in memory within limits on its size, its member count, one member and the total unpacked, and a name that climbs out of a folder, a repeated name, an encrypted member or a size that is not true is refused.
+- **The signature** is off until `omniwarrant signing enable` (`src/core/record-signing.ts`). It is an Ed25519 signature of the manifest's exact bytes, made with a key of this installation: a file in the configuration folder, outside the data folder, owner-only, never overwritten, and not the release key. A run started while the key is missing is not held up and says in its manifest that signing could not be done.
+- **What it is.** Tamper-evident, not tamper-proof: a change is detectable, and without a signature anyone who can rewrite every file can make them agree again. It does not prove that the test happened as described, that a capture is authentic, that a finding is right or that nothing was left out. It never touches the network.
+- **Tests.** `tests/authorization-record.test.ts` (the chain, the checks, every kind of change, the signature), `tests/record-zip.test.ts` (the archive and its limits), `tests/verify-cli.test.ts` (the commands and their exit statuses), `tests/harnesses/pentest/authorization-record-run.test.ts` (a run through a fake engine), `tests/run-authorization-view.test.ts` (the words of the card).
 
 ### Backups
 

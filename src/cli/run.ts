@@ -17,21 +17,30 @@ import { Updater } from "../core/updates";
 import { runDoctor, type DoctorDependencies } from "./doctor";
 import { runBackup, runRestore, type BackupDependencies } from "./backup";
 import { runSecrets } from "./secrets";
+import { runSigning } from "./signing";
+import { VerifyUsageError, runVerify } from "./verify";
 
 /** What a test can replace in a command: Docker and the machine `doctor` looks at. */
 export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies }
 
 export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace, dependencies: CliDependencies = {}) {
-  const {values, positionals} = parseCli(args);
+  // `verify` ends with a status of its own: a mistake in how it was written is status 2, apart from a check that failed.
+  let parsed: ReturnType<typeof parseCli>;
+  try { parsed = parseCli(args); }
+  catch (error) { throw args[0] === "verify" ? new VerifyUsageError(error instanceof Error ? error.message : "Usage: omniwarrant verify <archive>") : error; }
+  const {values, positionals} = parsed;
   if (positionals[0] === "help") {
     if (positionals.length > 2) throw new Error("Usage: omniwarrant help [command]");
     return console.log(helpFor(positionals[1]));
   }
   if (values.help) return console.log(helpFor(positionals[0]));
   if (values.version) return console.log(version);
-  validateCli(positionals, values);
+  try { validateCli(positionals, values); }
+  catch (error) { throw commandName(positionals[0]) === "verify" && error instanceof Error ? new VerifyUsageError(error.message) : error; }
   const command = commandName(positionals[0]);
   if (command === "version") return console.log(version);
+  // Looking at an archive needs no data folder: nothing is read from, converted in or written to it.
+  if (command === "verify") return runVerify(positionals, values);
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
   // Before anything reads the data folder: bring it to this version, or refuse data from a newer one. Exempt are `update`
   // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads
@@ -139,6 +148,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   if (command === "backup") return runBackup(workspace, positionals, values, dependencies.backup);
   if (command === "restore") return runRestore(workspace, positionals, values, dependencies.backup);
   if (command === "secrets") return runSecrets(workspace, positionals, values);
+  if (command === "signing") return runSigning(workspace, positionals, values);
   if (command === "providers") {
     const providers = await providerStatuses(true, await readCredentials(workspace.home), (await workspace.getConfiguration()).customEndpoints ?? []);
     return values.json ? json(providers) : console.log(providers.map(provider => `${provider.id} ${provider.ready ? "ready" : "setup required"}\n  ${safe(provider.detail)}`).join("\n\n"));
