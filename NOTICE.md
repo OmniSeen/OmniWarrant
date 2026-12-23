@@ -197,6 +197,24 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The idea and its limits: compare two recorded exchanges without sending anything, say whether the requests are the same (method, address, headers other than credentials, body), whether the credentials are the same, different or not observed, whether the response bodies are equal once JSON is normalized (white space and key order ignored, a number kept as it was written), and which fields differ, by name and never by value; at most 20 names, a depth of 6, a sample of 16 array elements, names cut at 128 characters; no comparison of a body that is not whole; a 401 said to possibly mean an expired session; and no verdict. Rewritten in Python and TypeScript with this project's own structure: nothing is compared from the stored copy, which is masked and capped, but from keyed digests made from the capture before masking (the key is never stored), the fields come from a tree of digests that the manifest keeps, the credentials are fingerprints, and the two implementations run one hand-written table of cases. Added here: the sessions that logging in as an account returns are learned, an account is told from the credentials the engagement holds, and a comparison across two parts of a resumed run is refused. No Go code was copied. |
 
+### The exploration graph and the finding lineage (ARTEX)
+
+| | |
+|---|---|
+| Files here | `web/src/pages/pentests/ChainGraph.tsx`, `web/src/pages/pentests/run-chain.ts`, `web/src/pages/pentests/run-chain.css` |
+| Taken from | ARTEX, `web/src/components/exploration-graph.tsx` and `web/src/app/(main)/function/findings/detail/lineage.tsx`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | Ideas only, no code and no text: a canvas that draws a run's exploration (the assignments, the notes the workers kept, the findings) as cards joined by arrows, with a legend, a minimap, a search and a drawer that opens on the clicked node; the cards laid out in columns from the first node to the last; and a "lineage" view that keeps only what leads to one finding and what came out of it. Written again for OmniWarrant's own graph, with its own node kinds and relations, its own layout (columns by the longest path, a few sweeps to order each column), cards, search and drawer, and the words of its dashboard. Not taken: the folding of old nodes into a digest, and the drawer's copy of a node's raw data (here the drawer shows only fields chosen in code, so an assignment's instructions or a lease never reach the screen). |
+
+### The HAR export of a run (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/har.ts`, `src/shared/har.ts` |
+| Taken from | ARTEX, `docs/traffic-har.md` and `traffic/har.go` (`ExportHAR`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The ideas of the export, not its code: a HAR 1.2 document ordered by time, a value that was not measured written as -1 in place of an invented one (the size of the headers, the split of the time into send, wait and receive), the entry and size limits of one file, and the report of a cut in the `log` object itself (`_truncated`, `_truncatedReason`, `_totalMatched`, the names ARTEX gives them). Rewritten in TypeScript on another source: OmniWarrant builds the file from the `exchanges.jsonl` its own egress proxy writes, not from a database, and no Go code was copied. Not taken: the import, the filters, the response headers that count exchanges (OmniWarrant has its own, `X-OmniWarrant-HAR-*`). Added here: the credential headers replaced by `[redacted]` unless the person asks to keep what the proxy recorded of them, the traffic marker that stays in every request, the notes on a body that was cut or is still compressed, and the masking of every string with the pentest's own secrets. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
