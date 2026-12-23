@@ -27,6 +27,8 @@ const client: AgentClient = {async run(options) {
   options.onTool("read_file", {path: "app.ts", start: 1}); options.onUsage(10, 5); options.onFinish?.("completed");
   const value = options.name === "Recon" ? {overview: "Fixture", stack: ["TypeScript"], entryPoints: ["app.ts"], trustBoundaries: ["Tenant"], risks: []}
     : ["Validation", "Advocacy", "Judgment"].includes(options.name) ? {verdict: "validated", severity: "high", reason: "Read fixture source"}
+    // A confirmed finding is swept: nothing else in this one-file project has the text it searches for.
+    : options.name === "Sweep search" ? {pattern: "Fixture", queries: ["no other place has this text"]}
     : {findings: [candidate]};
   return options.schema.parse(withReviews(value, options.prompt));
 }};
@@ -208,8 +210,8 @@ test("a finished scan with failed review agents is partial and resumes only unfi
   expect(complete.state).toBe("complete");
   expect(complete.error).toBeUndefined();
   expect(complete.findings[0]!.validation).toBe("validated");
-  // The re-judged finding is confirmed, so its proof of concept is written too.
-  expect(calls.slice(previousCalls).sort()).toEqual(["Advocacy", "Judgment", "Proof of concept"]);
+  // The re-judged finding is confirmed, so its proof of concept is written and the code is swept for more of it.
+  expect(calls.slice(previousCalls).sort()).toEqual(["Advocacy", "Judgment", "Proof of concept", "Sweep search"]);
 });
 
 test("a scan with no successful source review remains failed", async () => {

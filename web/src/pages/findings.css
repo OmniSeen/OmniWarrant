@@ -689,6 +689,22 @@
 /* The three gates one reviewer decided, a pill each, and the code it cited. */
 .fd-gates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
 .fd-cites { margin-top: 8px; }
+/* The sweep: the places it settled, listed on the finding and on the scan's page, and the count that checks the scan. */
+.fd-sweep-origin { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
+.fd-sweep-summary { margin: 0 0 6px; font-size: 14px; color: var(--fg-2); }
+.fd-sweep-pattern { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+.fd-sweep-pattern code { margin-left: 6px; }
+.fd-occurrences, .sweep-list { margin: 0; padding: 0; list-style: none; }
+.fd-occurrence { padding: 10px 0; border-top: 1px solid var(--line); }
+.fd-occurrence-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.sweep-block .fd-occurrences { padding: 0 14px 6px; }
+.sweep-row { padding: 12px 14px 4px; border-top: 1px solid var(--line); }
+.sweep-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.sweep-row-head a, .sweep-row-head > span.truncate { flex: 1; min-width: 0; color: var(--fg); }
+.sweep-row > p.muted { margin: 4px 0 2px; font-size: 12px; }
+.sweep-block .scan-count { margin: 0 14px 12px; }
+.scan-count { align-items: center; justify-content: space-between; }
+.scan-count.is-open { border-color: var(--amber); }
 /* The validation reviews collapse into one accordion, shut by default. */
 .fd-validation > summary {
   display: flex;

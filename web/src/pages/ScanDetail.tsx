@@ -16,6 +16,7 @@ import { CopyForAgent } from "../components/CopyForAgent";
 import { openNewScan } from "./NewScanPage";
 import { findingsMarkdown } from "../agent-markdown";
 import { FindingsInbox } from "../components/FindingsInbox";
+import { CountCheck, SweepBlock } from "../components/SweepBlock";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
@@ -30,6 +31,7 @@ const STAGES: { key: string; label: string; roles: Task["role"][] }[] = [
   { key: "validation", label: "Validation", roles: ["advocate", "validator"] },
   { key: "judging", label: "Judging", roles: ["judge"] },
   { key: "proof", label: "Proof of concept", roles: ["proof"] },
+  { key: "sweep", label: "Sweep", roles: ["sweep"] },
 ];
 
 const SCAN_STATUS: Record<Report["state"], { label: string; tone: Tone }> = {
@@ -372,6 +374,7 @@ function Overview({ scan }: { scan: Report }) {
         </div>
       </section>
       <Progress scan={scan} />
+      <SweepBlock scan={scan} hrefFor={(key) => `${routeHash("scans", scan.id, key)}${currentQuery()}`} />
       <Activity scan={scan} />
     </div>
   );
@@ -533,6 +536,19 @@ export function ScanDetail({
             change or drop out before it finishes.
           </span>
         </div>
+      )}
+      {view === "findings" && (
+        <CountCheck
+          scan={scan}
+          action={
+            scan.findings.some((finding) => finding.sweep) ? (
+              <Button className="button" onClick={() => setView("overview")}>
+                Sweep details
+                <ChevronRight size={11} />
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {view === "overview" ? (
         <Overview scan={scan} />

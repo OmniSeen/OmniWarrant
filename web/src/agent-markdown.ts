@@ -3,6 +3,7 @@ import type { Finding, FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
 import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
+import { DISPOSITION_LABELS, occurrenceLocation } from "../../src/shared/sweep";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
 export function fenced(text: string, language = ""): string {
@@ -45,6 +46,12 @@ export function findingMarkdown(
   }
   if (finding.remediation)
     md += `\n### Recommended Fix\n\n${finding.remediation}\n`;
+  // The other places the sweep found with the same pattern: whoever fixes this one should look at them too.
+  if (finding.sweep?.status === "swept" && finding.sweep.occurrences.length) {
+    const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+    md += `\n### Same Pattern Elsewhere\n\nThe scan searched the code for other places with the same root cause (${oneLine(finding.sweep.pattern)}). Check each one when you fix this:\n\n`;
+    md += `${finding.sweep.occurrences.map(place => `- \`${occurrenceLocation(place)}\` · ${DISPOSITION_LABELS[place.disposition]}: ${oneLine(place.reason).slice(0, 240)}`).join("\n")}\n`;
+  }
   return md.trim();
 }
 
