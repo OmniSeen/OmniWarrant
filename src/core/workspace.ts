@@ -3,10 +3,13 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
 import { createClient, defaultModel, providerStatuses, requireProvider } from "../providers";
+import { endpointRequest } from "../providers/chat-completions";
+import { testConnection } from "../providers/connection-test";
 import { runCli } from "../providers/cli-process";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
-import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
+import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
+import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, type ProviderTestResult } from "../shared/provider-test";
 import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } from "../harnesses/code-scanning/scanner";
 
 /** A scan's spend limit when Settings has none. */
@@ -190,6 +193,30 @@ export class LocalWorkspace {
     this.modelCache.set(provider, {expires: Date.now() + 5 * 60_000, pending});
     pending.catch(() => { if (this.modelCache.get(provider)?.pending === pending) this.modelCache.delete(provider); });
     return pending;
+  }
+  /**
+   * Tests a provider the way a pentest would use it: a short real request with a stand-in bash tool, then the final report asked
+   * for as JSON (src/providers/connection-test.ts). Only providers that can run pentests can be tested. It sends made-up text only,
+   * through the outbound gate as "connection-test": it is on the record, and strict offline mode refuses it for any provider but the
+   * chosen one. Nothing is kept; the result is for the screen. A provider that is not set up throws a ProviderTestSetupError.
+   */
+  async testProvider(provider: ProviderRef, input: { model?: string; signal?: AbortSignal } = {}): Promise<ProviderTestResult> {
+    if (this.closing) throw new Error("The scanner is shutting down.");
+    if (!canTestProvider(provider)) throw new ProviderTestSetupError(NOT_TESTABLE);
+    const settings = await this.getConfiguration();
+    const label = providerLabel(provider, settings.customEndpoints ?? []);
+    const endpoint = this.endpointForRef(provider, settings);
+    if (isCustomRef(provider) && !endpoint) throw new ProviderTestSetupError("Set up the custom endpoint in Settings.");
+    const key = this.keyForRef(provider, effectiveCredentials(await readCredentials(this.home))) ?? "";
+    if (!key && endpoint?.auth !== "none") throw new ProviderTestSetupError(`Add the API key for ${label} in Settings.`);
+    const model = input.model ?? await this.modelFor(provider, settings);
+    this.requireModel(provider, model, settings);
+    const gate = this.outbound.fetch("connection-test");
+    // The engine speaks the Responses API to OpenAI and Chat Completions to Morph; a custom endpoint says which it takes.
+    const target = endpoint ? {provider, label, api: endpoint.api, baseUrl: endpoint.baseUrl, model, key, listsWindow: true}
+      : provider === "morph" ? {provider, label, api: "chat_completions" as const, baseUrl: MORPH_BASE_URL, model, key, listsWindow: true}
+      : {provider, label, api: "responses" as const, baseUrl: OPENAI_BASE_URL, model, key};
+    return testConnection(target, {send: endpoint ? endpointRequest(endpoint, gate) : gate, ...(input.signal ? {signal: input.signal} : {})});
   }
   /**
    * The model pentests run on: the default provider when it can run them (OpenAI,
