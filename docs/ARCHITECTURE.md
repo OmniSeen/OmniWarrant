@@ -103,6 +103,7 @@ A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/sc
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
     triage.json                  status and notes for its findings
+  skills/<name>/SKILL.md         your own skills for the pentest tester (optional: you make this folder)
   pentests/<engagement id>/
     engagement.json              the engagement, with test accounts (passwords and header values sealed when encryption is on)
     triage.json                  status and notes for its findings
