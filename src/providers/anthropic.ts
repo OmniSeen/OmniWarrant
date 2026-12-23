@@ -6,10 +6,9 @@ import { agentFraming } from "../harnesses/code-scanning/openai";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
 import { toolResultText } from "./data-frame";
 import { isOutboundRefusal } from "../shared/outbound";
+import { cachedSystem, cachedTools, messageBreakpoints, withBreakpoints, type Block, type Message } from "./anthropic-cache";
 
 type Request = (url: string, init: RequestInit) => Promise<Response>;
-type Block = { type: string; [key: string]: unknown };
-type Message = { role: "user" | "assistant"; content: string | Block[] };
 const responseSchema = z.object({
   content: z.array(z.object({ type: z.string() }).passthrough()),
   stop_reason: z.string().nullable(),
@@ -112,23 +111,32 @@ export class AnthropicClient implements AgentClient {
     const custom = options.system ? agentFraming(options.steps, allowTools, !!options.textResult) : undefined;
     const messages: Message[] = [{ role: "user", content: custom ? `${options.prompt}\n\n${custom.intro}` : `${options.prompt}\n\n${allowTools ? `Coordinator budget: at most ${options.steps} tool rounds.` : "No source tools are available for this pass; use only the supplied snapshot evidence."} Focus on your assigned role and source objectives. Return the requested JSON as soon as the review is finished. If evidence is missing, explicitly mark it unreviewed or uncertain rather than claiming completion.` }];
     const schema = anthropicOutputSchema(z.toJSONSchema(options.schema));
+    // The same instructions and tools on every round of the run, each ending a cached prefix (see anthropic-cache.ts).
+    const system = cachedSystem(options.system ?? systemPrompt);
+    const tools = allowTools ? cachedTools(toolSet.definitions.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters, strict: true }))) : undefined;
+    // The message the last request ended its cached prefix on.
+    let written: number | undefined;
     for (let step = 0; step <= options.steps; step++) {
       options.signal.throwIfAborted();
       if (step > 0 && (step === Math.floor(options.steps * 0.75) || step === options.steps - 1)) {
         messages.push({ role: "user", content: custom ? custom.checkpoint(options.steps - step) : `Coordinator checkpoint: ${options.steps - step} tool round(s) remain. Complete decisive evidence checks, then return the requested JSON. Identify unresolved source objectives explicitly; do not expand scope.` });
       }
       options.onEvent(`${options.name} · ${step === options.steps ? "completing" : `step ${step + 1}`}`);
+      const end = messages.length - 1;
+      const marks = messageBreakpoints({ step, steps: options.steps, allowTools, length: messages.length, written });
       const response = await this.post({
-        model: this.model, system: options.system ?? systemPrompt, messages, max_tokens: 10000,
-        ...(allowTools ? {
-          tools: toolSet.definitions.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters, strict: true })),
+        model: this.model, system, messages: withBreakpoints(messages, marks), max_tokens: 10000,
+        ...(tools ? {
+          tools,
           tool_choice: step === options.steps ? { type: "none" } : { type: "auto", disable_parallel_tool_use: true },
         } : {}),
         ...(options.textResult
           ? (this.reasoning ? { output_config: { effort: this.reasoning } } : {})
           : { output_config: { format: { type: "json_schema", schema }, ...(this.reasoning ? { effort: this.reasoning } : {}) } }),
       }, options);
+      written = marks.includes(end) ? end : undefined;
       options.signal.throwIfAborted();
+      // Input is counted whole (what the provider read from its cache and wrote to it count as input too); the cache reads are also passed on by themselves.
       const usage = response.usage;
       options.onUsage(usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), usage.output_tokens, usage.cache_read_input_tokens ?? 0);
       if (response.stop_reason === "refusal" || response.stop_details?.type === "refusal") throw new Error("The model declined this pass; no complete scan was produced.");

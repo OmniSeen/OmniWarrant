@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { AnthropicClient, anthropicOutputSchema } from "../../src/providers/anthropic";
+import { MAX_BREAKPOINTS } from "../../src/providers/anthropic-cache";
 import type { AgentOptions } from "../../src/harnesses/code-scanning/openai";
 import { scanTools } from "../../src/harnesses/code-scanning/tools";
 
@@ -53,7 +54,8 @@ describe("Anthropic Messages adapter", () => {
     expect(requests[0]!.body.tools.every((tool: { strict: boolean }) => tool.strict)).toBe(true);
     expect(requests[0]!.body.tool_choice).toEqual({ type: "auto", disable_parallel_tool_use: true });
     expect(requests[1]!.body.messages[1]).toEqual({ role: "assistant", content: firstContent });
-    expect(requests[1]!.body.messages[2].content).toEqual([{ type: "tool_result", tool_use_id: "tool-1", content: JSON.stringify("fixture source") }]);
+    // The newest block of the conversation ends the cached prefix the next round reads; the result itself is untouched.
+    expect(requests[1]!.body.messages[2].content).toEqual([{ type: "tool_result", tool_use_id: "tool-1", content: JSON.stringify("fixture source"), cache_control: { type: "ephemeral" } }]);
     expect(toolCalls).toEqual([{ name: "read_file", args: { path: "app.ts", start: 1 } }]);
     expect(usage).toEqual([[15, 5, 3], [15, 5, 3]]);
     expect(gates).toBe(2);
@@ -166,4 +168,171 @@ test("Anthropic validates source arguments and stops batched tools when cancelle
   ], "tool_use"));
   await expect(client.run(options({signal: abort.signal, onTool() {executions++; abort.abort(new Error("stop tools")); return "source";}}))).rejects.toThrow("stop tools");
   expect(executions).toBe(1);
+});
+
+/*
+ * Prompt caching. A scan agent sends the same instructions, tools and conversation on every round of its loop, so
+ * a Claude scan marks them for the provider's cache (src/providers/anthropic-cache.ts). The marks only pay while the
+ * prefix before them stays identical from one round to the next: these tests run whole loops against a stand-in for
+ * the provider's cache that follows its documented rules, and fail when a round would not read what the one before it sent.
+ */
+describe("Anthropic prompt caching", () => {
+  type Wire = {
+    tools?: Record<string, any>[]; system?: string | Record<string, any>[]; tool_choice?: unknown; output_config?: unknown;
+    messages: { role: string; content: string | Record<string, any>[] }[];
+  };
+  type Part = "tools" | "system" | "messages";
+  interface Served { total: number; read: number; written: number }
+  const AUTO = { type: "auto", disable_parallel_tool_use: true };
+  const MARK = { type: "ephemeral" };
+
+  /** A request block by block, in the order the provider hashes it: tools, system, then messages (which also depend on the tool choice). */
+  function blocksOf(body: Wire) {
+    const list: { key: string; marked: boolean; part: Part }[] = [];
+    const add = (part: Part, scope: unknown, block: Record<string, any>) => {
+      const { cache_control, ...content } = block;
+      list.push({ key: JSON.stringify([part, scope, content]), marked: cache_control !== undefined, part });
+    };
+    for (const tool of body.tools ?? []) add("tools", null, tool);
+    for (const block of typeof body.system === "string" ? [{ type: "text", text: body.system }] : body.system ?? []) add("system", null, block);
+    for (const message of body.messages) for (const block of typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content) add("messages", [body.tool_choice, message.role], block);
+    return list;
+  }
+  const keysOf = (body: Wire) => blocksOf(body).map(block => block.key);
+  const marksOf = (body: Wire) => blocksOf(body).flatMap((block, index) => block.marked ? [index] : []);
+  const sizeOf = (body: Wire, parts: Part[]) => blocksOf(body).filter(block => parts.includes(block.part)).reduce((sum, block) => sum + block.key.length, 0);
+
+  /**
+   * The provider's cache, as its documentation describes it. An entry is written only where a block carries a
+   * marker, and is the whole prefix up to that block. A request reads the longest entry that a marker finds at its
+   * own block or within the 19 blocks before it. Sizes are the length of what was sent.
+   */
+  class StandInCache {
+    private entries = new Set<string>();
+    serve(body: Wire): Served {
+      const list = blocksOf(body);
+      const prefix = (end: number) => list.slice(0, end + 1).map(block => block.key).join("\n");
+      const size = (end: number) => list.slice(0, end + 1).reduce((sum, block) => sum + block.key.length, 0);
+      const marks = marksOf(body);
+      expect(marks.length).toBeLessThanOrEqual(MAX_BREAKPOINTS);
+      let read = -1;
+      for (const mark of marks) for (let at = mark; at > mark - 20 && at >= 0; at--) if (this.entries.has(prefix(at))) { read = Math.max(read, at); break; }
+      for (const mark of marks) this.entries.add(prefix(mark));
+      const last = marks.at(-1) ?? -1;
+      return { total: size(list.length - 1), read: size(read), written: last > read ? size(last) - size(read) : 0 };
+    }
+  }
+
+  /** A run against the stand-in: the first `toolRounds` requests are answered with a tool call, the next with the result. */
+  async function converse(steps: number, toolRounds: number, patch: Partial<AgentOptions<Result>> = {}) {
+    const cache = new StandInCache();
+    const bodies: Wire[] = [], served: Served[] = [], usage: { input: number; cached: number }[] = [];
+    const client = new AnthropicClient("test", "test", async (_url, init) => {
+      const body = JSON.parse(String(init.body)) as Wire;
+      bodies.push(body);
+      const mine = cache.serve(body);
+      served.push(mine);
+      const calling = bodies.length <= toolRounds;
+      return Response.json({
+        content: calling ? [{ type: "tool_use", id: `tool-${bodies.length}`, name: "read_file", input: { path: "app.ts", start: bodies.length } }] : text,
+        stop_reason: calling ? "tool_use" : "end_turn",
+        usage: { input_tokens: mine.total - mine.read - mine.written, output_tokens: 5, cache_read_input_tokens: mine.read, cache_creation_input_tokens: mine.written },
+      });
+    });
+    await client.run(options({ steps, onTool: () => "source line ".repeat(40), onUsage: (input, _output, cached = 0) => { usage.push({ input, cached }); }, ...patch }));
+    return { cache, bodies, served, usage };
+  }
+
+  test("every round reads all that the round before it sent: the prefix never changes, only its end grows", async () => {
+    // A budget of six rounds, tools called on the first four requests and the answer on the fifth, which follows a checkpoint message.
+    const run = await converse(6, 4);
+    expect(run.bodies).toHaveLength(5);
+    for (let round = 1; round < run.bodies.length; round++) {
+      const before = keysOf(run.bodies[round - 1]!), now = keysOf(run.bodies[round]!);
+      expect(now.slice(0, before.length)).toEqual(before);
+      expect(now.length).toBeGreaterThan(before.length);
+      expect(run.served[round]!.read).toBe(run.served[round - 1]!.total);
+    }
+    expect(run.served[0]!.read).toBe(0);
+    // What the provider reports comes through as the scan's counts: all input, and what was read from the cache.
+    expect(run.usage).toEqual(run.served.map(({ total, read }) => ({ input: total, cached: read })));
+    // The instructions, the tools and the settings are the same bytes on every request of the run.
+    for (const body of run.bodies.slice(1)) for (const field of ["tools", "system", "tool_choice", "output_config"] as const) expect(body[field]).toEqual(run.bodies[0]![field]);
+    expect(run.bodies[0]!.tool_choice).toEqual(AUTO);
+  });
+
+  test("a request marks the last tool, the system prompt, where the last round ended and its own end, and nothing more", async () => {
+    const run = await converse(6, 4);
+    const ends = run.bodies.map(body => blocksOf(body).length - 1);
+    const tools = scanTools.length;
+    expect(run.bodies[0]!.tools!.map(tool => tool.cache_control)).toEqual([...scanTools.slice(1).map(() => undefined), MARK]);
+    expect(run.bodies[0]!.system).toEqual([expect.objectContaining({ type: "text", cache_control: MARK })]);
+    expect(marksOf(run.bodies[0]!)).toEqual([tools - 1, tools, ends[0]!]);
+    for (let round = 1; round < run.bodies.length; round++) expect(marksOf(run.bodies[round]!)).toEqual([tools - 1, tools, ends[round - 1]!, ends[round]!]);
+    // The marker is on the newest block of the conversation, whatever kind it is: the task prompt, a tool result, a checkpoint.
+    const last = (round: number) => run.bodies[round]!.messages.at(-1)!;
+    expect(last(0).content).toEqual([expect.objectContaining({ type: "text", cache_control: MARK })]);
+    expect(last(2).content).toEqual([expect.objectContaining({ type: "tool_result", cache_control: MARK })]);
+    expect(last(4).content).toEqual([expect.objectContaining({ type: "text", text: expect.stringContaining("checkpoint"), cache_control: MARK })]);
+    // The marks above are all there are, round after round: an earlier round leaves none behind in the history, and the
+    // model's own turns are sent back as it wrote them.
+    for (const body of run.bodies) for (const message of body.messages) if (message.role === "assistant") expect(JSON.stringify(message)).not.toContain("cache_control");
+  });
+
+  test("the round before the last only reads, and the last round, which takes the tools away, marks nothing in the conversation", async () => {
+    const run = await converse(2, 2);
+    expect(run.bodies.map(body => body.tool_choice)).toEqual([AUTO, AUTO, { type: "none" }]);
+    // Round 1 reads the task prompt that round 0 wrote and writes nothing: no round could read what it would write.
+    expect(run.served[1]).toMatchObject({ read: run.served[0]!.total, written: 0 });
+    expect(marksOf(run.bodies[1]!)).toHaveLength(3);
+    // The last round keeps the tools and the system prompt marked, so it still reads them, and starts the conversation over.
+    const final = run.bodies[2]!;
+    expect(marksOf(final)).toEqual([scanTools.length - 1, scanTools.length]);
+    const instructions = sizeOf(final, ["tools", "system"]);
+    expect(run.served[2]).toMatchObject({ read: instructions, written: 0 });
+    expect(run.served[2]!.total).toBeGreaterThan(instructions);
+  });
+
+  test("a run with one round of tools writes only its instructions and tools, which the next agent reads", async () => {
+    const first = await converse(1, 1);
+    expect(first.bodies).toHaveLength(2);
+    expect(marksOf(first.bodies[0]!)).toEqual([scanTools.length - 1, scanTools.length]);
+    expect(first.served[0]!.written).toBe(sizeOf(first.bodies[0]!, ["tools", "system"]));
+    expect(first.served[1]).toMatchObject({ read: sizeOf(first.bodies[1]!, ["tools", "system"]), written: 0 });
+    // A single request with no round at all (the comparison of duplicates) marks the same two blocks, so it reads what any other agent wrote.
+    const second = await converse(0, 0);
+    expect(second.bodies).toHaveLength(1);
+    expect(marksOf(second.bodies[0]!)).toEqual([scanTools.length - 1, scanTools.length]);
+  });
+
+  test("the instructions and tools an earlier agent wrote are read by the next one, whatever its own task", async () => {
+    const cache = new StandInCache();
+    const ran: Served[] = [];
+    for (const prompt of ["Review the access control of the orders module.", "Validate the finding about the upload handler."]) {
+      const client = new AnthropicClient("test", "test", async (_url, init) => { ran.push(cache.serve(JSON.parse(String(init.body)))); return response(); });
+      await client.run(options({ prompt, steps: 0 }));
+    }
+    expect(ran[0]!.read).toBe(0);
+    expect(ran[1]!.read).toBeGreaterThan(0);
+    expect(ran[1]!.read).toBe(ran[0]!.written);
+  });
+
+  test("a pass with no tools marks only its system prompt, and a custom system prompt is the one marked", async () => {
+    let body!: Wire;
+    const client = new AnthropicClient("test", "test", async (_url, init) => { body = JSON.parse(String(init.body)); return response(); });
+    await client.run(options({ steps: 0, allowTools: false, system: "You are the Assistant." }));
+    expect(body.tools).toBeUndefined();
+    expect(body.system).toEqual([{ type: "text", text: "You are the Assistant.", cache_control: MARK }]);
+    expect(marksOf(body)).toEqual([0]);
+  });
+
+  test("the stand-in cache is not generous: a prefix that changed is read from nowhere", async () => {
+    // Without this the checks above could pass against a cache that reads everything.
+    const run = await converse(6, 4);
+    const doctored = structuredClone(run.bodies[1]!);
+    (doctored.messages[0]!.content as Record<string, any>[])[0]!.text += " (written at 12:00:01)";
+    const served = run.cache.serve(doctored);
+    expect(served.read).toBe(sizeOf(doctored, ["tools", "system"]));
+    expect(served.written).toBeGreaterThan(0);
+  });
 });
