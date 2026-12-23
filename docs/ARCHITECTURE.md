@@ -108,7 +108,7 @@ Files are written atomically, in owner-only folders where the platform supports 
 
 ### Backups
 
-`omniwarrant backup`, `omniwarrant restore` and Settings > Data (`web/src/pages/DataTab.tsx`) save the data folder to one archive and put one back (`src/core/backup.ts`, `src/core/backup-archive.ts`). What goes in is chosen by name: saved provider keys, key files, account tokens and the test accounts and header values of pentests are never in an archive, and no option adds them. An archive is read back and checked when it is made. A restore reads and checks all of an archive before it changes anything, keeps a verified copy of what it replaces, swaps the data in all or nothing, and is refused while a scan or a pentest runs. `docs/BACKUP.md` has the whole of it.
+`omniwarrant backup`, `omniwarrant restore` and Settings > Data (`web/src/pages/DataTab.tsx`) save the data folder to one archive and put one back (`src/core/backup.ts`, `src/core/backup-archive.ts`). What goes in is chosen by name: saved provider keys, key files, account tokens and the test accounts and header values of pentests are never in an archive, and no option adds them. An archive is read back and checked when it is made. A restore reads and checks all of an archive before it changes anything, keeps a verified copy of what it replaces, swaps the data in all or nothing, and is refused while a scan or a pentest runs (in any dashboard of the folder, whichever port it uses). The other way round, no scan, pentest run or Assistant answer starts while a backup or a restore works, and a restore asks again right before it swaps. `docs/BACKUP.md` has the whole of it.
 
 ### Data versions
 

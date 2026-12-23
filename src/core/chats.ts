@@ -23,6 +23,8 @@ export interface ChatDependencies {
   client(provider: ChatAsk["provider"], model?: string): Promise<{ client: AgentClient; settings: Settings }>;
   /** Everything the dashboard can do, for the chat's tools. */
   actions: ChatActions;
+  /** Asked before an answer starts: it throws to refuse (a backup or a restore is working on the data folder). */
+  refuseStart?: () => Promise<void> | void;
 }
 
 const now = () => new Date().toISOString();
@@ -219,6 +221,7 @@ export class LocalChats {
     const entry = { controller, done: Promise.resolve() };
     this.running.set(chat.id, entry);
     try {
+      await this.deps.refuseStart?.();
       const root = ask.root === null ? null : await realpath(resolve(ask.root)).catch(() => { throw new Error("That project folder is invalid or no longer available."); });
       if (root && !(await this.deps.actions.listScans()).some(scan => scan.root === root)) throw new Error("A project must be scanned at least once before you can ask about it.");
       const { client, settings } = await this.deps.client(ask.provider, ask.model);
