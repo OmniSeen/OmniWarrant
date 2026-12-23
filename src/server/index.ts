@@ -16,6 +16,7 @@ import { dashboardApproval } from "../core/run-consent";
 import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
+import { bulkTriagePatchSchema, isPentestKey } from "../shared/triage";
 import { chatAskSchema } from "../shared/chat";
 import { dashboardFile } from "./static";
 import { standalone } from "./embedded";
@@ -37,6 +38,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 > & {
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
+  updateFindings?: LocalWorkspace["updateFindings"];
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] };
@@ -87,6 +89,9 @@ class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+/** A finding's key: `scan-id:finding-id` for a code scan, `pentest-id:run-id:finding-id` for a pentest. */
+const CODE_FINDING_KEY = /^[a-zA-Z0-9-]+:[a-zA-Z0-9-]+$/;
+const PENTEST_FINDING_KEY = /^[a-f0-9-]{36}:[a-f0-9-]{36}:[A-Za-z0-9_-]{1,40}$/;
 const resumeSchema = z.object({ steps: z.number().int().min(1).max(30).optional() }).strict();
 const credentialSchema = z.object({ key: z.string().trim().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/) }).strict();
 const emptyBodySchema = z.object({}).strict();
@@ -244,6 +249,14 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         }
         if (path === "/api/findings") {
           if (method === "GET") return json({ findings: await workspace.listFindings() });
+          // One change of status, reason or disclosure state for many findings, code and pentest alike: {keys, status?, reason?, disclosure?}.
+          if (method === "PATCH") {
+            if (!workspace.updateFindings) throw new HttpError(404, "Changing several findings at once is not available in this install.");
+            // Checked here so the person reads which field to fix (a risk accepted needs its reason).
+            const input = pentestInput(bulkTriagePatchSchema, await body(request));
+            for (const key of input.keys) if (!(isPentestKey(key) ? PENTEST_FINDING_KEY : CODE_FINDING_KEY).test(key)) throw new HttpError(400, "Invalid finding key.");
+            return json({ findings: await workspace.updateFindings(input) });
+          }
           throw new HttpError(405, "Method not allowed.");
         }
         if (path === "/api/editors") {
@@ -351,7 +364,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const findingMatch = path.match(/^\/api\/pentests\/findings\/([^/]+)$/);
           if (findingMatch) {
             const key = decodeURIComponent(findingMatch[1]!);
-            if (!/^[a-f0-9-]{36}:[a-f0-9-]{36}:[A-Za-z0-9_-]{1,40}$/.test(key)) throw new HttpError(400, "Invalid finding key.");
+            if (!PENTEST_FINDING_KEY.test(key)) throw new HttpError(400, "Invalid finding key.");
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }

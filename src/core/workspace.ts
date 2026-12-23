@@ -16,8 +16,10 @@ import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } fr
 /** A scan's spend limit when Settings has none. */
 const DEFAULT_SCAN_USD = 50;
 import { Store, projectStores } from "../harnesses/code-scanning/store";
-import { stateFor, type Report } from "../harnesses/code-scanning/types";
+import { triageState, type Report, type TriageMap } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
+import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
+import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
@@ -102,6 +104,8 @@ export class LocalWorkspace {
       home: this.home,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
+      // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
+      contextSizes: async () => (await this.getConfiguration()).contextSizes,
       outbound: this.outbound,
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
@@ -110,6 +114,7 @@ export class LocalWorkspace {
     this.chats = new LocalChats({
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model),
+      price: settings => this.chatPrice(settings),
       actions: {
         listScans: () => this.listScans(),
         getScan: id => this.getScan(id),
@@ -301,18 +306,25 @@ export class LocalWorkspace {
    * publishes (Morph), else OmniWarrant's built-in list by model name, else nothing. The signed-in command-line tools run on a
    * plan, so they have no price per token.
    */
-  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string): Promise<PriceView> {
+  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string, askProvider = true): Promise<PriceView> {
     if (provider === "codex" || provider === "claude-code") return {source: "unknown", warnings: []};
     const entered = findEnteredPrice(settings.modelPrices, provider, model);
     // Morph's list is read through the recorded gate (and cached), even when a price was entered: an entered price replaces it,
     // but the screen then says what it replaces. When the list cannot be read, the entered price still stands.
-    const published = provider === "morph" ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
+    const published = provider === "morph" && askProvider ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
     const builtin = await this.pentests.builtinPrice(model);
     return resolvePrice({entered, published: published && priceNumbers(published), builtin});
   }
   /** The price of a model for the dashboard: its figures, whether they were entered, published or built in, and the date. */
   async modelPrice(provider: ProviderRef, model: string): Promise<PriceView> {
     return this.priceViewFor(await this.getConfiguration(), provider, model);
+  }
+  /**
+   * The price behind the cost line of an Assistant answer: the one the person entered, else OmniWarrant's built-in list. It never
+   * asks a provider for its price list, so a chat adds no connection of its own; a model with neither has an unknown cost.
+   */
+  private chatPrice(settings: Settings): Promise<PriceView> {
+    return this.priceViewFor(settings, settings.provider, settings.model, false);
   }
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {
@@ -529,29 +541,65 @@ export class LocalWorkspace {
     for (const report of settled) if (!latest.has(report.root)) latest.set(report.root, report);
     const groups = await Promise.all([...latest.values()].map(async report => {
       const triage = await new Store(report.root, this.home).triage();
-      return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+      return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     }));
     return groups.flat();
   }
   async listScanFindings(scanId: string): Promise<FindingRecord[]> {
     const report = await this.getScan(scanId);
     const triage = await new Store(report.root, this.home).triage();
-    return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
   }
   async getFinding(scanId: string, findingId: string): Promise<FindingRecord> {
     const report = await this.getScan(scanId), finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
     const triage = await new Store(report.root, this.home).triage();
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async updateFinding(scanId: string, findingId: string, patch: TriagePatch): Promise<FindingRecord> {
     const valid = triagePatchSchema.parse(patch), report = await this.getScan(scanId);
     const finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
-    const triage = await new Store(report.root, this.home).update([findingId], valid);
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    const triage = await new Store(report.root, this.home).update([findingId], valid, { [findingId]: finding.severity });
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+  }
+  /**
+   * One change of status, reason or disclosure state for many findings, code scans and pentests alike (a key is `scan:finding`
+   * or `pentest:run:finding`). Every finding is looked up before anything is written, so a key that names nothing changes
+   * nothing; each project's triage and each pentest's triage is then written once. Returns the findings as they are now.
+   */
+  async updateFindings(request: BulkTriagePatch): Promise<(FindingRecord | PentestFindingRecord)[]> {
+    const { keys, ...change } = bulkTriagePatchSchema.parse(request);
+    const unique = [...new Set(keys)];
+    const code = unique.filter(key => !isPentestKey(key)), pentest = unique.filter(isPentestKey);
+    const commits = [await this.planFindingUpdates(code, change), await this.pentests.planFindingUpdates(pentest, change)];
+    const updated = new Map<string, FindingRecord | PentestFindingRecord>();
+    for (const commit of commits) for (const finding of await commit()) updated.set(finding.key, finding);
+    return unique.map(key => updated.get(key)!);
+  }
+  private async planFindingUpdates(keys: readonly string[], change: TriagePatch): Promise<() => Promise<FindingRecord[]>> {
+    const wanted = keys.map(key => {
+      const [scanId, findingId, ...rest] = key.split(":");
+      if (!scanId || !findingId || rest.length) throw new Error("Invalid finding key: use scan-id:finding-id.");
+      return { scanId, findingId };
+    });
+    const reports = new Map<string, Report>();
+    for (const scanId of new Set(wanted.map(item => item.scanId))) reports.set(scanId, await this.getScan(scanId));
+    const located = wanted.map(({ scanId, findingId }) => {
+      const report = reports.get(scanId)!;
+      const finding = report.findings.find(item => item.id === findingId) ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
+      if (!finding) throw new Error(`Finding ${findingId} not found.`);
+      return { report, finding };
+    });
+    return async () => {
+      const ids = new Map<string, string[]>();
+      for (const { report, finding } of located) ids.set(report.root, [...(ids.get(report.root) ?? []), finding.id]);
+      const triage = new Map<string, TriageMap>();
+      for (const [root, list] of ids) triage.set(root, await new Store(root, this.home).update(list, change));
+      return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    };
   }
   async startScan(input: StartScanInput): Promise<Report> {
     const valid = startScanSchema.parse(input);
