@@ -1,4 +1,5 @@
 import { providerLabel } from "../shared/providers";
+import { cacheReads } from "../shared/scan-cache";
 import type { FindingRecord, Report } from "../shared/contracts";
 import { occurrencePill, scanTally, sweepRows, sweepTotals, tallyLine, totalsLine } from "../shared/sweep";
 // Source and project names are untrusted terminal input.
@@ -14,10 +15,15 @@ const occurrences = (finding: Pick<FindingRecord, "validation" | "sweep">) => {
 };
 export function printFindings(findings: FindingRecord[]) {
   if (!findings.length) return console.log("No findings match.");
-  for (const finding of findings) console.log(`${safe(finding.key)}  ${finding.severity.toUpperCase()}  ${finding.status}  ${finding.validation}\n  ${safe(finding.title)}\n  ${safe(finding.root)}/${safe(finding.file)}:${finding.line}${occurrences(finding)}`);
+  for (const finding of findings) {
+    // The disclosure state shows only once someone set it; the reason, for a status that was given one.
+    const disclosure = finding.disclosure && finding.disclosure !== "none" ? `  disclosure: ${finding.disclosure}` : "";
+    console.log(`${safe(finding.key)}  ${finding.severity.toUpperCase()}  ${finding.status}${disclosure}  ${finding.validation}\n  ${safe(finding.title)}\n  ${safe(finding.root)}/${safe(finding.file)}:${finding.line}${occurrences(finding)}${finding.reason ? `\n  Reason: ${safe(finding.reason)}` : ""}`);
+  }
 }
 export function printScan(scan: Report) {
-  console.log(`${safe(scan.project)} · ${scan.state}\nScan: ${safe(scan.id)}\nPath: ${safe(scan.root)}\nProvider: ${providerLabel(scan.provider ?? "openai")}\nModel: ${safe(scan.model)}\nFiles: ${scan.inventory.files} · Findings: ${scan.findings.length}\nTokens: ${(scan.usage.input + scan.usage.output).toLocaleString("en-US")} · Estimated cost: ${scan.usage.costUsd === undefined ? "unknown" : scan.usage.costUsd > 0 && scan.usage.costUsd < 0.01 ? "<$0.01" : `$${scan.usage.costUsd.toFixed(2)}`}\n${safe(scan.phase)}`);
+  const cache = cacheReads(scan);
+  console.log(`${safe(scan.project)} · ${scan.state}\nScan: ${safe(scan.id)}\nPath: ${safe(scan.root)}\nProvider: ${providerLabel(scan.provider ?? "openai")}\nModel: ${safe(scan.model)}\nFiles: ${scan.inventory.files} · Findings: ${scan.findings.length}\nTokens: ${(scan.usage.input + scan.usage.output).toLocaleString("en-US")}${cache ? ` (${cache.tokens.toLocaleString("en-US")} read from cache)` : ""} · Estimated cost: ${scan.usage.costUsd === undefined ? "unknown" : scan.usage.costUsd > 0 && scan.usage.costUsd < 0.01 ? "<$0.01" : `$${scan.usage.costUsd.toFixed(2)}`}\n${safe(scan.phase)}`);
   if (scan.error) console.log(`Error: ${safe(scan.error)}`);
   for (const finding of scan.findings) console.log(`  ${finding.severity.toUpperCase()} [${finding.validation}] ${safe(finding.title)} (${safe(finding.file)}:${finding.line})${occurrences(finding)}`);
   // The count that checks the scan, and what its sweeps found: said only where there is something to count.
