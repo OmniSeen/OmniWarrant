@@ -270,8 +270,72 @@
 }
 .inbox-row-meta .severity,
 .inbox-row-meta .validation,
-.inbox-row-meta .fd-badge {
+.inbox-row-meta .fd-badge,
+.inbox-row-meta .status,
+.inbox-row-meta .row-disclosure {
   flex-shrink: 0;
+}
+/* The status of a triaged finding keeps the colours it has everywhere else; here it is as small as the rest of the row. */
+.inbox-row-meta .status {
+  font-size: 12px;
+  line-height: 18px;
+}
+/* Where a report of the finding stands, once it was set. */
+.row-disclosure {
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--chip);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--fg-2);
+}
+.row-accepted {
+  color: var(--amber);
+}
+
+/* Ticking findings for one change of status: a box before each row, "select all" over the list and a bar for what is ticked. */
+.inbox-select-all {
+  margin-left: 0;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.inbox-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chip);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg);
+}
+.inbox-bulk-actions {
+  display: flex;
+  gap: 6px;
+}
+.inbox-bulk .button {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.inbox-row-wrap {
+  position: relative;
+}
+.inbox-row-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: flex;
+}
+.inbox-row-wrap .inbox-row {
+  padding-left: 36px;
 }
 
 .inbox-footer {
@@ -439,6 +503,12 @@
 }
 .fd-badges { gap: 6px; }
 .fd-severity-note { margin: 8px 0 0; color: var(--fg-3); font-size: 13px; }
+.fd-trail {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none;
+  font-size: 13px; line-height: 18px;
+}
+.fd-trail-step { display: flex; align-items: center; gap: 8px; }
+.fd-trail-label { color: var(--fg-4); }
 .fd-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px;
   font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap;
@@ -482,6 +552,12 @@
 .fd-status .select-icon {
   display: flex;
   color: var(--fg-4);
+}
+/* Beside the severity menu: what the model rated the finding, while the owner's rating differs. */
+.fd-meta-note {
+  color: var(--fg-4);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .fd-found {
   margin-left: auto;
@@ -559,6 +635,12 @@
   align-items: center;
   gap: 12px;
   margin-top: 12px;
+}
+.fd-triage-reason {
+  margin-bottom: 22px;
+}
+.bulk-summary {
+  margin-top: 16px;
 }
 .fd-triage .helper {
   margin-top: 12px;
@@ -709,6 +791,22 @@
 /* The three gates one reviewer decided, a pill each, and the code it cited. */
 .fd-gates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
 .fd-cites { margin-top: 8px; }
+/* The sweep: the places it settled, listed on the finding and on the scan's page, and the count that checks the scan. */
+.fd-sweep-origin { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
+.fd-sweep-summary { margin: 0 0 6px; font-size: 14px; color: var(--fg-2); }
+.fd-sweep-pattern { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+.fd-sweep-pattern code { margin-left: 6px; }
+.fd-occurrences, .sweep-list { margin: 0; padding: 0; list-style: none; }
+.fd-occurrence { padding: 10px 0; border-top: 1px solid var(--line); }
+.fd-occurrence-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.sweep-block .fd-occurrences { padding: 0 14px 6px; }
+.sweep-row { padding: 12px 14px 4px; border-top: 1px solid var(--line); }
+.sweep-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.sweep-row-head a, .sweep-row-head > span.truncate { flex: 1; min-width: 0; color: var(--fg); }
+.sweep-row > p.muted { margin: 4px 0 2px; font-size: 12px; }
+.sweep-block .scan-count { margin: 0 14px 12px; }
+.scan-count { align-items: center; justify-content: space-between; }
+.scan-count.is-open { border-color: var(--amber); }
 /* The validation reviews collapse into one accordion, shut by default. */
 .fd-validation > summary {
   display: flex;

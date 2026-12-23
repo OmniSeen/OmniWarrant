@@ -4,6 +4,8 @@ import type { PentestFindingRecord } from "../../src/shared/pentest";
 import { citationSummary } from "../../src/shared/citations";
 import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
+import { DISPOSITION_LABELS, occurrenceLocation } from "../../src/shared/sweep";
+import { severityTrailText } from "../../src/shared/severity";
 import { proofChangeText, proofLevelLabel, proofLevelOf } from "../../src/shared/proof-level";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
@@ -47,6 +49,12 @@ export function findingMarkdown(
   }
   if (finding.remediation)
     md += `\n### Recommended Fix\n\n${finding.remediation}\n`;
+  // The other places the sweep found with the same pattern: whoever fixes this one should look at them too.
+  if (finding.sweep?.status === "swept" && finding.sweep.occurrences.length) {
+    const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+    md += `\n### Same Pattern Elsewhere\n\nThe scan searched the code for other places with the same root cause (${oneLine(finding.sweep.pattern)}). Check each one when you fix this:\n\n`;
+    md += `${finding.sweep.occurrences.map(place => `- \`${occurrenceLocation(place)}\` · ${DISPOSITION_LABELS[place.disposition]}: ${oneLine(place.reason).slice(0, 240)}`).join("\n")}\n`;
+  }
   return md.trim();
 }
 
@@ -82,6 +90,8 @@ export function findingsMarkdown(
 export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = "##") {
   let md = `${heading} ${finding.title}\n\n`;
   md += `**Severity:** ${finding.severity.toUpperCase()}\n`;
+  const trail = severityTrailText(finding);
+  if (trail) md += `**Severity trail:** ${trail}\n`;
   md += `**Category:** ${category(finding.cwe, finding.cweInfo)}${finding.vulnerability_class ? ` (${finding.vulnerability_class})` : ""}\n`;
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
@@ -102,6 +112,11 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   if (finding.request_evidence) md += `\n### Request\n\n${fenced(finding.request_evidence, "http")}`;
   if (finding.response_evidence) md += `\n### Response\n\n${fenced(finding.response_evidence, "http")}`;
   if (finding.poc?.script) md += `\n### Proof of Concept\n\n${fenced(finding.poc.script)}`;
+  // The requests the proof of concept really sent, as the run kept them (the files hold the messages; this names them and their hashes).
+  if (finding.linked_traffic?.length) {
+    md += `\n### Linked Traffic\n\nCaptured by the egress proxy while the proof of concept ran; the run's evidence folder holds each request and response, with the SHA-256 given here.\n\n`;
+    md += finding.linked_traffic.map(link => `- ${link.role} (${link.run || "run unknown"}): \`${link.method} ${link.url}\` -> HTTP ${link.status}, exchange \`${link.exchange}\`, response SHA-256 \`${link.response_sha256}\``).join("\n") + "\n";
+  }
   if (finding.remediation) md += `\n### Recommended Fix\n\n${finding.remediation}\n`;
   return md.trim();
 }

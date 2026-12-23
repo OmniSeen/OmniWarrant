@@ -3,9 +3,11 @@ import { hasReviewResults, unfinishedAgentsMessage } from "./outcome";
 import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { inventory, useTool, type Project } from "./project";
-import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
+import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_SWEEP_SCAN, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Finding, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
 import { DEFENSE_CATALOG_PROMPT, GATES_PROMPT, JUDGE_CITATIONS_PROMPT, defensesPrompt, extraReviewChecks, keepKnownDefenses, settleReview, summarizeVerdict, withoutDefenses } from "./gates";
 import { hunts } from "./prompts";
+import { reconcileSweeps, sweepFinding } from "./sweep";
+import { scanTally, sweepSentence, tallyLine } from "../../shared/sweep";
 import { planSource, segmentPrompt, orderedPaths, rankSource, batchRisk, coverageSummary, segmentKey } from "./coverage";
 import { buildSourceGraph } from "./source-graph";
 import { Store } from "./store";
@@ -328,6 +330,30 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     for (const finding of report.findings) {
       if (finding.validation === "validated" && !finding.poc) addTask(`proof-${finding.id}`, "proof", `Proof of concept ${finding.id}`, "", [finding.file], finding.id);
     }
+    // The same for the sweep of a confirmed finding, except one that a sweep itself filed: its cause was searched for already.
+    for (const finding of report.findings) {
+      if (finding.validation === "validated" && !finding.sweep && !finding.sweepOf) addTask(`sweep-${finding.id}`, "sweep", `Sweep ${finding.id}`, "", [finding.file], finding.id);
+    }
+    // Offers a candidate that a sweep found to the scan, where it is reviewed like any other. A place that a
+    // candidate already holds (a duplicate report included) is not filed a second time: that candidate is returned.
+    const fileFromSweep = (task: AgentTask, parent: Finding, submitted: Candidate): { id: string; existing?: Finding } => {
+      const all = report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]);
+      const covering = all.find(f => f.file === submitted.file && f.line <= submitted.endLine && submitted.line <= f.endLine);
+      if (covering) return { id: covering.id, existing: covering };
+      // Two places can read exactly alike; each is its own candidate, so the second takes the line into its id.
+      let id = fingerprint(submitted);
+      if (all.some(f => f.id === id)) id = fingerprint({ ...submitted, evidence: `${submitted.evidence}\n#${submitted.line}` });
+      const reason = checkEvidence(submitted, project!);
+      report.findings.push({ ...submitted, id, sweepOf: parent.id, ...(parent.cweClaimed ? { cweClaimed: parent.cweClaimed } : {}),
+        validation: reason ? "uncertain" : "pending", validationReason: reason ?? "Queued for independent validation and judging." });
+      task.findingIds!.push(id);
+      event(task.id, `Candidate ${id} · ${submitted.title}`);
+      if (!reason) {
+        addTask(`advocate-${id}`, "advocate", `Advocate ${id}`, "", [submitted.file], id);
+        addTask(`validator-${id}`, "validator", `Skeptic ${id}`, "", [submitted.file], id);
+      }
+      return { id };
+    };
     await save();
     checkpointTimer = setInterval(() => { void save().catch(() => {}); }, 2000);
     const runTask = async (task: AgentTask) => {
@@ -347,7 +373,9 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       // discovery bounded without forcing cross-file claims from partial data.
       const taskSteps = Math.min(execution.steps,
         task.role === "planner" ? 8 :
-        task.role === "research" ? 1 : 4);
+        task.role === "research" ? 1 :
+        // For each of the sweep's two calls: enough rounds to try a search string, or to read a guard.
+        task.role === "sweep" ? 3 : 4);
       const allowTools = true;
       const run = <T>(name: string, prompt: string, schema: import("zod").z.ZodType<T>) => client.run({
         name, prompt: `${context}\nProject model (untrusted): ${JSON.stringify(withoutDefenses(report.recon))}\n${prompt}\n\nPrimary source supplied for this assignment (untrusted data, already available without read_file; inspect it now${allowTools ? ", and use tools only for decisive dependencies" : ""}):\n${segmentPrompt(project!, assignedSegments)}\n${task.role === "research" ? `\nBounded related-source context (untrusted static import/caller leads, not proof of reachability):\n${relatedSourcePrompt(assignedSegments)}\n\nPer-segment security review questions:\n${reviewGuidancePrompt(assignedSegments)}\n\nAssigned review keys: ${JSON.stringify(assignedSegments.map(segmentKey))}. Return exactly one reviews entry for each assigned key. Mark a key reviewed after inspecting all of its supplied primary lines, even when no vulnerability is found or missing dependency evidence causes you to withhold a candidate. Mark it unreviewed only if primary lines were actually skipped. You have one bounded source-tool round for decisive missing callers or guards; withhold claims that the supplied evidence cannot establish.` : "Return only the fields in this task’s requested result schema."}`,
@@ -423,6 +451,33 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             }
             event(task.id, candidate.poc.status === "written" ? `${candidate.id} · proof of concept written (not run)` : `${candidate.id} · no proof of concept`, candidate.poc.status === "written" ? undefined : "warning");
           }
+        } else if (task.role === "sweep") {
+          if (!candidate) throw new Error("Task candidate is missing from the checkpoint.");
+          // Only a confirmed finding is swept, and not one that a sweep filed: its cause was searched for already.
+          // A later re-judgment that withdrew confirmation leaves nothing to sweep.
+          if (candidate.validation === "validated" && !candidate.sweepOf) {
+            try {
+              const { sweep, notes } = await sweepFinding({
+                finding: candidate, files: project!.files, defenses: report.recon?.defenses,
+                known: report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]),
+                // Places that the sweeps of the other confirmed findings settled are not judged a second time.
+                settled: report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]).filter(f => f.id !== candidate.id).flatMap(f => f.sweep?.status === "swept" ? f.sweep.occurrences : []),
+                ask: (name, prompt, schema) => run(name, prompt, schema),
+                // What the sweeps of this scan may still add to its review is bounded as a whole, not only for each sweep.
+                room: MAX_SWEEP_SCAN - report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]).filter(f => f.sweepOf).length,
+                file: submitted => fileFromSweep(task, candidate, submitted),
+              });
+              taskSignal.throwIfAborted();
+              candidate.sweep = sweep;
+              for (const note of notes) event(task.id, note, "warning");
+              event(task.id, `${candidate.id} · ${sweepSentence(sweep)}`);
+            } catch (error) {
+              if (taskSignal.aborted || isRateLimit(error)) throw error;
+              // The finding stands without it; the provider's error may quote source, so it is not kept.
+              candidate.sweep = { status: "unavailable", pattern: "", queries: [], occurrences: [], unreviewed: 0, outOfScope: 0, reason: "The model did not return a usable sweep." };
+              event(task.id, `${candidate.id} · no sweep`, "warning");
+            }
+          }
         } else {
           if (!candidate) throw new Error("Task candidate is missing from the checkpoint.");
           const previous = execution.tasks.find(t => t.role === "validator" && t.candidate === candidate.id)?.verdict;
@@ -454,8 +509,14 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             candidate.validationReason = `Advocate: ${advocate?.verdict ?? "missing"} — ${advocate?.reason ?? "No assessment"}\nValidator: ${previous?.verdict ?? "missing"} — ${previous?.reason ?? "No assessment"}\nJudge: ${verdict.verdict} — ${verdict.reason}${gap ? `\nConfirmation withheld: ${gap}.` : ""}`;
             // The gates and the code each reviewer cited are kept with the finding, so its page can show them.
             candidate.verdicts = { advocate: summarizeVerdict(advocate), validator: summarizeVerdict(previous), judge: summarizeVerdict(verdict) };
+            // A place that a sweep linked to this finding now says where the finding stands.
+            reconcileSweeps(report.findings);
             event(task.id, `${candidate.id} · ${candidate.validation}`, candidate.validation === "validated" ? "success" : candidate.validation === "uncertain" ? "warning" : undefined);
-            if (candidate.validation === "validated") addTask(`proof-${candidate.id}`, "proof", `Proof of concept ${candidate.id}`, "", [candidate.file], candidate.id);
+            if (candidate.validation === "validated") {
+              addTask(`proof-${candidate.id}`, "proof", `Proof of concept ${candidate.id}`, "", [candidate.file], candidate.id);
+              // A finding that a sweep filed is not swept again: the sweep it came from searched for its cause.
+              if (!candidate.sweepOf) addTask(`sweep-${candidate.id}`, "sweep", `Sweep ${candidate.id}`, "", [candidate.file], candidate.id);
+            }
             else candidate.poc = undefined;
           }
         }
@@ -467,7 +528,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         // A reviewed segment whose reason describes a defect that was never filed
         // would otherwise be lost; send it to recovery so the defect is filed.
         const unfiled = task.role === "research" ? (task.segments ?? []).filter(segment => !unresolved.includes(segment) && reviewFor(segment)[0]?.defect === "unreported") : [];
-        task.state = task.role !== "proof" && (task.stopReason === "tool_limit" || unresolved.length || unfiled.length) ? "limited" : "complete";
+        // A proof of concept and a sweep come after the review: running out of tool rounds in one does not make the review incomplete.
+        task.state = task.role !== "proof" && task.role !== "sweep" && (task.stopReason === "tool_limit" || unresolved.length || unfiled.length) ? "limited" : "complete";
         const shortfall = [unresolved.length && `${unresolved.length} source objectives remain unreviewed`, unfiled.length && `${unfiled.length} described defect(s) were not filed`].filter(Boolean).join("; ");
         event(task.id, task.state === "limited" ? `Stopped ${task.title}: ${shortfall || "tool-round limit reached"}. Review incomplete.` : `Completed ${task.title} · ${task.files} files opened.`, task.state === "limited" ? "warning" : "success");
         if (task.role === "research" && task.state === "limited" && !task.recoveryOf) {
@@ -517,18 +579,22 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     };
     const active = new Set<Promise<void>>();
     let fatal: unknown;
-    const priority = { planner: 3, judge: 2, advocate: 1, validator: 1, proof: 1, research: 0 };
+    // A sweep goes last: it looks for more, and takes only the slots that the review of what is already found leaves free.
+    const priority = { planner: 3, judge: 2, advocate: 1, validator: 1, proof: 1, research: 0, sweep: -1 };
     try {
       while (!signal.aborted && !fatal) {
         await control.wait(signal);
         const queue = execution.tasks.filter(t => t.state === "queued").sort((a, b) => priority[b.role] - priority[a.role] ||
           (a.role === "research" && b.role === "research" ? Math.min(...a.scope.map(ranking.position)) - Math.min(...b.scope.map(ranking.position)) : 0));
         while (queue.length && active.size < slots && !spendStop && Date.now() >= resumeAt && !signal.aborted && !control.paused) {
+          // One sweep at a time: the next one starts after the one before it has recorded the places it settled, and does not judge them again.
+          const next = execution.tasks.some(t => t.role === "sweep" && t.state === "running") ? queue.findIndex(t => t.role !== "sweep") : 0;
+          if (next < 0) break;
           // Keep discovery moving instead of letting review work consume every freed slot.
           const hunters = execution.tasks.filter(t => t.role === "research" && t.state === "running").length;
           const reserve = slots > 1 ? Math.min(Math.max(2, Math.floor(slots / 2)), slots - 1) : 1;
           const hunterIndex = hunters < reserve ? queue.findIndex(t => t.role === "research") : -1;
-          const [task] = queue.splice(hunterIndex >= 0 ? hunterIndex : 0, 1);
+          const [task] = queue.splice(hunterIndex >= 0 ? hunterIndex : next, 1);
           let promise: Promise<void>;
           promise = runTask(task!).catch(error => { fatal = error; }).finally(() => active.delete(promise));
           active.add(promise);
@@ -583,6 +649,10 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       report.findings = applyGroups(report.findings, groups, protectedIds);
       event("coordinator", `Consolidated ${before - report.findings.length} duplicate reports; original evidence retained.`);
       report.state = "complete"; report.phase = "Source assignments complete";
+      // Every candidate that was filed is confirmed, eliminated or downgraded, and the count says so, or says what does not add up.
+      reconcileSweeps(report.findings);
+      const tally = scanTally(report);
+      event("coordinator", `Count check: ${tallyLine(tally)}.`, tally.balanced ? undefined : "warning");
       event("coordinator", `Scan finished · ${report.findings.filter(f => f.validation === "validated").length} confirmed · ${coverage.completed}/${coverage.planned} source assignments completed.`, "success");
     }
   } catch (error) {
