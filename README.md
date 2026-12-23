@@ -8,7 +8,17 @@ The v2 harness maps your codebase, assigns focused source reviews, challenges ca
 
 ## Install
 
-OmniWarrant has not published a release yet, so there is nothing to download, nothing for `install.sh` to install (it stops before it downloads anything), and nothing to update to. Until it does, run OmniWarrant from a copy of the source (see [Development](#development)). The in-app updater will install only releases signed with the project's own key.
+OmniWarrant has not published a release yet, so there is nothing to download, nothing for `install.sh` or `install.ps1` to install (they stop before they download anything), and nothing to update to. Until it does, run OmniWarrant from a copy of the source (see [Development](#development)). The in-app updater will install only releases signed with the project's own key.
+
+**macOS and Linux:** `install.sh` installs the release for your system into `~/.local/bin`.
+
+**Windows:** `install.ps1` downloads the `.zip` for your processor (x64 or ARM64), checks its SHA-256 and the project's signature before it unpacks anything, installs `omniwarrant.exe` into `%LOCALAPPDATA%\Programs\OmniWarrant` and adds that folder to your user PATH (`-NoPath` leaves your PATH alone, `-InstallDir` chooses another folder, `-Version` another release). It needs no administrator rights, and it never downloads or installs Docker. Run it with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+`-ExecutionPolicy Bypass` applies to that one command and changes no setting of your computer (a script saved from a browser would otherwise be refused; `Unblock-File .\install.ps1` is the other way). Then open a new terminal and run `omniwarrant`. It was written for Windows PowerShell 5.1, the one every Windows has; the tests run it there. Pentests also need Docker Desktop, see [Docker Desktop and WSL 2 on Windows](#docker-desktop-and-wsl-2-on-windows).
 
 `bun run build:standalone` builds a standalone executable that includes the Bun runtime, dashboard assets and the pentest engine. It requires no separate Bun, Node.js, Python, or package installation; pentests also need Docker (see [Pentests](#pentests)). Linux builds target glibc systems; Alpine/musl is not supported.
 
@@ -104,6 +114,16 @@ What a pentest needs:
 
 Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are built on your machine before the first pentest and reused after that. OmniWarrant has not published prebuilt images, so nothing is pulled from a registry; once it does, they are pulled only by a digest recorded in the install.
 
+### Docker Desktop and WSL 2 on Windows
+
+On Windows the sandbox runs in Docker Desktop's Linux engine, which runs on WSL 2. You install both yourself, once; OmniWarrant never installs either.
+
+1. Turn on WSL 2: in a terminal opened as administrator run `wsl --install --no-distribution`, then restart Windows. Virtualization must be on in the computer's BIOS or UEFI settings.
+2. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with the WSL 2 backend, and keep it on Linux containers (the whale icon in the system tray has the switch).
+3. Open OmniWarrant. When Docker Desktop is installed but not running, the Pentests page shows a **Start Docker Desktop** button. It starts the program installed under `Program Files\Docker\Docker` and waits until Docker answers, which can take a minute or two. If Docker Desktop is somewhere else, start it yourself and press **Check again**.
+
+`omniwarrant doctor` checks the docker command, the engine and WSL 2, and says what to fix. Run OmniWarrant from Windows itself (PowerShell or a command prompt), not from inside a WSL distribution. The engine's container reaches Docker through `/var/run/docker.sock`, which Docker Desktop provides inside its own virtual machine; the project's tests never start Docker, so that path has not been tried on a real Docker Desktop yet.
+
 Flows that need an email (sign-up confirmations, one-time codes, magic links) are not tested: OmniWarrant has no mailbox service, and a pentest has no inbox of its own.
 
 Each engagement sets a time limit and a spend limit; a run stops at whichever comes first. The spend limit needs the model's price: Morph publishes its prices, and OpenAI prices are in `src/harnesses/pentest/engine/prices.json`. For other models only the time limit applies, and the Pentests page says so. Test-account passwords stay in the engagement file, are never returned by the dashboard API, and leave the host's disk as soon as they are handed to the engine's container.
@@ -195,7 +215,9 @@ omniwarrant update check    # only say whether there is one
 
 Once releases exist, an update downloads the release for your system from the repository named in Settings, checks it against its published SHA-256 and the project's signature, confirms the new executable runs, and replaces the installed one. A running background dashboard restarts on the new version. Scan data stays in your workspace. An update is refused while a scan or pentest is running.
 
-A check asks the repository for its latest release and sends nothing about you or your work. `OMNIWARRANT_NO_UPDATE_CHECK=1` turns automatic checks off whatever the setting says. A copy run from source is updated with git, and Windows downloads are replaced by hand.
+On macOS and Linux the release is a `.tar.gz` unpacked with the system's `tar`. On Windows it is a `.zip`, which OmniWarrant unpacks itself. Windows will not overwrite a program that is running, so the running `omniwarrant.exe` is renamed `omniwarrant.exe.old`, the new one takes its name, and OmniWarrant deletes the old file the next time it starts. If the new program cannot be put in place, the old one is put back.
+
+A check asks the repository for its latest release and sends nothing about you or your work. `OMNIWARRANT_NO_UPDATE_CHECK=1` turns automatic checks off whatever the setting says. A copy run from source is updated with git.
 
 ## Privacy
 

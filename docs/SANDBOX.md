@@ -2,7 +2,7 @@
 
 A pentest tests a running web application from the outside, as an attacker would. Everything the model writes runs inside Docker, in a sandbox whose only exit is a proxy that allows the hosts in scope. Nothing the model writes ever runs on the host. This file describes what runs, how it is locked down, and where its limits are. The rules it implements are in `docs/PENTEST-SAFEGUARDS.md`. Paths are relative to the repository root.
 
-OmniWarrant needs a running Docker, and it does not download or install Docker for you. When Docker is installed but stopped, the Pentests page can start it. On Windows, use Docker Desktop with the WSL 2 backend.
+OmniWarrant needs a running Docker, and it does not download or install Docker for you. When Docker is installed but stopped, the Pentests page can start it. On Windows, use Docker Desktop with the WSL 2 backend and Linux containers; the Pentests page starts Docker Desktop when it is installed but not running (`src/harnesses/pentest/docker.ts::start`), and `omniwarrant doctor` checks it and WSL 2. The README's "Docker Desktop and WSL 2 on Windows" says how to set it up.
 
 ## The three images
 

@@ -98,7 +98,7 @@ main() {
   case "$(uname -s)" in
     Darwin) platform=darwin ;;
     Linux) platform=linux ;;
-    *) fail 'This installer supports macOS and Linux. For Windows, download the ZIP from GitHub Releases.' ;;
+    *) fail 'This installer supports macOS and Linux. For Windows, run install.ps1 in PowerShell.' ;;
   esac
   case "$(uname -m)" in
     arm64|aarch64) arch=arm64 ;;

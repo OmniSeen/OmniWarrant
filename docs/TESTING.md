@@ -108,6 +108,8 @@ CI runs the TypeScript tests on Ubuntu, macOS and Windows (`.github/workflows/te
 | `tests/platform.ts::needsPosix`, `src/harnesses/pentest/engine/tests/portability.py::needs_posix` | there is no POSIX: `/bin/sh` scripts, process groups and signals, `O_NOFOLLOW`, FIFOs, GNU tar |
 | `tests/platform.ts::needsSymlink`, `src/harnesses/pentest/engine/tests/portability.py::needs_symlink` | the account may not create symbolic links (on Windows that takes an administrator or Developer Mode) |
 | `tests/platform.ts::needsCli` | none of the named commands runs (the pentest tests start the stand-in engine with a Python 3) |
+| `tests/windows.ts::needsWindows` | it is not Windows: a running program's file cannot be overwritten or deleted (only renamed), and the user's PATH is in the registry |
+| `tests/windows.ts::needsPowerShell` | there is no Windows PowerShell 5.1 (`powershell.exe`) to run `install.ps1` with |
 
 - `tests/platform.ts::expectMode` asserts permission bits where they exist. Windows has none (access comes from inherited ACLs), so there it only checks that the path exists.
 - Keep a skip as narrow as its cause. Put the part that cannot run in a test of its own and let the rest run everywhere, so a skip never hides a regression. `if (windows) return` is not a skip: it reports a pass that proved nothing.
