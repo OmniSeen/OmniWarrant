@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  COMPACTION_RATIO, ENGINE_WINDOW_TOKENS, MAX_CONTEXT_WINDOW_K, MIN_CONTEXT_WINDOW_K, canCompact, canSetContext, compactionMethod, compactionNote,
+  CLEARING_RATIO, COMPACTION_RATIO, ENGINE_WINDOW_TOKENS, MAX_CONTEXT_WINDOW_K, MIN_CONTEXT_WINDOW_K, canCompact, canSetContext, compactionMethod, compactionNote,
   contextDefaults, contextSummary, contextWarning, parseWindowK, providerApi, providerContextsSchema, pruneProviderContexts, runContext,
   windowEdit, windowLabel, withProviderContext,
 } from "../../src/shared/context";
@@ -26,6 +26,9 @@ describe("the numbers agree with the engine's", () => {
     expect(python("loop.py")).toContain(`context_window_tokens: int = ${ENGINE_WINDOW_TOKENS.toLocaleString("en-US").replaceAll(",", "_")}`);
     expect(python("loop.py")).toContain(`compaction_ratio: float = ${COMPACTION_RATIO}`);
     expect(python("context.py")).toContain(`DEFAULT_WINDOW_TOKENS = ${ENGINE_WINDOW_TOKENS.toLocaleString("en-US").replaceAll(",", "_")}`);
+    // Where the engine's own compaction starts clearing old command outputs, on an endpoint with none of its own.
+    expect(python("context.py")).toContain(`CLEAR_RATIO = ${CLEARING_RATIO.toFixed(2)}`);
+    expect(CLEARING_RATIO).toBeLessThan(COMPACTION_RATIO);
   });
 
   test("the engine takes every window the settings allow, and nothing the settings refuse below it", () => {
@@ -204,6 +207,12 @@ describe("what the card says", () => {
     expect(compactionNote("openai", endpoints, undefined)).toContain("goes on without compaction and says so");
     expect(compactionNote(local, endpoints, { [local]: { compaction: "auto" } })).toContain("OmniWarrant clears the oldest command outputs");
     expect(compactionNote(local, endpoints, { [local]: { compaction: "auto" } })).toContain("keeps them in full");
+    // Past the clearing line the engine also summarizes the earlier part, and says what a summary never holds.
+    const note = compactionNote(local, endpoints, { [local]: { compaction: "auto" } });
+    expect(note).toContain("reaches 60% of the window");
+    expect(note).toContain("from 85% it also replaces the earlier part of the conversation with a summary");
+    expect(note).toContain("The scope, the rules and the test accounts are written again from the engagement before every request, so a summary never holds them");
+    expect(note).toContain("A request the endpoint refuses as too long is shortened and sent once more");
     expect(compactionNote(local, endpoints, undefined)).toContain("Compaction is off");
     expect(compactionNote(local, endpoints, undefined)).toContain("a long pentest can outgrow the model's window");
   });

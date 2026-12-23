@@ -169,6 +169,24 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 |
 | What was taken | Ideas and test scenarios only, no code: a thinking block whose text is empty (the reply was made with the thinking hidden) must still go back with its `thinking` key and its signature, before the tool call it led to; a `redacted_thinking` block goes back whole and in its place, and one assembled from a stream (signature set by a late delta, no thinking text) goes back as it arrived; the input side of the usage that both `message_start` and `message_delta` report is counted once (the largest value of each field, never a sum), and a gateway that reports it only in the second is still counted; the system prompt carries the cache breakpoint. The adapter is written in Python for this project's own request shape (the Responses API the harness speaks), with the test scenarios written again against it. Not taken: the provider abstraction, the Go message types and streaming helpers, and the choice to strip thinking when it is turned off. |
 
+### Routes that answer every different request the same way (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/constant_gate.py`, `src/shared/constant-gate.ts` |
+| Taken from | ARTEX, `agent/gate_constant.go` and `agent/gate_constant_test.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The idea and its numbers: count, for each host and route, how many different inputs got the very same answer (status, length and a hash of the body), warn at 5 and stop at 8, leave timeouts, rate limits (429) and gateway errors out of the count, let an answer that changes start the count again, and note the route on the shared graph so that the other testers see it. Rewritten in Python for OmniWarrant with its own structure: one curl request per command is read (no loop expansion), the stop is a stall like a repeating tester's (`repetition.py`), the thresholds are `LoopConfig` fields that are checked, and nothing is read from a command except the route. No Go code was copied. Not taken: the CTF heuristic that switches a strict mode on, the environment variables, the hand-off to an operator, and the lookup in a traffic store. Added here: only refusals and redirects count (a 2xx never does), a command that measures time or uses an out-of-band channel is never counted, the platform's own proxy refusal is not the target's answer, and a mark is taken off a route that answers differently later. |
+
+### Attack chains as steps with prerequisites (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/chains.py`, `src/shared/chains.ts` |
+| Taken from | ARTEX, the planner's instructions on serial exploit chains in `agent/planner.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | The idea only, no code and no text: a chain whose steps depend on what the step before them really produced is recorded as one list of steps, and a step is handed out only when what it needs is met. ARTEX keeps that list in memory for its planner. Here a chain is data on the run's graph, recorded through three tools of the harness and journalled in `graph.jsonl`; a step is opened by code, and only when what it rests on is proven by the platform (a finding confirmed by replay or proof of concept, a positive note on a route the platform saw probed); a link to a node that does not exist is refused. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.

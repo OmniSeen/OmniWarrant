@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LocalWorkspace } from "../src/core/workspace";
+import { processLock } from "../src/core/files";
+import { LocalWorkspace, type WorkspaceOptions } from "../src/core/workspace";
 import { startDashboard } from "../src/server";
 import { DATA_VERSION } from "../src/core/migrations";
 import { BACKUP_FOLDER, backupFileName, type BackupListing, type BackupReport, type RestoreReport } from "../src/shared/backup";
@@ -30,7 +31,7 @@ const put = async (root: string, path: string, content: string) => {
 };
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-async function dashboard() {
+async function dashboard(options: Omit<WorkspaceOptions, "home"> = {}) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "omniwarrant-backup-server-")));
   roots.push(home);
   await put(home, "settings.json", json({ schemaVersion: DATA_VERSION, provider: "openai", steps: 15 }));
@@ -38,7 +39,7 @@ async function dashboard() {
   await put(home, "chats/1700000000000-ab12.json", json({ schemaVersion: DATA_VERSION, id: "1700000000000-ab12", title: "Chat" }));
   await put(home, `projects/${PROJECT}/scans/s-1.json`, json({ schemaVersion: DATA_VERSION, id: "s-1" }));
   await put(home, `pentests/${ENGAGEMENT}/engagement.json`, json({ schemaVersion: DATA_VERSION, id: ENGAGEMENT, name: "Staging", credentials: [{ label: "a", role: "r", username: "u", password: PASSWORD }], headers: [] }));
-  const workspace = new LocalWorkspace({ home });
+  const workspace = new LocalWorkspace({ home, ...options });
   workspaces.push(workspace);
   const server = startDashboard({ workspace, port: 0 });
   servers.push(server);
@@ -179,5 +180,26 @@ describe("POST /api/backups/inspect and /restore", () => {
   test("answers 405 to anything but POST", async () => {
     const app = await withBackup();
     for (const path of ["/api/backups/inspect", "/api/backups/restore"]) expect((await fetch(`${app.url}${path}`)).status, path).toBe(405);
+  });
+});
+
+describe("work that is started while a backup or a restore runs", () => {
+  test("is refused with 409 and the reason, by the same API that starts it: a scan and an Assistant chat", async () => {
+    // A client that never answers: if the refusal failed, the work would start for real, and still reach no provider.
+    const app = await dashboard({ clientFactory: () => ({ run: () => new Promise<never>(() => {}) }) });
+    await mkdir(join(app.home, "project"));
+    await writeFile(join(app.home, "project", "app.ts"), "export const answer = 42;\n");
+    const before = (await readdir(app.home)).sort();
+    const release = await processLock(join(app.home, "backup.lock"));
+    try {
+      const scan = await app.post("/api/scans", { path: join(app.home, "project") });
+      expect(scan.status).toBe(409);
+      expect((await scan.json() as { error: string }).error).toContain("A backup or a restore of your data is running in another OmniWarrant process");
+      const chat = await app.post("/api/chats", { message: "Hello", provider: "openai", root: null });
+      expect(chat.status).toBe(409);
+      expect((await chat.json() as { error: string }).error).toContain("A backup or a restore of your data is running");
+    } finally { await release(); }
+    expect((await readdir(app.home)).sort()).toEqual(before);
+    expect(app.workspace.activeScanCount).toBe(0);
   });
 });
