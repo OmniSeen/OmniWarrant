@@ -363,7 +363,7 @@ function providerChecks(statuses: readonly ProviderStatus[]): DoctorCheck[] {
       : check("providers.connected", "providers", "Model provider", "fail", "No model provider is connected, so scans and pentests cannot call a model.", { fix: "Connect one in Settings, or set OPENAI_API_KEY or ANTHROPIC_API_KEY, or sign in to Codex or Claude Code.", blocks: ["scans", "pentests"] }),
     pentest.length
       ? check("providers.pentest", "providers", "Model for pentests", "ok", `Pentests can run on ${names(pentest)}.`)
-      : check("providers.pentest", "providers", "Model for pentests", "warn", "Pentests run on OpenAI, Morph or a custom OpenAI-compatible endpoint, and none of them is connected.", { fix: "Connect one of them in Settings.", blocks: ["pentests"] }),
+      : check("providers.pentest", "providers", "Model for pentests", "warn", "Pentests run on OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint, and none of them is connected.", { fix: "Connect one of them in Settings.", blocks: ["pentests"] }),
   ];
 }
 
