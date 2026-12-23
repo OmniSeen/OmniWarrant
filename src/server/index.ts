@@ -31,6 +31,7 @@ import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
 import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
+import { exportRoute } from "./exports";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -50,7 +51,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "compareRunExchanges" | "runHar"
+  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
 > & Partial<Pick<LocalPentests, "consentProviders">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -240,6 +241,9 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method === "POST") return json({ scan: await workspace.startScan(startScanSchema.parse(await body(request))) }, 202);
           throw new HttpError(405, "Method not allowed.");
         }
+        // The Export window (POST /api/findings/export) and a code scan's report (GET /api/scans/<id>/report): src/server/exports.ts.
+        const exported = await exportRoute({ path, method, request, headers, workspace, version, body, json });
+        if (exported) return exported;
         const scanFindingsRoute = path.match(/^\/api\/scans\/([^/]+)\/findings$/);
         if (scanFindingsRoute) {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
@@ -446,6 +450,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = "", exchangeId] = trafficMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return exchangeId ? json({ exchange: await pentests.runExchange(id, runId, exchangeId) }) : json({ traffic: await pentests.runTraffic(id, runId) });
+          }
+          // Which routes the run attacked with which classes and as whom, for its Coverage tab: read only, from the engine's coverage record.
+          const coverageMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/coverage$/);
+          if (coverageMatch) {
+            const [, id = "", runId = ""] = coverageMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ coverage: await pentests.runCoverage(id, runId) });
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {

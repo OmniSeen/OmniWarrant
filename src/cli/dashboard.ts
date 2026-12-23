@@ -294,3 +294,62 @@ async function terminateLaunch(child: ChildProcess): Promise<void> {
     await wait(1000);
   }
 }
+
+/**
+ * The running dashboard of this data folder, if there is one: on each port given, first to last. Only 127.0.0.1 is asked, and only an
+ * OmniWarrant that answers for this very data folder counts. A pentest run belongs to the process that started it, so the dashboard is the
+ * only one that knows which runs are working and the only one that can stop one (`omniwarrant pentest`).
+ */
+export async function ownDashboard(workspace: Pick<LocalWorkspace, "home">, ports: readonly number[]): Promise<DashboardStatus | undefined> {
+  for (const port of new Set(ports)) {
+    const status = await getDashboardStatus(workspace, port);
+    if (status.state === "running" || status.state === "unmanaged") return status;
+  }
+  return undefined;
+}
+
+/** The most the command line reads of one answer of the dashboard. */
+const MAX_ANSWER_BYTES = 256 * 1024 * 1024;
+/** The only routes `omniwarrant pentest` asks: the list of pentests, one pentest with its runs, and the Stop of one run. */
+const PENTEST_READS = /^\/api\/pentests(?:\/[a-f0-9-]{36})?$/;
+const PENTEST_STOP = /^\/api\/pentests\/[a-f0-9-]{36}\/runs\/[a-f0-9-]{36}\/cancel$/;
+
+/**
+ * Asks one of three routes of this machine's own dashboard (`url` is the one `ownDashboard` found: 127.0.0.1 and a port, nothing else), the
+ * way the dashboard's own pages do: the list of pentests, one pentest with its runs, and the Stop of one run. Nothing else can be asked
+ * with it, so it cannot start or resume a run, change a setting or stop the dashboard. A POST carries the same header the pages send and an
+ * empty JSON object. Returns the answer's text; a refusal is thrown with the dashboard's own sentence.
+ */
+export async function pentestRoute(url: string, path: string, method: "GET" | "POST" = "GET"): Promise<string> {
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) throw new Error("Only this machine's own dashboard can be asked.");
+  if (!(method === "POST" ? PENTEST_STOP : PENTEST_READS).test(path)) throw new Error("Only the pentest routes that list, read and stop can be asked.");
+  let response: Response;
+  try {
+    response = await fetch(`${url}${path}`, {
+      // Stopping a run waits for its sandbox to stop, as the dashboard's own Stop button does.
+      method, redirect: "error", signal: AbortSignal.timeout(method === "POST" ? 120_000 : 60_000),
+      ...(method === "POST" ? { headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" }, body: "{}" } : {}),
+    });
+  } catch (error) {
+    throw new Error(error instanceof Error && error.name === "TimeoutError" ? "The dashboard did not answer in time." : "The dashboard did not answer. Check it with omniwarrant dashboard status.");
+  }
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_ANSWER_BYTES) { await reader.cancel(); throw new Error("The dashboard's answer is larger than the command line reads."); }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+  }
+  const text = Buffer.concat(chunks, size).toString("utf8");
+  if (response.ok) return text;
+  let sentence: unknown;
+  try { sentence = (JSON.parse(text) as { error?: unknown }).error; } catch { /* not a JSON answer */ }
+  throw new Error(typeof sentence === "string" && sentence ? sentence : `The dashboard answered ${response.status}.`);
+}

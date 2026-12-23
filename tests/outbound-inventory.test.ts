@@ -19,8 +19,8 @@ import { MORPH_BASE_URL } from "../src/shared/providers";
  */
 
 const root = resolve(import.meta.dir, "..");
-/** Where code lives that ships or runs; tests are not looked at. */
-const SCANNED = ["src", "web/src", "scripts", "bin"];
+/** Where code lives that ships or runs; tests are not looked at. web/public holds the scripts the dashboard's page loads as they are (the theme boot script). */
+const SCANNED = ["src", "web/src", "web/public", "scripts", "bin"];
 const SKIPPED = new Set(["node_modules", "dist", ".git", "engine", "__pycache__"]);
 const EXTENSIONS = /\.(?:ts|tsx|js|mjs|cjs)$/;
 
@@ -59,7 +59,7 @@ const RAW: Record<string, string> = {
   "src/harnesses/code-scanning/scanner.ts": "Text only: advice shown to the reviewer, which names fetch calls; the scanner makes no request.",
   "src/harnesses/code-scanning/gates.ts": "Text only: a pattern that recognizes fetch calls in the source under review, to ask the reviewer who calls them; it makes no request.",
   "src/core/doctor-install.ts": "Names the updater's fetch option in a type only. The updater it builds never checks (it has no automatic check), so it makes no request; a test below pins that.",
-  "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, and a check of whether a port is open there.",
+  "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, three pentest routes that `omniwarrant pentest` lists, reads and stops with (pentestRoute asks no address but 127.0.0.1 and a port, and no other route), and a check of whether a port is open there.",
   "src/server/index.ts": "The dashboard's own server, which listens on 127.0.0.1 only.",
   "src/server/security.ts": "Names a request header (sec-fetch-site); it makes no request.",
   "web/src/api.ts": "The dashboard's page talking to its own local API.",
@@ -101,7 +101,7 @@ const HARMLESS = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|www\.w3\.org)$|(?:^|\.)e
 
 test("every outside host written into the code is one of the model providers, the release repository, a preset the person must pick, or a link", () => {
   const unknown: string[] = [];
-  for (const file of FILES.filter(file => file.startsWith("src/") || file.startsWith("web/src/"))) {
+  for (const file of FILES.filter(file => file.startsWith("src/") || file.startsWith("web/src/") || file.startsWith("web/public/"))) {
     for (const match of readFileSync(join(root, file), "utf8").matchAll(/https?:\/\/([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {
       const host = match[1]!.toLowerCase();
       if (!(host in HOSTS) && !HARMLESS.test(host)) unknown.push(`${file}: ${host}`);
