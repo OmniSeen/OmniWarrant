@@ -132,3 +132,57 @@
     display: none;
   }
 }
+
+/* Whose request it was: an account is shown plainly, an anonymous or an unknown request in a quieter colour, an unknown one in amber. */
+.run-identity[data-kind="anonymous"],
+.linked-who[data-kind="anonymous"],
+.exchange-who[data-kind="anonymous"] {
+  color: var(--fg-3);
+}
+.run-identity[data-kind="unknown"],
+.linked-who[data-kind="unknown"],
+.exchange-who[data-kind="unknown"] {
+  color: var(--amber);
+}
+.linked-who {
+  flex: none;
+  max-width: 120px;
+  font-size: 12px;
+}
+
+/* The finding's Compare card. */
+.compare-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.compare-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.compare-facts dt {
+  flex: none;
+  width: 140px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.compare-facts dd {
+  flex: 1 1 260px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.compare-limits {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.compare-limits p {
+  margin: 0 0 4px;
+  font-weight: 500;
+}
+.compare-limits ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}

@@ -178,6 +178,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | The idea only, no code and no text: a chain whose steps depend on what the step before them really produced is recorded as one list of steps, and a step is handed out only when what it needs is met. ARTEX keeps that list in memory for its planner. Here a chain is data on the run's graph, recorded through three tools of the harness and journalled in `graph.jsonl`; a step is opened by code, and only when what it rests on is proven by the platform (a finding confirmed by replay or proof of concept, a positive note on a route the platform saw probed); a link to a node that does not exist is refused. |
 
+### Whose a request was, and two exchanges compared (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/identity_diff.py`, `src/shared/exchange-compare.ts` and `src/harnesses/pentest/engine/tests/compare_cases.json` (the cases both run) |
+| Taken from | ARTEX, `traffic/identity_diff.go` and `docs/identity-diff.md`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The idea and its limits: compare two recorded exchanges without sending anything, say whether the requests are the same (method, address, headers other than credentials, body), whether the credentials are the same, different or not observed, whether the response bodies are equal once JSON is normalized (white space and key order ignored, a number kept as it was written), and which fields differ, by name and never by value; at most 20 names, a depth of 6, a sample of 16 array elements, names cut at 128 characters; no comparison of a body that is not whole; a 401 said to possibly mean an expired session; and no verdict. Rewritten in Python and TypeScript with this project's own structure: nothing is compared from the stored copy, which is masked and capped, but from keyed digests made from the capture before masking (the key is never stored), the fields come from a tree of digests that the manifest keeps, the credentials are fingerprints, and the two implementations run one hand-written table of cases. Added here: the sessions that logging in as an account returns are learned, an account is told from the credentials the engagement holds, and a comparison across two parts of a resumed run is refused. No Go code was copied. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
