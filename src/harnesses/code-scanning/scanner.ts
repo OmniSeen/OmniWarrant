@@ -124,8 +124,8 @@ export interface ScanLimits {
   maxConcurrent?: number;
   /** Stop starting agents once this run's model spend reaches it; Resume continues with a fresh allowance. */
   spendUsd?: number;
-  /** USD per million tokens; without prices the spend limit cannot be measured. */
-  prices?: { input: number; cachedInput: number; output: number };
+  /** USD per million tokens; without prices the spend limit cannot be measured. A cache write left out is billed like plain input. */
+  prices?: { input: number; cachedInput: number; output: number; cacheWrite?: number };
   /** First wait after a rate limit, doubling with each retry of the same task (20 seconds). */
   retryDelayMs?: number;
 }
@@ -150,10 +150,10 @@ export async function scan(options: { report: Report; store: Store; client: Agen
   // A scan with earlier requests and no recorded cost (saved before cost was kept, or run unpriced)
   // stays unknown: adding only the new requests would show part of the cost as the whole.
   const costKnown = report.usage.requests === 0 || report.usage.costUsd !== undefined;
-  const charge = (input: number, output: number, cached: number) => {
+  const charge = (input: number, output: number, cached: number, written = 0) => {
     const prices = limits.prices;
     if (!prices) return;
-    const cost = (Math.max(0, input - cached) * prices.input + cached * prices.cachedInput + output * prices.output) / 1_000_000;
+    const cost = (Math.max(0, input - cached - written) * prices.input + cached * prices.cachedInput + written * (prices.cacheWrite ?? prices.input) + output * prices.output) / 1_000_000;
     // What the whole scan has cost is kept with the report; the limit counts this run only.
     if (costKnown) report.usage.costUsd = (report.usage.costUsd ?? 0) + cost;
     if (!limits.spendUsd) return;
@@ -382,7 +382,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         schema, signal: taskSignal, steps: taskSteps, allowTools, beforeRequest: async () => { if (spendStop) spendLimit.abort(); await control.wait(taskSignal); for (const segment of assignedSegments) { opened.add(segment.path); project!.readFiles.add(segment.path); } task.files = opened.size; changed(); },
         onFinish: reason => { task.stopReason = reason; },
         onEvent: message => event(task.id, message),
-        onUsage: (input, output, cached = 0) => { report.usage.input += input; report.usage.output += output; report.usage.requests++; execution.cached += cached; charge(input, output, cached); changed(); },
+        onUsage: (input, output, cached = 0, written = 0) => { report.usage.input += input; report.usage.output += output; report.usage.requests++; execution.cached += cached; charge(input, output, cached, written); changed(); },
         onTool: (name, args) => {
           const result = (name === "graph_neighbors" ? graph.neighbors(String(args.path), Math.max(0, Number.isInteger(args.offset) ? Number(args.offset) : 0)) : useTool(project!, name, args)) as Record<string, unknown>;
           if (name === "read_file" && typeof result.source === "string") {
@@ -629,8 +629,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       const groups = await compareFindings(report.findings, client, {
         signal, beforeRequest: async () => { if (spendStop) throw new Error("the spend limit was reached"); await control.wait(signal); },
         onEvent: message => event("coordinator", message),
-        onUsage: (input, output, cached = 0) => {
-          report.usage.input += input; report.usage.output += output; report.usage.requests++; execution.cached += cached; charge(input, output, cached);
+        onUsage: (input, output, cached = 0, written = 0) => {
+          report.usage.input += input; report.usage.output += output; report.usage.requests++; execution.cached += cached; charge(input, output, cached, written);
         },
       }).catch(() => {
         signal.throwIfAborted();
