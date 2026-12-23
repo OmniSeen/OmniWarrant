@@ -316,6 +316,24 @@
   font-weight: 500;
   color: var(--fg-2);
 }
+/* The context window and compaction of a provider that can run pentests. */
+.provider-field-hint {
+  margin: -6px 0 14px;
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fg-3);
+}
+.provider-field-warning {
+  color: var(--amber, var(--fg-2));
+}
+.provider-field-error {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--danger);
+}
 .provider-row-actions {
   display: flex;
   align-items: center;
