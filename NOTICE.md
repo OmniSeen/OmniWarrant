@@ -47,7 +47,7 @@ The copyright line of reverse-skill is the one in its own LICENSE file. This rep
 
 | | |
 |---|---|
-| Files here | `src/harnesses/pentest/engine/docker/egress_proxy.py` (`NEVER_OPENED`, `INTERNAL_RANGES`, `address_class`) |
+| Files here | `src/harnesses/pentest/engine/docker/egress_proxy.py` (`NEVER_OPENED`, `INTERNAL_RANGES`, `address_class`), and `src/shared/pentest-addresses.ts` (`classifyAddress`, the same lists written again in TypeScript so that the consent dialog says what the proxy will say) |
 | Taken from | ARTEX, `sandbox/policy.go` (`defaultDeniedPrefixes`) and `sandbox/never.go` (`neverCIDRs`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The 21 address ranges that ARTEX's sandbox exit does not open by default (private networks, loopback, the shared range 100.64.0.0/10, multicast, reserved, IPv6 documentation, 6to4, Teredo), the addresses that no scope opens there (the link-local range 169.254.0.0/16 and the Azure and Alibaba Cloud metadata addresses, `fd00:ec2::254` and `fd20:ce::254`, `0.0.0.0` and `::`), and the rule that an IPv4-mapped, NAT64 or 6to4 address is judged as the IPv4 address it carries. It is a list of facts about address space, rewritten in Python in this project's own structure; no Go code was copied. Added here: `192.0.0.192`, and the sorting into addresses that are never opened and addresses that only a host the engagement names itself may reach. |

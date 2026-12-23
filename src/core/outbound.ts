@@ -1,3 +1,4 @@
+import { lookup as lookupName } from "node:dns/promises";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
@@ -23,12 +24,27 @@ import { isMissing, privateDirectory, readRegular } from "./files";
 
 export type Fetcher = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+/** The addresses a name has, as this computer's resolver gives them; none when no such name exists. */
+export type NameLookup = (host: string) => Promise<string[]>;
+
+/** Asks this computer's own resolver (the one every program here uses) for a name. A name that does not exist has no addresses. */
+const systemLookup: NameLookup = async host => {
+  try { return [...new Set((await lookupName(host, { all: true, verbatim: true })).map(item => item.address))]; }
+  catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "ENOTFOUND" || code === "ENODATA") return [];
+    throw error;
+  }
+};
+
 export interface OutboundOptions {
   home: string;
   /** What decides whether a connection may be made. Read for every connection, so a change in Settings applies at once. */
   policy: () => Promise<OutboundPolicy>;
   /** What connects for real; the runtime's own fetch, looked up at each call, when absent. */
   fetch?: Fetcher;
+  /** What looks a name up for real; this computer's resolver when absent. Tests give it a fake, so nothing real is asked. */
+  lookup?: NameLookup;
   now?: () => Date;
   /** The record is cut to its newest `keep` lines once it is larger than `maxBytes`. */
   maxBytes?: number;
@@ -187,6 +203,26 @@ export class Outbound {
   /** Checks the policy for connections a client is about to make, and records only a refusal; the connections record themselves. */
   async require(reason: OutboundReason, destination: Destination): Promise<void> {
     await this.decide(reason, destination, undefined);
+  }
+
+  /**
+   * Looks one name up with this computer's resolver: the name leaves this machine, so it is held to the policy and recorded like
+   * any other connection. Strict offline mode refuses it before anything is asked (OutboundRefusedError, recorded as refused).
+   * The record keeps the name and how it ended, never what it answered. A name with no addresses is an answer, not a failure;
+   * any other trouble (a resolver that does not answer) throws after it is recorded as failed.
+   */
+  async lookup(reason: OutboundReason, host: string): Promise<string[]> {
+    const entry = { host, reason, via: "app" as const };
+    const why = refusal(await this.options.policy(), { host, via: "app" });
+    if (why) { this.record({ ...entry, outcome: "refused" }); throw new OutboundRefusedError(why, host); }
+    try {
+      const addresses = await (this.options.lookup ?? systemLookup)(host);
+      this.record({ ...entry, outcome: "done" });
+      return addresses;
+    } catch (error) {
+      this.record({ ...entry, outcome: "failed" });
+      throw error;
+    }
   }
 
   /** Whether the policy lets this connection be made. Nothing is recorded: this is a question, not a connection. */
