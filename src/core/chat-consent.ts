@@ -1,5 +1,6 @@
 import type { ChatAction, ChatConsentGiven } from "../shared/chat";
 import { AUTHORIZER_REQUIRED, sameTargets, type AssistantRunApproval, type PentestRunApproval } from "../shared/pentest-consent";
+import { namesFallback } from "../shared/fallback";
 import { checkedTable, type AddressTable } from "../shared/pentest-addresses";
 
 /**
@@ -15,6 +16,7 @@ export const CONSENT_CARD_MINUTES = 30;
 export const EXPIRED_ERROR = "This action is no longer available: its card expired. Ask the Assistant again for a new one.";
 export const CONSENT_REQUIRED = "This action requires your confirmation in the consent dialog. Use the card's Review and run button, tick the box and confirm.";
 export const CONSENT_MISMATCH = "Invalid consent: it does not name this card's targets, so nothing ran. Review the card and confirm again.";
+export const CONSENT_PROVIDERS_MISMATCH = "Invalid consent: it does not name this card's model providers, so nothing ran. Review the card and confirm again.";
 
 /** The tools whose cards always open the consent dialog: they create a pentest, or start or resume a run. */
 const alwaysAsk = new Set(["create_pentest", "start_pentest_run", "resume_pentest_run"]);
@@ -53,6 +55,8 @@ export interface CardConsent {
   targets: string[];
   /** The excluded hosts it listed in red; absent when the pentest excluded none. */
   excluded?: string[];
+  /** The model providers it named as receiving the target's data; absent when the card named none. */
+  providers?: string[];
   authorizedBy: string;
   reference: string;
   /** Where the hosts pointed when the person confirmed, if they asked the dialog to look it up; each address judged again here. */
@@ -76,6 +80,12 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   if (!given) return { ok: false, expired: false, message: CONSENT_REQUIRED };
   // The dialog must have listed the exclusions as well: consenting to a test is consenting to what it may and may not reach.
   if (!sameTargets(given.targets, request.targets) || !sameTargets(given.excluded ?? [], request.excluded ?? [])) return { ok: false, expired: false, message: CONSENT_MISMATCH };
+  // A card for a pentest that has a fallback is confirmed only by a dialog that named every provider, since nobody else would have agreed to
+  // the second one. A card with one provider may be answered by a dialog that leaves the list out, as the dashboard's routes allow; one that
+  // names providers must name exactly the card's.
+  if (request.providers?.length && (namesFallback(request.providers) || given.providers?.length) && !sameTargets(given.providers ?? [], request.providers)) {
+    return { ok: false, expired: false, message: CONSENT_PROVIDERS_MISMATCH };
+  }
   // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
   const authorizedBy = typeof given.authorizedBy === "string" ? given.authorizedBy.trim() : "";
   if (!authorizedBy) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
@@ -83,7 +93,8 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   return {
     ok: true,
     consent: {
-      at, chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}), authorizedBy, reference: request.reference,
+      at, chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}),
+      ...(given.providers?.length ? { providers: [...given.providers] } : {}), authorizedBy, reference: request.reference,
       ...(given.addresses ? { addresses: checkedTable(given.addresses, given.targets, at) } : {}),
     },
   };
@@ -93,7 +104,7 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
 export function runApproval(consent: CardConsent, action: PentestRunApproval["action"]): AssistantRunApproval {
   return {
     via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets],
-    ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), chat: consent.chat, card: consent.card,
+    ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), ...(consent.providers?.length ? { providers: [...consent.providers] } : {}), chat: consent.chat, card: consent.card,
     ...(consent.addresses ? { addresses: consent.addresses } : {}),
   };
 }
