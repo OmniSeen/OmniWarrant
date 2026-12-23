@@ -1,14 +1,16 @@
+import { useState } from "react";
 import { projectOptions } from "../project-options";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { Select } from "../components/controls/Select";
-import { GitHub, Globe, RefreshCw } from "../components/nucleo-icons";
+import { File, GitHub, Globe, RefreshCw } from "../components/nucleo-icons";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { EmptyState, Loading } from "../components/ui";
 import { CopyForAgent } from "../components/CopyForAgent";
 import { mixedFindingsMarkdown } from "../agent-markdown";
 import { FindingsInbox, isPentestFinding, type InboxFinding } from "../components/FindingsInbox";
+import { ExportDialog } from "../components/ExportDialog";
 
 export function FindingsPage({
   findings,
@@ -41,6 +43,8 @@ export function FindingsPage({
     (finding) => (includeRejected || finding.validation !== "rejected") && inScope(finding),
   );
   const open = scoped.filter((finding) => finding.status === "open").length;
+  // The Export window: the keys ticked in the list when it was asked for there, none when it was asked for from the page's own button.
+  const [exporting, setExporting] = useState<string[] | null>(null);
   const header = (
     <div className="inbox-topbar">
       <div className="page-title">
@@ -61,6 +65,10 @@ export function FindingsPage({
           label={open > 1 ? `Copy ${open} open for Agent` : "Copy for Agent"}
           markdown={() => mixedFindingsMarkdown(scoped.filter((finding) => finding.status === "open"))}
         />
+        <Button className="button" disabled={!findings.length} onClick={() => setExporting([])}>
+          <File size={13} />
+          Export…
+        </Button>
         <Button
           className="button icon-button"
           aria-label="Refresh findings"
@@ -115,7 +123,11 @@ export function FindingsPage({
           onSaved={() => refresh()}
           listHeader={projectFilter}
           detailHeader={header}
+          onExport={setExporting}
         />
+      )}
+      {exporting && (
+        <ExportDialog findings={findings} selected={exporting} defaultStatus="open" onClose={() => setExporting(null)} />
       )}
     </section>
   );

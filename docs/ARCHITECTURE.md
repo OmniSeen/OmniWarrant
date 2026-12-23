@@ -86,6 +86,10 @@ An entered or published price is sent to the engine in the engagement's `model.p
 
 A code scan prices its tokens the same way (an entered price first), but it bills cache-write tokens like plain input whatever the cache-write price says: only a pentest's engine counts them apart. The run's `usage.jsonl` prices each request with the same arithmetic as the run's own estimate (`cost_usd` in `src/harnesses/pentest/engine/src/ph4/usage_log.py` keeps its own copy, because that module imports nothing else of the engine, and `src/harnesses/pentest/engine/tests/test_pricing.py` keeps the two equal), so the requests add up to the run's estimated cost; a model priced at zero on purpose is recorded at $0 and a model with no price has no cost on its lines.
 
+## Exporting findings
+
+The Export window (`web/src/components/ExportDialog.tsx`) of the Findings page, of a scan and of a run asks the dashboard for a Markdown report, a ZIP, a CSV or JSON of the findings that were ticked, that the list shows or all of them (`POST /api/findings/export`, `src/server/exports.ts`). What can be asked for and which findings it means is `src/shared/findings-export.ts`; the file is made by `src/core/findings-export.ts` and its Markdown by `src/core/findings-report.ts`, from the findings the dashboard already lists, each passed through the same credential patterns as every view of a run (`src/harnesses/pentest/redaction.ts`). A CSV cell that begins like a formula is made text (`src/shared/csv.ts`). A ZIP carries a manifest with the SHA-256 of each of its files. A scan's report (`GET /api/scans/<scan id>/report`) says that the scan read the code and ran nothing. Nothing is sent anywhere: the browser saves the file. `docs/REPORTS.md` describes all of it.
+
 ## Checking an installation
 
 `omniwarrant doctor` (`src/cli/doctor.ts`) and the dashboard's Settings > Installation health panel (`web/src/components/InstallHealth.tsx`) show the same report: the version, the data folder and its free disk space, the dashboard port, the pentest engine's files, Docker (the command, the engine, buildx and the socket), WSL 2 on Windows, the three sandbox images, the model providers, the update state and the release signing key, and for each setting whether its value is the default, comes from the settings file or from an environment variable. The checks are in `src/core/doctor.ts`, the answers of the real machine are collected in `src/core/doctor-install.ts`, and the report's shape and its plain-text form are shared in `src/shared/doctor.ts`.
@@ -203,6 +207,7 @@ There is no telemetry, no usage event, no automatic update check, no hosted mail
 - `docs/PENTEST-SAFEGUARDS.md`: each safeguard, the code that enforces it, the tests that cover it.
 - `docs/SANDBOX.md`: the sandbox, the proxy and their limits.
 - `docs/LOCAL-MODELS.md`: running pentests on a model on this machine: its context window and compaction.
+- `docs/REPORTS.md`: exporting findings (Markdown, ZIP, CSV, JSON), the Report tabs, and what is masked.
 - `docs/TESTING.md`: running and writing tests.
 - `AGENTS.md` and `DECISIONS.md`: the rules the code follows and the owner's product decisions.
 - `NOTICE.md` and `ORIGINE.md`: where the code comes from.
