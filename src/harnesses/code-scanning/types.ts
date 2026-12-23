@@ -122,6 +122,8 @@ export type ProofOfConcept = z.infer<typeof pocSchema>;
 const reviewedCandidateSchema = candidateSchema.extend({
   id: z.string(), validation: z.enum(["pending", "validated", "rejected", "uncertain"]), validationReason: z.string(),
   poc: pocSchema.optional(),
+  /** The number the model gave when it is not a CWE the embedded catalogue knows: `cwe` is then CWE-0 (src/core/knowledge.ts). */
+  cweClaimed: z.string().regex(/^CWE-\d+$/).optional(),
   /** What each reviewer decided, with its gates and the code it cited; absent on findings judged before they were kept. */
   verdicts: verdictsSchema.optional(),
 });
