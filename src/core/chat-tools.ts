@@ -8,10 +8,13 @@ import type { ChatConsentRequest } from "../shared/chat";
 import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
+import { proofLevelOf } from "../shared/proof-level";
 import { consentTargets } from "../shared/pentest-consent";
 import { budgetText } from "../shared/pentest-limits";
+import { STOP_EXPLANATIONS } from "../shared/stop-cause";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
+import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
 
 /**
@@ -48,7 +51,7 @@ export interface ChatActions {
 const id = z.string().trim().min(1).max(200);
 const text = (max: number) => z.string().max(max);
 const severity = z.enum(["all", "critical", "high", "medium", "low"]);
-const status = z.enum(["all", "open", "resolved", "dismissed"]);
+const status = z.enum(["all", "closed", ...triageStatuses]);
 
 const specs = [
   // Reading
@@ -58,12 +61,13 @@ const specs = [
   { name: "get_scan", description: "One scan: state, phase, progress, error, provider, model and its findings.", args: z.object({ scan_id: id }) },
   { name: "list_findings", description: "Findings from code scans and pentests, most severe first. Rejected findings are excluded.", args: z.object({
     source: z.enum(["all", "code", "pentest"]), project: text(4096).describe("Project or pentest name; empty for all"),
-    severity, status, query: text(200).describe("Text to match in title, location or CWE; empty for none"), limit: z.number().int().min(1).max(100),
+    severity, status: status.describe("closed is every status but open"), query: text(200).describe("Text to match in title, location or CWE; empty for none"), limit: z.number().int().min(1).max(100),
+    disclosure: z.enum(["any", ...disclosureStates]).optional().describe("Where a report of the finding stands; any for all"),
   }) },
   { name: "get_finding", description: "Everything about one finding (code or pentest) by its key from list_findings.", args: z.object({ key: id.max(400) }) },
   { name: "list_pentests", description: "Pentests (targets) with their latest run and open findings.", args: z.object({}) },
   { name: "get_pentest", description: "One pentest: target, scope, rules, budget and its runs.", args: z.object({ pentest_id: id }) },
-  { name: "get_pentest_run", description: "One pentest run: state, phase, error, cost and its findings.", args: z.object({ pentest_id: id, run_id: id }) },
+  { name: "get_pentest_run", description: "One pentest run: state, phase, error, cost, why it stopped and its findings.", args: z.object({ pentest_id: id, run_id: id }) },
   { name: "get_pentest_setup", description: "Whether pentests can run here: Docker, the sandbox images and a pentest-capable model.", args: z.object({}) },
   { name: "get_settings", description: "Default provider and model, workers, steps, reasoning, port, custom instructions and each provider's status.", args: z.object({}) },
   { name: "list_models", description: "Models a provider offers.", args: z.object({ provider: text(80).describe("openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
@@ -75,8 +79,11 @@ const specs = [
   { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. Shown to the user as a Run / Cancel card.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
   { name: "cancel_scan", description: "Stop a running scan. It can be resumed later.", args: z.object({ scan_id: id }) },
   { name: "resume_scan", description: "Resume a stopped or interrupted scan from its checkpoint.", args: z.object({ scan_id: id }) },
-  { name: "update_finding", description: "Triage a finding: set its status and/or replace its note. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({
-    key: id.max(400), status: z.enum(["unchanged", "open", "resolved", "dismissed"]), note: text(10000), set_note: z.boolean().describe("true to replace the note with `note`"),
+  { name: "update_finding", description: "Triage a finding: set its status, the reason for it, its severity, where a report of it stands (disclosure) and/or replace its note. Statuses: open, fixed, false_positive, risk_accepted (needs a reason), duplicate; resolved and dismissed are older names. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({
+    key: id.max(400), status: z.enum(["unchanged", ...triageStatuses]), note: text(10000), set_note: z.boolean().describe("true to replace the note with `note`"),
+    reason: text(2000).optional().describe("Why the status was chosen; required with risk_accepted. Empty leaves it as it is; a new status drops the earlier reason"),
+    disclosure: z.enum(["unchanged", ...disclosureStates]).optional().describe("none, submitted, accepted, rejected or duplicate; unchanged leaves it as it is"),
+    severity: z.enum(["unchanged", ...severityLevels]).optional().describe("The owner's rating, replacing the model's everywhere; the model's own rating takes the owner's off (see originalSeverity); unchanged leaves it as it is"),
   }) },
   { name: "update_settings", description: "Change settings. Empty strings and 0 leave a field unchanged. The port takes effect after a restart. workers is the most agents a scan runs at once; max_scan_usd the most one scan run may spend; the pentest_ values are the limits new pentests start with (time is the whole run). Shown to the user as a Run / Cancel card with each value before and after.", args: z.object({
     provider: text(80), model: text(200), workers: z.number().int().min(0).max(100), max_scan_usd: z.number().min(0).max(1000),
@@ -156,15 +163,38 @@ type AnyFinding = FindingRecord | PentestFindingRecord;
 const isPentest = (finding: AnyFinding): finding is PentestFindingRecord => "source" in finding && finding.source === "pentest";
 /** The CWE's name from the catalogue, when it has one, so the Assistant can say what a number means without guessing. */
 const cweName = (finding: AnyFinding) => (finding.cweInfo?.name ? { cweName: finding.cweInfo.name } : {});
+/** What a finding's triage adds to a summary: the reason, the disclosure state and the model's rating, once there is any to say. */
+const triageDetail = (finding: AnyFinding) => ({
+  ...(finding.reason ? { reason: finding.reason } : {}), ...(finding.disclosure && finding.disclosure !== "none" ? { disclosure: finding.disclosure } : {}),
+  ...(finding.originalSeverity ? { originalSeverity: finding.originalSeverity } : {}),
+});
 function findingSummary(finding: AnyFinding) {
+  return { ...findingFields(finding), ...triageDetail(finding) };
+}
+function findingFields(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", proofLevel: proofLevelOf(finding) ?? "not recorded", ...(finding.supersedes ? { checkedAgainAfterResume: true } : {}), link: findingLink(finding.key) }
     : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, ...cweName(finding), proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
   const open = findings.filter(finding => finding.status === "open");
   return { open: open.length, critical: open.filter(f => f.severity === "critical").length, high: open.filter(f => f.severity === "high").length, medium: open.filter(f => f.severity === "medium").length, low: open.filter(f => f.severity === "low").length };
 }
+/** A status in the words of a sentence: "false positive", "risk accepted"; the older names read as they always did. */
+export const statusWords = (status: string): string => statusLabel(status).toLowerCase();
+/** The change an update_finding call asks for. What it leaves empty, or "unchanged", stays as it is. */
+export function triageChange(a: Record<string, unknown>): TriagePatch {
+  const reason = typeof a.reason === "string" ? a.reason : "";
+  return {
+    ...(a.status !== undefined && a.status !== "unchanged" ? { status: a.status as TriagePatch["status"] } : {}),
+    ...(a.set_note ? { note: String(a.note) } : {}),
+    ...(reason.trim() ? { reason } : {}),
+    ...(a.disclosure !== undefined && a.disclosure !== "unchanged" ? { disclosure: a.disclosure as TriagePatch["disclosure"] } : {}),
+    ...(a.severity !== undefined && a.severity !== "unchanged" ? { severity: a.severity as TriagePatch["severity"] } : {}),
+  };
+}
+export const changesAnything = (patch: TriagePatch): boolean => Object.values(patch).some(value => value !== undefined);
+export const NOTHING_ASKED = "Nothing to change: set a status, a reason, a severity, a disclosure state or set_note.";
 export const asProvider = (value: string): ProviderRef => {
   if ((providerIds as readonly string[]).includes(value) || isCustomRef(value)) return value as ProviderRef;
   throw new Error(`Unknown provider "${value}". Use one of: ${providerIds.join(", ")}, or custom:<id> from get_settings.`);
@@ -243,7 +273,8 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const project = String(a.project).trim().toLowerCase(), query = String(a.query).trim().toLowerCase();
       const matched = ([...code, ...pentest] as AnyFinding[]).filter(finding => finding.validation !== "rejected"
         && (a.severity === "all" || finding.severity === a.severity)
-        && (a.status === "all" || finding.status === a.status)
+        && (a.status === "all" || (a.status === "closed" ? finding.status !== "open" : finding.status === a.status))
+        && (a.disclosure === undefined || a.disclosure === "any" || (finding.disclosure ?? "none") === a.disclosure)
         && (!project || (isPentest(finding) ? finding.engagementName.toLowerCase() === project : finding.project.toLowerCase() === project || finding.root.toLowerCase() === project))
         && (!query || `${finding.title} ${isPentest(finding) ? finding.endpoint : `${finding.file}:${finding.line}`} ${finding.cwe} ${finding.cweInfo?.name ?? ""}`.toLowerCase().includes(query)))
         .sort((x, y) => (RANK[x.severity] ?? 4) - (RANK[y.severity] ?? 4));
@@ -274,7 +305,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const run = await actions.pentests.getRun(String(a.pentest_id), String(a.run_id));
       const { events: _events, report, ...rest } = run;
       return {
-        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), stopReason: report?.stop_reason, findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
+        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
         step: "Opened a pentest run",
       };
     }
@@ -318,13 +349,13 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       return { result: { resumed: true, state: scan.state, link: scanLink(scan.id) }, step: `Resumed the scan of ${scan.project}` };
     }
     case "update_finding": {
-      const patch: TriagePatch = { ...(a.status !== "unchanged" ? { status: a.status as TriagePatch["status"] } : {}), ...(a.set_note ? { note: String(a.note) } : {}) };
-      if (patch.status === undefined && patch.note === undefined) throw new Error("Nothing to change: set a status or set_note.");
+      const patch = triageChange(a);
+      if (!changesAnything(patch)) throw new Error(NOTHING_ASKED);
       const key = String(a.key), parts = key.split(":");
       if (scope && parts.length === 3) throw pentestsOutside(scope);
       if (scope && !inScope(scope, (await actions.getFinding(parts[0] ?? "", parts[1] ?? "")).root)) throw outsideScope(scope);
       const finding = parts.length === 3 ? await actions.pentests.updateFinding(key, patch) : await actions.updateFinding(parts[0] ?? "", parts[1] ?? "", patch);
-      return { result: { updated: true, key, status: finding.status, note: finding.note, link: findingLink(key) }, step: `Marked ${finding.title} ${finding.status}` };
+      return { result: { updated: true, key, status: finding.status, note: finding.note, ...triageDetail(finding), link: findingLink(key) }, step: `Marked ${finding.title} ${statusWords(finding.status)}` };
     }
     case "refresh_providers": {
       const statuses = await actions.refreshProviders();

@@ -7,6 +7,7 @@ import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
 import { RunStatus, money, runDuration } from "../pages/pentests/parts";
 import { budgetLine } from "../pages/pentests/run-limits";
+import { priceSettingsHref } from "../model-prices";
 import { FindingDetail, isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { ArrowLeft, ArrowUpRight, X } from "./nucleo-icons";
@@ -78,7 +79,7 @@ export function EntitySheet({ stack, findings, scans, onPush, onBack, onClose, o
             {current?.kind === "finding" && <FindingView key={current.key} findingKey={current.key} findings={findings} onSaved={onSaved} />}
             {current?.kind === "scan" && <ScanView key={current.id} scanId={current.id} scans={scans} onOpen={onPush} onChanged={onSaved} />}
             {current?.kind === "pentest" && <PentestView key={current.id} pentestId={current.id} findings={findings} onOpen={onPush} />}
-            {current?.kind === "run" && <RunView key={current.runId} pentestId={current.pentestId} runId={current.runId} findings={findings} onOpen={onPush} />}
+            {current?.kind === "run" && <RunView key={current.runId} pentestId={current.pentestId} runId={current.runId} findings={findings} onOpen={onPush} onClose={onClose} />}
           </div>
         </BaseDialog.Popup>
       </BaseDialog.Portal>
@@ -229,7 +230,7 @@ function PentestView({ pentestId, findings, onOpen }: { pentestId: string; findi
   );
 }
 
-function RunView({ pentestId, runId, findings, onOpen }: { pentestId: string; runId: string; findings: InboxFinding[]; onOpen: (entry: SheetEntry) => void }) {
+function RunView({ pentestId, runId, findings, onOpen, onClose }: { pentestId: string; runId: string; findings: InboxFinding[]; onOpen: (entry: SheetEntry) => void; onClose: () => void }) {
   const { value, error } = usePolled<PentestRunResponse>(`/pentests/${encodeURIComponent(pentestId)}/runs/${encodeURIComponent(runId)}`, (result) => result.run.state === "running" || result.run.state === "queued");
   if (error) return <SheetMessage>{error}</SheetMessage>;
   if (!value) return <Loading />;
@@ -244,8 +245,8 @@ function RunView({ pentestId, runId, findings, onOpen }: { pentestId: string; ru
         ["Phase", run.phase],
         ["Model", `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
         ["Duration", runDuration(run.startedAt, run.finishedAt)],
-        ...(run.costUnknown ? [["Cost", "Unknown: no published model price"] as [string, ReactNode]]
-          : run.estimatedCostUsd !== undefined ? [["Cost", money(run.estimatedCostUsd)] as [string, ReactNode]] : []),
+        ...(run.costUnknown ? [["Estimated cost", <>Unknown: no price for this model. <a href={priceSettingsHref(run.providerRef, run.model)} onClick={onClose}>Set one</a></>] as [string, ReactNode]]
+          : run.estimatedCostUsd !== undefined ? [["Estimated cost", money(run.estimatedCostUsd)] as [string, ReactNode]] : []),
       ]} />
       <ErrorBanner message={run.error ?? null} />
       <section className="sheet-section">
