@@ -47,7 +47,7 @@ export const ownDataTools: ReadonlySet<string> = new Set([
 /** What each reading tool returns, in the words of the card's warning. Anything not listed is "other content". */
 const READ_KINDS: Readonly<Record<string, string>> = {
   read_file: "project files", search: "project files", list_files: "project files", graph_neighbors: "project files",
-  list_findings: "findings", get_finding: "findings", get_scan: "scan results",
+  list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
   list_folders: "folder names", list_models: "model lists",
 };

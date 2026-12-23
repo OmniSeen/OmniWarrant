@@ -44,7 +44,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange"
+  "runTraffic" | "runExchange" | "compareRunExchanges"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -378,6 +378,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
                 "Cache-Control": "no-store",
               },
             });
+          }
+          // Two of those exchanges set side by side: calculated from what the engine stored, read only, no verdict.
+          const compareMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic\/compare$/);
+          if (compareMatch) {
+            const [, id = "", runId = ""] = compareMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ comparison: await pentests.compareRunExchanges(id, runId, url.searchParams.get("first") ?? "", url.searchParams.get("second") ?? "") });
           }
           // The requests and responses a run kept as evidence of its findings: the list, and one exchange with its two messages.
           const trafficMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic(?:\/(x-[0-9a-f]{10}))?$/);
