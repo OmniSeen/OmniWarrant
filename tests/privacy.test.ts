@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "model-lists", "updates", "sandbox", "targets", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "model-lists", "connection-test", "updates", "sandbox", "targets", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);
@@ -85,4 +85,18 @@ test("how a connection ended is said in words", () => {
   expect(outcomeLabel({ outcome: "failed", status: 502 })).toBe("Failed (502)");
   expect(outcomeLabel({ outcome: "refused" })).toBe("Refused by strict offline mode");
   expect(outcomeLabel({ outcome: "started" })).toBe("Handed over");
+});
+
+test("the connection test is listed with what it sends, as something a button does and not a setting, and its reason has a name", () => {
+  const item = channel({}, "connection-test");
+  expect(item.line).toContain("made-up requests");
+  expect(item.line).toContain("stand-in bash tool");
+  // The model list is asked for too, to read the context window, and the text says so.
+  expect(item.line).toContain("model list");
+  expect(item.note).toContain("tokens");
+  expect(item.note).toContain("No source code, finding or target data is sent");
+  expect(item.note).toContain("Strict offline mode allows it for the chosen provider only");
+  expect(item).toMatchObject({ state: "used", stateLabel: "Only when you press Test connection", reasons: ["connection-test"] });
+  expect(item.setting).toBeUndefined();
+  expect(connectionRows([total({ reason: "connection-test" })])[0]?.why).toBe("Connection test");
 });
