@@ -48,10 +48,14 @@ export function withSeverityTrace<T extends { severity?: unknown; severity_trace
   return (trace && trace.final === rest.severity ? { ...rest, severity_trace: trace } : rest) as WithTrace<T>;
 }
 
-/** The trace of a finding as a screen reads it, or undefined when it has none. */
+/**
+ * The trace of a finding as a screen reads it, or undefined when it has none. The trace ends at the rating the run gave. When the owner
+ * rated the finding otherwise (src/shared/triage.ts), `severity` is theirs and `originalSeverity` is the run's: the trace is read against that.
+ */
 export function severityTraceOf(finding: object): SeverityTrace | undefined {
   const trace = readSeverityTrace((finding as { severity_trace?: unknown }).severity_trace);
-  return trace && trace.final === (finding as { severity?: unknown }).severity ? trace : undefined;
+  const { severity, originalSeverity } = finding as { severity?: unknown; originalSeverity?: unknown };
+  return trace && trace.final === (originalSeverity ?? severity) ? trace : undefined;
 }
 
 export const SEVERITY_STEP_HINTS = {

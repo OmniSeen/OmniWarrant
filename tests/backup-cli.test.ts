@@ -56,6 +56,15 @@ async function run(args: string[], root: string, backup: BackupDependencies = st
 }
 const fails = (args: string[], root: string, backup?: BackupDependencies) => run(args, root, backup).then(() => undefined, (error: Error) => error.message);
 
+/** A data folder with a backup of it made while no dashboard runs. */
+async function backedUp() {
+  const root = await home();
+  await data(root);
+  await run(["backup"], root);
+  const [name] = await readdir(join(root, BACKUP_FOLDER));
+  return { root, name: name! };
+}
+
 describe("omniwarrant backup", () => {
   test("makes a backup, says what is in it, where it is and what is left out, and prints no key", async () => {
     const root = await home();
@@ -151,14 +160,6 @@ describe("omniwarrant backup", () => {
 });
 
 describe("omniwarrant restore", () => {
-  async function backedUp() {
-    const root = await home();
-    await data(root);
-    await run(["backup"], root);
-    const [name] = await readdir(join(root, BACKUP_FOLDER));
-    return { root, name: name! };
-  }
-
   test("without --yes it checks the archive, says what it would do, and changes nothing", async () => {
     const { root, name } = await backedUp();
     await put(root, "settings.json", json({ schemaVersion: DATA_VERSION, provider: "anthropic" }));
@@ -242,6 +243,93 @@ describe("omniwarrant restore", () => {
   });
 });
 
+/**
+ * `omniwarrant --port 7001` saves the port nowhere, and neither `backup` nor `restore` takes a --port: the dashboards that may be
+ * running are found by the state file each one keeps in the data folder (dashboard-<port>.json), and each port is asked. The port
+ * itself is faked here, so that no test asks a real one; tests/backup-dashboards.test.ts asks a real dashboard.
+ */
+describe("the dashboards a backup or a restore asks about", () => {
+  type Answer = { state: "stopped" | "running" | "unmanaged" | "occupied"; activeScans: number };
+  const idle: Answer = { state: "running", activeScans: 0 }, busy: Answer = { state: "running", activeScans: 3 };
+  /** The state file a dashboard keeps while it runs: only its name is read, since what is in it is a token. */
+  const stateFile = (root: string, port: number) => put(root, `dashboard-${port}.json`, json({ version: 1, port }));
+  function asking(answers: Record<number, Answer>) {
+    const asked: number[] = [];
+    const dependencies: BackupDependencies = { portStatus: async (_workspace, port) => { asked.push(port); return answers[port] ?? { state: "stopped", activeScans: 0 }; } };
+    return { asked, dependencies };
+  }
+
+  test("a dashboard on a port that is not the saved one is seen: a backup is refused while it runs a scan or a pentest", async () => {
+    const root = await home();
+    await data(root);
+    await stateFile(root, 7001);
+    const { asked, dependencies } = asking({ 7001: busy });
+    expect(await fails(["backup"], root, dependencies)).toContain("The dashboard is running a scan or a pentest.");
+    expect([...new Set(asked)].sort()).toEqual([6969, 7001]);
+    expect(await readdir(root)).not.toContain(BACKUP_FOLDER);
+  });
+
+  test("a restore is refused while a dashboard is up on another port, names the port to stop, and changes nothing", async () => {
+    const { root, name } = await backedUp();
+    await stateFile(root, 7001);
+    await put(root, "settings.json", json({ schemaVersion: DATA_VERSION, provider: "anthropic" }));
+    const before = await readFile(join(root, "settings.json"), "utf8");
+    for (const answer of [idle, busy, { state: "unmanaged" as const, activeScans: 0 }]) {
+      const message = await fails(["restore", name, "--yes"], root, asking({ 7001: answer }).dependencies);
+      expect(message, answer.state).toContain("The dashboard on port 7001 is running");
+      expect(message).toContain("omniwarrant dashboard stop --port 7001");
+    }
+    expect(await readFile(join(root, "settings.json"), "utf8")).toBe(before);
+    // Looking at an archive changes nothing, so a dashboard is no reason to refuse it; and a backup only reads, so an idle one is none either.
+    expect((await run(["restore", name], root, asking({ 7001: idle }).dependencies)).code).toBe(0);
+    expect((await run(["backup"], root, asking({ 7001: idle }).dependencies)).code).toBe(0);
+    // With the dashboard stopped (its state file left behind by a crash says nothing), the restore goes ahead.
+    expect(await fails(["restore", name, "--yes"], root, asking({}).dependencies)).toBeUndefined();
+    expect(JSON.parse(await readFile(join(root, "settings.json"), "utf8")).provider).toBe("openai");
+  });
+
+  test("the saved port has no --port to name: a dashboard on it is stopped with the plain command", async () => {
+    const { root, name } = await backedUp();
+    await put(root, "settings.json", json({ schemaVersion: DATA_VERSION, provider: "openai", port: 7005 }));
+    const message = await fails(["restore", name, "--yes"], root, asking({ 7005: idle }).dependencies);
+    expect(message).toContain("Stop it with omniwarrant dashboard stop, then restore again");
+    expect(message).not.toContain("--port");
+  });
+
+  test("with two dashboards one busy is enough, wherever it is, and the saved port is asked too", async () => {
+    const root = await home();
+    await data(root);
+    await put(root, "settings.json", json({ schemaVersion: DATA_VERSION, provider: "openai", port: 7005 }));
+    await stateFile(root, 7001);
+    await stateFile(root, 7002);
+    const scenarios: Record<number, Answer>[] = [{ 7001: busy }, { 7002: busy }, { 7005: busy }, { 7001: idle, 7002: busy }, { 7001: busy, 7002: busy }];
+    for (const answers of scenarios) {
+      const { asked, dependencies } = asking(answers);
+      expect(await fails(["backup"], root, dependencies), JSON.stringify(answers)).toContain("The dashboard is running a scan or a pentest.");
+      expect([...new Set(asked)].sort()).toEqual([7001, 7002, 7005]);
+    }
+    expect(await readdir(root)).not.toContain(BACKUP_FOLDER);
+    // Two idle dashboards do not stop a backup; a restore, which needs both stopped, says so.
+    expect((await run(["backup"], root, asking({ 7001: idle, 7002: idle }).dependencies)).code).toBe(0);
+    const [name] = await readdir(join(root, BACKUP_FOLDER));
+    const refused = await fails(["restore", name!, "--yes"], root, asking({ 7001: idle, 7002: idle }).dependencies);
+    expect(refused).toContain("Dashboards on ports 7001 and 7002 are running");
+    expect(refused).toContain("omniwarrant dashboard stop --port 7001");
+    expect(refused).toContain("omniwarrant dashboard stop --port 7002");
+  });
+
+  test("a port that cannot be asked counts as stopped, as before, and only a state file's own name is taken for a port", async () => {
+    const root = await home();
+    await data(root);
+    for (const name of ["dashboard-0.json", "dashboard-65536.json", "dashboard-07001.json", "dashboard-abc.json", "dashboard-.json", "dashboard-99999999.json", "dashboard-7001.json.tmp", "dashboard-7001.log", "dashboard-7001.state.lock", "dashboard-7001.json.bak", "xdashboard-7001.json"]) await put(root, name, "x");
+    await stateFile(root, 7003);
+    const asked: number[] = [];
+    const failing: BackupDependencies = { portStatus: async (_workspace, port) => { asked.push(port); throw new Error("the port could not be asked"); } };
+    expect((await run(["backup"], root, failing)).code).toBe(0);
+    expect(asked.sort()).toEqual([6969, 7003]);
+  });
+});
+
 describe("the commands as the help and the parser describe them", () => {
   const check = (args: string[]) => { const { positionals, values } = parseCli(args); validateCli(positionals, values); };
 
@@ -257,10 +345,14 @@ describe("the commands as the help and the parser describe them", () => {
     expect(backup).toContain("cannot be read without its key");
     expect(backup).toContain("readable by you only");
     expect(backup).toContain("refused while a scan or a pentest runs");
+    expect(backup).toContain("whichever port it uses");
+    expect(backup).toContain("no scan, pentest run or Assistant answer can be started");
     const restore = helpFor("restore");
     expect(restore).toContain("Usage: omniwarrant restore <archive> [--yes] [--json]");
     expect(restore).toContain("saved provider keys are never touched");
     expect(restore).toContain("Nothing is started: a pentest still asks for its consent");
+    expect(restore).toContain("on any port");
+    expect(restore).toContain("asks again right before it replaces anything");
   });
 
   test("each takes its own flags and no others", () => {

@@ -16,12 +16,14 @@ import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } fr
 /** A scan's spend limit when Settings has none. */
 const DEFAULT_SCAN_USD = 50;
 import { Store, projectStores } from "../harnesses/code-scanning/store";
-import { stateFor, type Report } from "../harnesses/code-scanning/types";
+import { triageState, type Report, type TriageMap } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
+import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
+import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
-import { DataBackups } from "./backup";
+import { DataBackups, type BackupOptions } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -44,8 +46,10 @@ export interface WorkspaceOptions {
   listModels?: typeof listProviderModels;
   /** Checks an endpoint key directly where its model list is public (OpenRouter). Off when listModels is faked. */
   checkEndpointKey?: typeof checkEndpointKey;
-  /** Overrides for the pentest harness (tests use a fake harness). */
-  pentests?: Partial<Omit<PentestsOptions, "home">>;
+  /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
+  pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
+  /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
+  backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
   lookup?: NameLookup;
 }
@@ -65,6 +69,8 @@ export class LocalWorkspace {
   readonly outbound: Outbound;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
+  /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
+  private starting = 0;
 
   private dataReady?: Promise<MigrationReport>;
   /**
@@ -100,6 +106,8 @@ export class LocalWorkspace {
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       outbound: this.outbound,
       ...options.pentests,
+      // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
     this.chats = new LocalChats({
       home: this.home,
@@ -120,15 +128,30 @@ export class LocalWorkspace {
         listModels: provider => this.listModels(provider),
         pentests: this.pentests,
       },
+      // The Assistant does not start an answer while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
-    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation) });
+    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation), ...options.backups });
   }
-  /** What this process is doing that a backup or a restore must wait for. A restore also waits for the Assistant, which saves its chat as it answers. */
+  /**
+   * What this process is doing that a backup or a restore must wait for. A scan or a pentest run that is being set up counts as running:
+   * it has asked whether it may start, and is about to write. A restore also waits for the Assistant, which saves its chat as it answers.
+   */
   private workInProgress(operation: "backup" | "restore"): string | undefined {
-    if (this.active.size) return "A scan is running.";
-    if (this.pentests.activeCount) return "A pentest is running.";
+    if (this.active.size || this.starting) return "A scan is running.";
+    if (this.pentests.activeCount || this.pentests.startingCount) return "A pentest is running.";
     if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
     return undefined;
+  }
+  /**
+   * Sets a scan up, once no backup or restore is working on this data folder (in this process or another: what starts then would be
+   * written to the data a restore is replacing, or change the files a backup is reading). The scan counts as starting from before that
+   * question until it runs, so that a backup or a restore that begins meanwhile finds it.
+   */
+  private async startingWork<T>(setUp: () => Promise<T>): Promise<T> {
+    this.starting++;
+    try { await this.backups.refuseNewWork(); return await setUp(); }
+    finally { this.starting--; }
   }
   /** Scan settings with the chosen provider and model (else that provider's saved model). */
   /**
@@ -516,33 +539,69 @@ export class LocalWorkspace {
     for (const report of settled) if (!latest.has(report.root)) latest.set(report.root, report);
     const groups = await Promise.all([...latest.values()].map(async report => {
       const triage = await new Store(report.root, this.home).triage();
-      return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+      return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     }));
     return groups.flat();
   }
   async listScanFindings(scanId: string): Promise<FindingRecord[]> {
     const report = await this.getScan(scanId);
     const triage = await new Store(report.root, this.home).triage();
-    return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
   }
   async getFinding(scanId: string, findingId: string): Promise<FindingRecord> {
     const report = await this.getScan(scanId), finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
     const triage = await new Store(report.root, this.home).triage();
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async updateFinding(scanId: string, findingId: string, patch: TriagePatch): Promise<FindingRecord> {
     const valid = triagePatchSchema.parse(patch), report = await this.getScan(scanId);
     const finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
-    const triage = await new Store(report.root, this.home).update([findingId], valid);
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    const triage = await new Store(report.root, this.home).update([findingId], valid, { [findingId]: finding.severity });
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+  }
+  /**
+   * One change of status, reason or disclosure state for many findings, code scans and pentests alike (a key is `scan:finding`
+   * or `pentest:run:finding`). Every finding is looked up before anything is written, so a key that names nothing changes
+   * nothing; each project's triage and each pentest's triage is then written once. Returns the findings as they are now.
+   */
+  async updateFindings(request: BulkTriagePatch): Promise<(FindingRecord | PentestFindingRecord)[]> {
+    const { keys, ...change } = bulkTriagePatchSchema.parse(request);
+    const unique = [...new Set(keys)];
+    const code = unique.filter(key => !isPentestKey(key)), pentest = unique.filter(isPentestKey);
+    const commits = [await this.planFindingUpdates(code, change), await this.pentests.planFindingUpdates(pentest, change)];
+    const updated = new Map<string, FindingRecord | PentestFindingRecord>();
+    for (const commit of commits) for (const finding of await commit()) updated.set(finding.key, finding);
+    return unique.map(key => updated.get(key)!);
+  }
+  private async planFindingUpdates(keys: readonly string[], change: TriagePatch): Promise<() => Promise<FindingRecord[]>> {
+    const wanted = keys.map(key => {
+      const [scanId, findingId, ...rest] = key.split(":");
+      if (!scanId || !findingId || rest.length) throw new Error("Invalid finding key: use scan-id:finding-id.");
+      return { scanId, findingId };
+    });
+    const reports = new Map<string, Report>();
+    for (const scanId of new Set(wanted.map(item => item.scanId))) reports.set(scanId, await this.getScan(scanId));
+    const located = wanted.map(({ scanId, findingId }) => {
+      const report = reports.get(scanId)!;
+      const finding = report.findings.find(item => item.id === findingId) ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
+      if (!finding) throw new Error(`Finding ${findingId} not found.`);
+      return { report, finding };
+    });
+    return async () => {
+      const ids = new Map<string, string[]>();
+      for (const { report, finding } of located) ids.set(report.root, [...(ids.get(report.root) ?? []), finding.id]);
+      const triage = new Map<string, TriageMap>();
+      for (const [root, list] of ids) triage.set(root, await new Store(root, this.home).update(list, change));
+      return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    };
   }
   async startScan(input: StartScanInput): Promise<Report> {
     const valid = startScanSchema.parse(input);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       const root = await realpath(resolve(valid.path)).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error(`No folder at ${valid.path}.`);
@@ -565,11 +624,11 @@ export class LocalWorkspace {
       await new Store(root, this.home).save(report);
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   async resumeScan(id: string, options: {steps?: number} = {}): Promise<Report> {
     const valid = z.object({steps: z.number().int().min(1).max(30).optional()}).strict().parse(options);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       if (this.active.has(id)) throw new Error("This scan is already running.");
       const report = await this.getScan(id), store = new Store(report.root, this.home);
@@ -585,7 +644,7 @@ export class LocalWorkspace {
       report.state = "running"; report.phase = "Resuming scan"; report.finishedAt = undefined; report.error = undefined; report.paused = undefined;
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   /**
    * The ceilings a scan runs under: Codex and Claude Code run a program per agent, so they

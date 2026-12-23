@@ -14,7 +14,11 @@ const occurrences = (finding: Pick<FindingRecord, "validation" | "sweep">) => {
 };
 export function printFindings(findings: FindingRecord[]) {
   if (!findings.length) return console.log("No findings match.");
-  for (const finding of findings) console.log(`${safe(finding.key)}  ${finding.severity.toUpperCase()}  ${finding.status}  ${finding.validation}\n  ${safe(finding.title)}\n  ${safe(finding.root)}/${safe(finding.file)}:${finding.line}${occurrences(finding)}`);
+  for (const finding of findings) {
+    // The disclosure state shows only once someone set it; the reason, for a status that was given one.
+    const disclosure = finding.disclosure && finding.disclosure !== "none" ? `  disclosure: ${finding.disclosure}` : "";
+    console.log(`${safe(finding.key)}  ${finding.severity.toUpperCase()}  ${finding.status}${disclosure}  ${finding.validation}\n  ${safe(finding.title)}\n  ${safe(finding.root)}/${safe(finding.file)}:${finding.line}${occurrences(finding)}${finding.reason ? `\n  Reason: ${safe(finding.reason)}` : ""}`);
+  }
 }
 export function printScan(scan: Report) {
   console.log(`${safe(scan.project)} · ${scan.state}\nScan: ${safe(scan.id)}\nPath: ${safe(scan.root)}\nProvider: ${providerLabel(scan.provider ?? "openai")}\nModel: ${safe(scan.model)}\nFiles: ${scan.inventory.files} · Findings: ${scan.findings.length}\nTokens: ${(scan.usage.input + scan.usage.output).toLocaleString("en-US")} · Estimated cost: ${scan.usage.costUsd === undefined ? "unknown" : scan.usage.costUsd > 0 && scan.usage.costUsd < 0.01 ? "<$0.01" : `$${scan.usage.costUsd.toFixed(2)}`}\n${safe(scan.phase)}`);

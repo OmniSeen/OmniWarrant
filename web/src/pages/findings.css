@@ -270,8 +270,72 @@
 }
 .inbox-row-meta .severity,
 .inbox-row-meta .validation,
-.inbox-row-meta .fd-badge {
+.inbox-row-meta .fd-badge,
+.inbox-row-meta .status,
+.inbox-row-meta .row-disclosure {
   flex-shrink: 0;
+}
+/* The status of a triaged finding keeps the colours it has everywhere else; here it is as small as the rest of the row. */
+.inbox-row-meta .status {
+  font-size: 12px;
+  line-height: 18px;
+}
+/* Where a report of the finding stands, once it was set. */
+.row-disclosure {
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--chip);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--fg-2);
+}
+.row-accepted {
+  color: var(--amber);
+}
+
+/* Ticking findings for one change of status: a box before each row, "select all" over the list and a bar for what is ticked. */
+.inbox-select-all {
+  margin-left: 0;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.inbox-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chip);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg);
+}
+.inbox-bulk-actions {
+  display: flex;
+  gap: 6px;
+}
+.inbox-bulk .button {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.inbox-row-wrap {
+  position: relative;
+}
+.inbox-row-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: flex;
+}
+.inbox-row-wrap .inbox-row {
+  padding-left: 36px;
 }
 
 .inbox-footer {
@@ -489,6 +553,12 @@
   display: flex;
   color: var(--fg-4);
 }
+/* Beside the severity menu: what the model rated the finding, while the owner's rating differs. */
+.fd-meta-note {
+  color: var(--fg-4);
+  font-size: 12px;
+  white-space: nowrap;
+}
 .fd-found {
   margin-left: auto;
   color: var(--fg-4);
@@ -565,6 +635,12 @@
   align-items: center;
   gap: 12px;
   margin-top: 12px;
+}
+.fd-triage-reason {
+  margin-bottom: 22px;
+}
+.bulk-summary {
+  margin-top: 16px;
 }
 .fd-triage .helper {
   margin-top: 12px;
