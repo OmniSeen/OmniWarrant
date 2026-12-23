@@ -5,7 +5,7 @@ import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
 import type { CweInfo } from "./knowledge";
 import type { DataVersionView } from "./data";
 import type { SecretsView } from "./secrets";
-export type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
+export type { Finding, Report, Severity, StaticRisk, Status } from "../harnesses/code-scanning/types";
 export type { CweInfo } from "./knowledge";
 
 const modelSchema = z.string().trim().min(1).max(200);
