@@ -53,7 +53,11 @@ describe("Verified", () => {
   });
 
   test("the card never claims proof, security or impossibility", () => {
-    for (const view of [card(record()), card(record({ status: "altered", checks: [{ id: "files", label: "Files", result: "fail", detail: "report.md is not what was recorded" }] }))]) {
+    const missing: RecordCheck = { id: "manifest", label: "The run's authorization record is there", result: "fail", detail: "This run was started with an authorization record, and manifest.json is not there: the record was removed or moved." };
+    for (const view of [
+      card(record()), card(record({ status: "altered", checks: [{ id: "files", label: "Files", result: "fail", detail: "report.md is not what was recorded" }] })),
+      card({ status: "altered", checks: [missing], signature: { state: "none" }, note: RECORD_PROVES_NOT, signingOn: false }),
+    ]) {
       // Said only to say what it is not ("does not prove ..."): any other use of these words would be a claim the record cannot make.
       const words = `${view.title} ${view.summary} ${view.note}`.replace(/does not prove/g, "").replace(/, not impossible/g, "");
       expect(words).not.toMatch(/\b(prove[sd]?|proof|guarantee[sd]?|secure[sd]?|impossible|unforgeable|legally|tamper-proof)\b/i);
@@ -112,9 +116,42 @@ describe("Not fully checked, and no record", () => {
     const view = card({ status: "none", checks: [], signature: { state: "none" }, note: "x", signingOn: false });
     expect(view).toMatchObject({ tone: "none", title: "No record" });
     expect(view.summary).toContain("started before authorization records were kept");
+    // What it cannot tell is said: a record removed whole from a run is noticed only through the note in the run's own file.
+    expect(view.summary).toContain("Nothing in its own file says a record was started for it, and a record that was removed whole is noticed only through that note.");
     expect(view.summary).toContain("Resuming it gives it a record");
     expect(view.facts).toEqual([]);
     expect(card({ status: "none", checks: [], signature: { state: "none" }, note: "x", signingOn: false }, true).summary).toContain("written as the run starts");
+  });
+
+  test("a record that is not there for a run that had one is Altered and says why: it is never No record", () => {
+    const missing: RecordCheck = {
+      id: "manifest", label: "The run's authorization record is there", result: "fail",
+      detail: "This run was started with an authorization record, and manifest.json is not there: the record was removed or moved.",
+    };
+    const view = card({ status: "altered", checks: [missing], signature: { state: "none" }, note: RECORD_PROVES_NOT, signingOn: false });
+    expect(view).toMatchObject({ tone: "failed", title: "Altered", facts: [], consents: [] });
+    expect(view.summary).toBe(`1 check of 1 failed. ${missing.detail}`);
+    expect(view.summary).not.toContain("before authorization records were kept");
+    expect(view.problems).toEqual([`${missing.label}: ${missing.detail}`]);
+    expect(view.checks).toEqual([{ label: missing.label, mark: "FAIL", detail: missing.detail }]);
+    expect(view.note).toBe(RECORD_PROVES_NOT);
+    // While the run works the answer is the same: a record that was there and is gone is not one that is about to be written.
+    expect(card({ status: "altered", checks: [missing], signature: { state: "none" }, note: RECORD_PROVES_NOT, signingOn: false }, true)).toMatchObject({ tone: "failed", title: "Altered" });
+  });
+
+  test("a manifest that cannot be read is Altered, and one from a newer OmniWarrant is not fully checked: neither is No record", () => {
+    const unreadable = card({
+      status: "altered", signature: { state: "none" }, note: RECORD_PROVES_NOT, signingOn: false,
+      checks: [{ id: "manifest", label: "manifest.json is a readable authorization manifest", result: "fail", detail: "manifest.json is not valid JSON." }],
+    });
+    expect(unreadable).toMatchObject({ tone: "failed", title: "Altered" });
+    expect(unreadable.summary).toContain("manifest.json is not valid JSON.");
+    const newer = card({
+      status: "unchecked", signature: { state: "none" }, note: RECORD_PROVES_NOT, signingOn: false,
+      checks: [{ id: "manifest", label: "manifest.json is a readable authorization manifest", result: "skipped", detail: "It was written by a newer OmniWarrant (record format 99); this one reads format 1. Update OmniWarrant to check it." }],
+    });
+    expect(newer).toMatchObject({ tone: "unchecked", title: "Not fully checked" });
+    expect(newer.summary).toBe("Nothing was found changed, but 1 check could not be made. It was written by a newer OmniWarrant (record format 99); this one reads format 1. Update OmniWarrant to check it.");
   });
 
   test("signing on but a manifest with no signature says so", () => {

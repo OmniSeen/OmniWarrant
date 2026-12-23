@@ -279,7 +279,7 @@ export function identityText(identity: string, kind: IdentityKind): string {
 
 /** What the tooltip of an identity says about how it was told. */
 export const IDENTITY_MEANING: Record<IdentityKind, string> = {
-  anonymous: "The request carried no Authorization, Cookie, X-API-Key or X-Auth-Token header, no header the engagement names and no credential in its address.",
+  anonymous: "The request carried no Authorization, Cookie, X-API-Key or X-Auth-Token header, no header the engagement names and no credential in its address, apart from the headers the owner asked every request to carry, which say nothing of whose it is.",
   account: "The request carried a credential of the engagement, or the session that logging in as this account returned.",
   unknown: "The request carried a credential that no account of the engagement owns, so whose it was is not known.",
 };

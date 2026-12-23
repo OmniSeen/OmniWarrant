@@ -272,6 +272,83 @@ describe("what a sweep costs is bounded", () => {
   });
 });
 
+describe("a place is judged for the defect that is swept", () => {
+  const held = (cwe: string, extra: Partial<Finding> = {}): Finding => ({ ...hunted, severity: "critical" as const, id: "held00000001", cwe, title: "Held for another defect", file: "invoices.ts", line: 2, endLine: 2,
+    evidence: "return db.invoice.findUnique({ where: { id } });", validation: "uncertain" as const, validationReason: "Left uncertain.", ...extra });
+  const two = { "orders.ts": ORDERS, "invoices.ts": INVOICES };
+  // A SQL injection that its review rejected, citing the code that stops it: the verdict says nothing about a missing owner check on the same lines.
+  const rejected = (cwe: string) => held(cwe, { title: "SQL injection", validation: "rejected", validationReason: "Rejected.",
+    verdicts: { judge: { verdict: "rejected", citations: [{ gate: "capability", file: "invoices.ts", line: 1, endLine: 1, code: "export async function GET(id: string) {" }] } } });
+
+  test("a candidate of the same CWE on those lines answers for the place, and the model is not asked about it", async () => {
+    const { report, names } = await run({ files: two, seed: [held("CWE-639")] });
+    expect(count(names(), "Sweep review")).toBe(0);
+    expect(byFile(report, "orders.ts").sweep!.occurrences).toMatchObject([{ file: "invoices.ts", disposition: "downgraded", findingId: "held00000001" }]);
+  });
+
+  test("a candidate of another CWE does not: the sweep is shown the place, and a finding there is filed beside it", async () => {
+    const { report, calls, names } = await run({ files: two, seed: [rejected("CWE-89")] });
+    expect(report.state).toBe("complete");
+    const parent = byFile(report, "orders.ts");
+    // The place was put to the model; before, it was settled from the SQL injection's rejection and never judged.
+    expect(placesIn(calls.find(call => call.name === "Sweep review")!.prompt).map(place => place.file)).toEqual(["invoices.ts"]);
+    const onInvoices = report.findings.filter(f => f.file === "invoices.ts");
+    expect(onInvoices.map(f => f.cwe).sort()).toEqual(["CWE-639", "CWE-89"]);
+    // The SQL injection is as it was, and the new candidate went through the same three reviewers and a proof.
+    expect(onInvoices.find(f => f.cwe === "CWE-89")).toMatchObject({ id: "held00000001", validation: "rejected" });
+    const filed = onInvoices.find(f => f.cwe === "CWE-639")!;
+    expect(filed).toMatchObject({ sweepOf: parent.id, validation: "validated", title: "Any user can read any order (also at invoices.ts:2)" });
+    expect(count(names(), "Judgment")).toBe(2);
+    expect(parent.sweep!.occurrences).toHaveLength(1);
+    expect(parent.sweep!.occurrences[0]).toMatchObject({ file: "invoices.ts", disposition: "finding", findingId: filed.id });
+    expect(parent.sweep!.occurrences[0]!.reason).not.toContain("SQL injection");
+  });
+
+  test("what the model says about such a place is what is kept, and the rejection of the other defect is not borrowed", async () => {
+    const { report, calls } = await run({ files: two, seed: [rejected("CWE-89")],
+      review: places => ({ places: places.map(place => ({ place: place.n, disposition: "downgraded", reason: "The lookup has no owner check, but only public invoices are stored.", dataFlow: "", citations: [] })) }) });
+    expect(calls.some(call => call.name === "Sweep review")).toBe(true);
+    const place = byFile(report, "orders.ts").sweep!.occurrences[0]!;
+    expect(place).toMatchObject({ file: "invoices.ts", disposition: "downgraded", reason: "The lookup has no owner check, but only public invoices are stored." });
+    expect(place.defense).toBeUndefined();
+    expect(place.findingId).toBeUndefined();
+    expect(report.findings.filter(f => f.file === "invoices.ts")).toHaveLength(1);
+  });
+
+  const CART_BODY = "export async function GET(id: string, user: User) {\n  requireOwner(user, id);\n  const cart = db.cart.findUnique({ where: { id } });\n  return respond(cart);\n}\n";
+  test("a place that the sweeps of two defects both reach is judged by each, and the count checks it once however each drew its lines", async () => {
+    const hunters = [
+      { ...hunted, title: "Orders leak", file: "orders.ts" },
+      { ...hunted, title: "Notes XSS", cwe: "CWE-79", file: "notes.ts", line: 2, endLine: 2, evidence: "return db.note.findUnique({ where: { id } });" },
+    ];
+    const { report, names, calls } = await run({
+      hunted: hunters, files: { "orders.ts": ORDERS, "notes.ts": NOTES, "carts.ts": CART_BODY, "invoices.ts": INVOICES },
+      // The second sweep also looks for what follows the lookup, so it draws carts.ts as lines 3-4 where the first has line 3.
+      search: o => o.prompt.includes('"title":"Orders leak"') ? SEARCH : { pattern: "Text read from the database is written into the page", queries: ["findUnique(", "respond("] },
+      review: places => ({ places: places.map(place => place.file === "carts.ts"
+        ? { place: place.n, disposition: "eliminated", reason: "The owner is checked first.", dataFlow: "", citations: [guard] }
+        : { place: place.n, disposition: "downgraded", reason: "A gap.", dataFlow: "", citations: [] }) }),
+    });
+    expect(report.state).toBe("complete");
+    expect(count(names(), "Sweep search")).toBe(2);
+    // The second sweep looked for another defect, so it did not take the first one's verdicts: each judged its own places.
+    expect(count(names(), "Sweep review")).toBe(2);
+    expect(calls.filter(call => call.name === "Sweep review").map(call => placesIn(call.prompt).map(place => place.file))).toEqual([
+      expect.arrayContaining(["carts.ts", "invoices.ts"]), expect.arrayContaining(["carts.ts", "invoices.ts"]),
+    ]);
+    const [orders, notes] = [byFile(report, "orders.ts"), byFile(report, "notes.ts")];
+    const lines = (finding: Finding) => finding.sweep!.occurrences.map(o => `${o.file}:${o.line}-${o.endLine}`);
+    // The other finding's own place is judged for this defect too, as a new place.
+    expect(lines(orders)).toEqual(["carts.ts:3-3", "invoices.ts:2-2", "notes.ts:2-2"]);
+    expect(lines(notes)).toEqual(["carts.ts:3-4", "invoices.ts:2-2", "orders.ts:3-3"]);
+    expect([...orders.sweep!.occurrences, ...notes.sweep!.occurrences].some(o => o.reason.startsWith("Already"))).toBe(false);
+    // Two findings, and the two places that only a sweep looked at: carts.ts and invoices.ts, each once.
+    expect(scanTally(report)).toMatchObject({ candidates: 4, confirmed: 2, eliminated: 1, downgraded: 1, places: 2, balanced: true });
+    expect(report.events.find(event => event.message.includes("Count check:"))!.message)
+      .toBe("coordinator: Count check: 4 candidates = 2 confirmed + 1 eliminated + 1 downgraded (2 of them places that only a sweep looked at).");
+  });
+});
+
 describe("a sweep that does not work", () => {
   test("leaves the finding confirmed and the scan complete, and keeps nothing the provider said", async () => {
     const { report, saved } = await run({ search: () => { throw new Error("upstream said: SECRET source line"); } });
@@ -352,6 +429,39 @@ describe("a scan that is resumed", () => {
       names.length = 0;
       await scan(options);
       expect(names.filter(name => name.startsWith("Sweep"))).toEqual([]);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  test("a finding with no usable CWE is the same cause as what its own sweep filed, so sweeping it again does not file that twice", async () => {
+    const root = await mkdtemp(join(tmpdir(), "omniwarrant-sweep-resume-"));
+    try {
+      for (const [name, text] of Object.entries(FILES)) { await mkdir(dirname(join(root, name)), { recursive: true }); await writeFile(join(root, name), text); }
+      const report = newReport(root, "test"), store = new Store(root, join(root, ".omniwarrant"));
+      const reviews: string[][] = [];
+      const client: AgentClient = { async run<T>(o: AgentOptions<T>) {
+        await o.beforeRequest?.(); o.onFinish?.("completed");
+        if (o.name === "Recon") return o.schema.parse(recon);
+        if (REVIEWERS.includes(o.name)) return o.schema.parse(verdict("validated"));
+        if (o.name === "Proof of concept") return o.schema.parse({ possible: false, reason: "Fixture", language: "bash", prerequisites: "", script: "", expected: "" });
+        if (o.name === "Sweep search") return o.schema.parse(SEARCH);
+        if (o.name === "Sweep review") { reviews.push(placesIn(o.prompt).map(place => place.file)); return o.schema.parse(settled(placesIn(o.prompt))); }
+        if (o.name === "Compare findings") return o.schema.parse({ groups: [] });
+        return o.schema.parse({ findings: [{ ...hunted, cwe: "CWE-0" }], reviews: reviewed(o.prompt).map(r => ({ ...r, defect: "reported" })) });
+      } };
+      const options = { report, store, client, steps: 4, workers: 4, signal: AbortSignal.timeout(25000), onChange() {} };
+      await scan(options);
+      expect(report.findings.map(f => [f.file, f.cwe]).sort()).toEqual([["invoices.ts", "CWE-0"], ["orders.ts", "CWE-0"]]);
+      const filedId = byFile(report, "invoices.ts").id;
+      // As a scan from before sweeps left it, and resumed.
+      for (const finding of report.findings) finding.sweep = undefined;
+      report.execution!.tasks = report.execution!.tasks.filter(t => t.role !== "sweep");
+      (report as Report).state = "partial";
+      reviews.length = 0;
+      await scan(options);
+      // The place the first sweep filed is found again as that candidate, and is not put to the model a second time.
+      expect(reviews).toEqual([["carts.ts", "notes.ts"]]);
+      expect(report.findings.map(f => f.file).sort()).toEqual(["invoices.ts", "orders.ts"]);
+      expect(byFile(report, "orders.ts").sweep!.occurrences.find(o => o.file === "invoices.ts")).toMatchObject({ disposition: "finding", findingId: filedId });
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });

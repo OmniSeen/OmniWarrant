@@ -6,7 +6,7 @@ import { findingMarkdown } from "../web/src/agent-markdown";
 import { printFindings, printScan } from "../src/cli/display";
 import { newReport } from "../src/harnesses/code-scanning/scanner";
 import {
-  DISPOSITION_LABELS, DISPOSITION_ORDER, occurrenceLocation, occurrencePill, scanTally, sweepCounts, sweepRows, sweepSentence, sweepTotals, tallyLine, totalsLine,
+  DISPOSITION_LABELS, DISPOSITION_ORDER, mergePlaces, occurrenceLocation, occurrencePill, scanTally, sweepCounts, sweepRows, sweepSentence, sweepTotals, tallyLine, totalsLine,
 } from "../src/shared/sweep";
 import { sweepDispositions, type Finding, type Report, type Sweep, type SweepOccurrence } from "../src/harnesses/code-scanning/types";
 import type { FindingRecord } from "../src/shared/contracts";
@@ -93,6 +93,50 @@ describe("the count that checks the scan", () => {
     // Three findings; carts.ts and notes.ts and other.ts looked at by sweeps (carts.ts by two); invoices.ts is the finding.
     expect(tally).toMatchObject({ candidates: 6, confirmed: 3, eliminated: 1, downgraded: 2, places: 3, balanced: true });
     expect(tallyLine(tally)).toBe("6 candidates = 3 confirmed + 1 eliminated + 2 downgraded (3 of them places that only a sweep looked at)");
+  });
+
+  describe("places that share a line", () => {
+    const at = (file: string, disposition: SweepOccurrence["disposition"], line: number, endLine = line) => place(file, disposition, { line, endLine });
+    const sweeps = (...lists: SweepOccurrence[][]) => reportOf(lists.map((occurrences, index) => finding(`f${index}`, { cwe: `CWE-${index + 1}`, sweep: sweepOf(occurrences) })));
+
+    test("are one place, whichever sweeps looked at them and however each drew its lines", () => {
+      // Two sweeps for different defects judge the same lines, and each records its own range.
+      const tally = scanTally(sweeps([at("z.ts", "eliminated", 10, 12)], [at("z.ts", "eliminated", 11)]));
+      expect(tally).toMatchObject({ candidates: 3, confirmed: 2, eliminated: 1, downgraded: 0, places: 1, balanced: true });
+      expect(tallyLine(tally)).toBe("3 candidates = 2 confirmed + 1 eliminated + 0 downgraded (1 of them places that only a sweep looked at)");
+    });
+
+    test("stand as the least settled of what the sweeps said, so a question one of them left open is not hidden by another's elimination", () => {
+      expect(scanTally(sweeps([at("z.ts", "eliminated", 10, 12)], [at("z.ts", "downgraded", 11)]))).toMatchObject({ candidates: 3, eliminated: 0, downgraded: 1, places: 1 });
+      // In either order.
+      expect(scanTally(sweeps([at("z.ts", "downgraded", 11)], [at("z.ts", "eliminated", 10, 12)]))).toMatchObject({ candidates: 3, eliminated: 0, downgraded: 1, places: 1 });
+    });
+
+    test("are one place all along a chain of overlaps, in any order, and two places when only their neighbouring lines touch or they are in different files", () => {
+      const chain = [at("z.ts", "eliminated", 19, 25), at("z.ts", "eliminated", 10, 12), at("z.ts", "eliminated", 12, 20)];
+      expect(scanTally(sweeps(chain.slice(0, 1), chain.slice(1, 2), chain.slice(2)))).toMatchObject({ places: 1, eliminated: 1 });
+      expect(scanTally(sweeps([at("z.ts", "eliminated", 10, 12)], [at("z.ts", "eliminated", 13, 14)]))).toMatchObject({ places: 2, eliminated: 2 });
+      expect(scanTally(sweeps([at("z.ts", "eliminated", 10, 12)], [at("y.ts", "eliminated", 10, 12)]))).toMatchObject({ places: 2, eliminated: 2 });
+    });
+
+    test("are still counted once when a sweep that settled a place before gave the same range again", () => {
+      expect(scanTally(sweeps([at("z.ts", "downgraded", 10, 12)], [at("z.ts", "downgraded", 10, 12)]))).toMatchObject({ candidates: 3, downgraded: 1, places: 1 });
+    });
+
+    test("are joined into the widest range, in file and line order, and what was passed in is left as it was", () => {
+      const input = [at("b.ts", "downgraded", 5), at("a.ts", "eliminated", 20, 22), at("a.ts", "eliminated", 3, 6), at("a.ts", "eliminated", 5, 9)];
+      const before = JSON.stringify(input);
+      expect(mergePlaces(input).map(joined => `${joined.file}:${joined.line}-${joined.endLine} ${joined.disposition}`)).toEqual(["a.ts:3-9 eliminated", "a.ts:20-22 eliminated", "b.ts:5-5 downgraded"]);
+      expect(JSON.stringify(input)).toBe(before);
+      expect(mergePlaces([])).toEqual([]);
+    });
+
+    test("do not change what the sweeps recorded", () => {
+      const report = sweeps([at("z.ts", "eliminated", 10, 12)], [at("z.ts", "downgraded", 11)]);
+      const before = JSON.stringify(report);
+      scanTally(report);
+      expect(JSON.stringify(report)).toBe(before);
+    });
   });
 
   test("a place that a finding came to hold after the sweep went by is that finding, and is not counted twice", () => {
