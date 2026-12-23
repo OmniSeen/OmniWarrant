@@ -28,7 +28,7 @@ export const runLabel = (action: Pick<ChatAction, "consent">): string => (action
  */
 export const consentGiven = (answer: ConsentAnswer): ChatConsentGiven => ({
   agreed: true, targets: [...answer.targets], ...(answer.excluded?.length ? { excluded: [...answer.excluded] } : {}), authorizedBy: answer.authorizedBy.trim(),
-  ...(answer.addresses ? { addresses: answer.addresses } : {}),
+  ...(answer.providers?.length ? { providers: [...answer.providers] } : {}), ...(answer.addresses ? { addresses: answer.addresses } : {}),
 });
 
 /** The request body for a card's decision. Cancelling never carries consent. */
