@@ -128,6 +128,8 @@ Flows that need an email (sign-up confirmations, one-time codes, magic links) ar
 
 Each engagement sets a time limit and a spend limit; a run stops at whichever comes first. The spend limit needs the model's price: Morph publishes its prices, and OpenAI prices are in `src/harnesses/pentest/engine/prices.json`. For other models only the time limit applies, and the Pentests page says so. Test-account passwords stay in the engagement file, are never returned by the dashboard API, and leave the host's disk as soon as they are handed to the engine's container.
 
+Each run also keeps a record of the requests it made to its model (`usage.jsonl` in the run's folder), which the run's Cost tab and the Model usage page add up: tokens in, from the provider's cache and out, time, status, the cost where the model's price is known, and how many bytes each part of a request was. It holds counts and labels only (never a prompt, an answer, a command's output or an error's text) and stays on this machine. To stop counting the bytes of each part of a request, turn off Settings → Workspace → Model usage record → Count the size of each part of a request, or run `omniwarrant config set contextSizes off`; it applies to the runs started or resumed from then on.
+
 ## Terminal commands
 
 ```sh

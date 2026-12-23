@@ -97,6 +97,8 @@ export class LocalWorkspace {
       home: this.home,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
+      // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
+      contextSizes: async () => (await this.getConfiguration()).contextSizes,
       outbound: this.outbound,
       ...options.pentests,
     });

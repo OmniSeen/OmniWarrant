@@ -158,7 +158,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
       const key = requireArg(2,"setting name"), raw = requireArg(3,"setting value");
       if (key === "telemetry") throw new Error("OmniWarrant has no telemetry, so there is nothing to turn off.");
       const flag = /^(on|true|yes)$/i.test(raw) ? true : /^(off|false|no)$/i.test(raw) ? false : raw;
-      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" || key === "strictOffline" ? flag : raw;
+      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" || key === "strictOffline" || key === "contextSizes" ? flag : raw;
       const patch = settingsPatchSchema.parse({[key]:value});
       await workspace.updateSettings(patch);
     } else if (positionals[1]) throw new Error("Use omniwarrant config or omniwarrant config set <key> <value>.");

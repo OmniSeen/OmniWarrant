@@ -45,6 +45,13 @@ export const settingsSchema = z.object({
    */
   strictOffline: z.boolean().optional(),
   /**
+   * Whether a pentest run's usage record (`usage.jsonl`, on this machine) also counts the bytes of each part of a request: the
+   * instructions, the tool definitions, the earlier turns and the command output. They are numbers only and nothing leaves the
+   * machine. Unset means yes; false leaves them out of the runs started or resumed from then on. The record's other counts (tokens,
+   * cache, time, cost) are kept either way.
+   */
+  contextSizes: z.boolean().optional(),
+  /**
    * First-run setup, kept with the workspace so it resumes after a reload and
    * shows only once. `done` is set when the first scan starts or setup is skipped.
    */
@@ -65,7 +72,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, providerContext: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, providerContext: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export const triagePatchSchema = z.object({status: z.enum(["open", "resolved", "dismissed"]).optional(), note: z.string().max(10000).optional()}).strict().refine(value => value.status !== undefined || value.note !== undefined, "Provide status or note.");
 export type TriagePatch = z.infer<typeof triagePatchSchema>;

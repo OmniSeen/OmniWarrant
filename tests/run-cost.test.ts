@@ -9,7 +9,7 @@ import { CostTab } from "../web/src/pages/pentests/RunCost";
 import { RUN_TABS } from "../web/src/pages/pentests/routes";
 import {
   LANE_LABELS, LANE_NOTES, bytes, busiestWorkerNote, compact, contextCaveat, contextParts, costCell, emptyText, laneRows, modelRows, percent, periodLabel,
-  periodOptions, seconds, spreadText, usd, workerRows,
+  periodOptions, seconds, sizesNote, spreadText, usd, workerRows,
 } from "../web/src/pages/pentests/run-cost";
 
 /*
@@ -176,6 +176,18 @@ test("the Cost tab shows the totals, the parts, the testers and what a request c
   expect(html).toContain('aria-label="Model requests by tester"');
   // The bars say what they hold to a reader who cannot see them.
   expect(html).toContain("30K cached input, 10K other input, 2K output tokens");
+});
+
+test("the Cost tab says where the size of each part of a request is switched off, whether or not the record has sizes", () => {
+  const withSizes = text(render(view(busy)));
+  expect(withSizes).toContain("What a request carries");
+  expect(withSizes).toContain(sizesNote(summarizeUsage(busy).context));
+  expect(sizesNote(summarizeUsage(busy).context)).toBe("The size of each part of a request is counted unless you turn that off in Settings, under Workspace.");
+  // A run that was made with the counting off has no such sizes: the section is not there, and the tab says why and where the switch is.
+  const without = text(render(view([record(), record({ worker: "w1" })]))).replace(/&#x27;/g, "'");
+  expect(without).not.toContain("What a request carries");
+  expect(without).toContain("This record has no sizes for a request's parts. OmniWarrant counts them unless you turn that off in Settings, under Workspace.");
+  expect(sizesNote(null)).toContain("Settings, under Workspace");
 });
 
 test("the Cost tab says Unknown for a model with no price, and not zero", () => {
