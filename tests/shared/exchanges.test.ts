@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   EXCHANGE_ID, EXCHANGE_ROLES, MAX_LINKED, NO_FILTER, ROLE_MEANING, curlFor, filterExchanges, formatBytes, linkedTrafficStatus, methodsOf, pageOf,
-  parseMessage, readLinkedTraffic, statusClass, withLinkedTraffic, type PentestExchange,
+  parseMessage, readLinkedTraffic, statusClass, withLinkedTraffic, type PentestExchange, type TrafficFilter,
 } from "../../src/shared/exchanges";
 
 const HASH = "a".repeat(64);
@@ -105,7 +105,7 @@ test("the curl text of a cut body says the command sends only what was kept", ()
 
 const row = (id: string, fields: Partial<PentestExchange> = {}): PentestExchange => ({
   id, at: "2027-01-15T08:00:00+00:00", run: "attack", method: "GET", host: "shop.test", path: "/api/orders/1", url: "http://shop.test/api/orders/1", status: 200,
-  contentType: "application/json", requestBytes: 0, responseBytes: 120, identity: "Bearer", verified: true, links: [], ...fields,
+  contentType: "application/json", requestBytes: 0, responseBytes: 120, identity: "Unknown", identityKind: "unknown", verified: true, links: [], ...fields,
 });
 
 const rows = [
@@ -148,4 +148,39 @@ test("a page of the list is bounded, and a page past the end is the last one", (
   expect(pageOf(list, 0, 50).page).toBe(1);
   expect(pageOf(list, Number.NaN, 50).page).toBe(1);
   expect(pageOf([], 1, 50)).toEqual({ rows: [], page: 1, pages: 1 });
+});
+
+test("the traffic is filtered by whose request it was: an account, nobody, or somebody unknown", () => {
+  const mixed = [
+    row("x-0000000011", { identity: "alice", identityKind: "account" }),
+    row("x-0000000012", { identity: "Anonymous", identityKind: "anonymous" }),
+    row("x-0000000013", { identity: "Unknown", identityKind: "unknown" }),
+    row("x-0000000014", { identity: "bob", identityKind: "account" }),
+  ];
+  const ids = (identity: TrafficFilter["identity"]) => filterExchanges(mixed, { ...NO_FILTER, identity }).map(item => item.id.slice(-1));
+  expect(NO_FILTER.identity).toBe("all");
+  expect(ids("all")).toEqual(["1", "2", "3", "4"]);
+  expect(ids("account")).toEqual(["1", "4"]);
+  expect(ids("anonymous")).toEqual(["2"]);
+  expect(ids("unknown")).toEqual(["3"]);
+  // A search still finds the label, and a filter and a search together must both hold.
+  expect(filterExchanges(mixed, { ...NO_FILTER, query: "alice" }).map(item => item.id.slice(-1))).toEqual(["1"]);
+  expect(filterExchanges(mixed, { ...NO_FILTER, identity: "account", query: "bob" }).map(item => item.id.slice(-1))).toEqual(["4"]);
+  expect(filterExchanges(mixed, { ...NO_FILTER, identity: "anonymous", query: "bob" })).toEqual([]);
+});
+
+test("a link carries whose request it was when the engine said, read defensively, and a link from before it did is as it was", () => {
+  const base = { exchange: "x-0123456789", role: "proof", run: "attack", method: "GET", url: "http://shop.test/a", status: 200 };
+  const [withWho, withoutWho, odd, empty] = readLinkedTraffic([
+    { ...base, identity: "alice", identity_kind: "account" },
+    { ...base, exchange: "x-0123456788" },
+    { ...base, exchange: "x-0123456787", identity: "bob", identity_kind: "somebody" },
+    { ...base, exchange: "x-0123456786", identity: "", identity_kind: "account" },
+  ]);
+  expect(withWho).toMatchObject({ identity: "alice", identity_kind: "account" });
+  expect("identity" in withoutWho! || "identity_kind" in withoutWho!).toBe(false);
+  // A kind the list does not hold is read as an account when there is a label, and a link with no label says nothing.
+  expect(odd).toMatchObject({ identity: "bob", identity_kind: "account" });
+  expect("identity" in empty!).toBe(false);
+  expect(readLinkedTraffic([{ ...base, identity: "x".repeat(500), identity_kind: "unknown" }])[0]!.identity).toHaveLength(120);
 });

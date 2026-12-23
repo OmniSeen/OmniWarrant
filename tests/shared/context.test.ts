@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  COMPACTION_RATIO, ENGINE_WINDOW_TOKENS, MAX_CONTEXT_WINDOW_K, MIN_CONTEXT_WINDOW_K, canSetContext, compactionMethod, compactionNote,
+  CLEARING_RATIO, COMPACTION_RATIO, ENGINE_WINDOW_TOKENS, MAX_CONTEXT_WINDOW_K, MIN_CONTEXT_WINDOW_K, canCompact, canSetContext, compactionMethod, compactionNote,
   contextDefaults, contextSummary, contextWarning, parseWindowK, providerApi, providerContextsSchema, pruneProviderContexts, runContext,
   windowEdit, windowLabel, withProviderContext,
 } from "../../src/shared/context";
@@ -26,6 +26,9 @@ describe("the numbers agree with the engine's", () => {
     expect(python("loop.py")).toContain(`context_window_tokens: int = ${ENGINE_WINDOW_TOKENS.toLocaleString("en-US").replaceAll(",", "_")}`);
     expect(python("loop.py")).toContain(`compaction_ratio: float = ${COMPACTION_RATIO}`);
     expect(python("context.py")).toContain(`DEFAULT_WINDOW_TOKENS = ${ENGINE_WINDOW_TOKENS.toLocaleString("en-US").replaceAll(",", "_")}`);
+    // Where the engine's own compaction starts clearing old command outputs, on an endpoint with none of its own.
+    expect(python("context.py")).toContain(`CLEAR_RATIO = ${CLEARING_RATIO.toFixed(2)}`);
+    expect(CLEARING_RATIO).toBeLessThan(COMPACTION_RATIO);
   });
 
   test("the engine takes every window the settings allow, and nothing the settings refuse below it", () => {
@@ -159,8 +162,23 @@ describe("saving one provider's choice", () => {
 
 describe("what the card says", () => {
   test("only a provider that can run a pentest, or a custom endpoint, has these settings", () => {
-    expect(["openai", "morph", local].map(ref => canSetContext(ref as never))).toEqual([true, true, true]);
-    expect(["anthropic", "codex", "claude-code"].map(ref => canSetContext(ref as never))).toEqual([false, false, false]);
+    expect(["openai", "anthropic", "morph", local].map(ref => canSetContext(ref as never))).toEqual([true, true, true, true]);
+    expect(["codex", "claude-code"].map(ref => canSetContext(ref as never))).toEqual([false, false]);
+  });
+
+  test("Anthropic's API has a window to set and nothing to compact: Claude's signed thinking is only valid in a conversation left as it was", () => {
+    expect(providerApi("anthropic", [])).toBe("anthropic_messages");
+    expect(compactionMethod("anthropic_messages")).toBe("none");
+    expect(canCompact("anthropic")).toBe(false);
+    for (const ref of ["openai", "morph", local, "codex", "claude-code"] as const) expect(canCompact(ref), ref).toBe(true);
+    // Whatever was saved, a run on it never asks the engine to compact, and a window still reaches the engine.
+    expect(runContext("anthropic", { anthropic: { windowK: 200, compaction: "auto" } })).toEqual({ windowTokens: 200_000, compaction: false });
+    expect(runContext("anthropic", { anthropic: { compaction: "auto" } })).toEqual({ compaction: false });
+    expect(contextSummary("anthropic", { anthropic: { compaction: "auto" } })).toBe("Context window 1,050K (the engine's default), compaction off.");
+    expect(compactionNote("anthropic", [], { anthropic: { compaction: "auto" } })).toContain("Compaction is not available on Anthropic's API");
+    expect(contextWarning("anthropic", { anthropic: { compaction: "auto" } })).toBeUndefined();
+    // The engine says the same: nobody shortens the conversation there (engine/src/ph4/context.py, compaction_method).
+    expect(python("context.py")).toContain('api == "anthropic_messages"');
   });
 
   test("who shortens the conversation follows the API an endpoint speaks", () => {
@@ -189,6 +207,12 @@ describe("what the card says", () => {
     expect(compactionNote("openai", endpoints, undefined)).toContain("goes on without compaction and says so");
     expect(compactionNote(local, endpoints, { [local]: { compaction: "auto" } })).toContain("OmniWarrant clears the oldest command outputs");
     expect(compactionNote(local, endpoints, { [local]: { compaction: "auto" } })).toContain("keeps them in full");
+    // Past the clearing line the engine also summarizes the earlier part, and says what a summary never holds.
+    const note = compactionNote(local, endpoints, { [local]: { compaction: "auto" } });
+    expect(note).toContain("reaches 60% of the window");
+    expect(note).toContain("from 85% it also replaces the earlier part of the conversation with a summary");
+    expect(note).toContain("The scope, the rules and the test accounts are written again from the engagement before every request, so a summary never holds them");
+    expect(note).toContain("A request the endpoint refuses as too long is shortened and sent once more");
     expect(compactionNote(local, endpoints, undefined)).toContain("Compaction is off");
     expect(compactionNote(local, endpoints, undefined)).toContain("a long pentest can outgrow the model's window");
   });

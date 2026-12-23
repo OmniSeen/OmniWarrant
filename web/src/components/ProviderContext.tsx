@@ -3,6 +3,7 @@ import type { SettingsView } from "../../../src/shared/contracts";
 import {
   MAX_CONTEXT_WINDOW_K,
   MIN_CONTEXT_WINDOW_K,
+  canCompact,
   compactionNote,
   contextDefaults,
   contextSummary,
@@ -45,21 +46,24 @@ export function ProviderContext({ refId, settings, disabled, onChange }: {
         disabled={disabled}
         onChange={(windowK) => onChange({ windowK })}
       />
-      <label className="provider-field">
-        <span className="provider-field-label">Compaction</span>
-        <Select
-          className="provider-model"
-          aria-label={`${name} compaction`}
-          value={saved?.compaction ?? ""}
-          disabled={disabled}
-          onValueChange={(value) => onChange({ compaction: value === "" ? null : (value as CompactionChoice) })}
-          options={[
-            { value: "", label: `Default (${defaults.compaction === "auto" ? "automatic" : "off"})` },
-            { value: "auto", label: "Automatic" },
-            { value: "off", label: "Off" },
-          ]}
-        />
-      </label>
+      {/* Where nothing can shorten the conversation (Anthropic's API) there is no choice to make: the note says why. */}
+      {canCompact(refId) && (
+        <label className="provider-field">
+          <span className="provider-field-label">Compaction</span>
+          <Select
+            className="provider-model"
+            aria-label={`${name} compaction`}
+            value={saved?.compaction ?? ""}
+            disabled={disabled}
+            onValueChange={(value) => onChange({ compaction: value === "" ? null : (value as CompactionChoice) })}
+            options={[
+              { value: "", label: `Default (${defaults.compaction === "auto" ? "automatic" : "off"})` },
+              { value: "auto", label: "Automatic" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </label>
+      )}
       <p className="provider-field-hint">
         {contextSummary(refId, settings.providerContext)} {compactionNote(refId, settings.customEndpoints ?? [], settings.providerContext)}
       </p>
