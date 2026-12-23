@@ -23,9 +23,19 @@ export const AAD_PASSWORD = "engagement.credentials.password";
 export const AAD_HEADER = "engagement.headers.value";
 export const aadTrace = (name: string) => `trace.${name}`;
 
-/** The raw traces of a run: every command, answer and request, with the cookies and tokens the tester picked up. */
-export const TRACE_FILES = ["transcript.jsonl", "proxy-log.jsonl"] as const;
-const TRACE_LIMIT = 256 * 1024 * 1024;
+/**
+ * The raw traces of a run: every command, answer and request, with the cookies and tokens the tester picked up, and the exchanges the
+ * egress proxy recorded (exchanges.jsonl: the URLs, headers and body previews of the target's traffic, with what the proxy could not tell
+ * from a credential still in it). A new file of the run that holds any of that belongs here, so that it is sealed with the others, swept by
+ * every change of the key, opened by every view and fingerprinted as the text it holds.
+ */
+export const TRACE_FILES = ["transcript.jsonl", "proxy-log.jsonl", "exchanges.jsonl"] as const;
+/**
+ * The most a trace is read as, in one piece, sealed or not. Sealing makes a trace a third larger (base64), so a trace is kept under three
+ * quarters of this: the engine stops one part's exchanges at EXCHANGES_LIMIT (src/harnesses/pentest/exchanges-file.ts), and the parts of a
+ * continued run are added up under it.
+ */
+export const TRACE_LIMIT = 256 * 1024 * 1024;
 
 type Kind = "apiKey" | "pentestSecret" | "trace";
 /** What to do with a stored value: the text to store instead, `null` to forget it, `undefined` to leave it. */

@@ -11,7 +11,7 @@ import { atomicJson, isMissing, readRegular } from "./files";
  * Secrets at rest, when the person turns them on (Settings > Workspace, or `omniwarrant secrets enable`).
  *
  * What is sealed: the saved API keys (credentials.json), the test-account passwords and request-header values of every
- * pentest (engagement.json), and the raw traces of its runs (transcript.jsonl and proxy-log.jsonl). Each value is sealed
+ * pentest (engagement.json), and the raw traces of its runs (transcript.jsonl, proxy-log.jsonl and exchanges.jsonl). Each value is sealed
  * on its own with AES-256-GCM: a random 96-bit nonce, and the name of the place it belongs to ("credentials.openai",
  * "engagement.credentials.password") as additional authenticated data, so a sealed value moved to another place no longer
  * opens. A sealed value reads `enc:v1:` and the base64 of nonce, ciphertext and tag; the prefix names the format.

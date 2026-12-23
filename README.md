@@ -188,7 +188,7 @@ Saved API keys are local plaintext in `credentials.json` until you turn on encry
 
 ### Encrypting saved secrets (optional, off by default)
 
-Settings → Workspace → Saved secrets, or `omniwarrant secrets enable`, encrypts the saved API keys, the test-account passwords and request-header values of your pentests, and the raw traces of their runs (`transcript.jsonl` and `proxy-log.jsonl`) with AES-256-GCM. Each value is sealed on its own, with a random nonce and the place it belongs to as authenticated data, and reads `enc:v1:…` on disk, so a sealed value moved to another place no longer opens. The pentest's report and event files are not sealed: the dashboard reads them and masks the credentials in what it shows.
+Settings → Workspace → Saved secrets, or `omniwarrant secrets enable`, encrypts the saved API keys, the test-account passwords and request-header values of your pentests, and the raw traces of their runs (`transcript.jsonl`, `proxy-log.jsonl` and `exchanges.jsonl`) with AES-256-GCM. Each value is sealed on its own, with a random nonce and the place it belongs to as authenticated data, and reads `enc:v1:…` on disk, so a sealed value moved to another place no longer opens. The pentest's report and event files are not sealed: the dashboard reads them and masks the credentials in what it shows.
 
 ```sh
 omniwarrant secrets                 # is it on, where is the key, how much is sealed
