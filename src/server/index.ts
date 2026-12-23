@@ -14,6 +14,7 @@ import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema,
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
+import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
 import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
@@ -104,6 +105,13 @@ async function body(request: Request): Promise<unknown> {
   if (error) throw new HttpError(403, error);
   try { return await request.json(); }
   catch { throw new HttpError(400, "The request body must be valid JSON."); }
+}
+
+/** A SARIF log as a download, with the dashboard's own headers: the file is never taken for a page. */
+function sarifDownload(log: SarifLog, name: string, headers: Headers): Response {
+  headers.set("Content-Type", `${SARIF_MEDIA_TYPE}; charset=utf-8`);
+  headers.set("Content-Disposition", `attachment; filename="${name}"`);
+  return new Response(sarifText(log), { headers });
 }
 
 function routeId(value: string): string {
@@ -236,6 +244,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         if (scanFindingsRoute) {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
           return json({ findings: await workspace.listScanFindings(routeId(decodeURIComponent(scanFindingsRoute[1]!))) });
+        }
+        // The scan's confirmed findings as SARIF 2.1.0 (src/core/sarif.ts), the file `omniwarrant scan --sarif` writes. A scan that is
+        // still working has not said what its code holds, and a file from it would tell GitHub that the alerts it lacks are fixed.
+        const scanSarifRoute = path.match(/^\/api\/scans\/([^/]+)\/sarif$/);
+        if (scanSarifRoute) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          const id = routeId(decodeURIComponent(scanSarifRoute[1]!));
+          if ((await workspace.getScan(id)).state === "running") throw new HttpError(409, "This scan is still running. Download its SARIF file when it ends.");
+          return sarifDownload(codeFindingsSarif(await workspace.listScanFindings(id)), `omniwarrant-scan-${id}.sarif`, headers);
         }
         const scanRoute = path.match(/^\/api\/scans\/([^/]+)(?:\/(resume|cancel))?$/);
         if (scanRoute) {
@@ -371,7 +388,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
-          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle)$/);
+          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle|sarif)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
@@ -386,6 +403,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               return new Response(Bun.file(bundle.path), {
                 headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${bundle.name}"`, "Cache-Control": "no-store" },
               });
+            }
+            // The run's confirmed findings as SARIF 2.1.0, read through the same masking as the findings route: the endpoint as a logical
+            // location, the proof of concept's result as properties, and no script, request or response (src/core/sarif.ts).
+            if (what === "sarif") {
+              const run = await pentests.getRun(id, runId);
+              if (run.state === "running" || run.state === "queued") throw new HttpError(409, "This run is still working. Download its SARIF file when it ends.");
+              return sarifDownload(pentestFindingsSarif(await pentests.runFindings(id, runId)), `pentest-${runId.slice(0, 8)}.sarif`, headers);
             }
             return new Response(await pentests.reportMarkdown(id, runId), {
               headers: {
