@@ -19,10 +19,11 @@ import { runDoctor, type DoctorDependencies } from "./doctor";
 import { runBackup, runRestore, type BackupDependencies } from "./backup";
 import { runSecrets } from "./secrets";
 import { runSigning } from "./signing";
+import { runPentest, type PentestCliDependencies } from "./pentest";
 import { VerifyUsageError, runVerify } from "./verify";
 
 /** What a test can replace in a command: Docker and the machine `doctor` looks at. */
-export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies }
+export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies; pentest?: PentestCliDependencies }
 
 export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace, dependencies: CliDependencies = {}) {
   // `verify` ends with a status of its own: a mistake in how it was written is status 2, apart from a check that failed.
@@ -174,6 +175,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     return show(await docker.status());
   }
   if (command === "doctor") { await runDoctor(workspace, values, dependencies.doctor); return; }
+  // Reads and cancels pentests, and ends with a status of its own, like `verify`. It has no way to start or resume a run.
+  if (command === "pentest") return runPentest(workspace, positionals, values, dependencies.pentest);
   if (command === "backup") return runBackup(workspace, positionals, values, dependencies.backup);
   if (command === "restore") return runRestore(workspace, positionals, values, dependencies.backup);
   if (command === "secrets") return runSecrets(workspace, positionals, values);

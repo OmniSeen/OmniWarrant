@@ -100,7 +100,10 @@ export interface PentestExchange {
   /** The size of the request's body and of the whole response, on the wire (the stored files may hold less). */
   requestBytes: number;
   responseBytes: number;
-  /** Whose request it was, from the credentials it carried: a test account's label, "Anonymous" (it carried none) or "Unknown" (one nobody owns). */
+  /**
+   * Whose request it was, from the credentials it carried: a test account's label, "Anonymous" (it carried none of an account's: the
+   * headers the owner asked every request to carry do not count) or "Unknown" (one nobody owns).
+   */
   identity: string;
   identityKind: IdentityKind;
   /** How the account was told: a credential the engagement holds, the session its login returned, or its password in the request. */
