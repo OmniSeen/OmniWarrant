@@ -408,6 +408,8 @@ function settingRows(input: DoctorInput, host: DoctorHost): DoctorSetting[] {
     row("system instructions", settings.context ? `${settings.context.length} characters` : "empty", stored("context")),
     row("pentest limits", defaults && Object.keys(defaults).length ? Object.entries(defaults).map(([key, value]) => `${key} ${value}`).join(", ") : "the engine's defaults", stored("pentestDefaults")),
     row("custom endpoints", String(settings.customEndpoints?.length ?? 0), stored("customEndpoints")),
+    // Whether a run's usage record counts the bytes of each part of a request: on unless it was turned off.
+    row("pentest usage request sizes", settings.contextSizes === false ? "off" : "on", stored("contextSizes")),
     row("dashboard port", String(input.port.value), input.port.origin),
     row("automatic update check", switchedOff ? "off" : settings.updateCheck === true ? "on" : "off", switchedOff ? "environment" : stored("updateCheck"), switchedOff ? "OMNIWARRANT_NO_UPDATE_CHECK" : undefined),
   );
