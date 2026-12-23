@@ -136,9 +136,11 @@ export class AnthropicClient implements AgentClient {
       }, options);
       written = marks.includes(end) ? end : undefined;
       options.signal.throwIfAborted();
-      // Input is counted whole (what the provider read from its cache and wrote to it count as input too); the cache reads are also passed on by themselves.
+      // The provider counts only what follows the last marked block as input: what it read from its cache and what it wrote
+      // to it come separately. Input is the three together; the reads and the writes are passed on as parts of it.
       const usage = response.usage;
-      options.onUsage(usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), usage.output_tokens, usage.cache_read_input_tokens ?? 0);
+      const read = usage.cache_read_input_tokens ?? 0, wrote = usage.cache_creation_input_tokens ?? 0;
+      options.onUsage(usage.input_tokens + read + wrote, usage.output_tokens, read, wrote);
       if (response.stop_reason === "refusal" || response.stop_details?.type === "refusal") throw new Error("The model declined this pass; no complete scan was produced.");
       const calls = response.content.filter(block => block.type === "tool_use");
       if (response.stop_reason === "tool_use") {

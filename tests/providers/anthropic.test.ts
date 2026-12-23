@@ -226,7 +226,7 @@ describe("Anthropic prompt caching", () => {
   /** A run against the stand-in: the first `toolRounds` requests are answered with a tool call, the next with the result. */
   async function converse(steps: number, toolRounds: number, patch: Partial<AgentOptions<Result>> = {}) {
     const cache = new StandInCache();
-    const bodies: Wire[] = [], served: Served[] = [], usage: { input: number; cached: number }[] = [];
+    const bodies: Wire[] = [], served: Served[] = [], usage: { input: number; cached: number; written: number }[] = [];
     const client = new AnthropicClient("test", "test", async (_url, init) => {
       const body = JSON.parse(String(init.body)) as Wire;
       bodies.push(body);
@@ -239,7 +239,7 @@ describe("Anthropic prompt caching", () => {
         usage: { input_tokens: mine.total - mine.read - mine.written, output_tokens: 5, cache_read_input_tokens: mine.read, cache_creation_input_tokens: mine.written },
       });
     });
-    await client.run(options({ steps, onTool: () => "source line ".repeat(40), onUsage: (input, _output, cached = 0) => { usage.push({ input, cached }); }, ...patch }));
+    await client.run(options({ steps, onTool: () => "source line ".repeat(40), onUsage: (input, _output, cached = 0, written = 0) => { usage.push({ input, cached, written }); }, ...patch }));
     return { cache, bodies, served, usage };
   }
 
@@ -254,8 +254,8 @@ describe("Anthropic prompt caching", () => {
       expect(run.served[round]!.read).toBe(run.served[round - 1]!.total);
     }
     expect(run.served[0]!.read).toBe(0);
-    // What the provider reports comes through as the scan's counts: all input, and what was read from the cache.
-    expect(run.usage).toEqual(run.served.map(({ total, read }) => ({ input: total, cached: read })));
+    // What the provider reports comes through as the scan's counts: all the input, and the parts of it read from and written to the cache.
+    expect(run.usage).toEqual(run.served.map(({ total, read, written }) => ({ input: total, cached: read, written })));
     // The instructions, the tools and the settings are the same bytes on every request of the run.
     for (const body of run.bodies.slice(1)) for (const field of ["tools", "system", "tool_choice", "output_config"] as const) expect(body[field]).toEqual(run.bodies[0]![field]);
     expect(run.bodies[0]!.tool_choice).toEqual(AUTO);
@@ -335,4 +335,16 @@ describe("Anthropic prompt caching", () => {
     expect(served.read).toBe(sizeOf(doctored, ["tools", "system"]));
     expect(served.written).toBeGreaterThan(0);
   });
+});
+
+test("the cache reads and writes a response reports are passed on as parts of the input", async () => {
+  const seen: (number | undefined)[][] = [];
+  // 10 tokens after the last marked block, 3 read from the cache and 2 written to it: 15 in all.
+  const client = new AnthropicClient("test", "test", async () => response());
+  await client.run(options({ steps: 0, onUsage: (...counts) => { seen.push(counts); } }));
+  expect(seen).toEqual([[15, 5, 3, 2]]);
+  // A response that says nothing about the cache has neither.
+  const silent = new AnthropicClient("test", "test", async () => Response.json({ content: text, stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } }));
+  await silent.run(options({ steps: 0, onUsage: (...counts) => { seen.push(counts); } }));
+  expect(seen[1]).toEqual([10, 5, 0, 0]);
 });
