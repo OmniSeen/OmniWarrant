@@ -142,6 +142,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | The lists: the CAPTCHA providers recognised by the address of their frame (reCAPTCHA, hCaptcha, Cloudflare Turnstile, Arkose Labs, DataDome, GeeTest), the selectors of the widgets a provider puts into a page, and the wording of verification pages. The code is rewritten in Python and JavaScript for this project's probe, which is a different design (it reports facts from inside the sandbox's own browser scripts and the engine decides); no Go code was copied and nothing else of ARTEX is used. |
 
+### Routes that answer every different request the same way (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/constant_gate.py`, `src/shared/constant-gate.ts` |
+| Taken from | ARTEX, `agent/gate_constant.go` and `agent/gate_constant_test.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The idea and its numbers: count, for each host and route, how many different inputs got the very same answer (status, length and a hash of the body), warn at 5 and stop at 8, leave timeouts, rate limits (429) and gateway errors out of the count, let an answer that changes start the count again, and note the route on the shared graph so that the other testers see it. Rewritten in Python for OmniWarrant with its own structure: one curl request per command is read (no loop expansion), the stop is a stall like a repeating tester's (`repetition.py`), the thresholds are `LoopConfig` fields that are checked, and nothing is read from a command except the route. No Go code was copied. Not taken: the CTF heuristic that switches a strict mode on, the environment variables, the hand-off to an operator, and the lookup in a traffic store. Added here: only refusals and redirects count (a 2xx never does), a command that measures time or uses an out-of-band channel is never counted, the platform's own proxy refusal is not the target's answer, and a mark is taken off a route that answers differently later. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
