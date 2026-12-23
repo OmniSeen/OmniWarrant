@@ -3,9 +3,10 @@ import { readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { reportSchema, triageSchema, type Report, type TriageMap, type Triage } from "./types";
+import { reportSchema, triageSchema, type Report, type TriageMap } from "./types";
 import { atomicJson, dataHome, isMissing, privateDirectory, processAlive, processLock, readRegular, regularDirectory } from "../../core/files";
 import { stamp } from "../../core/migrations";
+import { applyTriagePatch, type SeverityLevel, type TriagePatch } from "../../shared/triage";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9-]+$/, "Invalid scan ID.");
 export const projectId = (root: string): string => createHash("sha256").update(resolve(root)).digest("hex").slice(0, 32);
@@ -62,14 +63,20 @@ export class Store {
     try { await this.checkDirectories(); return z.record(z.string(), triageSchema).parse(JSON.parse(await readRegular(join(this.dir, "triage.json")))); }
     catch (error) { if (isMissing(error)) return {}; throw error; }
   }
-  async update(ids: string[], change: Partial<Pick<Triage, "status" | "note">>): Promise<TriageMap> {
+  /**
+   * Applies one change to the triage of every finding named, in one write. It all happens or none of it does: a change that
+   * cannot be applied to one of them (a risk accepted without a reason) is refused before anything is stored. `modelRated` holds
+   * the rating the model gave each finding it knows, so that giving the owner's severity the model's own value takes it off.
+   */
+  async update(ids: string[], change: TriagePatch, modelRated: Readonly<Record<string, SeverityLevel>> = {}): Promise<TriageMap> {
     await this.ensure();
     const release = await processLock(join(this.dir, "triage.lock"));
     try {
       const all = await this.triage();
+      const now = new Date().toISOString();
       for (const id of ids) {
         if (!/^[a-zA-Z0-9-]+$/.test(id)) throw new Error("Invalid finding ID.");
-        all[id] = triageSchema.parse({ status: "open", note: "", ...all[id], ...change, updatedAt: new Date().toISOString() });
+        all[id] = triageSchema.parse(applyTriagePatch(all[id], change, now, modelRated[id]));
       }
       await atomicJson(join(this.dir, "triage.json"), all, { durable: true }); return all;
     } finally { await release(); }
