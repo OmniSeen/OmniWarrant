@@ -11,3 +11,5 @@ Icon provenance for the app-supplied Nucleo assets is recorded in `web/src/compo
 Codex and Claude Code are separately installed applications invoked through their public CLIs. Their executables, credentials, and source code are not included in this repository.
 
 Provider brand marks for OpenRouter, Together AI, Fireworks AI, Groq, DeepSeek, Mistral AI, xAI, and Cerebras in `web/src/components/provider-brand-marks.ts` are taken from `@lobehub/icons-static-svg` 1.107.0 (MIT License, Copyright (c) LobeHub). The marks are trademarks of their respective owners and identify those providers only.
+
+The pentest engine embeds two catalogues, MITRE's Common Weakness Enumeration and the OWASP Web Security Testing Guide, in `src/harnesses/pentest/engine/src/ph4/assets/knowledge/` (the dashboard reads the same files). They are not under this project's license: the CWE data is used under MITRE's CWE Terms of Use (copyright The MITRE Corporation), and the testing guide data is licensed CC BY-SA 4.0 (copyright OWASP Foundation). Both license texts are kept beside the data in `licenses/`, and `NOTICE.md` says where the data came from and what was changed.

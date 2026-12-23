@@ -43,6 +43,30 @@ The permission notice of the MIT License, which reverse-skill is published under
 
 The copyright line of reverse-skill is the one in its own LICENSE file. This repository does not hold a copy of that file, so the line is not reproduced here: add it before publishing.
 
+### The CWE and WSTG catalogues (ARTEX, knowledge pack)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/assets/knowledge/cwe.json`, `wstg.json`, and the licence texts `licenses/CWE-TERMS.txt` and `licenses/WSTG-LICENSE.txt` beside them |
+| Taken from | ARTEX, `knowledge/data/cwe.json`, `knowledge/data/wstg.json`, `knowledge/licenses/CWE-TERMS.txt` and `knowledge/licenses/WSTG-LICENSE.txt`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | **Not AGPL-3.0.** The data keeps the terms of the projects it comes from, given below. The rest of this repository stays AGPL-3.0-only. |
+| What was taken | The two data files as ARTEX generated them on 2026-11-24: 956 weaknesses from MITRE's CWE list (the Research Concepts view, https://cwe.mitre.org/data/csv/1000.csv) and 133 tests from the OWASP Web Security Testing Guide (https://github.com/OWASP/wstg, `checklists/checklist.json`). ARTEX's third file, MITRE ATT&CK, was not taken. |
+| Changes | Made by ARTEX's build script, not here: each description is cut (CWE at 300 characters, WSTG at 400) and the entry says so (`truncated`); identifiers, names and links are unchanged. OmniWarrant changed no entry. It only wrote the line ends as LF. |
+| Added by OmniWarrant | `sources.json` (ARTEX's manifest, with the digest of each data file added), `cwe-extra-ids.json` and `cwe-aliases.json` (kept by hand: real CWE numbers the snapshot leaves out, and common names such as "SQL injection" that point at CWE numbers), and `README.md` |
+
+**MITRE CWE.** Copyright 2006-2026, The MITRE Corporation. CWE is a trademark of The MITRE Corporation. Terms of use: https://cwe.mitre.org/about/termsofuse.html. Their licence, which every copy must carry, reads (as in `licenses/CWE-TERMS.txt`):
+
+> CWE is free to use by any organization or individual for any research, development, and/or commercial purposes, per these CWE Terms of Use. Accordingly, The MITRE Corporation hereby grants you a non-exclusive, royalty-free license to use CWE for research, development, and commercial purposes. Any copy you make for such purposes is authorized on the condition that you reproduce MITRE's copyright designation and this license in any such copy. CWE is a trademark of The MITRE Corporation.
+
+**OWASP Web Security Testing Guide.** Copyright OWASP Foundation, licensed under the Creative Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/, full text in `licenses/WSTG-LICENSE.txt`. `wstg.json` is an adaptation of it (descriptions shortened, as said above), so the file and anything made from it stays under CC BY-SA 4.0 and credits OWASP. Where OmniWarrant shows a description from it (the pentest tester's and the Assistant's `knowledge_lookup`), the answer names that license.
+
+Code written for OmniWarrant that follows ARTEX (AGPL-3.0, the license of this project as well):
+
+| Files here | Taken from | What was taken |
+|---|---|---|
+| `src/harnesses/pentest/engine/scripts/build_knowledge.py` | ARTEX `scripts/knowledge/build.py` | The two sources, the fields of each entry and the way descriptions are cut. Rewritten: the ATT&CK part and the license downloads are gone, and a mode that reads the sources from a folder instead of the network is added. A maintainer runs it by hand; OmniWarrant never does. |
+| `src/harnesses/pentest/engine/src/ph4/knowledge.py`, `src/core/knowledge.ts` | ARTEX `knowledge/knowledge.go` and `agent/knowledge_tool.go` | The search: an exact id first, then keywords that must all appear, scored by where they match, 5 results by default and 20 at most. Rewritten in Python and TypeScript, with the CWE checks, the common-name aliases and the report fields added. |
+
 ### The address lists of the egress proxy (ARTEX)
 
 | | |

@@ -93,6 +93,7 @@ const HOSTS: Record<string, string> = {
   "openrouter.ai": "A preset for a custom endpoint, and the one provider whose key check is asked directly: only if the person picks it.",
   "desktop.docker.com": "A link to Docker's installer, shown to the person. Never fetched.",
   "docs.docker.com": "A link to Docker's documentation, shown to the person. Never fetched.",
+  "cwe.mitre.org": "A link to a CWE's page on MITRE's site, built from the CWE number and shown beside a finding (src/shared/knowledge.ts). Never fetched: the page opens only when the person clicks the link.",
   "a.com": "A placeholder in a form.",
 };
 /** Names that cannot reach anyone: this machine, and the names reserved for examples and tests. */

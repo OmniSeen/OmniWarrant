@@ -13,6 +13,9 @@ export const providerDefinitions: Record<ProviderId, {label: string; defaultMode
 /** Morph's OpenAI-compatible API. */
 export const MORPH_BASE_URL = "https://api.morphllm.com/v1";
 
+/** OpenAI's API, which the pentest engine reaches by default. */
+export const OPENAI_BASE_URL = "https://api.openai.com/v1";
+
 /**
  * A custom endpoint: where it is, which OpenAI API it speaks, and how it takes
  * its key. The key itself is a saved credential, never part of settings.
