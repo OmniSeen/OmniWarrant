@@ -9,7 +9,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -30,6 +30,8 @@ export interface ChannelInput {
   updateCheck: boolean;
   /** This copy knows where releases are published and which key signs them; without both it never asks anyone. */
   updatesConfigured: boolean;
+  /** A fallback model provider is chosen in Settings, for new pentests to start with. Off until the person chooses one. */
+  fallback?: boolean;
 }
 
 /** What the model line says in setup, before a provider has been chosen. */
@@ -46,6 +48,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       : { id: "updates", title: "Updates", line: "Asks the release repository for the newest version only when you press Check for updates.", note: "Nothing about you or your work is sent. Automatic checks are off until you turn them on.", state: "off", stateLabel: "Only when you ask", setting: "updateCheck", reasons: ["update-check", "update-download"] };
   return [
     { id: "model", title: "AI model provider", line: `Source excerpts for scans, and target data for pentests, go to ${where}.`, note: "Nowhere else, and your API key goes only to the provider it belongs to.", state: "used", stateLabel: "When you scan or pentest", reasons: ["model", "pentest-model"] },
+    {
+      id: "fallback", title: "Fallback model provider",
+      line: "Only when you choose a fallback for a pentest, the pentest engine sends its model requests to that second provider whenever the first cannot answer: a refused key, no credit, an outage. They carry what the tester sends and reads (requests, responses and command output from the target), and every consent names that provider.",
+      note: "Your key for it goes only to it. Nothing is sent to it while the first provider answers, and never after a provider declined a request on content grounds. Strict offline mode refuses a fallback on any provider but the chosen one.",
+      state: input.fallback ? "on" : "off", stateLabel: input.fallback ? "Chosen in Settings" : "Off until you choose one", reasons: ["pentest-model"],
+    },
     { id: "model-lists", title: "Model lists and key checks", line: "Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list.", note: "No source code, finding or target data is sent.", state: "used", stateLabel: "When you open Settings or save a key", reasons: ["model-list", "key-check"] },
     { id: "connection-test", title: "Provider connection test", line: "Sends the provider you press Test connection on a few short made-up requests, with your key: a stand-in bash tool, a small JSON schema and, except for OpenAI, a look at the model list for its context window.", note: "No source code, finding or target data is sent, and nothing the provider answers is kept. It usually costs a few hundred to a few thousand tokens. Strict offline mode allows it for the chosen provider only.", state: "used", stateLabel: "Only when you press Test connection", reasons: ["connection-test"] },
     updates,
