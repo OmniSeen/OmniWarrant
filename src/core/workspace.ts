@@ -18,6 +18,7 @@ import { Store, projectStores } from "../harnesses/code-scanning/store";
 import { stateFor, type Report } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
+import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
 import { DataBackups } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
@@ -477,21 +478,21 @@ export class LocalWorkspace {
     for (const report of settled) if (!latest.has(report.root)) latest.set(report.root, report);
     const groups = await Promise.all([...latest.values()].map(async report => {
       const triage = await new Store(report.root, this.home).triage();
-      return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root}));
+      return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     }));
     return groups.flat();
   }
   async listScanFindings(scanId: string): Promise<FindingRecord[]> {
     const report = await this.getScan(scanId);
     const triage = await new Store(report.root, this.home).triage();
-    return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root}));
+    return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
   }
   async getFinding(scanId: string, findingId: string): Promise<FindingRecord> {
     const report = await this.getScan(scanId), finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
     const triage = await new Store(report.root, this.home).triage();
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root};
+    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async updateFinding(scanId: string, findingId: string, patch: TriagePatch): Promise<FindingRecord> {
     const valid = triagePatchSchema.parse(patch), report = await this.getScan(scanId);
@@ -499,7 +500,7 @@ export class LocalWorkspace {
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
     const triage = await new Store(report.root, this.home).update([findingId], valid);
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root};
+    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async startScan(input: StartScanInput): Promise<Report> {
     const valid = startScanSchema.parse(input);

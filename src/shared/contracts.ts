@@ -2,9 +2,11 @@ import { z } from "zod";
 import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type ProviderStatus } from "./providers";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
+import type { CweInfo } from "./knowledge";
 import type { DataVersionView } from "./data";
 import type { SecretsView } from "./secrets";
 export type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
+export type { CweInfo } from "./knowledge";
 
 const modelSchema = z.string().trim().min(1).max(200);
 const providerRefSchema = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.").transform(value => value as ProviderRef);
@@ -64,7 +66,11 @@ export const startScanSchema = settingsSchema.omit({port: true, models: true, cu
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export const triagePatchSchema = z.object({status: z.enum(["open", "resolved", "dismissed"]).optional(), note: z.string().max(10000).optional()}).strict().refine(value => value.status !== undefined || value.note !== undefined, "Provide status or note.");
 export type TriagePatch = z.infer<typeof triagePatchSchema>;
-export interface FindingRecord extends Finding { key: string; scanId: string; project: string; root: string; status: Status; note: string; updatedAt: string }
+export interface FindingRecord extends Finding {
+  key: string; scanId: string; project: string; root: string; status: Status; note: string; updatedAt: string;
+  /** What the embedded catalogue says about this finding's CWE: its name and link (see src/core/knowledge.ts). */
+  cweInfo?: CweInfo;
+}
 export interface ScansResponse { scans: Report[] }
 export interface ScanResponse { scan: Report }
 export interface FindingsResponse { findings: FindingRecord[] }
