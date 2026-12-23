@@ -2,7 +2,7 @@
 
 A pentest tests a running web application from the outside, as an attacker would. Everything the model writes runs inside Docker, in a sandbox whose only exit is a proxy that allows the hosts in scope. Nothing the model writes ever runs on the host. This file describes what runs, how it is locked down, and where its limits are. The rules it implements are in `docs/PENTEST-SAFEGUARDS.md`. Paths are relative to the repository root.
 
-OmniWarrant needs a running Docker, and it does not download or install Docker for you. When Docker is installed but stopped, the Pentests page can start it. On Windows, use Docker Desktop with the WSL 2 backend.
+OmniWarrant needs a running Docker, and it does not download or install Docker for you. When Docker is installed but stopped, the Pentests page can start it. On Windows, use Docker Desktop with the WSL 2 backend and Linux containers; the Pentests page starts Docker Desktop when it is installed but not running (`src/harnesses/pentest/docker.ts::start`), and `omniwarrant doctor` checks it and WSL 2. The README's "Docker Desktop and WSL 2 on Windows" says how to set it up.
 
 ## The three images
 
@@ -112,6 +112,10 @@ The proxy cannot add a header inside an HTTPS tunnel, so before anything is sent
 ## The browser guide
 
 Besides the test checklist, the engine places a short guide in the sandbox at `/tmp/ph4/browser.md` (the file is `src/harnesses/pentest/engine/src/ph4/assets/browser.md`) and tells the tester where it is. The tester reads it when it wants a browser, so a run that never opens one pays for a single sentence. The guide covers one saved session per account (Playwright's storage state, kept in the sandbox), reading a page as text before acting on it, waiting for the network, a screenshot as proof, no stealth options, and stopping at a CAPTCHA or a login code the tester cannot get. It is advice and enforces nothing: the marker, the scope and the pacing come from the sandbox, as described above. A screenshot stays in the sandbox and is deleted with it when the run ends, so the guide has the tester quote what the page shows in the finding's evidence.
+
+## Human checks
+
+After the marker, and before the command guard is attached, the engine sets up a probe for human checks (`src/harnesses/pentest/engine/src/ph4/human_checks.py`): a small Python module in the sandbox user's site packages that every Python process loads, as the marker's does. It adds a page-side script to every browser context Playwright opens; the script reports a CAPTCHA, a code prompt or a two-factor step to a file in the sandbox (`/tmp/ph4/human-checks.jsonl`), and the engine reads that file after the commands that may have used a browser. It reads pages and writes that one file: it sends nothing, never clicks or types, and never solves or skips a check. If the sandbox cannot take it, the run starts anyway and its report says so. See "Human checks are never passed" in `docs/PENTEST-SAFEGUARDS.md`.
 
 ## Targets on your machine
 

@@ -109,6 +109,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | The idea that a negative result is kept with the conditions it was seen under (host, path, method, identity, status, and what was not tried), so that it is not read as a blanket claim; the names of those fields; the size limits for a host, a path, a method, a phrase and a list of phrases; and the rule that a text is folded to one plain line. Rewritten in Python for OmniWarrant, with its own structure: the notes are written through two tools of the harness, kept as `fact` nodes of the run's graph and outside the findings schema, and each field is a closed choice or cut to size in code. No Go code was copied. |
 
+### The human-check probe (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/human_checks.py` and `src/harnesses/pentest/engine/src/ph4/assets/human_check_probe.js` |
+| Taken from | ARTEX, `server/sharedbrowser.go` (`captchaFrameHosts`, `humanCheckProbe` and `humanCheckWording`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | The lists: the CAPTCHA providers recognised by the address of their frame (reCAPTCHA, hCaptcha, Cloudflare Turnstile, Arkose Labs, DataDome, GeeTest), the selectors of the widgets a provider puts into a page, and the wording of verification pages. The code is rewritten in Python and JavaScript for this project's probe, which is a different design (it reports facts from inside the sandbox's own browser scripts and the engine decides); no Go code was copied and nothing else of ARTEX is used. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
