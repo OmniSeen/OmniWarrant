@@ -21,7 +21,7 @@ Components bundled by OpenHack keep their own licenses. They are listed in [THIR
 
 ## Other sources
 
-Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); no code of Norma has been copied, and the one entry below that names it records ideas only.
+Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); no code of Norma has been copied, and the entries below that name it record ideas only.
 
 ### The API playbook (ARTEX, reverse-skill)
 
@@ -159,6 +159,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | Taken from | Norma, `skill/skill.go` and `llm/skillmsg.go`, https://github.com/BaaRai/Norma, v0.4.14, commit `d582d87d153a9d64ce5a810997317730b1f49561`; ARTEX, `agent/deferred.go` (`SkillIndexBlock`, `skillIndexMax`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
+
+### The Anthropic Messages adapter of the engine (Norma)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/anthropic_compat.py` and `src/harnesses/pentest/engine/tests/test_anthropic_compat.py` |
+| Taken from | Norma, `llm/anthropic.go`, `llm/anthropic_thinking_replay_test.go`, `llm/anthropic_redacted_thinking_test.go`, `llm/anthropic_usage_echo_test.go` and `llm/anthropic_system_test.go`, https://github.com/BaaRai/Norma, v0.4.14, commit `d582d87d153a9d64ce5a810997317730b1f49561` |
+| License of those files | Apache-2.0 |
+| What was taken | Ideas and test scenarios only, no code: a thinking block whose text is empty (the reply was made with the thinking hidden) must still go back with its `thinking` key and its signature, before the tool call it led to; a `redacted_thinking` block goes back whole and in its place, and one assembled from a stream (signature set by a late delta, no thinking text) goes back as it arrived; the input side of the usage that both `message_start` and `message_delta` report is counted once (the largest value of each field, never a sum), and a gateway that reports it only in the second is still counted; the system prompt carries the cache breakpoint. The adapter is written in Python for this project's own request shape (the Responses API the harness speaks), with the test scenarios written again against it. Not taken: the provider abstraction, the Go message types and streaming helpers, and the choice to strip thinking when it is turned off. |
 
 ## Trademarks
 

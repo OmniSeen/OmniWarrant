@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import {
+  canRunPentests,
   customKeyName,
   customRef,
   customRefId,
@@ -145,6 +146,7 @@ export function ProviderSettings({
               <span className="provider-text">
                 <span className="provider-name">
                   {displayName(ref, settings)}
+                  {canRunPentests(ref) && <span className="provider-badge" title="This provider can run pentests">Pentests</span>}
                   {isDefault && <span className="provider-default">Default</span>}
                 </span>
               </span>

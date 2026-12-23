@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { customRefId, isCustomRef, providerDefinitions, providerIds, type CustomEndpoint, type ProviderId, type ProviderRef } from "./providers";
+import { canRunPentests, customRefId, isCustomRef, providerIds, type CustomEndpoint, type PentestApi, type ProviderRef } from "./providers";
 
 /**
  * How much conversation a pentest's model takes, and whether the conversation is shortened when it nears that size.
@@ -57,8 +57,17 @@ export function runContext(ref: ProviderRef, contexts: ProviderContexts | undefi
   const windowK = saved?.windowK ?? defaults.windowK;
   return {
     ...(windowK !== undefined ? { windowTokens: windowK * 1000 } : {}),
-    compaction: (saved?.compaction ?? defaults.compaction) === "auto",
+    compaction: canCompact(ref) && (saved?.compaction ?? defaults.compaction) === "auto",
   };
+}
+
+/**
+ * Whether the conversation can be shortened on this provider. It cannot on Anthropic's API: Claude's thinking is signed, and is only
+ * valid in a conversation that is left exactly as it was, so the engine clears nothing there and does not use the API's own
+ * compaction (engine/src/ph4/anthropic_compat.py). A run on it never asks the engine to compact.
+ */
+export function canCompact(ref: ProviderRef): boolean {
+  return ref !== "anthropic";
 }
 
 /** The window as a person reads it: 128000 is "128K", 1050000 is "1,050K". */
@@ -113,19 +122,20 @@ export function pruneProviderContexts(contexts: ProviderContexts | undefined, en
 
 /** The providers whose card has these settings: the ones that can run a pentest, and every custom endpoint. */
 export function canSetContext(ref: ProviderRef): boolean {
-  return isCustomRef(ref) || providerDefinitions[ref as ProviderId]?.pentests === true;
+  return canRunPentests(ref);
 }
 
-/** Which OpenAI API a provider is spoken to through, as a pentest uses it. Undefined for a provider that cannot run one. */
-export function providerApi(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[] = []): "responses" | "chat_completions" | undefined {
+/** Which API a provider is spoken to through, as a pentest uses it. Undefined for a provider that cannot run one. */
+export function providerApi(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[] = []): PentestApi | undefined {
   if (ref === "openai") return "responses";
+  if (ref === "anthropic") return "anthropic_messages";
   if (ref === "morph") return "chat_completions";
   return isCustomRef(ref) ? endpoints.find(endpoint => endpoint.id === customRefId(ref))?.api : undefined;
 }
 
-/** Who shortens the conversation: the provider's own API (Responses), or OmniWarrant by clearing the oldest command outputs. */
-export function compactionMethod(api: "responses" | "chat_completions"): "provider" | "local" {
-  return api === "responses" ? "provider" : "local";
+/** Who shortens the conversation: the provider's own API (Responses), OmniWarrant by clearing the oldest command outputs, or nobody (Anthropic). */
+export function compactionMethod(api: PentestApi): "provider" | "local" | "none" {
+  return api === "responses" ? "provider" : api === "chat_completions" ? "local" : "none";
 }
 
 /** The window and the compaction a run on this provider will use, in words, saying which are the provider's defaults. */
@@ -141,6 +151,7 @@ export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | un
 
 /** What compaction does for this provider, in a sentence, so the person knows who shortens the conversation and when. */
 export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[], contexts: ProviderContexts | undefined): string {
+  if (!canCompact(ref)) return "Compaction is not available on Anthropic's API: the conversation is never shortened, because Claude's earlier thinking is only valid in a conversation that is left as it was. A smaller window still lowers how much one command's output may carry.";
   const resolved = runContext(ref, contexts);
   if (!resolved.compaction) return "Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.";
   const percent = `${Math.round(COMPACTION_RATIO * 100)}%`;

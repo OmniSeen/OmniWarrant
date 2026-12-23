@@ -22,6 +22,8 @@ It depends on the API the provider speaks.
 - **The OpenAI Responses API** (OpenAI, and a custom endpoint set to Responses): the provider shortens the conversation itself. If it refuses the request, the run goes on without compaction and says so in its progress.
 - **Chat Completions** (Morph, and a custom endpoint set to Chat Completions, which is what a model on this machine uses): the endpoint has nothing like it, so the engine does it. Each request is sent with the oldest command outputs replaced by a short note, oldest first, until the conversation is under the threshold. The outputs of the turn in progress always stay. The commands the tester ran, its own notes and its findings stay too, so it knows what it tried and can run a command again. The run's record, the trace and the report keep every output in full: only what is sent to the model is shorter.
 
+- **Anthropic's Messages API** (Anthropic): nobody does it, and the card has no compaction choice. Claude signs its thinking, and a signed block is only valid in a conversation that is left exactly as it was, so the engine clears nothing there and does not use the API's own compaction. The window you set still limits how much one command's output may carry, and Claude's own windows are large. A run on it says in its progress that its conversation is not shortened.
+
 The window also lowers the limit on one command's output. A window of 400K or more keeps the engine's limit of 200,000 bytes. A smaller window gets half its size in bytes, and never less than 16,000: 64,000 bytes for 128K. One reply can then no longer fill a small window by itself.
 
 ## Setting up a model on this machine
