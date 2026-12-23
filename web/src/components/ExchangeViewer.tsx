@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatBytes, type PentestExchangeDetail, type PentestExchangeMessage } from "../../../src/shared/exchanges";
-import { messageFacts, messagePreview, verificationText } from "../pages/pentests/run-traffic";
+import { identityShown, identityTitle, messageFacts, messagePreview, verificationText } from "../pages/pentests/run-traffic";
 import { CopyForAgent } from "./CopyForAgent";
 import { CodeSnippet } from "./FindingContent";
 import "./exchange-viewer.css";
@@ -36,7 +36,7 @@ export function ExchangeViewer({ detail }: { detail: PentestExchangeDetail }) {
     <div className="exchange-viewer">
       <div className="exchange-bar">
         <span className={`fd-badge fd-badge-${detail.verified ? "good" : "warn"}`}>{detail.verified ? "Verified" : "Not verified"}</span>
-        <span className="muted">{detail.run === "attack" ? "Attack run" : "Control run"} · {detail.identity || "Anonymous"} · {formatBytes(detail.responseBytes)} answered</span>
+        <span className="muted">{detail.run === "attack" ? "Attack run" : "Control run"} · <span className="exchange-who" data-kind={detail.identityKind} title={identityTitle(detail)}>{identityShown(detail)}</span> · {formatBytes(detail.responseBytes)} answered</span>
         <CopyForAgent markdown={() => detail.curl} label="Copy as curl" className="exchange-curl" />
       </div>
       {!detail.verified && <p className="exchange-warning" role="status">{verificationText(detail)}</p>}

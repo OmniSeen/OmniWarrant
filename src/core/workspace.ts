@@ -29,6 +29,8 @@ import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
 import { pruneProviderContexts, runContext } from "../shared/context";
+import type { ProviderHealthMap } from "../shared/fallback";
+import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
@@ -104,6 +106,8 @@ export class LocalWorkspace {
       home: this.home,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
+      // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
+      contextSizes: async () => (await this.getConfiguration()).contextSizes,
       outbound: this.outbound,
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
@@ -112,6 +116,7 @@ export class LocalWorkspace {
     this.chats = new LocalChats({
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model),
+      price: settings => this.chatPrice(settings),
       actions: {
         listScans: () => this.listScans(),
         getScan: id => this.getScan(id),
@@ -303,18 +308,25 @@ export class LocalWorkspace {
    * publishes (Morph), else OmniWarrant's built-in list by model name, else nothing. The signed-in command-line tools run on a
    * plan, so they have no price per token.
    */
-  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string): Promise<PriceView> {
+  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string, askProvider = true): Promise<PriceView> {
     if (provider === "codex" || provider === "claude-code") return {source: "unknown", warnings: []};
     const entered = findEnteredPrice(settings.modelPrices, provider, model);
     // Morph's list is read through the recorded gate (and cached), even when a price was entered: an entered price replaces it,
     // but the screen then says what it replaces. When the list cannot be read, the entered price still stands.
-    const published = provider === "morph" ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
+    const published = provider === "morph" && askProvider ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
     const builtin = await this.pentests.builtinPrice(model);
     return resolvePrice({entered, published: published && priceNumbers(published), builtin});
   }
   /** The price of a model for the dashboard: its figures, whether they were entered, published or built in, and the date. */
   async modelPrice(provider: ProviderRef, model: string): Promise<PriceView> {
     return this.priceViewFor(await this.getConfiguration(), provider, model);
+  }
+  /**
+   * The price behind the cost line of an Assistant answer: the one the person entered, else OmniWarrant's built-in list. It never
+   * asks a provider for its price list, so a chat adds no connection of its own; a model with neither has an unknown cost.
+   */
+  private chatPrice(settings: Settings): Promise<PriceView> {
+    return this.priceViewFor(settings, settings.provider, settings.model, false);
   }
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {
@@ -337,7 +349,7 @@ export class LocalWorkspace {
     const provider = providerHosts(settings.provider, settings.customEndpoints ?? []);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured() }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback }),
       ...await this.outbound.log(),
     };
   }
@@ -452,6 +464,9 @@ export class LocalWorkspace {
       // A custom endpoint that was removed takes its context choices with it, so nothing is left for an id that is gone.
       const providerContext = pruneProviderContexts(valid.providerContext ?? current.providerContext, customEndpoints.map(endpoint => endpoint.id));
       const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(modelPrices ? {modelPrices} : {}), ...(providerContext ? {providerContext} : {})};
+      // A fallback on a custom endpoint that was removed goes with it, so that no pentest starts with a provider that is gone.
+      const fallbackRef = merged.pentestFallback?.provider;
+      if (fallbackRef && isCustomRef(fallbackRef) && !customEndpoints.some(endpoint => customRef(endpoint.id) === fallbackRef)) merged.pentestFallback = null;
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
@@ -460,6 +475,10 @@ export class LocalWorkspace {
       await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
       return this.settingsView(settings);
     } finally { await release(); }
+  }
+  /** What the engine's circuit breaker said of each provider in the last run that used it, for the badges in Settings (src/core/provider-health.ts). */
+  async providerHealth(): Promise<ProviderHealthMap> {
+    return readProviderHealthFile(this.home).catch(() => ({}));
   }
   private async settingsView(settings: Settings): Promise<SettingsView> {
     const credentials = await readCredentials(this.home);

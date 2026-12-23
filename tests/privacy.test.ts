@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "model-lists", "connection-test", "updates", "sandbox", "targets", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);
@@ -19,6 +19,18 @@ test("the Privacy screen lists every way out, one line each, and none of them is
   expect(channels.filter(item => item.state === "on")).toEqual([]);
   expect(channel({}, "updates")).toMatchObject({ state: "off", stateLabel: "Only when you ask", setting: "updateCheck" });
   expect(channel({}, "account")).toMatchObject({ state: "never", stateLabel: "Never" });
+});
+
+test("a fallback model provider is off until the person chooses one, and the screen says what it would be sent", () => {
+  expect(channel({}, "fallback")).toMatchObject({ state: "off", stateLabel: "Off until you choose one", reasons: ["pentest-model"] });
+  expect(channel({ fallback: false }, "fallback").state).toBe("off");
+  expect(channel({ fallback: true }, "fallback")).toMatchObject({ state: "on", stateLabel: "Chosen in Settings" });
+  const { line, note } = channel({}, "fallback");
+  expect(line).toContain("Only when you choose a fallback");
+  expect(line).toContain("requests, responses and command output from the target");
+  expect(line).toContain("every consent names that provider");
+  expect(note).toContain("never after a provider declined a request on content grounds");
+  expect(note).toContain("Strict offline mode refuses a fallback on any provider but the chosen one");
 });
 
 test("the model line names the chosen provider and its host, or the command line that connects by itself", () => {

@@ -15,7 +15,7 @@
  */
 
 /** The parts of a run that ask a model something, as the engine names them (usage_log.py LANES), then "other" for a request nothing named. */
-export const USAGE_LANES = ["tester", "coverage", "dedupe", "review", "issues", "validate", "poc", "other"] as const;
+export const USAGE_LANES = ["tester", "coverage", "dedupe", "review", "issues", "validate", "poc", "compaction", "other"] as const;
 export type UsageLane = (typeof USAGE_LANES)[number];
 export const USAGE_STATUSES = ["ok", "incomplete", "failed", "error"] as const;
 export type UsageStatus = (typeof USAGE_STATUSES)[number];

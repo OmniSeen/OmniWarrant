@@ -27,6 +27,8 @@ import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 import { withProviderContext } from "../../../src/shared/context";
+import type { ProviderHealthMap, ProviderHealthResponse } from "../../../src/shared/fallback";
+import { fallbackPatch } from "../provider-fallback";
 import type { ContextChange } from "../components/ProviderContext";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
@@ -54,6 +56,15 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
   const priceFocus = useMemo(() => readPriceFocus(new URLSearchParams({ price: priceParam, model: modelParam })), [priceParam, modelParam]);
   const [lists, setLists] = useState<ModelLists>({});
   const [listVersion, setListVersion] = useState(0);
+  // What the engine's circuit breaker left each provider as in the last pentest run that used it (no run, no badge).
+  const [health, setHealth] = useState<ProviderHealthMap>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<ProviderHealthResponse>("/providers/health", { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) setHealth(result.health); })
+      .catch(() => { /* a badge is a courtesy: Settings works without it */ });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void request<SettingsResponse>("/settings", { signal: controller.signal })
@@ -97,6 +108,14 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
     const models = { ...settings.models, [ref]: model };
     setSettings({ ...settings, models, ...(ref === settings.provider ? { model } : {}) });
     void save({ models, ...(ref === settings.provider ? { model } : {}) });
+  }
+
+  /** The provider a new pentest starts with as its fallback; none until one is chosen. */
+  function setFallback(value: string) {
+    if (!settings) return;
+    const patch = fallbackPatch(value);
+    setSettings({ ...settings, pentestFallback: patch.pentestFallback });
+    void save(patch);
   }
 
   /** The context window or the compaction of one provider; the saved record keeps only what differs from the provider's default. */
@@ -187,6 +206,8 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                     onDefault={setDefault}
                     onModel={setModel}
                     onContext={setContext}
+                    onFallback={setFallback}
+                    health={health}
                     onReasoning={(effort) => {
                       setSettings({ ...settings, reasoning: (effort || undefined) as SettingsView["reasoning"] });
                       void save({ reasoning: effort || null });
@@ -202,6 +223,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} onChange={setSettings} />}
               {tab === "workspace" && <UpdatesCard settings={settings} onChange={setSettings} />}
+              {tab === "workspace" && <UsageRecordCard settings={settings} onChange={setSettings} />}
               {tab === "data" && <DataTab />}
               {tab === "privacy" && <PrivacyTab onChange={setSettings} />}
               {tab === "health" && <InstallHealth />}
@@ -564,6 +586,53 @@ function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>
+    </section>
+  );
+}
+
+/**
+ * What each pentest run keeps of its model requests, and the one choice about it: whether the record also counts the size of each part
+ * of a request. The record is a file in the run's folder on this machine and the sizes are numbers only. It is on unless it is turned
+ * off here (or with `omniwarrant config set contextSizes off`); the choice is saved at once and applies to the runs started or resumed
+ * from then on.
+ */
+export function UsageRecordCard({ settings, onChange }: { settings: SettingsView; onChange: (next: SettingsView) => void }) {
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  async function save(contextSizes: boolean) {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const response = await request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify({ contextSizes }) });
+      onChange(response.settings);
+    } catch (failure) {
+      setSaveError(errorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section className="settings-card">
+      <div className="settings-card-header">
+        <div>
+          <h2>Model usage record</h2>
+          <p>
+            Each pentest run keeps a record of the requests it made to its model: the tokens in, from the provider's cache and out, how long each took, what it cost where the price is known, and which part of the run asked. It is a file in the run's folder on this machine, and OmniWarrant never sends it anywhere.
+          </p>
+        </div>
+      </div>
+      <div className="settings-rows">
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <label className="settings-row-title" htmlFor="settings-context-sizes">Count the size of each part of a request</label>
+            <span className="settings-row-desc">
+              On unless you turn it off. The record also notes how many bytes the instructions, the tool definitions, the earlier turns and the command output of each request were, which a run's Cost tab shows under What a request carries. They are numbers only, never the text. Turning this off applies to runs started or resumed from now on; what a run has already recorded stays.
+            </span>
+          </div>
+          <Checkbox id="settings-context-sizes" checked={settings.contextSizes !== false} disabled={saving} onCheckedChange={(checked) => void save(checked)} />
+        </div>
+      </div>
+      <ErrorBanner message={saveError} />
     </section>
   );
 }
