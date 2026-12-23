@@ -26,7 +26,8 @@ import { openFindingSource, sourceEditors } from "./editors";
 import { timingSafeEqual } from "node:crypto";
 import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
-import { backupRoute, type DashboardBackups } from "./backups";
+import { BackupError } from "../core/backup";
+import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -106,6 +107,7 @@ function errorStatus(error: Error): number {
   if (error instanceof HttpError) return error.status;
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
+  if (error instanceof BackupError) return backupStatus(error);
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
   if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
