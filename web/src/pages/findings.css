@@ -294,6 +294,14 @@
   color: var(--amber);
 }
 
+/* The proof level and verification filters have a row of their own and wrap when the list is narrow. */
+.inbox-filters.inbox-proof-row {
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 8px;
+}
+
 /* Ticking findings for one change of status: a box before each row, "select all" over the list and a bar for what is ticked. */
 .inbox-select-all {
   margin-left: 0;
@@ -602,6 +610,61 @@
 }
 .fd-code {
   font-size: 12px;
+}
+/* A pentest finding's proof level: five notches (0 to 4), the number and the name beside them, and what the next level needs. */
+.fd-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.fd-scale {
+  display: inline-flex;
+  gap: 4px;
+}
+.fd-scale-notch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--fg-4);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.fd-scale-notch[data-state="reached"] {
+  background: var(--chip);
+  color: var(--fg-2);
+}
+.fd-scale-notch[data-state="current"][data-tone="good"] {
+  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+.fd-scale-notch[data-state="current"][data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
+}
+.fd-scale-notch[data-state="current"][data-tone="muted"] {
+  border-color: var(--line-2);
+  background: color-mix(in srgb, var(--fg-3) 14%, transparent);
+  color: var(--fg-2);
+}
+.fd-level-name {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 20px;
+}
+.fd-level-note {
+  margin: 10px 0 0;
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 /* What a pentest finding's proof does not show: what is missing, what was tried without success, what a resume changed. */
 .fd-notes-label {

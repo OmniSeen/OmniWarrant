@@ -210,17 +210,29 @@ async function compareFiles(
 /**
  * Checks a record. The result's status is "altered" when any check fails, "unchecked" when none fails but one could not be
  * made, "none" when the source has no manifest, and "verified" otherwise.
+ *
+ * `expected` is for a source that is a run's own folder, when the run's own file says a record was started for it: a manifest
+ * that is not there is then a record that was removed, "altered", and not a run from before records were kept, "none". A
+ * report bundle has no such word to go by: a zip with no manifest is simply not a bundle.
  */
-export async function verifyRecord(source: RecordSource): Promise<RecordVerification> {
+export async function verifyRecord(source: RecordSource, options: { expected?: boolean } = {}): Promise<RecordVerification> {
   const checks: RecordCheck[] = [];
-  const done = (status: RecordStatus, summary?: RecordSummary, signature: RecordSignatureResult = { state: "none" }): RecordVerification => ({
+  const done = (status: RecordStatus, summary?: RecordSummary, signature: RecordSignatureResult = { state: "none" }, note?: string): RecordVerification => ({
     status, checks, ...(summary ? { summary } : {}), signature,
-    note: `${signature.state === "valid" ? SIGNED_NOTE : UNSIGNED_NOTE} ${RECORD_PROVES_NOT}`,
+    note: note ?? `${signature.state === "valid" ? SIGNED_NOTE : UNSIGNED_NOTE} ${RECORD_PROVES_NOT}`,
   });
   const failNow = (label: string, detail: string): RecordVerification => { checks.push({ id: "manifest", label, result: "fail", detail }); return done("altered"); };
 
   const manifestBytes = await source.record(MANIFEST_FILE);
-  if (!manifestBytes) return done("none");
+  if (!manifestBytes) {
+    if (!options.expected) return done("none");
+    // There is no manifest to say whether the record was signed, so nothing is said about it.
+    checks.push({
+      id: "manifest", label: "The run's authorization record is there", result: "fail",
+      detail: `This run was started with an authorization record, and ${MANIFEST_FILE} is not there: the record was removed or moved.`,
+    });
+    return done("altered", undefined, { state: "none" }, RECORD_PROVES_NOT);
+  }
   const label = `${MANIFEST_FILE} is a readable authorization manifest`;
   if (manifestBytes.length > MAX_MANIFEST_BYTES) return failNow(label, `${MANIFEST_FILE} is larger than a manifest is.`);
   let raw: unknown;

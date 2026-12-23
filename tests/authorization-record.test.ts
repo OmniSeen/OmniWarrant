@@ -5,13 +5,14 @@ import { genesisHash, lineHash, parseJournal, canonicalJson, chainProblem, nextL
 import { verifyBundleFile } from "../src/core/record-bundle";
 import { readZip } from "../src/core/record-zip";
 import { disableSigning } from "../src/core/record-signing";
-import { fingerprintRunFiles, runFileState, runRecordSource } from "../src/harnesses/pentest/authorization-record";
+import { fingerprintRunFiles, recordedTarget, runFileState, runRecordSource } from "../src/harnesses/pentest/authorization-record";
+import { evidenceRedactor } from "../src/harnesses/pentest/redaction";
 import {
   BUNDLE_FILE, CONSENT_QUESTION, CONSENT_STATEMENT, CONSENT_TEXT, CONSENT_WARNING, JOURNAL_FILE, MANIFEST_FILE, SIGNATURE_FILE,
-  type RecordVerification,
+  type JournalKind, type JournalLine, type RecordVerification,
 } from "../src/shared/authorization-record";
 import { expectMode } from "./platform";
-import { ENGAGEMENT, PASSWORD, RUN, START, consent, useWorlds, world } from "./record-fixture";
+import { ENGAGEMENT, HEADER_VALUE, PASSWORD, RUN, START, consent, useWorlds, world } from "./record-fixture";
 
 /**
  * The authorization record of a run: written when it starts, grows when it is resumed, is completed when it ends, and every
@@ -24,6 +25,7 @@ useWorlds();
 
 const failing = (verification: RecordVerification) => verification.checks.filter(check => check.result === "fail");
 const detail = (verification: RecordVerification) => failing(verification).map(check => check.detail).join(" | ");
+type World = Awaited<ReturnType<typeof world>>;
 
 describe("the words the manifest fingerprints", () => {
   test("are the words of the consent dialog, so that the fingerprint is of what the person read", async () => {
@@ -183,6 +185,76 @@ describe("a record written as a run goes", () => {
     await expectMode(w.paths.folder, 0o700);
     expect(w.paths.folder).toBe(join(w.runs, `${RUN}.authorization`));
     expect((await readdir(w.folder)).sort()).toEqual(Object.keys(w.files).sort());
+  });
+});
+
+describe("what the record keeps of the pentest's own words", () => {
+  // The manifest and the journal travel in the report bundle, which is made to be handed to someone: the words and the address a
+  // person typed go through the masker the bundle's report goes through, and the journal and the manifest hold the same masked value.
+  const LOGIN = "Hunter2pass";
+  const KEY = "sk-test-fake-key-0123456789";
+  const FRAGMENT = "fragment-token-abcdef0123456789";
+  const BEARER = "abcdefghijklmnop.qrstuvwxyz";
+
+  test("a login in the target's address, a secret in its query and a fragment are in neither the manifest, nor the journal, nor the bundle, and the record still agrees with itself", async () => {
+    // `route` is no name a credential is known by: only the owner's own word that this header value is a secret masks it.
+    const w = await world({ engagement: { targetUrl: `https://admin:${LOGIN}@staging.example.com:8443/app/v2?api_key=${KEY}&route=${HEADER_VALUE}&tenant=7#access_token=${FRAGMENT}` } });
+    await w.lay();
+    await w.start();
+    await w.end();
+    await w.bundle();
+    const masked = "https://[redacted]@staging.example.com:8443/app/v2?api_key=[redacted]&route=[redacted]&tenant=7";
+    const manifest = await w.manifest();
+    expect(manifest.engagement.targetUrl).toBe(masked);
+    const journal = parseJournal(await readFile(w.paths.journal, "utf8")).lines;
+    expect((journal[0]!.data.engagement as { targetUrl: string }).targetUrl).toBe(masked);
+    const texts = [await readFile(w.paths.manifest, "utf8"), await readFile(w.paths.journal, "utf8"), ...[...readZip(await readFile(w.paths.bundle)).values()].map(data => data.toString("utf8"))];
+    for (const text of texts) for (const secret of [LOGIN, KEY, FRAGMENT, HEADER_VALUE]) expect(text).not.toContain(secret);
+    // What was masked is the same in both, so the comparison of the manifest with the journal, and the bundle, still hold.
+    const result = await w.verify();
+    expect(result.status).toBe("verified");
+    expect(result.checks.find(check => check.id === "consents")?.result).toBe("pass");
+    expect((await verifyBundleFile(w.paths.bundle)).outcome).toBe("verified");
+  });
+
+  test("an address with nothing to mask is kept as it was written, and a login of any shape goes whole", () => {
+    const plain = evidenceRedactor([]);
+    for (const clean of ["https://staging.example.com", "https://staging.example.com/", "http://10.0.0.5:3000/app", "https://staging.example.com:8443/app/v2?tenant=7&page=2", "https://[::1]:8443/"]) {
+      expect(recordedTarget(clean, plain)).toBe(clean);
+    }
+    const cases: [string, string][] = [
+      [`https://admin:${LOGIN}@staging.example.com/`, "https://[redacted]@staging.example.com/"],
+      ["https://only-a-name@staging.example.com:8443/a", "https://[redacted]@staging.example.com:8443/a"],
+      // A password with an @ in it: all that stands before the last @ is the login, so no part of it is left behind.
+      ["https://admin:p@ss@staging.example.com/", "https://[redacted]@staging.example.com/"],
+      // A fragment is never sent to a server and is where a token comes back in a redirect: it is not kept.
+      ["https://staging.example.com/#/login?token=abcdef", "https://staging.example.com/"],
+      ["https://staging.example.com/app?tenant=7#top", "https://staging.example.com/app?tenant=7"],
+      [`https://staging.example.com/cb?code=${KEY}&state=7`, "https://staging.example.com/cb?code=[redacted]&state=7"],
+    ];
+    for (const [written, kept] of cases) expect(recordedTarget(written, plain)).toBe(kept);
+    // What the owner supplied is masked in the path and the query, and not in the host: the host is what was authorized.
+    const supplied = evidenceRedactor(["acme", PASSWORD]);
+    expect(recordedTarget(`https://acme.example.com/acme?pw=${PASSWORD}`, supplied)).toBe("https://acme.example.com/[redacted]?pw=[redacted]");
+    // Not an address at all: it is masked as text, never kept whole.
+    expect(recordedTarget(`not an address ${PASSWORD}`, supplied)).toBe("not an address [redacted]");
+  });
+
+  test("the name, the authorizer, the reference and the consent's own words go through the masker, and the hosts are kept exactly", async () => {
+    const reference = `SOW-12 Bearer ${BEARER}`;
+    const hosts = ["staging.example.com", "authorization:8443"];
+    const w = await world({ engagement: { name: `Staging, password ${PASSWORD}`, scope: hosts, authorization: { authorizedBy: `Jordan Lee ${PASSWORD}`, reference } } });
+    await w.lay();
+    await w.start("start", { ...consent("start", `Jordan Lee ${PASSWORD}`), reference, targets: hosts });
+    await w.end();
+    const manifest = await w.manifest();
+    expect(manifest.engagement).toMatchObject({ name: "Staging, password [redacted]", authorizedBy: "Jordan Lee [redacted]", reference: "SOW-12 Bearer [redacted]", scope: hosts });
+    expect(manifest.consents[0]).toMatchObject({ authorizedBy: "Jordan Lee [redacted]", reference: "SOW-12 Bearer [redacted]", targets: hosts });
+    for (const file of [w.paths.manifest, w.paths.journal]) {
+      const text = await readFile(file, "utf8");
+      for (const secret of [PASSWORD, BEARER]) expect(text).not.toContain(secret);
+    }
+    expect((await w.verify()).status).toBe("verified");
   });
 });
 
@@ -352,6 +424,89 @@ describe("a change to what was recorded is caught, and named", () => {
     expect(failing(result).map(check => check.id)).toEqual(["journal"]);
   });
 
+  test("a journal that was removed is not made good by writing a new one: the record notes the gap, and the run is not taken for one from before records were kept", async () => {
+    const w = await world();
+    await w.lay();
+    await w.start();
+    await w.end("cancelled");
+    await rm(w.paths.journal);
+    expect(detail(await w.verify())).toContain("journal.jsonl is missing");
+    // The manifest is still there, so the journal was removed: that is not "no journal". The resume begins a new chain behind a line that says so.
+    await w.start("resume", consent("resume", "Sam Rivera", "2026-12-23T11:00:00.000Z"));
+    const lines = parseJournal(await readFile(w.paths.journal, "utf8")).lines;
+    expect(lines.map(line => line.kind)).toEqual(["integrity.failed", "run.started"]);
+    expect(lines[0]!.data.reason).toBe("The journal is missing.");
+    expect(lines[1]!.data).toMatchObject({ action: "resume", consent: { authorizedBy: "Sam Rivera" } });
+    // A run from before records were kept says so on its first line; this one did not begin late, its journal was lost.
+    expect(lines[1]!.data.legacy).toBeUndefined();
+    await w.end("complete");
+    const result = await w.verify();
+    expect(result.status).toBe("altered");
+    expect(failing(result).map(check => check.id)).toEqual(["journal"]);
+    expect(detail(result)).toMatch(/noted, at .*, that its journal no longer matched/);
+  });
+
+  test("a signed record whose journal was removed is signed again by the next write and still reads as altered", async () => {
+    const w = await world({ signing: true });
+    await w.lay();
+    await w.start();
+    await w.end("cancelled");
+    await rm(w.paths.journal);
+    await w.start("resume");
+    await w.end("complete");
+    const result = await w.verify();
+    // The signature is of the manifest as it is now, so it holds; what the record noted about its journal is what keeps it from reading as clean.
+    expect(result.signature.state).toBe("valid");
+    expect(result.status).toBe("altered");
+    expect(failing(result).map(check => check.id)).toEqual(["journal"]);
+  });
+
+  test("a record that is gone for a run that had one reads as altered, and as none only for a run nothing says had one", async () => {
+    const w = await world();
+    await w.lay();
+    await w.start();
+    await w.end("cancelled");
+    await rm(w.paths.folder, { recursive: true, force: true });
+    // Nothing says this run had a record: it reads as one from before records were kept.
+    expect((await w.verify()).status).toBe("none");
+    // The run's own file says it had one, so a folder with nothing in it is a record that was removed.
+    const gone = await w.verify(true);
+    expect(gone.status).toBe("altered");
+    expect(gone.summary).toBeUndefined();
+    expect(failing(gone)).toEqual([expect.objectContaining({ label: "The run's authorization record is there" })]);
+    expect(detail(gone)).toContain("manifest.json is not there");
+    // With no manifest there is nothing to say about a signature, and nothing is said.
+    expect(gone.note).not.toContain("not signed");
+    // Written to again, the gap is in the chain, and the run is still not one from before records were kept.
+    await w.start("resume", consent("resume"), true);
+    const lines = parseJournal(await readFile(w.paths.journal, "utf8")).lines;
+    expect(lines.map(line => line.kind)).toEqual(["integrity.failed", "run.started"]);
+    expect(lines[0]!.data.reason).toBe("The authorization record is missing.");
+    expect(lines[1]!.data.legacy).toBeUndefined();
+    expect((await w.verify(true)).status).toBe("altered");
+  });
+
+  test("closing a run whose journal cannot be continued is said, and a run with no record at all has nothing to close", async () => {
+    // A manifest with no journal beside it, and a journal that cannot be read, are not "no record": the caller is told.
+    const cut = await world();
+    await cut.lay();
+    await cut.start();
+    await rm(cut.paths.journal);
+    await expect(cut.end("complete")).rejects.toThrow("The journal is missing");
+    const garbled = await world();
+    await garbled.lay();
+    await garbled.start();
+    await writeFile(garbled.paths.journal, "{not json}\n");
+    await expect(garbled.end("complete")).rejects.toThrow("Line 1 of the journal is not valid JSON");
+    // A record whose folder is gone entirely has nothing left to close; the card says it is gone, from the run's own word that it had one.
+    const gone = await world();
+    await gone.lay();
+    await gone.start();
+    await rm(gone.paths.folder, { recursive: true, force: true });
+    expect(await gone.end("complete")).toBeUndefined();
+    expect((await gone.verify(true)).status).toBe("altered");
+  });
+
   test("a record written by a newer OmniWarrant is not called altered: it is not checked", async () => {
     const w = await world();
     await w.finished();
@@ -483,6 +638,74 @@ describe("with a signature", () => {
     const result = await w.verify();
     expect(result.status).toBe("verified");
     expect(result.signature.state).toBe("none");
+  });
+});
+
+describe("each check that ties the manifest to the journal catches its own change", () => {
+  /**
+   * Writes the journal again with some lines changed, each chained to the one before, and the manifest again naming its head: what the
+   * change does is then the only thing wrong with the record, so only the check that is meant to see it can fail.
+   */
+  async function rewrite(w: World, change: (line: JournalLine, index: number) => { kind?: JournalKind; data?: Record<string, unknown> }) {
+    const lines = parseJournal(await readFile(w.paths.journal, "utf8")).lines;
+    const rebuilt: JournalLine[] = [];
+    for (const [index, line] of lines.entries()) {
+      const changed = change(line, index);
+      rebuilt.push(nextLine(RUN, rebuilt, changed.kind ?? line.kind, changed.data ?? line.data, line.at));
+    }
+    await writeFile(w.paths.journal, `${rebuilt.map(line => JSON.stringify(line)).join("\n")}\n`);
+    const manifest = await w.manifest();
+    manifest.journal = { ...manifest.journal, lines: rebuilt.length, head: rebuilt[rebuilt.length - 1]!.hash };
+    await writeFile(w.paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+  /** A run that was started, stopped, resumed and ended: start, end, resume, end. */
+  async function resumed() {
+    const w = await world();
+    await w.lay();
+    await w.start("start");
+    await w.end("cancelled");
+    await w.start("resume");
+    await w.end("complete");
+    expect((await w.verify()).status).toBe("verified");
+    return w;
+  }
+
+  test("how the run ended, in the manifest, must be what the journal recorded: its state and its time", async () => {
+    const w = await world();
+    await w.lay();
+    await w.start();
+    await w.end("failed");
+    const manifest = await w.manifest();
+    expect(manifest.run).toMatchObject({ state: "failed", endedAt: "2026-12-23T10:30:00.000Z" });
+    expect((await w.verify()).status).toBe("verified");
+    // Each change alone, with the files, the journal and the consents as they were: a run that failed made to read as complete, and the time moved or taken away.
+    for (const run of [{ ...manifest.run, state: "complete" }, { ...manifest.run, endedAt: "2026-12-23T10:31:00.000Z" }, { ...manifest.run, endedAt: undefined }]) {
+      await writeFile(w.paths.manifest, `${JSON.stringify({ ...manifest, run }, null, 2)}\n`);
+      const result = await w.verify();
+      expect(result.status).toBe("altered");
+      expect(failing(result).map(check => check.id)).toEqual(["files"]);
+      expect(detail(result)).toContain("how the run ended, is not what the journal recorded");
+    }
+  });
+
+  test("a journal that starts the run twice is not accepted, though its chain holds and the manifest names its head", async () => {
+    const w = await resumed();
+    // The resume's line is written again as a second start: every link and the manifest's head are correct, and the consents are the same.
+    await rewrite(w, (_line, index) => (index === 2 ? { kind: "run.started" } : {}));
+    const result = await w.verify();
+    expect(result.status).toBe("altered");
+    expect(failing(result).map(check => check.id)).toEqual(["consents"]);
+    expect(result.checks.find(check => check.id === "journal")?.result).toBe("pass");
+    expect(result.checks.find(check => check.id === "head")?.result).toBe("pass");
+  });
+
+  test("a line that names another run is not accepted, though its chain holds and the manifest names its head", async () => {
+    const w = await resumed();
+    await rewrite(w, (line, index) => (index === 2 ? { data: { ...line.data, runId: "11111111-2222-4333-8444-555555555555" } } : {}));
+    const result = await w.verify();
+    expect(result.status).toBe("altered");
+    expect(failing(result).map(check => check.id)).toEqual(["consents"]);
+    expect(result.checks.find(check => check.id === "journal")?.result).toBe("pass");
   });
 });
 

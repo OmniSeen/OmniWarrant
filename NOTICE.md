@@ -21,7 +21,7 @@ Components bundled by OpenHack keep their own licenses. They are listed in [THIR
 
 ## Other sources
 
-Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); no code of Norma has been copied, and the one entry below that names it records ideas only.
+Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); no code of Norma has been copied, and the entries below that name it record ideas only.
 
 ### The API playbook (ARTEX, reverse-skill)
 
@@ -161,6 +161,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
+### The Anthropic Messages adapter of the engine (Norma)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/anthropic_compat.py` and `src/harnesses/pentest/engine/tests/test_anthropic_compat.py` |
+| Taken from | Norma, `llm/anthropic.go`, `llm/anthropic_thinking_replay_test.go`, `llm/anthropic_redacted_thinking_test.go`, `llm/anthropic_usage_echo_test.go` and `llm/anthropic_system_test.go`, https://github.com/BaaRai/Norma, v0.4.14, commit `d582d87d153a9d64ce5a810997317730b1f49561` |
+| License of those files | Apache-2.0 |
+| What was taken | Ideas and test scenarios only, no code: a thinking block whose text is empty (the reply was made with the thinking hidden) must still go back with its `thinking` key and its signature, before the tool call it led to; a `redacted_thinking` block goes back whole and in its place, and one assembled from a stream (signature set by a late delta, no thinking text) goes back as it arrived; the input side of the usage that both `message_start` and `message_delta` report is counted once (the largest value of each field, never a sum), and a gateway that reports it only in the second is still counted; the system prompt carries the cache breakpoint. The adapter is written in Python for this project's own request shape (the Responses API the harness speaks), with the test scenarios written again against it. Not taken: the provider abstraction, the Go message types and streaming helpers, and the choice to strip thinking when it is turned off. |
+
 ### Routes that answer every different request the same way (ARTEX)
 
 | | |
@@ -187,6 +196,24 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | Taken from | ARTEX, `traffic/identity_diff.go` and `docs/identity-diff.md`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The idea and its limits: compare two recorded exchanges without sending anything, say whether the requests are the same (method, address, headers other than credentials, body), whether the credentials are the same, different or not observed, whether the response bodies are equal once JSON is normalized (white space and key order ignored, a number kept as it was written), and which fields differ, by name and never by value; at most 20 names, a depth of 6, a sample of 16 array elements, names cut at 128 characters; no comparison of a body that is not whole; a 401 said to possibly mean an expired session; and no verdict. Rewritten in Python and TypeScript with this project's own structure: nothing is compared from the stored copy, which is masked and capped, but from keyed digests made from the capture before masking (the key is never stored), the fields come from a tree of digests that the manifest keeps, the credentials are fingerprints, and the two implementations run one hand-written table of cases. Added here: the sessions that logging in as an account returns are learned, an account is told from the credentials the engagement holds, and a comparison across two parts of a resumed run is refused. No Go code was copied. |
+
+### The exploration graph and the finding lineage (ARTEX)
+
+| | |
+|---|---|
+| Files here | `web/src/pages/pentests/ChainGraph.tsx`, `web/src/pages/pentests/run-chain.ts`, `web/src/pages/pentests/run-chain.css` |
+| Taken from | ARTEX, `web/src/components/exploration-graph.tsx` and `web/src/app/(main)/function/findings/detail/lineage.tsx`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | Ideas only, no code and no text: a canvas that draws a run's exploration (the assignments, the notes the workers kept, the findings) as cards joined by arrows, with a legend, a minimap, a search and a drawer that opens on the clicked node; the cards laid out in columns from the first node to the last; and a "lineage" view that keeps only what leads to one finding and what came out of it. Written again for OmniWarrant's own graph, with its own node kinds and relations, its own layout (columns by the longest path, a few sweeps to order each column), cards, search and drawer, and the words of its dashboard. Not taken: the folding of old nodes into a digest, and the drawer's copy of a node's raw data (here the drawer shows only fields chosen in code, so an assignment's instructions or a lease never reach the screen). |
+
+### The HAR export of a run (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/har.ts`, `src/shared/har.ts` |
+| Taken from | ARTEX, `docs/traffic-har.md` and `traffic/har.go` (`ExportHAR`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The ideas of the export, not its code: a HAR 1.2 document ordered by time, a value that was not measured written as -1 in place of an invented one (the size of the headers, the split of the time into send, wait and receive), the entry and size limits of one file, and the report of a cut in the `log` object itself (`_truncated`, `_truncatedReason`, `_totalMatched`, the names ARTEX gives them). Rewritten in TypeScript on another source: OmniWarrant builds the file from the `exchanges.jsonl` its own egress proxy writes, not from a database, and no Go code was copied. Not taken: the import, the filters, the response headers that count exchanges (OmniWarrant has its own, `X-OmniWarrant-HAR-*`). Added here: the credential headers replaced by `[redacted]` unless the person asks to keep what the proxy recorded of them, the traffic marker that stays in every request, the notes on a body that was cut or is still compressed, and the masking of every string with the pentest's own secrets. |
 
 ## Trademarks
 

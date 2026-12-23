@@ -461,14 +461,18 @@ describe("the sandbox and the engine", () => {
 describe("providers and updates", () => {
   test("a connected provider is named by its label, never by a key, and pentests need one of the providers that can run them", async () => {
     const providers = [
-      { id: "anthropic" as const, ready: true, detail: "ANTHROPIC_API_KEY is configured in the environment." },
+      { id: "claude-code" as const, ready: true, detail: "Signed in to Claude Code." },
       { id: "openai" as const, ready: false, detail: "Connect an API key in OmniWarrant setup or set the provider environment variable." },
     ];
     const report = await diagnose(baseInput({ providers }), fakeDocker(RUNNING).docker, fakeHost());
-    expect(find(report.checks, "providers.connected")).toMatchObject({ status: "ok", detail: "Connected: Anthropic API." });
+    expect(find(report.checks, "providers.connected")).toMatchObject({ status: "ok", detail: "Connected: Claude Code." });
     expect(find(report.checks, "providers.pentest")).toMatchObject({ status: "warn", blocks: ["pentests"] });
+    expect(find(report.checks, "providers.pentest")!.detail).toContain("OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint");
     expect(report.scansReady).toBe(true);
     expect(report.pentestsReady).toBe(false);
+    // Anthropic's API runs pentests, with the others that do.
+    const claude = await diagnose(baseInput({ providers: [{ id: "anthropic" as const, ready: true, detail: "ANTHROPIC_API_KEY is configured in the environment." }] }), fakeDocker(RUNNING).docker, fakeHost());
+    expect(find(claude.checks, "providers.pentest")).toMatchObject({ status: "ok", detail: "Pentests can run on Anthropic API." });
     const custom = await diagnose(baseInput({ providers: [{ id: "custom:00000000-0000-4000-8000-000000000001", ready: true, detail: "Lab at https://llm.example.test/v1" }] }), fakeDocker(RUNNING).docker, fakeHost());
     expect(find(custom.checks, "providers.pentest")).toMatchObject({ status: "ok" });
   });
