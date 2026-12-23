@@ -8,6 +8,7 @@ import { SecretsLockedError } from "../core/secrets";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
 import { isOutboundRefusal } from "../shared/outbound";
+import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
@@ -41,13 +42,15 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   updateFindings?: LocalWorkspace["updateFindings"];
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
-  & { testProvider?: LocalWorkspace["testProvider"] };
+  & { testProvider?: LocalWorkspace["testProvider"] }
+  // What the engine's circuit breaker said of each provider in the last run that used it (src/core/provider-health.ts).
+  & { providerHealth?: LocalWorkspace["providerHealth"] };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange"
->;
+  "runTraffic" | "runExchange" | "compareRunExchanges"
+> & Partial<Pick<LocalPentests, "consentProviders">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -392,6 +395,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               },
             });
           }
+          // Two of those exchanges set side by side: calculated from what the engine stored, read only, no verdict.
+          const compareMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic\/compare$/);
+          if (compareMatch) {
+            const [, id = "", runId = ""] = compareMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ comparison: await pentests.compareRunExchanges(id, runId, url.searchParams.get("first") ?? "", url.searchParams.get("second") ?? "") });
+          }
           // The requests and responses a run kept as evidence of its findings: the list, and one exchange with its two messages.
           const trafficMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic(?:\/(x-[0-9a-f]{10}))?$/);
           if (trafficMatch) {
@@ -406,7 +416,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             // the hosts the dialog listed. It becomes the run's dated record of that consent (src/core/run-consent.ts).
             const consentFor = async (what: "start" | "resume", consent: RunConsent) => {
               const { pentest } = await pentests.get(id);
-              const checked = dashboardApproval(consent, what, pentest, Date.now());
+              // The model providers a run would send the target's data to now: the dialog must have named them.
+              const checked = dashboardApproval(consent, what, pentest, Date.now(), await pentests.consentProviders?.(id));
               if (!checked.ok) throw new HttpError(409, checked.message);
               return checked.approval;
             };
@@ -429,7 +440,11 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const engagementMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})$/);
           if (engagementMatch) {
             const id = engagementMatch[1]!;
-            if (method === "GET") return json(await pentests.get(id));
+            if (method === "GET") {
+              // Beside the pentest and its runs: the model providers a run would send the target's data to, which the consent dialog names.
+              const providers = await pentests.consentProviders?.(id);
+              return json({ ...(await pentests.get(id)), ...(providers ? { providers } : {}) });
+            }
             if (method === "PATCH") {
               // Validate for field errors, but pass the raw body: an edit changes only the keys it sends.
               const raw = await body(request);
@@ -496,6 +511,11 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
           if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Provider refresh expects an empty JSON object.");
           return json({ providers: await workspace.refreshProviders() });
+        }
+        // The state each provider was left in by the last run that used it: Healthy, Degraded or Tripped (src/shared/fallback.ts).
+        if (path === "/api/providers/health") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          return json({ health: workspace.providerHealth ? await workspace.providerHealth() : {} } satisfies ProviderHealthResponse);
         }
         const modelsRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|codex|claude-code|custom:[a-f0-9-]{36})\/models$/);
         if (modelsRoute) {

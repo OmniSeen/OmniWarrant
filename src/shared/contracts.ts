@@ -24,6 +24,11 @@ export const settingsSchema = z.object({
   modelPrices: modelPricesSchema.optional(),
   /** Per provider: the context window of its model and whether pentest conversations are compacted (src/shared/context.ts). */
   providerContext: providerContextsSchema.optional(),
+  /**
+   * The provider a new pentest starts with as its fallback, which answers when the pentest's own model cannot (src/shared/fallback.ts).
+   * Unset or null means none: a fallback is something the person turns on, and each pentest shows it and can change it.
+   */
+  pentestFallback: z.object({ provider: providerRefSchema }).strict().nullable().optional(),
   /** The most agents a scan runs at once; the scanner starts only as many as it has work for. */
   workers: z.number().int().min(1).max(100),
   /** The most a scan may spend on the model per run, where the model's prices are known. */
@@ -76,7 +81,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export { bulkTriagePatchSchema, triagePatchSchema } from "./triage";
 export type { BulkTriagePatch, DisclosureState, TriagePatch, TriageStatus } from "./triage";
