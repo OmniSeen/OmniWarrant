@@ -23,7 +23,7 @@ import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
-import { DataBackups } from "./backup";
+import { DataBackups, type BackupOptions } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -46,8 +46,10 @@ export interface WorkspaceOptions {
   listModels?: typeof listProviderModels;
   /** Checks an endpoint key directly where its model list is public (OpenRouter). Off when listModels is faked. */
   checkEndpointKey?: typeof checkEndpointKey;
-  /** Overrides for the pentest harness (tests use a fake harness). */
-  pentests?: Partial<Omit<PentestsOptions, "home">>;
+  /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
+  pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
+  /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
+  backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
   lookup?: NameLookup;
 }
@@ -67,6 +69,8 @@ export class LocalWorkspace {
   readonly outbound: Outbound;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
+  /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
+  private starting = 0;
 
   private dataReady?: Promise<MigrationReport>;
   /**
@@ -102,6 +106,8 @@ export class LocalWorkspace {
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       outbound: this.outbound,
       ...options.pentests,
+      // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
     this.chats = new LocalChats({
       home: this.home,
@@ -121,15 +127,30 @@ export class LocalWorkspace {
         listModels: provider => this.listModels(provider),
         pentests: this.pentests,
       },
+      // The Assistant does not start an answer while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
-    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation) });
+    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation), ...options.backups });
   }
-  /** What this process is doing that a backup or a restore must wait for. A restore also waits for the Assistant, which saves its chat as it answers. */
+  /**
+   * What this process is doing that a backup or a restore must wait for. A scan or a pentest run that is being set up counts as running:
+   * it has asked whether it may start, and is about to write. A restore also waits for the Assistant, which saves its chat as it answers.
+   */
   private workInProgress(operation: "backup" | "restore"): string | undefined {
-    if (this.active.size) return "A scan is running.";
-    if (this.pentests.activeCount) return "A pentest is running.";
+    if (this.active.size || this.starting) return "A scan is running.";
+    if (this.pentests.activeCount || this.pentests.startingCount) return "A pentest is running.";
     if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
     return undefined;
+  }
+  /**
+   * Sets a scan up, once no backup or restore is working on this data folder (in this process or another: what starts then would be
+   * written to the data a restore is replacing, or change the files a backup is reading). The scan counts as starting from before that
+   * question until it runs, so that a backup or a restore that begins meanwhile finds it.
+   */
+  private async startingWork<T>(setUp: () => Promise<T>): Promise<T> {
+    this.starting++;
+    try { await this.backups.refuseNewWork(); return await setUp(); }
+    finally { this.starting--; }
   }
   /** Scan settings with the chosen provider and model (else that provider's saved model). */
   /**
@@ -572,7 +593,7 @@ export class LocalWorkspace {
   }
   async startScan(input: StartScanInput): Promise<Report> {
     const valid = startScanSchema.parse(input);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       const root = await realpath(resolve(valid.path)).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error(`No folder at ${valid.path}.`);
@@ -595,11 +616,11 @@ export class LocalWorkspace {
       await new Store(root, this.home).save(report);
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   async resumeScan(id: string, options: {steps?: number} = {}): Promise<Report> {
     const valid = z.object({steps: z.number().int().min(1).max(30).optional()}).strict().parse(options);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       if (this.active.has(id)) throw new Error("This scan is already running.");
       const report = await this.getScan(id), store = new Store(report.root, this.home);
@@ -615,7 +636,7 @@ export class LocalWorkspace {
       report.state = "running"; report.phase = "Resuming scan"; report.finishedAt = undefined; report.error = undefined; report.paused = undefined;
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   /**
    * The ceilings a scan runs under: Codex and Claude Code run a program per agent, so they

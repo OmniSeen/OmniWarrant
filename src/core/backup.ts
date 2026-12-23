@@ -20,12 +20,17 @@ import { DATA_VERSION, DataMigrationError, DataTooNewError, migrateData } from "
  * names one of them is refused when it is restored. In a pentest's engagement the test accounts and the request headers, whose
  * passwords and values are secrets, are emptied in the archive. There is no option that puts any of it back.
  *
- * Nothing is written while something is writing: a backup or a restore is refused while a scan or a pentest runs. An archive
- * is written beside its final name, read back and checked, and only then named; older backups past `keep` are removed after.
+ * Nothing is written while something is writing: a backup or a restore is refused while a scan or a pentest runs, and the other
+ * way round, nothing that writes may start while one of them works (`refuseNewWork`: a scan, a pentest run and the Assistant ask
+ * it before they start). The two hold one lock, `backup.lock`, from before they ask what is running until they are done, so that
+ * whatever starts meanwhile either sees the lock or is seen by the question. An archive is written beside its final name, read
+ * back and checked, and only then named; older backups past `keep` are removed after.
  *
  * A restore reads and checks the whole archive into a hidden folder in the data folder first, brings those files up to this
  * version's formats (src/core/migrations.ts, so a newer archive is refused before anything changes), keeps a verified copy of
  * what is here, and only then swaps the folders in, putting them all back if one swap fails. Saved keys are not touched.
+ * Those steps take time, so it asks what is running again before the copy is kept and once more right before the swap: what
+ * began meanwhile stops it with nothing changed (and the copy made for it removed).
  */
 
 export type BackupProblem = "busy" | "nothing" | "missing" | "invalid" | "too-new" | "space" | "failed";
@@ -217,6 +222,8 @@ export class DataBackups {
   readonly home: string;
   /** Where backups are kept unless the person names another folder. */
   readonly directory: string;
+  /** What this copy of the program is doing while it holds the lock. Read at once, where the lock file is read in another process. */
+  private operation?: "backup" | "restore";
   constructor(private readonly options: BackupOptions) {
     this.home = resolve(options.home);
     this.directory = join(this.home, BACKUP_FOLDER);
@@ -234,15 +241,30 @@ export class DataBackups {
       : "Wait for it to finish, or stop it, then restore again: a restore replaces the data it is writing."}`);
   }
 
-  /** One backup or restore at a time in a data folder. */
-  private async exclusive<T>(work: () => Promise<T>): Promise<T> {
+  /** One backup or restore at a time in a data folder, in any process. */
+  private async exclusive<T>(operation: "backup" | "restore", work: () => Promise<T>): Promise<T> {
     let release: () => Promise<void>;
     try { release = await processLock(join(this.home, LOCK)); }
     catch (error) {
       if (error instanceof Error && /Another process owns|Storage recovery is busy/.test(error.message)) throw new BackupError("busy", "Another backup or restore is running. Wait for it to finish.");
       throw error;
     }
-    try { return await work(); } finally { await release().catch(() => {}); }
+    this.operation = operation;
+    try { return await work(); } finally { this.operation = undefined; await release().catch(() => {}); }
+  }
+
+  /**
+   * What would start work in this data folder (a scan, a pentest run, an Assistant answer) asks this first, and does not start if it
+   * throws. A restore replaces the folders under whatever is writing to them, so that work is lost, or lands in the copy set aside; a
+   * backup would read files that are changing. This copy's own operation is seen at once; another process's by the lock it holds.
+   */
+  async refuseNewWork(): Promise<void> {
+    const here = this.operation;
+    const lock = join(this.home, LOCK);
+    if (!here && !(await lockHeld(lock))) return;
+    if (here === "backup") throw new BackupError("busy", "A backup of your data is running. Wait for it to finish, then try again: what starts now would change the files the backup is reading.");
+    if (here === "restore") throw new BackupError("busy", "A restore of your data is running. Wait for it to finish, then try again: what starts now would be written to the data the restore is replacing.");
+    throw new BackupError("busy", `A backup or a restore of your data is running in another OmniWarrant process. Wait for it to finish, then try again. If none is running, delete ${lock}.`);
   }
 
   /* ── The archives in a folder ── */
@@ -275,8 +297,11 @@ export class DataBackups {
     const keep = checkKeep(options.keep ?? DEFAULT_KEEP);
     const directory = options.to === undefined ? this.directory : resolve(options.to);
     if (!(await stat(this.home).then(info => info.isDirectory(), () => false))) throw new BackupError("nothing", `There is nothing to back up yet: ${this.home} does not exist.`);
-    await this.refuseWhenBusy("backup", options);
-    return this.exclusive(() => this.write({ kind: "backup", directory, keep }));
+    // The lock is taken before the question is asked: what starts from now on either sees the lock, or is seen by the question.
+    return this.exclusive("backup", async () => {
+      await this.refuseWhenBusy("backup", options);
+      return this.write({ kind: "backup", directory, keep });
+    });
   }
 
   /** Writes one archive. The lock is held by the caller. */
@@ -421,15 +446,17 @@ export class DataBackups {
 
   /**
    * Puts an archive's data in place of this folder's. Checked and staged first, so a bad archive changes nothing; a copy of
-   * what is replaced is kept; saved keys are never touched. Nothing is started: a pentest's run still waits for its consent.
+   * what is replaced is kept; saved keys are never touched. Work that began while that took time (a scan, a pentest run, an
+   * answer, a dashboard) is looked for again before the copy and right before the swap, and stops the restore with nothing
+   * changed. Nothing is started: a pentest's run still waits for its consent.
    */
   async restore(archive: string, options: BackupCall = {}): Promise<RestoreReport> {
     const path = resolve(archive);
     const found = await lstat(path).catch(error => { if (isMissing(error)) return undefined; throw error; });
     if (!found?.isFile()) throw new BackupError("missing", `There is no backup at ${path}.`);
-    await this.refuseWhenBusy("restore", options);
     await privateDirectory(this.home);
-    return this.exclusive(async () => {
+    return this.exclusive("restore", async () => {
+      await this.refuseWhenBusy("restore", options);
       await this.sweepLeftovers();
       const work = join(this.home, `.restore-${crypto.randomUUID()}`), staged = join(work, "new"), old = join(work, "old");
       let keepWork = false;
@@ -445,6 +472,8 @@ export class DataBackups {
           if (error instanceof DataMigrationError) throw new BackupError("invalid", "The data in this backup could not be brought up to date, so it was not restored. Nothing was changed.", { cause: error });
           throw error;
         }
+        // Reading the archive took a while: what began meanwhile is found out before a copy of what is here is made.
+        await this.refuseWhenBusy("restore", options);
         let safety: RestoreReport["safetyCopy"];
         try {
           const copy = await this.write({ kind: "before-restore", directory: this.directory });
@@ -453,8 +482,11 @@ export class DataBackups {
           // Nothing here yet is nothing to keep. Anything else means there would be no way back, so nothing is replaced.
           if (!(error instanceof BackupError && error.problem === "nothing")) throw new BackupError(error instanceof BackupError ? error.problem : "failed", `A copy of what is here could not be kept first (${error instanceof Error ? error.message : "an error"}), so nothing was restored.`, { cause: error });
         }
-        try { await this.swap(staged, old); }
+        // Keeping that copy took longer still: the swap takes the last look, right before its first move.
+        try { await this.swap(staged, old, () => this.refuseWhenBusy("restore", options)); }
         catch (error) {
+          // Refused by that look: nothing has moved, so nothing was replaced, and the copy made for this restore is no way back to anything. It does not stay behind as if one had happened.
+          if (error instanceof BackupError) { if (safety) await unlink(safety.path).catch(() => {}); throw error; }
           if (error instanceof SwapStuck) { keepWork = true; throw new BackupError("failed", `The restore stopped half way and could not put everything back. What was here is in ${old}; ${error.detail}`, { cause: error }); }
           throw new BackupError("failed", "The data could not be replaced (a file may be open in another program). Everything was put back as it was.", { cause: error });
         }
@@ -472,10 +504,19 @@ export class DataBackups {
     }
   }
 
-  /** Moves what is here aside and the staged data in, a name at a time; if one move fails, the ones before it are undone. */
-  private async swap(staged: string, old: string): Promise<void> {
+  /**
+   * Moves what is here aside and the staged data in, a name at a time; if one move fails, the ones before it are undone.
+   * `lastLook` is asked once, right before the first move, when nothing has changed yet: it throws to stop the swap there.
+   */
+  private async swap(staged: string, old: string, lastLook: () => Promise<void>): Promise<void> {
     const done: { from: string; to: string }[] = [];
-    const step = async (from: string, to: string) => { await this.options.beforeSwap?.(from); await move(from, to); done.push({ from, to }); };
+    let looked = false;
+    const step = async (from: string, to: string) => {
+      await this.options.beforeSwap?.(from);
+      if (!looked) { looked = true; await lastLook(); }
+      await move(from, to);
+      done.push({ from, to });
+    };
     // The copies that converting the staged settings left beside them go with them, and the ones beside the settings being replaced go aside.
     const copies = new Set<string>();
     for (const folder of [this.home, staged]) for (const name of await readdir(folder).catch(() => [] as string[])) if (/^settings\.json\.v\d+\.bak$/.test(name)) copies.add(name);
