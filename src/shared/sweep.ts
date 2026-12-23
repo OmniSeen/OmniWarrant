@@ -5,9 +5,10 @@ import type { Finding, Sweep, SweepDisposition, SweepOccurrence } from "../harne
  *
  * Every candidate ends as confirmed, eliminated or downgraded, and the scan states the count:
  * `candidates = confirmed + eliminated + downgraded`. The candidates are the findings the report holds (the
- * reports folded into another one included) and the places that a sweep looked at and no finding holds. The
- * count is checked against a second list, the ids that the hunters and the sweeps say they filed: a candidate
- * in that list and not in the report has been lost, and the count says so instead of adding up without it.
+ * reports folded into another one included) and the places that a sweep looked at and no finding holds, where
+ * places that share a line are one, whichever sweeps looked at them. The count is checked against a second list,
+ * the ids that the hunters and the sweeps say they filed: a candidate in that list and not in the report has been
+ * lost, and the count says so instead of adding up without it.
  */
 
 /** How each disposition reads, and the order the dispositions are listed in. */
@@ -27,7 +28,7 @@ export interface ScanTally {
   undecided: number;
   /** Of the candidates, the ones held inside another finding as duplicate reports. */
   merged: number;
-  /** Of the candidates, the places that a sweep looked at and no finding holds: each is eliminated or downgraded. */
+  /** Of the candidates, the places that a sweep looked at and no finding holds: each is eliminated or downgraded. Places that share a line are one. */
   places: number;
   /** Ids that a hunter or a sweep says it filed and that the report does not hold. */
   missing: string[];
@@ -40,30 +41,59 @@ interface Tallied {
   execution?: { tasks: readonly { findingIds?: readonly string[] }[] } | undefined;
 }
 
+type Looked = Pick<SweepOccurrence, "file" | "line" | "endLine" | "disposition">;
+/** How far a disposition is from settled: the least settled of the sweeps that looked at a place is what the place stands as. */
+const UNSETTLED: Record<SweepDisposition, number> = { eliminated: 0, downgraded: 1, finding: 2 };
+
+/**
+ * The places that sweeps looked at, each counted once. Places that share a line are one place, whichever sweeps looked
+ * at them and however each drew its lines: two sweeps that judge the same lines for different defects record each its own
+ * range, and a sweep that settled a place before keeps its range for the next one only when both looked for the same
+ * cause. A place several sweeps looked at stands as the least settled of what they said, so that a sweep which left a question
+ * open about it is never hidden by another one that eliminated its own defect there. The result is in file and line
+ * order, and what was passed in is left as it was.
+ */
+export function mergePlaces(places: readonly Looked[]): Looked[] {
+  const byFile = new Map<string, Looked[]>();
+  for (const place of places) { const list = byFile.get(place.file); if (list) list.push(place); else byFile.set(place.file, [place]); }
+  const merged: Looked[] = [];
+  for (const file of [...byFile.keys()].sort()) {
+    let current: Looked | undefined;
+    for (const place of [...byFile.get(file)!].sort((a, b) => a.line - b.line || a.endLine - b.endLine)) {
+      if (current && place.line <= current.endLine) {
+        current.endLine = Math.max(current.endLine, place.endLine);
+        if (UNSETTLED[place.disposition] > UNSETTLED[current.disposition]) current.disposition = place.disposition;
+      } else merged.push(current = { file, line: place.line, endLine: place.endLine, disposition: place.disposition });
+    }
+  }
+  return merged;
+}
+
 export function scanTally(report: Tallied): ScanTally {
-  const held = new Map<string, Finding["validation"]>(), places = new Map<string, SweepDisposition>();
+  const held = new Map<string, Finding["validation"]>(), looked: Looked[] = [];
   const where: Pick<Finding, "file" | "line" | "endLine">[] = [];
   let merged = 0;
   for (const finding of report.findings) {
     held.set(finding.id, finding.validation); where.push(finding);
     for (const duplicate of finding.duplicateReports ?? []) { held.set(duplicate.id, duplicate.validation); where.push(duplicate); merged++; }
   }
-  // A place is counted once however many sweeps looked at it: a later sweep keeps the range of the earlier one. A place
+  // A place is counted once however many sweeps looked at it, and however each drew its lines (see mergePlaces). A place
   // that a finding holds (a hunter can file one after a sweep went by) is that finding, and is not counted a second time.
   for (const { sweep } of sweepRows(report.findings)) {
     if (sweep.status !== "swept") continue;
     for (const place of sweep.occurrences) {
       if (place.findingId || where.some(f => f.file === place.file && f.line <= place.endLine && place.line <= f.endLine)) continue;
-      places.set(`${place.file}:${place.line}-${place.endLine}`, place.disposition);
+      looked.push(place);
     }
   }
+  const places = mergePlaces(looked);
   const filed = new Set<string>();
   for (const task of report.execution?.tasks ?? []) for (const id of task.findingIds ?? []) filed.add(id);
   const count = (state: Finding["validation"]) => [...held.values()].filter(value => value === state).length;
-  const eliminatedPlaces = [...places.values()].filter(value => value === "eliminated").length;
-  const confirmed = count("validated"), eliminated = count("rejected") + eliminatedPlaces, downgraded = count("uncertain") + places.size - eliminatedPlaces, undecided = count("pending");
+  const eliminatedPlaces = places.filter(place => place.disposition === "eliminated").length;
+  const confirmed = count("validated"), eliminated = count("rejected") + eliminatedPlaces, downgraded = count("uncertain") + places.length - eliminatedPlaces, undecided = count("pending");
   const missing = [...filed].filter(id => !held.has(id));
-  return { candidates: held.size + places.size, confirmed, eliminated, downgraded, undecided, merged, places: places.size, missing, balanced: !undecided && !missing.length };
+  return { candidates: held.size + places.length, confirmed, eliminated, downgraded, undecided, merged, places: places.length, missing, balanced: !undecided && !missing.length };
 }
 
 /** "9 candidates = 4 confirmed + 3 eliminated + 2 downgraded", with what does not add up said after it. */
@@ -124,6 +154,7 @@ export interface SweepTotals {
   swept: number; unavailable: number; occurrences: number; unreviewed: number; outOfScope: number;
   counts: Record<SweepDisposition, number>;
 }
+/** What the sweeps say between them: a place that two sweeps both settled is in each one's list and adds to each. The count check (`scanTally`) counts it once. */
 export function sweepTotals(rows: readonly SweepRow[]): SweepTotals {
   const totals: SweepTotals = { swept: 0, unavailable: 0, occurrences: 0, unreviewed: 0, outOfScope: 0, counts: { finding: 0, eliminated: 0, downgraded: 0 } };
   for (const { sweep } of rows) {

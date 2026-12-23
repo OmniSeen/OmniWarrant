@@ -20,7 +20,7 @@ import { stallBadge } from "./repetition";
 /** Every way testing ends. The codes are the engine's (stop_cause.py): they are what its report and the run's graph carry. */
 export const STOP_CAUSES = [
   "completed", "deadline", "spend_cap", "token_cap", "turn_cap", "stalled_failure", "stalled_poll", "constant_gate",
-  "refused", "model_error", "error", "cancelled",
+  "assignment_limit", "not_funded", "refused", "model_error", "error", "cancelled",
 ] as const;
 export type StopCause = (typeof STOP_CAUSES)[number];
 
@@ -43,6 +43,8 @@ export const STOP_EXPLANATIONS: Record<StopCause, string> = {
   stalled_failure: "A tester kept running the same command and getting the same failure, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on.",
   stalled_poll: "A tester kept reading the same thing and getting the same answer, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on.",
   constant_gate: "A route gave the same answer to every attempt, so its assignment was closed instead of trying more values on it. Nobody was asked: what was proven is kept and the run moved on.",
+  assignment_limit: "An assignment used up the share of the budget it was given, and its one extension, so it was closed. The run went on with the others, and what it did not reach was not tested.",
+  not_funded: "The run could not pay for starting this assignment: what is left above the reserve was below what an assignment has cost on average. It was closed without starting, and the run can be resumed with a fresh allowance.",
   refused: "The model provider refused the request, so the model could not test. What it had proven before that is kept.",
   model_error: "The model provider kept failing, or answered in a way that could not be read, so part of the testing could not be done. What was proven before that is kept.",
   error: "The run stopped on an error before it could finish. What was proven before that is kept; the error is shown with the run.",
@@ -59,6 +61,8 @@ export const STOP_LABELS: Record<StopCause, string> = {
   stalled_failure: "Same error repeated",
   stalled_poll: "Same read repeated",
   constant_gate: "Same answer every time",
+  assignment_limit: "Assignment allowance used",
+  not_funded: "No budget left to start it",
   refused: "Refused by the model",
   model_error: "The model kept failing",
   error: "Stopped on an error",

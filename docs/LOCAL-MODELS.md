@@ -27,6 +27,8 @@ It depends on the API the provider speaks.
 
   Only a run with Compaction set to Automatic does any of this. With Compaction Off nothing is ever shortened, a refused request included.
 
+- **Anthropic's Messages API** (Anthropic): nobody does it, and the card has no compaction choice. Claude signs its thinking, and a signed block is only valid in a conversation that is left exactly as it was, so the engine clears and summarizes nothing there and does not use the API's own compaction. The window you set still limits how much one command's output may carry, and Claude's own windows are large. A run on it says in its progress that its conversation is not shortened.
+
 ## What a summary is never trusted with
 
 A summary is a model's paraphrase of what the target printed, so it can drop a detail and it can repeat text the target wrote. The scope does not depend on it:

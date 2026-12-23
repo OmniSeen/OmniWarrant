@@ -141,7 +141,9 @@ test("an engagement and its run records are saved with the data version, and the
   expect(run.report?.findings).toHaveLength(1);
   const triaged = await pentests.updateFinding(`${created.id}:${started.id}:F001`, { status: "resolved" });
   expect(triaged.status).toBe("resolved");
-  expect(await json(join(home, "pentests", created.id, "triage.json"))).toEqual({ [`${started.id}:F001`]: expect.objectContaining({ status: "resolved" }) });
+  // The decision is kept under the finding's issue, so that it follows the flaw into the next run (src/harnesses/pentest/issues.ts).
+  expect(triaged.issueId).toMatch(/^iss_/);
+  expect(await json(join(home, "pentests", created.id, "triage.json"))).toEqual({ [triaged.issueId!]: expect.objectContaining({ status: "resolved" }) });
 });
 
 test("the settings API shows the data version", async () => {

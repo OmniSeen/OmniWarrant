@@ -185,7 +185,7 @@ test("a provider that is not set up says what to do, and nothing is sent", async
   expect(asked).toEqual([]);
 });
 
-test("only providers that can run pentests can be tested, even with a key saved", async () => {
+test("only providers the connection test can speak to are tested, even with a key saved (Anthropic runs pentests, but its API is not tested yet)", async () => {
   const app = await fixture();
   await app.workspace.configureCredential("anthropic", KEY);
   const asked = providers(capable);

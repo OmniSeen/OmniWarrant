@@ -139,7 +139,7 @@ test("every chat tool is either known to return only OmniWarrant's own data, or 
   for (const own of ownDataTools) expect(names).toContain(own);
   const marks = (tool: string) => { const reads = new UntrustedReads(); reads.note(tool); return reads.any; };
   // These carry text a project, a target or a provider wrote. A tool added later must be placed in one list or the other.
-  const reading = ["get_finding", "get_pentest", "get_pentest_run", "get_scan", "graph_neighbors", "list_files", "list_findings", "list_folders", "list_models", "list_pentests", "read_file", "search"];
+  const reading = ["compare_exchanges", "get_finding", "get_pentest", "get_pentest_run", "get_scan", "graph_neighbors", "list_files", "list_findings", "list_folders", "list_models", "list_pentests", "read_file", "search"];
   expect(names.filter(name => !ownDataTools.has(name)).sort()).toEqual([...reading].sort());
   for (const tool of reading) expect(marks(tool)).toBe(true);
   for (const tool of ownDataTools) expect(marks(tool)).toBe(false);
