@@ -7,8 +7,11 @@ import type { CredentialProvider } from "../core/credentials";
 import { SecretsLockedError } from "../core/secrets";
 import { KeyRejectedError } from "../providers/models";
 import type { ProviderId, ProviderRef } from "../shared/providers";
+import { isOutboundRefusal } from "../shared/outbound";
+import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
@@ -29,11 +32,13 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups };
+> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups }
+  // The Test connection button on a provider (src/providers/connection-test.ts).
+  & { testProvider?: LocalWorkspace["testProvider"] };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "lookupAddresses"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -308,6 +313,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method === "GET") return json({ setup: await pentests.setup() });
             throw new HttpError(405, "Method not allowed.");
           }
+          // The consent dialog's "Look up addresses" button: where each host it lists points. Only that button sends it, and every name goes
+          // through the record of connections, which strict offline mode can refuse (src/harnesses/pentest/addresses.ts).
+          if (path === "/api/pentests/addresses") {
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            const { targets } = pentestInput(addressLookupSchema, await body(request));
+            // Many names on a slow resolver can take longer than the default idle time.
+            server.timeout(request, 60);
+            return json({ addresses: await pentests.lookupAddresses(targets) } satisfies AddressLookupResponse);
+          }
           if (path === "/api/pentests/docker/start" || path === "/api/pentests/sandbox/prepare") {
             if (method !== "POST") throw new HttpError(405, "Method not allowed.");
             if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "This action expects an empty JSON object.");
@@ -446,6 +460,25 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const provider = modelsRoute[1] as ProviderRef;
           try { return json({ models: await workspace.listModels(provider, url.searchParams.get("refresh") === "1") }); }
           catch (failure) { throw new HttpError(502, failure instanceof Error ? failure.message : "The provider could not list its models."); }
+        }
+        // A real, short request to a provider that can run pentests, to see what it can do (src/providers/connection-test.ts). It sends made-up text only.
+        const testRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|codex|claude-code|custom:[a-f0-9-]{36})\/test$/);
+        if (testRoute) {
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.testProvider) throw new HttpError(404, "Not found.");
+          const provider = testRoute[1] as ProviderRef;
+          const input = providerTestInputSchema.safeParse(await body(request));
+          if (!input.success) throw new HttpError(400, "A connection test expects a JSON object with, at most, a model.");
+          if (!canTestProvider(provider)) throw new HttpError(400, NOT_TESTABLE);
+          // A test takes as long as the endpoint does, which can outlast the server's idle timeout; it stops when the page goes away.
+          server.timeout(request, 0);
+          try { return json({ test: await workspace.testProvider(provider, { ...(input.data.model ? { model: input.data.model } : {}), signal: request.signal }) } satisfies ProviderTestResponse); }
+          catch (failure) {
+            // Only OmniWarrant's own sentences go back: strict offline mode's refusal, or what the provider still needs in Settings.
+            if (isOutboundRefusal(failure)) throw new HttpError(409, failure.message);
+            if (failure instanceof ProviderTestSetupError) throw new HttpError(400, failure.message);
+            throw failure;
+          }
         }
         const credentialRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|custom:[a-f0-9-]{36})\/credentials$/);
         if (credentialRoute) {

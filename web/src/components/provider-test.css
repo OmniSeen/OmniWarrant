@@ -1,0 +1,109 @@
+/* The connection test of a provider: a button, a badge, and one line for each thing checked. */
+.provider-test {
+  margin: 0 0 14px;
+  max-width: 560px;
+}
+/* In the new pentest's Model step, under the provider and model it tests. */
+.provider-test-step {
+  margin-top: 16px;
+}
+.provider-test-step .provider-test {
+  margin-bottom: 0;
+}
+.provider-test-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.provider-test-hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+.provider-test-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-right: 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.provider-test-head .provider-test-badge {
+  margin-right: 0;
+}
+.provider-test-good {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+.provider-test-warn {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+}
+.provider-test-bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.provider-test .error-banner {
+  margin: 10px 0 0;
+}
+.provider-test-body {
+  margin-top: 10px;
+}
+.provider-test-checks,
+.provider-test-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.provider-test-checks li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg-2);
+}
+.provider-test-check-title {
+  font-weight: 500;
+  color: var(--fg);
+}
+.provider-test-checks li[data-tone="good"] .provider-test-check-title {
+  color: var(--success);
+}
+.provider-test-checks li[data-tone="warn"] .provider-test-check-title {
+  color: var(--amber);
+}
+.provider-test-checks li[data-tone="bad"] .provider-test-check-title {
+  color: var(--danger);
+}
+.provider-test-checks li[data-tone="muted"] .provider-test-check-title {
+  color: var(--fg-3);
+}
+.provider-test-problems {
+  margin-top: 10px;
+}
+.provider-test-problems li {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.provider-test-foot {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fg-3);
+}
+@media (max-width: 760px) {
+  .provider-test-checks li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
