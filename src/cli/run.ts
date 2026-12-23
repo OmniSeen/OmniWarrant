@@ -8,6 +8,7 @@ import { rank, severities } from "../harnesses/code-scanning/types";
 import { settingsPatchSchema } from "../shared/contracts";
 import { parseCli, scanOptions, helpFor, commandName, validateCli, parseState, parseDisclosure, statusChange, withFlagHint } from "./args";
 import { printScans, printFindings, printScan, safe } from "./display";
+import { checkSarifTarget, leftOutNote, outputFormat, renderFindings, requireScans, sarifTarget, unfinishedScanNotes, writeSarif } from "./export";
 
 import { startScanProgress } from "./scan-progress";
 import { Docker, type DockerStatus } from "../harnesses/pentest/docker";
@@ -103,6 +104,9 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   if (command === "scan" || command === "resume") {
     const threshold = values["fail-on"] ? z.enum(severities).parse(values["fail-on"]) : undefined;
     const options = scanOptions(values);
+    // Where the SARIF file will go is looked at now: a scan that has been paid for must not end in a file that cannot be written.
+    const sarifFile = sarifTarget(values);
+    if (sarifFile) await checkSarifTarget(sarifFile);
     const progress = values.json ? undefined : startScanProgress(id => workspace.getScan(id));
     let id: string | undefined, stopping = false;
     const cancel = () => { stopping = true; progress?.cancel(); if (id) void workspace.cancelScan(id).catch(() => {}); };
@@ -121,6 +125,13 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
         const findings = await workspace.listFindings(result.root);
         if (findings.some(f => f.scanId === result.id && f.status === "open" && f.validation === "validated" && rank(f.severity) <= rank(threshold))) process.exitCode = 2;
       }
+      // Only a scan that completed says what its code holds: a file from a stopped or failed one would tell GitHub that the alerts it lacks are fixed.
+      if (sarifFile && result.state === "complete") {
+        const scanned = await workspace.listScanFindings(result.id), written = await writeSarif(sarifFile, scanned);
+        console.error(`SARIF written to ${safe(sarifFile)}: ${written} result${written === 1 ? "" : "s"}.`);
+        const note = leftOutNote(scanned);
+        if (note) console.error(note);
+      } else if (sarifFile) console.error(`No SARIF file was written: the scan did not complete (${result.state}). Resume it, or run omniwarrant findings --sarif ${safe(sarifFile)} to write the findings it has.`);
     } finally { progress?.stop(); process.removeListener("SIGINT",cancel); process.removeListener("SIGTERM",cancel); await workspace.shutdown(); }
     return;
   }
@@ -130,9 +141,24 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     const severity = values.severity ? z.enum(severities).parse(values.severity) : undefined;
     const state = values.state ? parseState(values.state) : undefined;
     const disclosure = values.disclosure ? parseDisclosure(values.disclosure) : undefined;
-    const findings = (await workspace.listFindings(values.all ? undefined : positionals[1] ?? process.cwd())).filter(f => (!severity || f.severity === severity)
+    const format = outputFormat(values), sarifFile = sarifTarget(values);
+    if (sarifFile) await checkSarifTarget(sarifFile);
+    const scope = values.all ? undefined : positionals[1] ?? process.cwd();
+    const findings = (await workspace.listFindings(scope)).filter(f => (!severity || f.severity === severity)
       && (!state || (state === "closed" ? f.status !== "open" : f.status === state)) && (!disclosure || (f.disclosure ?? "none") === disclosure));
-    return values.json ? json(findings) : printFindings(findings);
+    if (format === "sarif" || sarifFile) {
+      const scans = await workspace.listScans(scope);
+      requireScans(scans, !!values.all);
+      for (const caution of unfinishedScanNotes(scans)) console.error(caution);
+    }
+    if (sarifFile) {
+      const written = await writeSarif(sarifFile, findings);
+      console.error(`SARIF written to ${safe(sarifFile)}: ${written} result${written === 1 ? "" : "s"}.`);
+    }
+    // What a report leaves out is said on the error stream, so that it never lands in the report itself.
+    const note = format === "markdown" || format === "sarif" || sarifFile ? leftOutNote(findings) : undefined;
+    if (note) console.error(note);
+    return format === "text" ? printFindings(findings) : console.log(renderFindings(format, findings));
   }
   if (command === "status" || command === "note") {
     const key = requireArg(1,"finding key"), parts = key.split(":");
@@ -161,7 +187,7 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
       const key = requireArg(2,"setting name"), raw = requireArg(3,"setting value");
       if (key === "telemetry") throw new Error("OmniWarrant has no telemetry, so there is nothing to turn off.");
       const flag = /^(on|true|yes)$/i.test(raw) ? true : /^(off|false|no)$/i.test(raw) ? false : raw;
-      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" || key === "strictOffline" ? flag : raw;
+      const value = key === "reasoning" && raw === "default" ? null : ["workers","steps","port"].includes(key) ? Number(raw) : key === "updateCheck" || key === "strictOffline" || key === "contextSizes" ? flag : raw;
       const patch = settingsPatchSchema.parse({[key]:value});
       await workspace.updateSettings(patch);
     } else if (positionals[1]) throw new Error("Use omniwarrant config or omniwarrant config set <key> <value>.");

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PentestExchangeDetail, PentestLinkedExchange } from "../../../src/shared/exchanges";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { errorMessage, request } from "../api";
+import { identityText } from "../../../src/shared/exchange-compare";
 import { ROLE_LABEL, cardState, linkLine, roleMeaning, shortHash } from "../pages/pentests/run-traffic";
 import { ExchangeViewer } from "./ExchangeViewer";
 import { ChevronRight } from "./nucleo-icons";
@@ -32,6 +33,7 @@ function LinkRow({ link, engagementId, runId }: { link: PentestLinkedExchange; e
         <ChevronRight size={10} className="run-chevron" />
         <span className="linked-role" data-role={link.role} title={roleMeaning(link.role)}>{ROLE_LABEL[link.role]}</span>
         <code className="run-grow truncate" title={linkLine(link)}>{linkLine(link)}</code>
+        {link.identity && link.identity_kind && <span className="linked-who truncate" data-kind={link.identity_kind} title="Whose request it was, from the credentials it carried">{identityText(link.identity, link.identity_kind)}</span>}
         <code className="linked-hash" title={`SHA-256 of the stored response: ${link.response_sha256}`}>{shortHash(link.response_sha256)}</code>
       </summary>
       <div className="run-expanded">
