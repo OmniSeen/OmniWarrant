@@ -151,6 +151,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
+### Attack chains as steps with prerequisites (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/chains.py`, `src/shared/chains.ts` |
+| Taken from | ARTEX, the planner's instructions on serial exploit chains in `agent/planner.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | The idea only, no code and no text: a chain whose steps depend on what the step before them really produced is recorded as one list of steps, and a step is handed out only when what it needs is met. ARTEX keeps that list in memory for its planner. Here a chain is data on the run's graph, recorded through three tools of the harness and journalled in `graph.jsonl`; a step is opened by code, and only when what it rests on is proven by the platform (a finding confirmed by replay or proof of concept, a positive note on a route the platform saw probed); a link to a node that does not exist is refused. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
