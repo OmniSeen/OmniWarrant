@@ -2,6 +2,7 @@ import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
 import { AUTHORIZER_REQUIRED } from "./pentest-consent";
 import { addressTableSchema } from "./pentest-addresses";
+import { chatUsageSchema, chatUsageTotalsSchema } from "./chat-usage";
 
 /** What a card says once its time is up (a card that needs the consent dialog is valid for a short while). */
 export const EXPIRED_RESULT = "This card expired. Ask the Assistant again for a new one.";
@@ -68,8 +69,29 @@ export const chatMessageSchema = z.object({
   root: z.string().nullable().optional(),
   /** Risky actions waiting for, or after, the person's Run / Cancel decision. */
   actions: z.array(chatActionSchema).optional(),
+  /** Assistant answers: what the answer's model requests used, as the provider reported it (src/shared/chat-usage.ts). A value that cannot be read is dropped, never the chat. */
+  usage: chatUsageSchema.optional().catch(undefined),
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+/**
+ * What the Assistant is given in place of the oldest messages once a conversation outgrows what its model should read each
+ * turn (src/core/chat-history.ts). The messages themselves stay in the file and on screen, word for word; only the model's view
+ * of them is shortened. It holds what was discussed and nothing else: the state of an action card is never kept here, because
+ * it changes when the person answers the card, so it is read from the cards themselves each time.
+ */
+export const chatDigestSchema = z.object({
+  /** The first `count` messages are covered; the last of them has the id `through`. A digest that does not match the chat is ignored. */
+  count: z.number().int().min(1).max(1_000_000),
+  through: z.string().max(200),
+  /** One line for each exchange still listed, oldest first. */
+  lines: z.array(z.string().max(4000)).max(200),
+  /** Exchanges that were covered and then dropped from `lines` to keep the digest short. The Assistant is told how many, nothing more. */
+  dropped: z.number().int().min(0).max(1_000_000),
+  /** When the digest last took in more messages. */
+  at: z.string().max(40),
+});
+export type ChatDigest = z.infer<typeof chatDigestSchema>;
 
 export const chatSchema = z.object({
   version: z.literal(1),
@@ -78,6 +100,10 @@ export const chatSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   messages: z.array(chatMessageSchema),
+  /** Present once older messages are shortened for the model. A digest that cannot be read is dropped, never the chat. */
+  digest: chatDigestSchema.optional().catch(undefined),
+  /** What the whole conversation has used: its answers' usage added up, rewritten at every save. Absent until an answer has made a request. */
+  usage: chatUsageTotalsSchema.optional().catch(undefined),
 });
 export type Chat = z.infer<typeof chatSchema>;
 
