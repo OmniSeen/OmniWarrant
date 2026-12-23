@@ -39,6 +39,10 @@ How to keep it up to date:
 - The upstream project's demo animation.
 - Everything that tied the app to the upstream project's services: its update repository and signing key, its image registry, the installer event sent to its server, the hosted account and mailbox (the account settings tab, `/api/account`), the Pro page and the links to its site. Outside addresses now live in one file, `src/shared/identity.ts`, empty until the owner publishes something, and empty means the feature is off. A test fails if one of the upstream addresses or its key comes back.
 
+### Fixed
+
+- The engine's tests no longer error on Windows with pytest 8, which `src/harnesses/pentest/engine/pyproject.toml` still allows and which the `python` on a developer's PATH may well be (so it is what `bun run verify` and the documented command run). Three parametrized tests (the two long-command tests of the damage guard and one test of the data frames) were called by the text they feed to the code, up to 200,000 characters, and Windows refuses more than 32,767 characters in the environment variable that pytest keeps the running test's id in, so the cases of the two long-command tests errored in setup and again in teardown. Their cases now have names. No test was removed or loosened and every case runs the same command as before; `src/harnesses/pentest/engine/tests/test_test_ids.py` fails when a test id of a run is longer than 1,000 characters. This change touches tests only.
+
 ### Security
 
 - The shell guard reads each command in several forms (quotes and backslashes removed, URL-decoded, SQL comments removed, escape codes decoded) and reads the commands hidden inside it (`bash -c`, `eval`, here-documents, `$( )`, base64 and hex text) up to three levels deep. New rules refuse recursive removal of the root, the home folder or system folders, writes to a disk, `kill -1`, Redis flushes, Mongo drops, `find -delete`, and DELETE on a whole collection or purge endpoint. A frozen copy of the earlier rules in the tests proves that everything refused before is still refused. The guard is stricter, never looser.
