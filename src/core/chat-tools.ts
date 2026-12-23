@@ -12,6 +12,7 @@ import { consentTargets } from "../shared/pentest-consent";
 import { budgetText } from "../shared/pentest-limits";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
+import { lookupKnowledge } from "./knowledge";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
@@ -65,6 +66,9 @@ const specs = [
   { name: "get_settings", description: "Default provider and model, workers, steps, reasoning, port, custom instructions and each provider's status.", args: z.object({}) },
   { name: "list_models", description: "Models a provider offers.", args: z.object({ provider: text(80).describe("openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
   { name: "list_folders", description: "Subfolders of a local folder, to find a project to scan. Empty path lists the home folder.", args: z.object({ path: text(4096) }) },
+  { name: "knowledge_lookup", description: "Read-only lookup in two catalogues kept inside OmniWarrant: source cwe (MITRE weaknesses) and source wstg (the OWASP Web Security Testing Guide). Give an id such as CWE-639 or WSTG-ATHZ-04, or keywords such as sql injection or idor. Use it to name a weakness, explain a finding's CWE or choose what to test; a CWE number that is not in it is not a CWE to cite. It needs no network. Descriptions are shortened and every entry has its link. The WSTG text is OWASP's, under CC-BY-SA-4.0.", args: z.object({
+    source: z.enum(["cwe", "wstg"]), query: text(200).min(1).describe("An id or keywords"), limit: z.number().int().min(1).max(20).describe("How many matches: 5 is a good default, 20 the most"),
+  }) },
   // Acting immediately (start_scan and update_settings are the exception: they are confirmed on a card, like the pentest ones below)
   { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. Shown to the user as a Run / Cancel card.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
   { name: "cancel_scan", description: "Stop a running scan. It can be resumed later.", args: z.object({ scan_id: id }) },
@@ -148,10 +152,12 @@ function coverageWarning(scan: Report): string | undefined {
 }
 type AnyFinding = FindingRecord | PentestFindingRecord;
 const isPentest = (finding: AnyFinding): finding is PentestFindingRecord => "source" in finding && finding.source === "pentest";
+/** The CWE's name from the catalogue, when it has one, so the Assistant can say what a number means without guessing. */
+const cweName = (finding: AnyFinding) => (finding.cweInfo?.name ? { cweName: finding.cweInfo.name } : {});
 function findingSummary(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
-    : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, proofBasis: "static", link: findingLink(finding.key) };
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
+    : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, ...cweName(finding), proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
   const open = findings.filter(finding => finding.status === "open");
@@ -237,7 +243,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
         && (a.severity === "all" || finding.severity === a.severity)
         && (a.status === "all" || finding.status === a.status)
         && (!project || (isPentest(finding) ? finding.engagementName.toLowerCase() === project : finding.project.toLowerCase() === project || finding.root.toLowerCase() === project))
-        && (!query || `${finding.title} ${isPentest(finding) ? finding.endpoint : `${finding.file}:${finding.line}`} ${finding.cwe}`.toLowerCase().includes(query)))
+        && (!query || `${finding.title} ${isPentest(finding) ? finding.endpoint : `${finding.file}:${finding.line}`} ${finding.cwe} ${finding.cweInfo?.name ?? ""}`.toLowerCase().includes(query)))
         .sort((x, y) => (RANK[x.severity] ?? 4) - (RANK[y.severity] ?? 4));
       return { result: { total: matched.length, findings: matched.slice(0, Number(a.limit)).map(findingSummary) }, step: "Listed findings" };
     }
@@ -292,6 +298,12 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       if (scope) throw outsideScope(scope);
       const listing = await listDirectories({ path: String(a.path) || undefined });
       return { result: { ...listing, directories: listing.directories.slice(0, 300) }, step: `Looked in ${listing.path}` };
+    }
+    case "knowledge_lookup": {
+      // The catalogue is part of the program and holds nothing about any project, so a project-limited chat may use it.
+      const answer = lookupKnowledge(String(a.source), String(a.query), Number(a.limit));
+      const label = answer.source === "cwe" ? "the CWE catalogue" : "the OWASP testing guide";
+      return { result: answer, step: answer.total === 1 ? `Looked up ${answer.matches[0]!.id}` : `Searched ${label} for “${answer.query.slice(0, 60)}”` };
     }
     case "cancel_scan": {
       if (scope && !inScope(scope, (await actions.getScan(String(a.scan_id))).root)) throw outsideScope(scope);
