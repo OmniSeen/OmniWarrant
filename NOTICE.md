@@ -120,9 +120,18 @@ Code written for OmniWarrant that follows ARTEX (AGPL-3.0, the license of this p
 | Taken from | ARTEX, `skills/codeaudit/SKILL.md`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of that file | AGPL-3.0, the license of this project as well |
 | Which adapts | the methodology of VulnHunter (Capital One, Apache-2.0, maintained fork by Neal Bridges) and of bug-bounty-hunting-prompts (MIT); ARTEX credits both in that file |
-| What was taken | The ideas and their order: list the defenses that many routes share before judging a candidate; three gates a candidate must pass (reachable, controlled by the attacker, a new capability for the attacker); no rejection without the file and line of the code that stops it; and three review questions (a scoping value replaced by a wildcard, a sanitizer that does not match the context of its sink, and the callers of the callers of a sink). The prompts were written again for OmniWarrant, and some sentences stay close to the original. Added here: the harness checks every citation against the source snapshot and keeps the source text, a verdict that does not meet the gates stays uncertain, and the gates and citations are stored with the finding. Not taken: the input inventory, the executed proof of concept, the sweep and the count cross-check. |
+| What was taken | The ideas and their order: list the defenses that many routes share before judging a candidate; three gates a candidate must pass (reachable, controlled by the attacker, a new capability for the attacker); no rejection without the file and line of the code that stops it; and three review questions (a scoping value replaced by a wildcard, a sanitizer that does not match the context of its sink, and the callers of the callers of a sink). The prompts were written again for OmniWarrant, and some sentences stay close to the original. Added here: the harness checks every citation against the source snapshot and keeps the source text, a verdict that does not meet the gates stays uncertain, and the gates and citations are stored with the finding. Not taken: the input inventory and the executed proof of concept. The sweep and the count cross-check are in the next entry. |
 
 The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not held in this repository: add them before publishing.
+
+### The sweep and the count cross-check (ARTEX, codeaudit)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/code-scanning/sweep.ts`, `src/shared/sweep.ts` |
+| Taken from | ARTEX, `skills/codeaudit/SKILL.md` (the section "Sweep and count cross-check"), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of that file | AGPL-3.0, the license of this project as well |
+| What was taken | The ideas: for each confirmed root cause, search the whole codebase for the same pattern and give every instance its own disposition (a finding of its own, or eliminated with the cited code that stops it); and before the final summary, check that every candidate appears exactly once as confirmed, eliminated or downgraded, so that nothing is dropped silently. The prompts and the code were written again for OmniWarrant; no text was copied. Added here: the harness runs the search itself and counts the places, so a place the model does not answer is downgraded and not dropped; an elimination is kept only when the code it cites is found in the snapshot, is not a comment and is not the matching lines; the places a sweep settles, the new findings it files and the ones a scan takes from its sweeps are bounded; and the count is checked against the list of candidates that the hunters and the sweeps say they filed. Not taken: the sweep table and the other artifacts kept in a work directory. |
 
 ### The scope of a negative result (ARTEX)
 
