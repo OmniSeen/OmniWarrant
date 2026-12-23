@@ -25,6 +25,9 @@ import {
 import type { FindingRecord } from "../../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { proofBasisOf } from "../../../src/shared/proof";
+import {
+  inboxEvidenceLevel, inboxVerification, levelFilterOptions, matchesLevel, matchesVerification, verificationFilterOptions,
+} from "../../../src/shared/verification";
 import { DISCLOSURE_LABEL, statusLabel } from "../../../src/shared/triage";
 import { useTriageForm } from "../use-triage-form";
 import {
@@ -34,6 +37,7 @@ import { BulkTriage } from "./BulkTriage";
 import { DisclosureField, SeverityField, StatusField, TriageNotes } from "./TriageFields";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { MeasuredImpact, ProofBadge } from "./ProofBadge";
+import { EvidenceLevelChip } from "./EvidenceLevel";
 import { SourceLocation } from "./SourceLocation";
 import { CweChip } from "./CweChip";
 import { Globe, GitHub } from "./nucleo-icons";
@@ -43,6 +47,7 @@ import { errorMessage, request } from "../api";
 import { EmptyState, ErrorBanner, Loading, Severity, dateTime } from "./ui";
 import { CopyForAgent } from "./CopyForAgent";
 import { FindingMarkdown, CodeSnippet, ValidationReason } from "./FindingContent";
+import { IssuePills } from "./IssuePills";
 import { OccurrencePill, SweepSection } from "./SweepBlock";
 import { findingMarkdown } from "../agent-markdown";
 import "../pages/findings.css";
@@ -156,6 +161,13 @@ export function FindingsInbox({
   const validatedOnly = validatedParam === "1";
   // Where a report of the finding stands: any, or one of none, submitted, accepted, rejected, duplicate.
   const [disclosure, setDisclosure] = useUrlState("disclosure", "all");
+  // How far a pentest finding's proof went (0 to 4) and whether it counts as verified; a code scan has no level and is never verified.
+  const [levelParam, setLevel] = useUrlState("level", "all");
+  const [verificationParam, setVerification] = useUrlState("verification", "all");
+  // Only a list with a pentest finding in it has the two filters: a list of code findings has no level to filter, and an old link must not hide it.
+  const hasPentest = useMemo(() => findings.some(isPentestFinding), [findings]);
+  const level = hasPentest ? levelParam : "all";
+  const verification = hasPentest ? verificationParam : "all";
   // The findings ticked for a change of status; only ones the list shows now stay ticked.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -200,6 +212,8 @@ export function FindingsInbox({
       if (severity !== "all" && finding.severity !== severity) continue;
       if (validatedOnly && finding.validation !== "validated") continue;
       if (!matchesDisclosure(finding, disclosure)) continue;
+      if (!matchesLevel(inboxEvidenceLevel(finding), level)) continue;
+      if (!matchesVerification(inboxVerification(finding), verification)) continue;
       const closed = isClosed(finding);
       if (openClosed === "open" && closed) continue;
       if (openClosed === "closed" && !closed) continue;
@@ -239,7 +253,7 @@ export function FindingsInbox({
         b.rows.length - a.rows.length ||
         a.label.localeCompare(b.label),
     );
-  }, [findings, severity, validatedOnly, disclosure, openClosed, query, groupBy]);
+  }, [findings, severity, validatedOnly, disclosure, level, verification, openClosed, query, groupBy]);
   // Every finding the filters keep, also in a group that is folded: what "select all" means.
   const listedKeys = useMemo(() => groups.flatMap((group) => group.rows.map((row) => row.key)), [groups]);
   useEffect(() => {
@@ -465,6 +479,26 @@ export function FindingsInbox({
             options={disclosureFilterOptions()}
           />
         </div>
+        {hasPentest && (
+          <div className="inbox-filters inbox-proof-row">
+            <Select
+              className="inbox-severity"
+              aria-label="Filter proof level"
+              prefix="Level"
+              value={level}
+              onValueChange={setLevel}
+              options={levelFilterOptions()}
+            />
+            <Select
+              className="inbox-severity"
+              aria-label="Filter verification"
+              prefix="Verification"
+              value={verification}
+              onValueChange={setVerification}
+              options={verificationFilterOptions()}
+            />
+          </div>
+        )}
         {chosen.length > 0 && (
           <div className="inbox-bulk" role="region" aria-label="Selected findings">
             <span>{chosen.length} selected</span>
@@ -494,7 +528,9 @@ export function FindingsInbox({
             <p className="inbox-empty-text">{emptyListText}</p>
           ) : groups.length === 0 ? (
             <EmptyState title="No matching findings">
-              {validatedOnly && !query && severity === "all"
+              {level !== "all"
+                ? "No finding has this proof level. Code scan findings have none: a scan reads source and runs nothing."
+                : validatedOnly && !query && severity === "all"
                 ? "No validated findings here. Turn off Validated to see uncertain ones."
                 : openClosed === "open" && !query && severity === "all"
                 ? "Nothing is open. Findings you triaged are under Closed."
@@ -644,6 +680,8 @@ function FindingRow({
             <span className="row-disclosure">{DISCLOSURE_LABEL[disclosureOf(finding)]}</span>
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
+          <EvidenceLevelChip level={inboxEvidenceLevel(finding)} />
+          {isPentestFinding(finding) && <IssuePills finding={finding} />}
           {!isPentestFinding(finding) && finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </span>
       </span>

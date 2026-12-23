@@ -49,10 +49,66 @@ export type SweepReview = z.infer<typeof sweepReviewSchema>;
 export interface Site { file: string; line: number; endLine: number }
 export interface PlannedSite {
   site: Site;
-  /** The candidate that already holds this place, when there is one. */
+  /** The candidate that already holds this place for the same cause, when there is one. */
   existing?: Finding;
-  /** A place that the sweep of another finding already settled, which has no candidate of its own. */
+  /** A place that the sweep of another finding already settled for the same cause, which has no candidate of its own. */
   settled?: SweepOccurrence;
+}
+
+/**
+ * What a place was judged for. A place is judged for one defect: what became of a candidate at those lines, or what the
+ * sweep of another finding decided about them, answers this sweep's question only when it was about the same defect.
+ * So each is tagged with its cause: the finding it belongs to, the CWE that finding is filed under, and the root cause
+ * its sweep wrote down.
+ */
+export interface Cause {
+  /** The finding the cause belongs to. A candidate that a sweep filed carries the cause of the finding it was swept from. */
+  origin: string;
+  /** The CWE the finding is filed under, or the number the model claimed when the catalogue does not know it. None when it has neither. */
+  cwe?: string;
+  /** The root cause that the finding's sweep looked for, as lower-case words. None until that sweep has run. */
+  pattern?: string;
+}
+/** A place that the sweep of another finding settled, with the cause that sweep looked for. */
+export interface SettledElsewhere { occurrence: SweepOccurrence; cause: Cause }
+
+/** `CWE-79` for "cwe-079"; nothing for CWE-0, which stands for a finding that has no usable CWE. */
+function cweKey(text: string | undefined): string | undefined {
+  const number = Number(/^CWE-(\d+)$/i.exec(text?.trim() ?? "")?.[1] ?? 0);
+  return number > 0 ? `CWE-${number}` : undefined;
+}
+
+export function causeOf(finding: Pick<Finding, "id" | "cwe" | "cweClaimed" | "sweep">, pattern?: string): Cause {
+  const cwe = cweKey(finding.cwe) ?? cweKey(finding.cweClaimed);
+  const words = squash(pattern ?? (finding.sweep?.status === "swept" ? finding.sweep.pattern : "")).toLowerCase();
+  return { origin: finding.id, ...(cwe ? { cwe } : {}), ...(words ? { pattern: words } : {}) };
+}
+
+/**
+ * The cause of each finding of a scan. A candidate that a sweep filed is the defect of the finding it was swept from at
+ * another place, so it takes that finding's cause, whether or not that finding's own sweep has finished.
+ */
+export function causeLookup(findings: readonly Finding[]): (finding: Finding) => Cause {
+  const byId = new Map(findings.map(finding => [finding.id, finding]));
+  return finding => causeOf(finding.sweepOf ? byId.get(finding.sweepOf) ?? finding : finding);
+}
+
+/**
+ * Whether two places were judged for the same defect. The CWE is how the scan already tells candidates apart (see
+ * `fingerprint` and `sameEvidence` in the scanner), so it decides when both have one, and two defects of different CWEs
+ * are never the same cause. The sentence a sweep wrote for the root cause decides only when a CWE is missing. A finding
+ * is always the same cause as what its own sweep filed.
+ */
+export function sameCause(a: Cause, b: Cause): boolean {
+  if (a.origin === b.origin) return true;
+  if (a.cwe && b.cwe) return a.cwe === b.cwe;
+  return !!a.pattern && a.pattern === b.pattern;
+}
+
+/** The places that the sweeps of the scan's other findings settled, each with what its sweep looked for. `findings` holds the reports folded into another one as well. */
+export function settledElsewhere(findings: readonly Finding[], except: string): SettledElsewhere[] {
+  return findings.filter(finding => finding.id !== except)
+    .flatMap(finding => finding.sweep?.status === "swept" ? finding.sweep.occurrences.map(occurrence => ({ occurrence, cause: causeOf(finding) })) : []);
 }
 
 /** The strings the model chose, cleaned: trimmed, long enough to mean something, each once. */
@@ -112,12 +168,15 @@ const overlaps = (candidate: Pick<Finding, "file" | "line" | "endLine">, site: S
 /**
  * Puts the places in the order they are settled and keeps the first MAX_SWEEP_OCCURRENCES. A place that a
  * candidate already covers, or that another sweep settled, costs nothing to settle: those come last, so
- * the places that still need a judgment are the ones the limit keeps.
+ * the places that still need a judgment are the ones the limit keeps. That holds only for a candidate or a
+ * sweep of the same cause as this one (`cause`): a place that is held for another defect, or was settled for
+ * one, has not been judged for this defect, so it is a new place and goes to the model like any other.
  */
-export function planSites(sites: readonly Site[], known: readonly Finding[], settled: readonly SweepOccurrence[] = []): { places: PlannedSite[]; unreviewed: number } {
+export function planSites(sites: readonly Site[], cause: Cause, known: readonly Finding[], settled: readonly SettledElsewhere[] = []): { places: PlannedSite[]; unreviewed: number } {
+  const causeFor = causeLookup(known);
   const planned: PlannedSite[] = sites.map(site => {
-    const existing = known.filter(candidate => overlaps(candidate, site)).sort((a, b) => VALIDATION_RANK[a.validation] - VALIDATION_RANK[b.validation])[0];
-    const elsewhere = existing ? undefined : settled.find(occurrence => overlaps(occurrence, site));
+    const existing = known.filter(candidate => overlaps(candidate, site) && sameCause(causeFor(candidate), cause)).sort((a, b) => VALIDATION_RANK[a.validation] - VALIDATION_RANK[b.validation])[0];
+    const elsewhere = existing ? undefined : settled.find(({ occurrence, cause: judgedFor }) => overlaps(occurrence, site) && sameCause(judgedFor, cause))?.occurrence;
     return { site, ...(existing ? { existing } : {}), ...(elsewhere ? { settled: elsewhere } : {}) };
   });
   const free = (place: PlannedSite) => Number(!!place.existing || !!place.settled);
@@ -129,8 +188,8 @@ export function planSites(sites: readonly Site[], known: readonly Finding[], set
 type Settled = Pick<SweepOccurrence, "disposition" | "reason" | "defense" | "findingId">;
 const SETTLED_BEFORE = "Already settled by the sweep of another finding: ";
 /**
- * The disposition of a place that a candidate holds, from what became of that candidate: it is not judged a
- * second time. A rejection counts as an elimination only when it cited the code that stops it. `filed` is set
+ * The disposition of a place that a candidate holds for the same cause, from what became of that candidate: it is
+ * not judged a second time. A rejection counts as an elimination only when it cited the code that stops it. `filed` is set
  * for a candidate that the sweep itself filed, which changes how the reason reads and nothing else.
  */
 export function existingDisposition(candidate: Pick<Finding, "id" | "title" | "validation" | "verdicts">, filed = false): Settled {
@@ -263,7 +322,7 @@ export function settleSweep(input: SettleInput): { sweep: Sweep; notes: string[]
   for (const { site, existing, settled: elsewhere } of input.places) {
     const where = { file: site.file, line: site.line, endLine: site.endLine };
     if (existing) { occurrences.push({ ...where, ...existingDisposition(existing) }); continue; }
-    // The same place, as the sweep before this one settled it: its range, so that a scan counts the place once.
+    // The same place, as the sweep before this one settled it for the same cause: its range, so that a scan counts the place once.
     if (elsewhere) {
       // Two places of this sweep can lie inside one that the other sweep settled: it is listed once.
       if (occurrences.some(o => o.file === elsewhere.file && o.line === elsewhere.line && o.endLine === elsewhere.endLine)) continue;
@@ -301,8 +360,8 @@ export interface SweepRun {
   finding: Finding; files: Files;
   /** Every candidate of the scan, the reports folded into another as duplicates included. */
   known: readonly Finding[];
-  /** The places that the sweeps of the scan's other findings settled. */
-  settled?: readonly SweepOccurrence[];
+  /** The places that the sweeps of the scan's other findings settled, each with the cause that sweep looked for. */
+  settled?: readonly SettledElsewhere[];
   /** How many more candidates the scan will take from sweeps. */
   room?: number;
   defenses: readonly Defense[] | undefined;
@@ -319,7 +378,8 @@ export async function sweepFinding(run: SweepRun): Promise<{ sweep: Sweep; notes
   if (!queries.length) {
     return { sweep: { status: "unavailable", pattern, queries: [], occurrences: [], unreviewed: 0, outOfScope: 0, reason: `The model named no search string of ${MIN_QUERY} characters or more, so nothing else was searched for.` }, notes: [] };
   }
-  const found = findSites(files, queries, finding), planned = planSites(found.sites, run.known, run.settled), { places } = planned;
+  // What this sweep looks for decides which earlier verdicts apply to it: a place held for another cause is judged anew.
+  const found = findSites(files, queries, finding), planned = planSites(found.sites, causeOf(finding, pattern), run.known, run.settled), { places } = planned;
   // The search gave up on a string that matches nearly every line: what it did not get to is not reviewed either, and is counted as at least one place.
   const unreviewed = found.capped ? Math.max(1, planned.unreviewed) : planned.unreviewed;
   const toReview = places.filter(place => !place.existing && !place.settled).map(place => place.site);

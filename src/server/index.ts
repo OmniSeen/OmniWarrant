@@ -50,7 +50,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "compareRunExchanges"
+  "runTraffic" | "runExchange" | "compareRunExchanges" | "runHar" | "runCoverage"
 > & Partial<Pick<LocalPentests, "consentProviders">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -388,7 +388,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
-          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle|sarif)$/);
+          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle|sarif|har)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
@@ -411,6 +411,20 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               if (run.state === "running" || run.state === "queued") throw new HttpError(409, "This run is still working. Download its SARIF file when it ends.");
               return sarifDownload(pentestFindingsSarif(await pentests.runFindings(id, runId)), `pentest-${runId.slice(0, 8)}.sarif`, headers);
             }
+            // The run's exchanges as a HAR 1.2 file. ?credentials=1 is the dashboard's box "Include credentials"; it is off unless asked for.
+            if (what === "har") {
+              const credentials = url.searchParams.get("credentials");
+              if (credentials !== null && credentials !== "0" && credentials !== "1") throw new HttpError(400, "credentials must be 0 or 1.");
+              // A long run records tens of thousands of exchanges; reading and masking them can take longer than the default idle time.
+              server.timeout(request, 120);
+              const har = await pentests.runHar(id, runId, { includeCredentials: credentials === "1" });
+              headers.set("Content-Type", "application/json; charset=utf-8");
+              headers.set("Content-Disposition", `attachment; filename="${har.name}"`);
+              headers.set("X-OmniWarrant-HAR-Entries", String(har.exported));
+              headers.set("X-OmniWarrant-HAR-Total", String(har.total));
+              if (har.truncated) headers.set("X-OmniWarrant-HAR-Truncated", har.truncated);
+              return new Response(har.text, { headers });
+            }
             return new Response(await pentests.reportMarkdown(id, runId), {
               headers: {
                 "Content-Type": "text/markdown; charset=utf-8",
@@ -432,6 +446,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = "", exchangeId] = trafficMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return exchangeId ? json({ exchange: await pentests.runExchange(id, runId, exchangeId) }) : json({ traffic: await pentests.runTraffic(id, runId) });
+          }
+          // Which routes the run attacked with which classes and as whom, for its Coverage tab: read only, from the engine's coverage record.
+          const coverageMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/coverage$/);
+          if (coverageMatch) {
+            const [, id = "", runId = ""] = coverageMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ coverage: await pentests.runCoverage(id, runId) });
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
