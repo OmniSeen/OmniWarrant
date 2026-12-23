@@ -178,6 +178,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | The idea only, no code and no text: a chain whose steps depend on what the step before them really produced is recorded as one list of steps, and a step is handed out only when what it needs is met. ARTEX keeps that list in memory for its planner. Here a chain is data on the run's graph, recorded through three tools of the harness and journalled in `graph.jsonl`; a step is opened by code, and only when what it rests on is proven by the platform (a finding confirmed by replay or proof of concept, a positive note on a route the platform saw probed); a link to a node that does not exist is refused. |
 
+### The exploration graph and the finding lineage (ARTEX)
+
+| | |
+|---|---|
+| Files here | `web/src/pages/pentests/ChainGraph.tsx`, `web/src/pages/pentests/run-chain.ts`, `web/src/pages/pentests/run-chain.css` |
+| Taken from | ARTEX, `web/src/components/exploration-graph.tsx` and `web/src/app/(main)/function/findings/detail/lineage.tsx`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | Ideas only, no code and no text: a canvas that draws a run's exploration (the assignments, the notes the workers kept, the findings) as cards joined by arrows, with a legend, a minimap, a search and a drawer that opens on the clicked node; the cards laid out in columns from the first node to the last; and a "lineage" view that keeps only what leads to one finding and what came out of it. Written again for OmniWarrant's own graph, with its own node kinds and relations, its own layout (columns by the longest path, a few sweeps to order each column), cards, search and drawer, and the words of its dashboard. Not taken: the folding of old nodes into a digest, and the drawer's copy of a node's raw data (here the drawer shows only fields chosen in code, so an assignment's instructions or a lease never reach the screen). |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
