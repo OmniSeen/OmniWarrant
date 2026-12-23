@@ -2,14 +2,20 @@ import { randomBytes } from "node:crypto";
 import { readdir, realpath, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import type { AgentClient } from "../harnesses/code-scanning/openai";
+import type { AgentClient, AgentOptions } from "../harnesses/code-scanning/openai";
 import { inventory, useTool } from "../harnesses/code-scanning/project";
 import { buildSourceGraph } from "../harnesses/code-scanning/source-graph";
 import { chatAskSchema, chatDecisionSchema, chatSchema, EXPIRED_RESULT, type Chat, type ChatAction, type ChatAsk, type ChatMessage, type ChatSummary } from "../shared/chat";
 import type { Settings } from "../shared/contracts";
+import { runContext } from "../shared/context";
+import type { PriceView } from "../shared/prices";
 import { UntrustedReads, needsCard, performCard, prepareCard } from "./chat-approvals";
 import { CONSENT_CARD_MINUTES, checkConsent, consentExpiry, EXPIRED_ERROR, lapsed, type CardConsent } from "./chat-consent";
+import { digestBudget, historyBudget, planHistory, renderHistory, type HistoryPlan } from "./chat-history";
 import { chatOverview, chatToolSet, isSourceTool, runChatTool, type ChatActions, type ChatScope } from "./chat-tools";
+import { chatUsageTotals } from "../shared/chat-usage";
+import { UsageMeter, meterPrice, type MeterPrice } from "./chat-usage";
+import { ContextOverflowError } from "../providers/context-overflow";
 import { FRAME_NOTE, FRAME_REMINDER } from "../providers/data-frame";
 import { atomicJson, isMissing, privateDirectory, readRegular, regularDirectory } from "./files";
 import { removeBackups, stamp } from "./migrations";
@@ -23,6 +29,11 @@ export interface ChatDependencies {
   client(provider: ChatAsk["provider"], model?: string): Promise<{ client: AgentClient; settings: Settings }>;
   /** Everything the dashboard can do, for the chat's tools. */
   actions: ChatActions;
+  /**
+   * What the chosen model costs per million tokens, for the cost line of an answer. Absent, or without a price, the cost of
+   * the answer is unknown. It must not ask a provider for a price list: a chat adds no connection of its own.
+   */
+  price?(settings: Settings): Promise<PriceView | undefined>;
 }
 
 const now = () => new Date().toISOString();
@@ -97,6 +108,9 @@ export class LocalChats {
     if (this.deleted.has(chat.id)) return Promise.resolve();
     const previous = this.writes.get(chat.id) ?? Promise.resolve();
     const snapshot = structuredClone({ ...chat, updatedAt: now() });
+    // The file also says what the conversation has used in all, so that it reads without adding up the answers. It is a copy, made here each time.
+    const totals = chatUsageTotals(snapshot.messages);
+    if (totals.answers > 0) snapshot.usage = totals; else delete snapshot.usage;
     const next = previous.catch(() => {}).then(async () => {
       await privateDirectory(this.dir);
       await atomicJson(this.file(chat.id), stamp(chatSchema.parse(snapshot)), { durable: true });
@@ -222,11 +236,23 @@ export class LocalChats {
       const root = ask.root === null ? null : await realpath(resolve(ask.root)).catch(() => { throw new Error("That project folder is invalid or no longer available."); });
       if (root && !(await this.deps.actions.listScans()).some(scan => scan.root === root)) throw new Error("A project must be scanned at least once before you can ask about it.");
       const { client, settings } = await this.deps.client(ask.provider, ask.model);
-      const history = chat.messages.filter(m => m.content.trim() || m.actions?.length).map(m => ({ role: m.role, content: withActions(m) }));
+      // The newest exchanges go to the model word for word, as many as the model's window leaves room for; the older ones are
+      // replaced by the digest the chat file keeps (src/core/chat-history.ts). Every message stays in the file and on screen.
+      const budget = historyBudget(runContext(settings.provider, settings.providerContext).windowTokens);
+      const earlier = chat.messages.length;
+      const history = planHistory(chat.messages, chat.digest, budget, now());
+      if (history.digest) chat.digest = history.digest; else delete chat.digest;
+      // A price that cannot be read leaves the answer's cost unknown; it never stops the answer.
+      const price = meterPrice(await this.deps.price?.(settings).catch(() => undefined));
       const answer: ChatMessage = { id: newId(), role: "assistant", content: "", at: now(), state: "pending", steps: [], provider: settings.provider, model: settings.model };
       chat.messages.push({ id: newId(), role: "user", content: ask.message, at: now(), root }, answer);
       await this.save(chat);
-      entry.done = this.answer(chat, answer, { client, settings, root, question: ask.message, history, signal: controller.signal })
+      // If the provider refuses the request as longer than the model's window, the answer asks once more with a quarter of the budget.
+      const shorter = () => {
+        const tighter = planHistory(chat.messages.slice(0, earlier), history.digest, Math.floor(budget / 4), now(), digestBudget(budget));
+        return tighter.recent.length < history.recent.length ? tighter : undefined;
+      };
+      entry.done = this.answer(chat, answer, { client, settings, root, question: ask.message, history, shorter, price, signal: controller.signal })
         .finally(() => { if (this.running.get(chat.id) === entry) this.running.delete(chat.id); });
       return structuredClone(chat);
     } catch (error) {
@@ -235,8 +261,14 @@ export class LocalChats {
     }
   }
 
-  private async answer(chat: Chat, message: ChatMessage, run: { client: AgentClient; settings: Settings; root: string | null; question: string; history: { role: string; content: string }[]; signal: AbortSignal }): Promise<void> {
+  private async answer(chat: Chat, message: ChatMessage, run: { client: AgentClient; settings: Settings; root: string | null; question: string; history: HistoryPlan; shorter: () => HistoryPlan | undefined; price?: MeterPrice | undefined; signal: AbortSignal }): Promise<void> {
     let lastSave = 0;
+    // What the model is given of the conversation: the plan made when the message came in, or the shorter one of a second try.
+    let history = run.history;
+    // Set once a tool is called: from then on the answer has acted, so it is never asked again from the start.
+    let acted = false;
+    // What this answer's model requests used. Kept on the answer as they come in, so an answer that fails or is stopped keeps what it spent.
+    const meter = new UsageMeter(run.price);
     const step = (text: string) => {
       message.steps = [...(message.steps ?? []), text];
       if (Date.now() - lastSave > 300) { lastSave = Date.now(); void this.save(chat).catch(() => {}); }
@@ -258,11 +290,12 @@ export class LocalChats {
       const actions = this.deps.actions;
       // What this answer has read that someone outside OmniWarrant wrote. A selected project's file names are already in the prompt.
       const reads = new UntrustedReads(project ? ["project file names"] : []);
-      const result = await run.client.run({
+      const options: AgentOptions<z.infer<typeof answerSchema>> = {
         name: "OmniWarrant chat",
         system: CHAT_SYSTEM,
         tools: chatToolSet(!!project),
-        prompt: chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: run.history, question: run.question }),
+        // Read when a request starts, so a second try gives the model the shorter conversation.
+        get prompt() { return chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: renderHistory(history), question: run.question }); },
         schema: answerSchema,
         // What a tool returns here is text other people wrote (finding titles, a project's files, a pentest's output): it
         // reaches the model between marker lines with a random code, as data (see src/providers/data-frame.ts).
@@ -272,6 +305,7 @@ export class LocalChats {
         signal: run.signal,
         steps: Math.max(run.settings.steps, 12),
         onTool: (name, args) => {
+          acted = true;
           // Source tools answer synchronously from the selected project's snapshot.
           if (isSourceTool(name)) {
             if (!project || !graph) return { error: "No project is selected, so source is unavailable. Answer from the dashboard tools, or ask the user to pick a project in the composer." };
@@ -306,9 +340,25 @@ export class LocalChats {
             }
           })();
         },
-        onUsage() {},
+        onUsage(input, output, cached) {
+          meter.add(input, output, cached);
+          message.usage = meter.snapshot();
+        },
         onEvent() {},
-      });
+      };
+      let result: z.infer<typeof answerSchema>;
+      try { result = await run.client.run(options); }
+      catch (error) {
+        // The provider refused the request as longer than the model's window, before the answer did anything: ask once more with
+        // less of the conversation. If that works, the shorter digest is kept, so the next turns start from it; if not, the
+        // chat is left as it was.
+        const tighter = error instanceof ContextOverflowError && !acted && !run.signal.aborted ? run.shorter() : undefined;
+        if (!tighter) throw error;
+        step("The request was longer than the model's context window: asking again with the older messages shortened.");
+        history = tighter;
+        result = await run.client.run(options);
+        if (tighter.digest) chat.digest = tighter.digest;
+      }
       message.content = cleanAnswer(result.answer);
       message.state = "complete";
     } catch (error) {
@@ -317,9 +367,13 @@ export class LocalChats {
         message.error = "Stopped.";
       } else {
         message.state = "failed";
-        message.error = error instanceof Error ? error.message : "The provider could not answer.";
+        message.error = error instanceof ContextOverflowError ? `${error.message} Start a new chat, or choose a model with a larger window.`
+          : error instanceof Error ? error.message : "The provider could not answer.";
       }
     }
+    // Whether the answer finished, failed or was stopped, what it used is on it: the tokens were spent all the same.
+    const used = meter.snapshot();
+    if (used) message.usage = used;
     message.finishedAt = now();
     await this.save(chat).catch(() => {});
   }
@@ -337,13 +391,6 @@ export function cleanAnswer(text: string): string {
     answer = next;
   }
   return answer;
-}
-
-/** An assistant turn as the model sees it later: its answer plus what happened to its action cards. */
-function withActions(message: ChatMessage): string {
-  const waiting = (action: ChatAction) => action.consent ? "waiting for the user to confirm authorization in the consent dialog, or cancel it" : "waiting for the user to run or cancel it";
-  const actions = (message.actions ?? []).map(action => `- ${action.title}: ${action.state === "pending" ? waiting(action) : action.state}${action.result ? ` (${action.result})` : ""}`);
-  return actions.length ? `${message.content}\n\n[Action cards]\n${actions.join("\n")}` : message.content;
 }
 
 function toolStep(name: string, args: Record<string, unknown>): string {
@@ -379,7 +426,8 @@ You are analytical and direct. Prefer specific, actionable answers grounded in t
 
 ${FRAME_NOTE}`;
 
-function chatPrompt(input: { root: string | null; scope?: ChatScope; overview: unknown; files: string[]; history: { role: string; content: string }[]; question: string }): string {
+/** `history` is the conversation so far, ready to read (src/core/chat-history.ts); empty for a first message. */
+function chatPrompt(input: { root: string | null; scope?: ChatScope; overview: unknown; files: string[]; history: string; question: string }): string {
   return [
     input.scope
       ? `## Project scope\nThe user limited this chat to the ${input.scope.project} project (${input.scope.root}). Every lookup and action only sees this project; pentests are not included. Answer only about this project. If the user asks about anything else, say the chat is limited to ${input.scope.project} and that they can choose All projects in the composer.`
@@ -388,7 +436,7 @@ function chatPrompt(input: { root: string | null; scope?: ChatScope; overview: u
       ? `Selected project: ${input.root}. You can read its source with the read-only tools (list_files, search, read_file, graph_neighbors). ${input.files.length} files; first paths:\n${input.files.slice(0, 40).join("\n")}`
       : "No project is selected: source tools are unavailable. Use the dashboard tools; if the user needs source read, ask them to pick a project in the composer.",
     `Workspace overview right now (zero scans or pentests is normal for a new install; offer to start one): ${JSON.stringify(input.overview)}`,
-    input.history.length ? `Conversation so far: ${JSON.stringify(input.history)}` : "",
+    input.history,
     `Latest user message: ${JSON.stringify(input.question)}`,
     FRAME_REMINDER,
   ].filter(Boolean).join("\n\n");

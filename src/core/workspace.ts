@@ -104,6 +104,7 @@ export class LocalWorkspace {
     this.chats = new LocalChats({
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model),
+      price: settings => this.chatPrice(settings),
       actions: {
         listScans: () => this.listScans(),
         getScan: id => this.getScan(id),
@@ -280,18 +281,25 @@ export class LocalWorkspace {
    * publishes (Morph), else OmniWarrant's built-in list by model name, else nothing. The signed-in command-line tools run on a
    * plan, so they have no price per token.
    */
-  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string): Promise<PriceView> {
+  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string, askProvider = true): Promise<PriceView> {
     if (provider === "codex" || provider === "claude-code") return {source: "unknown", warnings: []};
     const entered = findEnteredPrice(settings.modelPrices, provider, model);
     // Morph's list is read through the recorded gate (and cached), even when a price was entered: an entered price replaces it,
     // but the screen then says what it replaces. When the list cannot be read, the entered price still stands.
-    const published = provider === "morph" ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
+    const published = provider === "morph" && askProvider ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
     const builtin = await this.pentests.builtinPrice(model);
     return resolvePrice({entered, published: published && priceNumbers(published), builtin});
   }
   /** The price of a model for the dashboard: its figures, whether they were entered, published or built in, and the date. */
   async modelPrice(provider: ProviderRef, model: string): Promise<PriceView> {
     return this.priceViewFor(await this.getConfiguration(), provider, model);
+  }
+  /**
+   * The price behind the cost line of an Assistant answer: the one the person entered, else OmniWarrant's built-in list. It never
+   * asks a provider for its price list, so a chat adds no connection of its own; a model with neither has an unknown cost.
+   */
+  private chatPrice(settings: Settings): Promise<PriceView> {
+    return this.priceViewFor(settings, settings.provider, settings.model, false);
   }
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {

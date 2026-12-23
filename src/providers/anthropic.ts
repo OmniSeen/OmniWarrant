@@ -4,6 +4,7 @@ import { systemPrompt } from "../harnesses/code-scanning/prompts";
 import { scanToolSet } from "../harnesses/code-scanning/tools";
 import { agentFraming } from "../harnesses/code-scanning/openai";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "./bounded-json";
+import { throwIfTooLong } from "./context-overflow";
 import { toolResultText } from "./data-frame";
 import { isOutboundRefusal } from "../shared/outbound";
 
@@ -95,7 +96,9 @@ export class AnthropicClient implements AgentClient {
         options.onEvent(`Provider HTTP ${response.status}; retry ${attempt + 2}/3 after ${seconds}s.`);
         await retryDelay(seconds, options.signal); continue;
       }
-      await response.body?.cancel();
+      // A request longer than the model's window is told apart, so the Assistant can ask again with less of the conversation.
+      await throwIfTooLong(response, "Anthropic");
+      await response.body?.cancel().catch(() => {});
       const hint = response.status === 401 || response.status === 403 ? "Check ANTHROPIC_API_KEY and model access."
         : response.status === 400 ? "Request rejected; check model support and request parameters."
         : response.status === 404 ? "Check the model ID."
