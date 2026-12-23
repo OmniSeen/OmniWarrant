@@ -10,6 +10,7 @@ import type { ProviderId, ProviderRef } from "../shared/providers";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { dashboardApproval } from "../core/run-consent";
+import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { chatAskSchema } from "../shared/chat";
@@ -33,7 +34,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -290,6 +291,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           }
           throw new HttpError(405, "Method not allowed.");
         }
+        // What the pentests asked their models, request by request, added up by day and model (counts only, read from the runs' own files).
+        if (path === "/api/usage") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
+          return json({ usage: await workspace.pentests.usageOverview(usageDays(url.searchParams.get("days"))) });
+        }
         if (path === "/api/pentests" || path.startsWith("/api/pentests/")) {
           const pentests = workspace.pentests;
           if (!pentests) throw new HttpError(404, "Pentesting is not available in this install.");
@@ -328,11 +335,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
-          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings)$/);
+          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             if (what === "activity") return json({ activity: await pentests.runActivity(id, runId) });
+            if (what === "usage") return json({ usage: await pentests.runUsage(id, runId) });
             if (what === "findings") return json({ findings: await pentests.runFindings(id, runId) });
             return new Response(await pentests.reportMarkdown(id, runId), {
               headers: {
