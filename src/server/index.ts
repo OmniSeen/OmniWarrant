@@ -33,7 +33,10 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups }
+> & {
+  pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
+  modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
+}
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] };
 
@@ -477,6 +480,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const provider = modelsRoute[1] as ProviderRef;
           try { return json({ models: await workspace.listModels(provider, url.searchParams.get("refresh") === "1") }); }
           catch (failure) { throw new HttpError(502, failure instanceof Error ? failure.message : "The provider could not list its models."); }
+        }
+        // What a model costs and where the figure comes from (entered, published or built in), for the price pill.
+        const priceRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|custom:[a-f0-9-]{36})\/price$/);
+        if (priceRoute) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.modelPrice) throw new HttpError(404, "API route not found.");
+          const model = url.searchParams.get("model")?.trim() ?? "";
+          if (!model || model.length > 200) throw new HttpError(400, "Name the model to price.");
+          return json({ price: await workspace.modelPrice(priceRoute[1] as ProviderRef, model) });
         }
         // A real, short request to a provider that can run pentests, to see what it can do (src/providers/connection-test.ts). It sends made-up text only.
         const testRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|codex|claude-code|custom:[a-f0-9-]{36})\/test$/);
