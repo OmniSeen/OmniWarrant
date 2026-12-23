@@ -4,6 +4,7 @@ import type { PentestFindingRecord } from "../../src/shared/pentest";
 import { citationSummary } from "../../src/shared/citations";
 import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
+import { proofChangeText, proofLevelLabel, proofLevelOf } from "../../src/shared/proof-level";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
 export function fenced(text: string, language = ""): string {
@@ -85,12 +86,18 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
   md += `**Proof basis:** ${proofBasisLabel(pentestProofBasis(finding))}\n`;
+  md += `**Proof level:** ${proofLevelLabel(proofLevelOf(finding))}\n`;
   // Whether the lines quoted below were found in what the run's commands sent and printed; nothing for a run that did not check.
   const quotes = citationSummary(finding);
   if (quotes) md += `**Quotes checked:** ${quotes}\n`;
   if (finding.impact) md += `\n### Impact\n\n${finding.impact}\n`;
   const measured = measuredImpactOf(finding);
   if (measured) md += `\n### Measured Impact\n\n${measured}\n`;
+  // What the proof does not show, so a copied finding is not taken for a better proven one than it is.
+  const oneLine = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+  if (finding.gaps?.length) md += `\n### Missing Evidence\n\n${finding.gaps.map(gap => `- ${oneLine(gap.text)}`).join("\n")}\n`;
+  if (finding.counterevidence?.length) md += `\n### Tried Without Success\n\n${finding.counterevidence.map(note => `- ${oneLine(note.text)}`).join("\n")}\n`;
+  if (finding.supersedes) md += `\n${proofChangeText(finding.supersedes)} It replaces ${finding.supersedes.id}.\n`;
   if (finding.steps) md += `\n### Steps to Reproduce\n\n${finding.steps}\n`;
   if (finding.request_evidence) md += `\n### Request\n\n${fenced(finding.request_evidence, "http")}`;
   if (finding.response_evidence) md += `\n### Response\n\n${fenced(finding.response_evidence, "http")}`;
