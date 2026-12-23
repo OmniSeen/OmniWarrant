@@ -289,6 +289,11 @@ export async function disableSecrets(home: string, env: NodeJS.ProcessEnv = proc
  * Seals everything again under a new key. The key file is the only kind that can be changed here (a variable is the
  * person's to change). The new key waits beside the old one as `<file>.next` until every secret is under it and the marker
  * says so, then it takes the file's place; a rotation that stops half way is finished by running it again.
+ *
+ * It does not start what it cannot finish. Every secret is opened first, without writing anything, and if one cannot be
+ * opened with the key in use or the waiting one, nothing at all is changed: a secret under the new key is not read until the
+ * marker names that key, so a rotation that stopped with some of them there would leave those unreadable. If a write fails
+ * after that, what was already written is put back under the key in use, and the error says if that could not be done.
  */
 export async function rotateSecrets(home: string, env: NodeJS.ProcessEnv = process.env): Promise<SecretsChange> {
   return exclusive(home, async () => {
@@ -305,26 +310,72 @@ export async function rotateSecrets(home: string, env: NodeJS.ProcessEnv = proce
     // waiting key (the rotation stopped after the marker, before the file was replaced), that key is the one found above.
     const waiting = { ...env, [SECRET_KEY_FILE_VARIABLE]: staged };
     let next: FoundKey;
+    // A waiting key that was already there may seal secrets (a rotation that stopped): only one made by this run is known to be empty.
+    let made = false;
     if (current.file === staged) next = current;
     else {
       let candidate = await lookupKey(home, waiting);
       if (candidate.kind === "missing") {
         await createKeyFile(staged, randomBytes(32), { tighten: !env[SECRET_KEY_FILE_VARIABLE]?.trim() });
+        made = true;
         candidate = await lookupKey(home, waiting);
       }
       if (candidate.kind !== "found") throw new SecretsLockedError("unreadable-key", `The new key ${staged} cannot be used. ${candidate.kind === "unreadable" ? candidate.reason : ""} Delete it to start the rotation again.`.replace(/ {2,}/g, " "));
       next = candidate.found;
     }
-    const swept = await sweep(home, (aad, value) => {
-      let plain = value;
-      if (isSealed(value)) {
-        try { plain = openValue(current.key, aad, value); }
-        // Already under the new key: a rotation that stopped part of the way and is being finished.
-        catch { plain = openValue(next.key, aad, value); }
+    // What the errors say. They name files and slots, never a value.
+    const cannot = (failed: SweepResult["failed"]) => `${failed.length} secret${failed.length === 1 ? "" : "s"} could not be re-encrypted`;
+    const where = (failed: SweepResult["failed"]) => failed.slice(0, 3).map(item => item.path).join(", ");
+    const refused = (failed: SweepResult["failed"]) => new Error(`${cannot(failed)}, so nothing was replaced: ${where(failed)}. Fix that, then run omniwarrant secrets rotate again.`);
+    const stopped = (failed: SweepResult["failed"]) => new Error(`The rotation stopped part of the way${failed.length ? `: ${cannot(failed)} (${where(failed)})` : ""}. Some secrets are already under the new key, which waits in ${staged}, and cannot be read until it is finished. Fix the problem, then run omniwarrant secrets rotate again.`);
+    const forgetWaitingKey = async () => { if (made) await unlink(staged).catch(() => {}); };
+
+    /** A secret as readable text: it is sealed with the key in use, or already with the new one (a rotation that stopped part of the way and is being finished). */
+    const plainOf = (aad: string, value: string): string => {
+      if (!isSealed(value)) return value;
+      try { return openValue(current.key, aad, value); }
+      catch { return openValue(next.key, aad, value); }
+    };
+    /** Whether the key in use opens every sealed secret. Only reads. */
+    const keyInUseOpensAll = async (): Promise<boolean> => {
+      try {
+        const check = await sweep(home, (aad, value) => { if (isSealed(value)) openValue(current.key, aad, value); return undefined; }, { write: false, traces: "sealed" });
+        return check.failed.length === 0;
+      } catch { return false; }
+    };
+    /**
+     * After a rotation that did not finish: puts every secret that is under the new key back under the key in use. True when the
+     * key in use opens everything again, which is read back rather than taken from the walk that writes (that walk may not have
+     * been needed, as when nothing was written, or may itself have stopped).
+     */
+    const putBack = async (): Promise<boolean> => {
+      if (next.id !== current.id && !(await keyInUseOpensAll())) {
+        await sweep(home, (aad, value) => {
+          if (!isSealed(value)) return undefined;
+          let plain: string;
+          // A secret the new key does not open is not under it, and stays as it is.
+          try { plain = openValue(next.key, aad, value); } catch { return undefined; }
+          return sealValue(current.key, aad, plain);
+        }, { write: true, traces: "sealed" }).catch(() => undefined);
+        if (!(await keyInUseOpensAll())) return false;
       }
-      return sealValue(next.key, aad, plain);
-    }, { write: true, traces: "both" });
-    if (swept.failed.length) throw new Error(`${swept.failed.length} secret${swept.failed.length === 1 ? "" : "s"} could not be re-encrypted, so nothing was replaced: ${swept.failed.slice(0, 3).map(item => item.path).join(", ")}. Fix that, then run omniwarrant secrets rotate again.`);
+      await forgetWaitingKey();
+      return true;
+    };
+
+    // Look before writing: the same walk as the one below, which only opens.
+    const rehearsal = await sweep(home, (aad, value) => { plainOf(aad, value); return undefined; }, { write: false, traces: "both" });
+    if (rehearsal.failed.length) {
+      await forgetWaitingKey();
+      throw refused(rehearsal.failed);
+    }
+    let swept: SweepResult;
+    try { swept = await sweep(home, (aad, value) => sealValue(next.key, aad, plainOf(aad, value)), { write: true, traces: "both" }); }
+    catch (error) {
+      if (await putBack()) throw error;
+      throw stopped([]);
+    }
+    if (swept.failed.length) throw (await putBack()) ? refused(swept.failed) : stopped(swept.failed);
     await writeMarker(home, { ...marker, keyId: next.id });
     await atomicText(file, `${next.key.toString("base64")}\n`, { durable: true });
     await unlink(staged).catch(() => {});

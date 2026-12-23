@@ -25,6 +25,7 @@ import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
+import { pruneProviderContexts, runContext } from "../shared/context";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
@@ -250,21 +251,23 @@ export class LocalWorkspace {
       model = settings.models?.[provider] ?? (provider === settings.provider ? settings.model : undefined) ?? await this.defaultModelFor(provider, settings);
     }
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
+    // The provider's own context window and compaction (Settings, Provider), or what it starts with when none was chosen.
+    const context = runContext(provider, settings.providerContext);
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.
       const program = process.env.OMNIWARRANT_OPENAI_CYBER_PROGRAM?.trim();
       const accessProgram = program && /^[a-z_]{1,40}$/.test(program) ? program : undefined;
-      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", ...(accessProgram ? {accessProgram} : {})};
+      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {})};
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
       const prices = await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined);
-      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, ...(prices ? {prices} : {})};
+      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...(prices ? {prices} : {})};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
-      ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "",
+      ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "", context,
       ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}),
     };
   }
@@ -398,7 +401,9 @@ export class LocalWorkspace {
       const model = valid.model ?? models[provider] ?? (switched ? await this.defaultModelFor(provider, {...current, customEndpoints}) : current.model);
       this.requireModel(provider, model, {customEndpoints});
       models[provider] = model;
-      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints};
+      // A custom endpoint that was removed takes its context choices with it, so nothing is left for an id that is gone.
+      const providerContext = pruneProviderContexts(valid.providerContext ?? current.providerContext, customEndpoints.map(endpoint => endpoint.id));
+      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(providerContext ? {providerContext} : {})};
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
       // Strict offline mode, or a different default provider, changes which lists may be asked for.

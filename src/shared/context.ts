@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { customRefId, isCustomRef, providerDefinitions, providerIds, type CustomEndpoint, type ProviderId, type ProviderRef } from "./providers";
+
+/**
+ * How much conversation a pentest's model takes, and whether the conversation is shortened when it nears that size.
+ * Set per provider (the provider's own card in Settings), read when a pentest run starts, and sent to the engine in the
+ * engagement's model block as `context_window_tokens` and `compaction` (src/harnesses/pentest/pentests.ts; the engine
+ * reads them in src/harnesses/pentest/engine/src/ph4/context.py and writes the values it used to the run's journal).
+ */
+
+/** A context window is entered in thousands of tokens, from this to this. */
+export const MIN_CONTEXT_WINDOW_K = 32;
+export const MAX_CONTEXT_WINDOW_K = 1000;
+/** What the engine uses when nothing names a window (LoopConfig.context_window_tokens in engine/src/ph4/loop.py). */
+export const ENGINE_WINDOW_TOKENS = 1_050_000;
+/** Compaction starts when the conversation reaches this share of the window (LoopConfig.compaction_ratio). */
+export const COMPACTION_RATIO = 0.85;
+
+export const compactionChoices = ["auto", "off"] as const;
+export type CompactionChoice = (typeof compactionChoices)[number];
+
+/** One provider's choices. A key that is missing means "the provider's default" (contextDefaults). */
+export const providerContextSchema = z.object({
+  windowK: z.number().int().min(MIN_CONTEXT_WINDOW_K, `The context window is at least ${MIN_CONTEXT_WINDOW_K}K.`).max(MAX_CONTEXT_WINDOW_K, `The context window is at most ${MAX_CONTEXT_WINDOW_K}K.`).optional(),
+  compaction: z.enum(compactionChoices).optional(),
+}).strict();
+export type ProviderContext = z.infer<typeof providerContextSchema>;
+
+/** Up to this many providers may hold a choice: the built-in ones and every custom endpoint. */
+const MAX_CONTEXT_ENTRIES = providerIds.length + 20;
+const providerRefKey = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.");
+/** The choices of every provider that has any, keyed by provider ref (`openai`, `morph`, `custom:<endpoint id>`). */
+export const providerContextsSchema = z.record(providerRefKey, providerContextSchema)
+  .refine(map => Object.keys(map).length <= MAX_CONTEXT_ENTRIES, "Too many providers have a context setting.");
+export type ProviderContexts = z.infer<typeof providerContextsSchema>;
+
+/**
+ * What a provider gets when the person has not chosen. OpenAI's own API compacts the conversation on its side, and
+ * its default model (gpt-5-mini) takes 400K tokens, so it starts with both. Every other provider starts as it always
+ * did: no compaction, and the engine's own window (nothing is sent), because OmniWarrant cannot know what a gateway
+ * or a model on this machine supports.
+ */
+export function contextDefaults(ref: ProviderRef): { windowK?: number; compaction: CompactionChoice } {
+  return ref === "openai" ? { windowK: 400, compaction: "auto" } : { compaction: "off" };
+}
+
+/** What a run on this provider asks the engine for. */
+export interface RunContext {
+  /** The window in tokens. Absent when nothing names one: the engine then uses ENGINE_WINDOW_TOKENS. */
+  windowTokens?: number;
+  compaction: boolean;
+}
+
+export function runContext(ref: ProviderRef, contexts: ProviderContexts | undefined): RunContext {
+  const saved = contexts?.[ref];
+  const defaults = contextDefaults(ref);
+  const windowK = saved?.windowK ?? defaults.windowK;
+  return {
+    ...(windowK !== undefined ? { windowTokens: windowK * 1000 } : {}),
+    compaction: (saved?.compaction ?? defaults.compaction) === "auto",
+  };
+}
+
+/** The window as a person reads it: 128000 is "128K", 1050000 is "1,050K". */
+export function windowLabel(tokens: number): string {
+  return `${Math.round(tokens / 1000).toLocaleString("en-US")}K`;
+}
+
+/**
+ * Reads what a person typed in the window field. Empty means the provider's default. Anything but a whole number of
+ * thousands inside the limits is refused with the reason, so it is never saved.
+ */
+export function parseWindowK(text: string): { windowK?: number; error?: string } {
+  const trimmed = text.trim();
+  if (!trimmed) return {};
+  const typed = trimmed.replace(/\s*k$/i, "");
+  if (!/^\d{1,7}$/.test(typed)) return { error: `Enter a whole number of thousands of tokens, from ${MIN_CONTEXT_WINDOW_K} to ${MAX_CONTEXT_WINDOW_K}, or leave it empty for the default.` };
+  const windowK = Number(typed);
+  if (windowK < MIN_CONTEXT_WINDOW_K || windowK > MAX_CONTEXT_WINDOW_K) return { error: `The context window is from ${MIN_CONTEXT_WINDOW_K}K to ${MAX_CONTEXT_WINDOW_K}K.` };
+  return { windowK };
+}
+
+/**
+ * What leaving the window field does, given what is typed and the window already saved: a refusal with its reason, the value to save
+ * (null: back to the provider's default), or nothing when the field says what is already saved.
+ */
+export function windowEdit(text: string, saved: number | undefined): { error: string } | { save: number | null } | undefined {
+  const parsed = parseWindowK(text);
+  if (parsed.error) return { error: parsed.error };
+  return parsed.windowK === saved ? undefined : { save: parsed.windowK ?? null };
+}
+
+/**
+ * The patch that saves one provider's choices: every provider's other entries stay as they are, and an entry that
+ * has nothing left in it is removed, so that "the default" is never written down as if it were a choice.
+ */
+export function withProviderContext(contexts: ProviderContexts | undefined, ref: ProviderRef, change: { windowK?: number | null; compaction?: CompactionChoice | null }): ProviderContexts {
+  const next: ProviderContext = { ...contexts?.[ref] };
+  if (change.windowK === null) delete next.windowK;
+  else if (change.windowK !== undefined) next.windowK = change.windowK;
+  if (change.compaction === null) delete next.compaction;
+  else if (change.compaction !== undefined) next.compaction = change.compaction;
+  const { [ref]: _old, ...others } = contexts ?? {};
+  return Object.keys(next).length ? { ...others, [ref]: next } : others;
+}
+
+/** Choices for custom endpoints that no longer exist are dropped, so a removed endpoint leaves nothing behind. */
+export function pruneProviderContexts(contexts: ProviderContexts | undefined, endpointIds: readonly string[]): ProviderContexts | undefined {
+  if (!contexts) return contexts;
+  const kept = Object.fromEntries(Object.entries(contexts).filter(([ref]) => !isCustomRef(ref) || endpointIds.includes(ref.slice("custom:".length))));
+  return Object.keys(kept).length === Object.keys(contexts).length ? contexts : kept;
+}
+
+/** The providers whose card has these settings: the ones that can run a pentest, and every custom endpoint. */
+export function canSetContext(ref: ProviderRef): boolean {
+  return isCustomRef(ref) || providerDefinitions[ref as ProviderId]?.pentests === true;
+}
+
+/** Which OpenAI API a provider is spoken to through, as a pentest uses it. Undefined for a provider that cannot run one. */
+export function providerApi(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[] = []): "responses" | "chat_completions" | undefined {
+  if (ref === "openai") return "responses";
+  if (ref === "morph") return "chat_completions";
+  return isCustomRef(ref) ? endpoints.find(endpoint => endpoint.id === customRefId(ref))?.api : undefined;
+}
+
+/** Who shortens the conversation: the provider's own API (Responses), or OmniWarrant by clearing the oldest command outputs. */
+export function compactionMethod(api: "responses" | "chat_completions"): "provider" | "local" {
+  return api === "responses" ? "provider" : "local";
+}
+
+/** The window and the compaction a run on this provider will use, in words, saying which are the provider's defaults. */
+export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | undefined): string {
+  const saved = contexts?.[ref];
+  const resolved = runContext(ref, contexts);
+  const window = resolved.windowTokens === undefined
+    ? `${windowLabel(ENGINE_WINDOW_TOKENS)} (the engine's default)`
+    : `${windowLabel(resolved.windowTokens)}${saved?.windowK === undefined ? " (default)" : ""}`;
+  const compaction = resolved.compaction ? "automatic" : "off";
+  return `Context window ${window}, compaction ${compaction}${saved?.compaction === undefined ? " (default)" : ""}.`;
+}
+
+/** What compaction does for this provider, in a sentence, so the person knows who shortens the conversation and when. */
+export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[], contexts: ProviderContexts | undefined): string {
+  const resolved = runContext(ref, contexts);
+  if (!resolved.compaction) return "Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.";
+  const percent = `${Math.round(COMPACTION_RATIO * 100)}%`;
+  return providerApi(ref, endpoints) === "chat_completions"
+    ? `This endpoint has no compaction of its own, so OmniWarrant clears the oldest command outputs from what it sends once the conversation reaches ${percent} of the window. The run's record keeps them in full.`
+    : `The provider shortens the conversation itself once it reaches ${percent} of the window. If it refuses the request, the run goes on without compaction and says so.`;
+}
+
+/**
+ * A warning when the settings would start compaction too late: it is on, but no window is set, so it would start at 85% of the
+ * engine's own window, far above what most models take. Undefined when there is nothing to say.
+ */
+export function contextWarning(ref: ProviderRef, contexts: ProviderContexts | undefined): string | undefined {
+  const resolved = runContext(ref, contexts);
+  if (!resolved.compaction || resolved.windowTokens !== undefined) return undefined;
+  return `No window is set, so compaction would start only at ${Math.floor(ENGINE_WINDOW_TOKENS * COMPACTION_RATIO).toLocaleString("en-US")} tokens. Enter your model's own window so it starts in time.`;
+}
