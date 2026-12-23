@@ -11,6 +11,7 @@ import { isOutboundRefusal } from "../shared/outbound";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
@@ -37,7 +38,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "lookupAddresses"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -311,6 +312,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (path === "/api/pentests/setup") {
             if (method === "GET") return json({ setup: await pentests.setup() });
             throw new HttpError(405, "Method not allowed.");
+          }
+          // The consent dialog's "Look up addresses" button: where each host it lists points. Only that button sends it, and every name goes
+          // through the record of connections, which strict offline mode can refuse (src/harnesses/pentest/addresses.ts).
+          if (path === "/api/pentests/addresses") {
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            const { targets } = pentestInput(addressLookupSchema, await body(request));
+            // Many names on a slow resolver can take longer than the default idle time.
+            server.timeout(request, 60);
+            return json({ addresses: await pentests.lookupAddresses(targets) } satisfies AddressLookupResponse);
           }
           if (path === "/api/pentests/docker/start" || path === "/api/pentests/sandbox/prepare") {
             if (method !== "POST") throw new HttpError(405, "Method not allowed.");

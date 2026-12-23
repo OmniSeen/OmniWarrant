@@ -21,7 +21,7 @@ import { readCredentials, effectiveCredentials, saveCredential, removeCredential
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
 import { DataBackups } from "./backup";
-import { Outbound } from "./outbound";
+import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
@@ -44,6 +44,8 @@ export interface WorkspaceOptions {
   checkEndpointKey?: typeof checkEndpointKey;
   /** Overrides for the pentest harness (tests use a fake harness). */
   pentests?: Partial<Omit<PentestsOptions, "home">>;
+  /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
+  lookup?: NameLookup;
 }
 interface ActiveScan { report: Report; abort: AbortController; control: ScanControl; done: Promise<Report> }
 
@@ -85,7 +87,7 @@ export class LocalWorkspace {
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
-    this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy() });
+    this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy(), ...(options.lookup ? { lookup: options.lookup } : {}) });
     this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
