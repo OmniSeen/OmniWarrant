@@ -8,7 +8,7 @@ const result = (patch: Partial<ProviderTestResult> = {}): ProviderTestResult => 
 
 test("only providers that can run a pentest, and that the test knows how to speak to, can be tested", () => {
   for (const ref of ["openai", "morph", "custom:11111111-1111-4111-8111-111111111111"]) expect(canTestProvider(ref), ref).toBe(true);
-  // Anthropic, Codex and Claude Code run no pentest today; "custom" alone is not an endpoint; an unknown name is not a provider.
+  // Anthropic runs pentests but its Messages API is not one the test speaks to yet; Codex and Claude Code run none; "custom" alone is not an endpoint; an unknown name is not a provider.
   for (const ref of ["anthropic", "codex", "claude-code", "custom", "", "gpt", "constructor", "__proto__", "toString", "hasOwnProperty"]) expect(canTestProvider(ref), ref).toBe(false);
   expect(NOT_TESTABLE).toContain("OpenAI, Morph and custom endpoints");
 });

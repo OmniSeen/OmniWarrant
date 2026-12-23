@@ -76,14 +76,14 @@ export interface ProviderTestResponse { test: ProviderTestResult }
 export const providerTestInputSchema = z.object({ model: z.string().trim().min(1).max(200).optional() }).strict();
 
 /** The sentence for a provider that cannot be tested. */
-export const NOT_TESTABLE = "Only providers that can run pentests can be tested: OpenAI, Morph and custom endpoints.";
+export const NOT_TESTABLE = "The connection test is available for OpenAI, Morph and custom endpoints only.";
 
 /** The test cannot start because of how the provider is set up: no key, no model, no endpoint, or a provider that cannot be tested. The message says what to do. */
 export class ProviderTestSetupError extends Error {
   constructor(message: string) { super(message); this.name = "ProviderTestSetupError"; }
 }
 
-/** The API providers a connection test knows how to speak to. The Anthropic API is not one of them, and no pentest runs on it. */
+/** The API providers a connection test knows how to speak to. Anthropic's Messages API is not one of them yet: a pentest can run on it, but it is not tested here. */
 const TESTABLE_PROVIDERS: readonly string[] = ["openai", "morph"];
 
 /** Only a provider that can run a pentest is tested, since the test asks what a pentest needs of its model. */

@@ -7,7 +7,7 @@ import { endpointRequest } from "../providers/chat-completions";
 import { testConnection } from "../providers/connection-test";
 import { runCli } from "../providers/cli-process";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
-import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
+import { ANTHROPIC_BASE_URL, LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, canRunPentests, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
 import { findEnteredPrice, priceNumbers, pruneOrphanPrices, resolvePrice, stampPrices, type PriceView } from "../shared/prices";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, type ProviderTestResult } from "../shared/provider-test";
@@ -261,22 +261,22 @@ export class LocalWorkspace {
     const endpoints = settings.customEndpoints ?? [];
     const statuses = await providerStatuses(false, saved, endpoints);
     const ready = (ref: ProviderRef) => !!statuses.find(status => status.id === ref)?.ready;
-    // Providers that can run pentests: OpenAI, Morph, and every custom endpoint.
-    const canPentest = (ref: ProviderRef) => ref === "openai" || ref === "morph" || isCustomRef(ref);
-    const candidates: ProviderRef[] = ["openai", "morph", ...endpoints.map(e => customRef(e.id))];
+    // Providers that can run pentests: OpenAI, Anthropic, Morph, and every custom endpoint.
+    const canPentest = (ref: ProviderRef) => canRunPentests(ref);
+    const candidates: ProviderRef[] = ["openai", "anthropic", "morph", ...endpoints.map(e => customRef(e.id))];
     let provider: ProviderRef | undefined;
     let model: string | undefined;
     if (choice) {
       // A pentest's own model: used as chosen, never swapped for another behind the user's back.
       const ref = choice.provider as ProviderRef;
-      const name = isCustomRef(ref) ? endpoints.find(e => e.id === customRefId(ref))?.name : ref === "openai" ? "OpenAI" : ref === "morph" ? "Morph" : choice.provider;
+      const name = isCustomRef(ref) ? endpoints.find(e => e.id === customRefId(ref))?.name : ref === "openai" ? "OpenAI" : ref === "anthropic" ? "Anthropic" : ref === "morph" ? "Morph" : choice.provider;
       if (!canPentest(ref) || !candidates.includes(ref)) return {ok: false, detail: `This pentest runs on ${name ?? "a provider"}, which is no longer set up. Set it up again in Settings, or start a new pentest with another model.`};
       if (!ready(ref)) return {ok: false, detail: `This pentest runs on ${name}, which is not connected. Connect it in Settings.`};
       provider = ref;
       model = choice.name;
     } else {
       provider = canPentest(settings.provider) && ready(settings.provider) ? settings.provider : candidates.find(ready);
-      if (!provider) return {ok: false, detail: "Pentests run on OpenAI, Morph or a custom OpenAI-compatible endpoint. Connect one in Settings."};
+      if (!provider) return {ok: false, detail: "Pentests run on OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint. Connect one in Settings."};
       model = settings.models?.[provider] ?? (provider === settings.provider ? settings.model : undefined) ?? await this.defaultModelFor(provider, settings);
     }
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
@@ -292,6 +292,12 @@ export class LocalWorkspace {
       const program = process.env.OMNIWARRANT_OPENAI_CYBER_PROGRAM?.trim();
       const accessProgram = program && /^[a-z_]{1,40}$/.test(program) ? program : undefined;
       return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {}), ...priced};
+    }
+    if (provider === "anthropic") {
+      // Claude on Anthropic's own API, spoken natively by the engine (engine/src/ph4/anthropic_compat.py): its thinking, its prompt cache and its
+      // refusals come through. The target's data goes to Anthropic: the hand-over is recorded against api.anthropic.com, and strict offline
+      // mode allows it only while Anthropic is the chosen provider.
+      return {ok: true, label: providerLabel("anthropic"), ref: provider, model, api: "anthropic_messages", baseUrl: ANTHROPIC_BASE_URL, key: credentials.anthropic!, reasoningEffort: "high", context, ...priced};
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
