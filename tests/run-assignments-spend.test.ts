@@ -59,6 +59,7 @@ test("an assignment the run could not pay for starting says so, and claims no co
   const never = rows(item("injection", "injection", [claimed, {
     status: "blocked", reason: "not enough spend left to start another assignment", not_started: true, stop_cause: "not_funded", lease_until: null }]))["Injection"]!;
   expect(never.produced).toEqual(["Not started: the run could not pay for it"]);
+  expect(never.status).toBe("cancelled");  // stopped, not failed: nothing was tried
   expect(never.summary).toBe("Not enough spend left to start another assignment");
   expect(never.tool).toBe("Not started");
   expect(never.spend).toBeUndefined();
