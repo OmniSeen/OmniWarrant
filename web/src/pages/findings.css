@@ -439,6 +439,12 @@
 }
 .fd-badges { gap: 6px; }
 .fd-severity-note { margin: 8px 0 0; color: var(--fg-3); font-size: 13px; }
+.fd-trail {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none;
+  font-size: 13px; line-height: 18px;
+}
+.fd-trail-step { display: flex; align-items: center; gap: 8px; }
+.fd-trail-label { color: var(--fg-4); }
 .fd-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px;
   font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap;

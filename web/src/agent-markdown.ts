@@ -3,6 +3,7 @@ import type { Finding, FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
 import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
+import { severityTrailText } from "../../src/shared/severity";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
 export function fenced(text: string, language = ""): string {
@@ -80,6 +81,8 @@ export function findingsMarkdown(
 export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = "##") {
   let md = `${heading} ${finding.title}\n\n`;
   md += `**Severity:** ${finding.severity.toUpperCase()}\n`;
+  const trail = severityTrailText(finding);
+  if (trail) md += `**Severity trail:** ${trail}\n`;
   md += `**Category:** ${category(finding.cwe, finding.cweInfo)}${finding.vulnerability_class ? ` (${finding.vulnerability_class})` : ""}\n`;
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
