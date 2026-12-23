@@ -85,7 +85,15 @@ describe("what the options mean for a format", () => {
     const state = optionState(emptyDraft("all", "csv"), code);
     expect(state.evidence).toEqual({ on: false, disabled: true });
     expect(state.evidenceFiles).toEqual({ on: false, disabled: true });
+    expect(state.notes).toEqual({ on: false, disabled: false });
+    expect(optionState({ ...emptyDraft("all", "csv"), notes: true }, code).notes).toEqual({ on: true, disabled: false });
     expect(optionState(emptyDraft("all", "markdown"), code).evidence).toEqual({ on: true, disabled: false });
+  });
+
+  test("a SARIF file holds no evidence and no notes, so neither can be asked of it", () => {
+    const state = optionState({ ...emptyDraft("all", "sarif"), notes: true }, [...code, ...pentest]);
+    expect(state).toEqual({ evidence: { on: false, disabled: true }, evidenceFiles: { on: false, disabled: true }, notes: { on: false, disabled: true } });
+    expect(exportRequest({ ...emptyDraft("all", "sarif"), notes: true, evidenceFiles: true }, { selected: [], filter: { status: "open" } }, pentest)).toMatchObject({ format: "sarif", evidence: true, evidenceFiles: false, notes: false });
   });
 
   test("evidence files are a ZIP's, with the evidence on and a pentest finding among the chosen", () => {
@@ -105,7 +113,7 @@ describe("what the options mean for a format", () => {
 
   test("offers the four formats in the order the server names them", () => {
     expect(formatOptions().map(option => option.value)).toEqual([...EXPORT_FORMATS]);
-    expect(formatOptions().map(option => option.label)).toEqual(["Markdown", "ZIP", "CSV", "JSON"]);
+    expect(formatOptions().map(option => option.label)).toEqual(["Markdown", "ZIP", "CSV", "JSON", "SARIF"]);
   });
 });
 
@@ -161,7 +169,7 @@ describe("what is sent", () => {
         made++;
       }
     }
-    expect(made).toBe(3 * 4 * 2 * 2 * 2 * 3 * 3);
+    expect(made).toBe(3 * 5 * 2 * 2 * 2 * 3 * 3);
   });
 });
 
@@ -172,6 +180,7 @@ describe("what the window says", () => {
     expect(exportSummary(emptyDraft("all", "markdown"), 3, code)).toBe("3 findings in one Markdown report.");
     expect(exportSummary({ ...emptyDraft("all", "markdown"), evidence: false }, 1, code)).toBe("1 finding in one Markdown report, as a summary.");
     expect(exportSummary(emptyDraft("all", "csv"), 2, code)).toBe("2 findings, one row each, in a CSV file for a spreadsheet.");
+    expect(exportSummary(emptyDraft("all", "sarif"), 3, code)).toBe("3 findings, the ones the review confirmed, as a SARIF 2.1.0 file for GitHub code scanning or a CI tool.");
     expect(exportSummary({ ...emptyDraft("all", "json"), evidence: false }, 2, code)).toBe("2 findings in one JSON file, without their evidence.");
     expect(exportSummary(emptyDraft("all", "zip"), 4, code)).toBe("4 findings in a ZIP: a report, one Markdown file for each finding and a manifest with the SHA-256 of every file.");
     expect(exportSummary({ ...emptyDraft("all", "zip"), evidenceFiles: true }, 4, pentest)).toContain("and the requests and responses the runs kept as files");
@@ -183,6 +192,8 @@ describe("what the window says", () => {
     expect(withCode).toContain("Proofs of concept of code scans were written from the source and were not run: the file says so.");
     expect(exportNotices(pentest, emptyDraft("all", "markdown"))).toHaveLength(1);
     expect(exportNotices(code, emptyDraft("all", "csv"))).toHaveLength(1);
+    expect(exportNotices(code, emptyDraft("all", "sarif"))).toContain("Proofs of concept of code scans were written from the source and were not run: the file says so.");
+    expect(exportNotices(pentest, { ...emptyDraft("all", "sarif"), notes: true })).toHaveLength(1);
     expect(exportNotices([], emptyDraft("all", "zip"))).toHaveLength(1);
     expect(exportNotices(pentest, { ...emptyDraft("all", "zip"), notes: true })).toContain("Your notes on the findings will be in the file.");
   });

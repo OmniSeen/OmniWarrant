@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   EXPORT_FORMATS, EXPORT_SCOPES, FORMAT_INFO, MAX_EXPORT_KEYS, chooseFindings, compareForExport, exportFileName, exportRequestSchema, exportSearchText,
-  matchesExportFilter, severityCounts, sortForExport, type ExportFilter, type ExportableFinding,
+  holdsEvidence, holdsNotes, matchesExportFilter, severityCounts, sortForExport, type ExportFilter, type ExportableFinding,
 } from "../../src/shared/findings-export";
+import { SARIF_MEDIA_TYPE } from "../../src/core/sarif";
 import { disclosureStates, triageStatuses } from "../../src/shared/triage";
 import { disclosureOf, isClosed, matchesDisclosure } from "../../web/src/triage-view";
 import { PENTEST_ID, RUN_ID, SCAN_ID, codeFinding, pentestFinding } from "../export-fixture";
@@ -12,12 +13,20 @@ const problem = (value: unknown) => { const result = parse(value); return result
 const key = (id = "f1") => `${SCAN_ID}:${id}`;
 
 describe("what an export request can be", () => {
-  test("the formats and scopes are the four and three the window offers, each with what it holds", () => {
-    expect([...EXPORT_FORMATS]).toEqual(["markdown", "zip", "csv", "json"]);
+  test("the formats and scopes are the five and three the window offers, each with what it holds", () => {
+    expect([...EXPORT_FORMATS]).toEqual(["markdown", "zip", "csv", "json", "sarif"]);
     expect([...EXPORT_SCOPES]).toEqual(["selected", "filtered", "all"]);
     for (const format of EXPORT_FORMATS) expect(FORMAT_INFO[format].detail.length).toBeGreaterThan(10);
     expect(FORMAT_INFO.csv.detail).toContain("No source code, requests or scripts");
     expect(FORMAT_INFO.zip.mime).toBe("application/zip");
+    // The SARIF file is the converter's (src/core/sarif.ts), and says what the converter says it is.
+    expect(FORMAT_INFO.sarif.mime).toBe(`${SARIF_MEDIA_TYPE}; charset=utf-8`);
+    expect(FORMAT_INFO.sarif.detail).toContain("SARIF 2.1.0");
+  });
+
+  test("a CSV and a SARIF file hold no evidence, and a SARIF file holds no notes", () => {
+    expect(EXPORT_FORMATS.filter(format => !holdsEvidence(format))).toEqual(["csv", "sarif"]);
+    expect(EXPORT_FORMATS.filter(format => !holdsNotes(format))).toEqual(["sarif"]);
   });
 
   test("a request that names a format and a scope is valid, and its options start as the safe ones: evidence in, notes out, no evidence files", () => {
@@ -226,6 +235,7 @@ describe("small things an export says", () => {
     expect(exportFileName("markdown", now)).toBe("omniwarrant-findings-20261223-101509.md");
     expect(exportFileName("csv", now)).toBe("omniwarrant-findings-20261223-101509.csv");
     expect(exportFileName("json", now)).toBe("omniwarrant-findings-20261223-101509.json");
+    expect(exportFileName("sarif", now)).toBe("omniwarrant-findings-20261223-101509.sarif");
     for (const format of EXPORT_FORMATS) expect(exportFileName(format, now)).toMatch(/^[a-z0-9.-]+$/);
   });
 });

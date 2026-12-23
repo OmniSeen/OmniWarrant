@@ -6,6 +6,7 @@ import {
 } from "../src/core/findings-export";
 import { MASKING_NOTE, NOT_RUN_NOTE, SUMMARY_NOTE } from "../src/core/findings-report";
 import { readZip } from "../src/core/record-zip";
+import { codeFindingsSarif, pentestFindingsSarif, sarifText } from "../src/core/sarif";
 import type { FindingRecord } from "../src/shared/contracts";
 import type { PentestExchangeDetail } from "../src/shared/exchanges";
 import { MAX_EXPORT_FINDINGS, exportRequestSchema, type ExportRequestInput } from "../src/shared/findings-export";
@@ -264,6 +265,74 @@ describe("the JSON", () => {
     expect(pentest).toMatchObject({ request_evidence: "", response_evidence: "", validator_evidence: "", title: "Any user can read another user's invoices", endpoint: "GET /api/invoices/2", remediation: "Check ownership" });
     expect(pentest.poc).toEqual({ status: "proven" });
     expect(document.options.evidence).toBe(false);
+  });
+});
+
+describe("the SARIF file", () => {
+  test("is SARIF 2.1.0 with the confirmed findings as results, and says how many it left out", async () => {
+    const { source } = sourceOf([secretCode(), codeFinding({ id: "c2", validation: "uncertain", title: "Maybe a flaw" })], [secretPentest()]);
+    const result = await run(source, { format: "sarif", scope: "all" });
+    const log = JSON.parse(text(result.body));
+    expect(result).toMatchObject({ name: `${FOLDER}.sarif`, contentType: "application/sarif+json; charset=utf-8", count: 2 });
+    expect(result.notes).toEqual(["1 finding was left out of the SARIF file because the review did not confirm it."]);
+    expect(log.version).toBe("2.1.0");
+    expect(log.runs.flatMap((run: { results: { message: { text: string } }[] }) => run.results.map(item => item.message.text.split(".")[0]))).toEqual([
+      "Orders are read without checking their owner", "Any user can read another user's invoices",
+    ]);
+    expect(JSON.stringify(log)).not.toContain("Maybe a flaw");
+  });
+
+  test("is the file the command line and the downloads of a scan and a run make for the same findings, to the byte", async () => {
+    const code = [secretCode(), codeFinding({ id: "c2", severity: "low" })], pentest = [secretPentest()];
+    const codeOnly = await run(sourceOf(code, []).source, { format: "sarif", scope: "all" });
+    expect(text(codeOnly.body)).toBe(sarifText(codeFindingsSarif(await sourceOf(code, []).source.codeFindings(), { version: "9.9.9" })));
+    const pentestOnly = await run(sourceOf([], pentest).source, { format: "sarif", scope: "all" });
+    expect(text(pentestOnly.body)).toBe(sarifText(pentestFindingsSarif(pentest, { version: "9.9.9" })));
+    // The same bytes, with a credential in the quoted code: the converter was given the finding as it is, so a result keeps the fingerprint the command line gives it.
+  });
+
+  test("holds no source, no script, no note, no folder of this machine and no credential, whatever the options say", async () => {
+    const { source } = sourceOf([secretCode()], [secretPentest()]);
+    for (const options of [{}, { notes: true }, { evidence: true, notes: true }] as const) {
+      const sarif = text((await run(source, { format: "sarif", scope: "all", ...options })).body);
+      expectNoSecrets(sarif, "the SARIF file");
+      for (const left of ["db.internal", "const link", "curl -s http://localhost:3000/orders/1", "GET /api/invoices/2 HTTP/1.1", "#!/bin/sh", "Ticket SEC-12", "Retest in March", ROOT]) expect(sarif).not.toContain(left);
+    }
+  });
+
+  test("never says that a proof of concept of a code scan was run", async () => {
+    const sarif = text((await run(sourceOf([secretCode()], []).source, { format: "sarif", scope: "all" })).body);
+    expect(sarif).toContain('"executed": false');
+    expect(sarif).not.toContain('"executed": true');
+  });
+
+  test("with findings of a scan and of a pentest holds a run for each, each with a name of its own", async () => {
+    const { source } = sourceOf([codeFinding()], [pentestFinding()]);
+    const log = JSON.parse(text((await run(source, { format: "sarif", scope: "all" })).body));
+    const ids = log.runs.map((entry: { automationDetails?: { id: string } }) => entry.automationDetails?.id);
+    expect(log.runs).toHaveLength(2);
+    expect(ids.every((id: unknown) => typeof id === "string" && id.startsWith("omniwarrant/"))).toBe(true);
+    expect(new Set(ids).size).toBe(2);
+    const single = JSON.parse(text((await run(sourceOf([codeFinding()], []).source, { format: "sarif", scope: "all" })).body));
+    expect(single.runs).toHaveLength(1);
+  });
+
+  test("nothing confirmed is a valid log with one empty run, so that a tool learns the alerts are gone, and the export says why", async () => {
+    const unsure = codeFinding({ validation: "uncertain" });
+    const result = await run(sourceOf([unsure], []).source, { format: "sarif", scope: "all" });
+    const log = JSON.parse(text(result.body));
+    expect(log.runs).toHaveLength(1);
+    expect(log.runs[0].results).toEqual([]);
+    expect(result).toMatchObject({ count: 0, notes: ["1 finding was left out of the SARIF file because the review did not confirm it."] });
+    const none = JSON.parse(text((await run(sourceOf([], []).source, { format: "sarif", scope: "all" })).body));
+    expect(none.runs).toHaveLength(1);
+    expect(none.runs[0].results).toEqual([]);
+  });
+
+  test("is made the same way twice, and is refused when it is larger than the ceiling", async () => {
+    const { source } = sourceOf([secretCode()], [secretPentest()]);
+    expect(text((await run(source, { format: "sarif", scope: "all" })).body)).toBe(text((await run(source, { format: "sarif", scope: "all" })).body));
+    await expect(run(source, { format: "sarif", scope: "all" }, 500)).rejects.toMatchObject({ status: 413 });
   });
 });
 

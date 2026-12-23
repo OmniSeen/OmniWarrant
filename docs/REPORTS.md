@@ -1,6 +1,6 @@
 # Exporting findings and reports
 
-OmniWarrant hands findings on as files: a Markdown report, a ZIP with one file for each finding, a CSV for a spreadsheet and JSON for tools. Every file is made on your machine, from what the dashboard already holds, and your browser saves it. OmniWarrant never uploads one: if you send a file to a client, a ticket tracker or anyone else, you do it.
+OmniWarrant hands findings on as files: a Markdown report, a ZIP with one file for each finding, a CSV for a spreadsheet, JSON for tools and SARIF for code scanning tools. Every file is made on your machine, from what the dashboard already holds, and your browser saves it. OmniWarrant never uploads one: if you send a file to a client, a ticket tracker or anyone else, you do it.
 
 Where to find it:
 
@@ -24,12 +24,15 @@ Candidates the review **rejected** are never in an export unless the list was sh
 | ZIP | The same report, one Markdown file for each finding, and a manifest that lists every file with its SHA-256. |
 | CSV | One row for each finding, under fixed columns, for a spreadsheet or a ticket tracker. It never holds source code, requests, responses or scripts. |
 | JSON | The findings with all their fields, under a short header that says how the file was made. |
+| SARIF | The findings the review confirmed, as SARIF 2.1.0 for GitHub code scanning and CI tools. It is the converter of `docs/EXPORT.md` (`src/core/sarif.ts`), the one `omniwarrant findings --format sarif` and the SARIF downloads of a scan and a run use, so the window and the command line give the same file for the same findings. It holds no source code, request, response, script or note, and one run for each scan or pentest run. |
 
 Three options:
 
-- **Include the evidence** (on by default): the quoted source code, the requests and responses and the scripts. Off, a file is a summary: where each finding is, why it matters, how to fix it and how far it was proven. A CSV has no evidence either way.
+- **Include the evidence** (on by default): the quoted source code, the requests and responses and the scripts. Off, a file is a summary: where each finding is, why it matters, how to fix it and how far it was proven. A CSV and a SARIF file have no evidence either way.
 - **Add the requests and responses the runs kept as files** (ZIP, pentest findings): a pentest run keeps the requests its proof of concept sent and the answers (`src/harnesses/pentest/exchanges.ts`). The ZIP then holds each one as a file, masked once more, with its SHA-256 as it is in the archive and the SHA-256 the run recorded when it stored it. A message that no longer matches what the run recorded is marked `unverified` in the manifest.
-- **Include my notes** (off by default): the notes you wrote on a finding stay in the dashboard unless you ask for them. The status, the reason and the disclosure state are always in.
+- **Include my notes** (off by default): the notes you wrote on a finding stay in the dashboard unless you ask for them. The status, the reason and the disclosure state are always in. A SARIF file never holds a note.
+
+The command line's `omniwarrant findings --format markdown` prints the findings as a task for a coding agent, the text the Copy for Agent button copies (`web/src/agent-markdown.ts`). The Markdown of the Export window is a report for a person: it says who found what, what the review made of it and what was decided, and it is made from the same text for each finding.
 
 ## What each file is
 
@@ -77,7 +80,7 @@ Each has Copy report, Download Markdown, Export (for that scan's or run's findin
 
 Both read what the dashboard already shows, change nothing and send nothing.
 
-- `POST /api/findings/export` takes `{ format, scope, keys?, filter?, within?, evidence?, evidenceFiles?, notes? }` (`src/shared/findings-export.ts::exportRequestSchema`) and answers with the file as a download. Like every change request it needs the dashboard's own header and a JSON body, so another website cannot ask for a file. The headers `X-OmniWarrant-Findings` (how many findings) and `X-OmniWarrant-Export-Notes` (what could not be done) say what the file holds.
+- `POST /api/findings/export` takes `{ format, scope, keys?, filter?, within?, evidence?, evidenceFiles?, notes? }` with the format `markdown`, `zip`, `csv`, `json` or `sarif` (`src/shared/findings-export.ts::exportRequestSchema`) and answers with the file as a download. Like every change request it needs the dashboard's own header and a JSON body, so another website cannot ask for a file. The headers `X-OmniWarrant-Findings` (how many findings) and `X-OmniWarrant-Export-Notes` (what could not be done) say what the file holds.
 - `GET /api/scans/<scan id>/report` is the scan's report as Markdown.
 
 The routes are `src/server/exports.ts`; the file is made by `src/core/findings-export.ts` and written by `src/core/findings-report.ts`; the window is `web/src/components/ExportDialog.tsx` and the tabs are `web/src/components/ReportView.tsx`. The archive is written by `src/core/record-zip.ts`, the same writer as the report bundle of a run. The tests are `tests/findings-export.test.ts`, `tests/findings-report.test.ts`, `tests/findings-export-server.test.ts`, `tests/csv.test.ts` and `tests/web/export-view.test.ts`.

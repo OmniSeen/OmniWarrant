@@ -106,7 +106,7 @@ export function ExportDialog({
               Add the requests and responses the runs kept as files, each with its SHA-256 (pentests, in a ZIP)
             </label>
             <label className="checkbox-label">
-              <Checkbox checked={options.notes.on} disabled={busy} aria-label="Include my notes" onCheckedChange={value => change({ notes: value })} />
+              <Checkbox checked={options.notes.on} disabled={busy || options.notes.disabled} aria-label="Include my notes" onCheckedChange={value => change({ notes: value })} />
               Include my notes on the findings
             </label>
           </div>

@@ -1,5 +1,5 @@
 import {
-  EXPORT_FORMATS, FORMAT_INFO, MAX_EXPORT_KEYS, chooseFindings, isPentestRecord,
+  EXPORT_FORMATS, FORMAT_INFO, MAX_EXPORT_KEYS, chooseFindings, holdsEvidence, holdsNotes, isPentestRecord,
   type ExportFilter, type ExportFormat, type ExportRequestInput, type ExportScope, type ExportWithin, type ExportableFinding,
 } from "../../src/shared/findings-export";
 import { severityLevels } from "../../src/shared/severity";
@@ -85,15 +85,18 @@ export function scopeOptions(counts: ExportCounts, labels: { filtered?: string; 
 
 export const formatOptions = (): { value: ExportFormat; label: string }[] => EXPORT_FORMATS.map(value => ({ value, label: FORMAT_INFO[value].label }));
 
-/** A CSV holds no evidence whatever is asked, and evidence files are a ZIP's with the evidence on: the options say so instead of being left on and ignored. */
-export interface OptionState { evidence: { on: boolean; disabled: boolean }; evidenceFiles: { on: boolean; disabled: boolean }; notes: { on: boolean } }
+/**
+ * A CSV and a SARIF file hold no evidence whatever is asked, a SARIF file holds no notes, and evidence files are a ZIP's with the evidence on:
+ * the options say so instead of being left on and ignored.
+ */
+export interface OptionState { evidence: { on: boolean; disabled: boolean }; evidenceFiles: { on: boolean; disabled: boolean }; notes: { on: boolean; disabled: boolean } }
 export function optionState(draft: ExportDraft, chosen: readonly ExportableFinding[]): OptionState {
-  const csv = draft.format === "csv";
+  const evidence = holdsEvidence(draft.format), notes = holdsNotes(draft.format);
   const filesPossible = draft.format === "zip" && draft.evidence && chosen.some(isPentestRecord);
   return {
-    evidence: { on: !csv && draft.evidence, disabled: csv },
+    evidence: { on: evidence && draft.evidence, disabled: !evidence },
     evidenceFiles: { on: filesPossible && draft.evidenceFiles, disabled: !filesPossible },
-    notes: { on: draft.notes },
+    notes: { on: notes && draft.notes, disabled: !notes },
   };
 }
 
@@ -116,7 +119,7 @@ export function exportRequest(draft: ExportDraft, context: { selected: readonly 
     ...(draft.scope === "selected" ? { keys: [...context.selected] } : {}),
     ...(draft.scope === "filtered" ? { filter: context.filter } : {}),
     ...(draft.scope !== "selected" && context.within ? { within: context.within } : {}),
-    evidence: draft.format === "csv" ? true : options.evidence.on,
+    evidence: holdsEvidence(draft.format) ? options.evidence.on : true,
     evidenceFiles: options.evidenceFiles.on,
     notes: options.notes.on,
   };
@@ -129,6 +132,7 @@ export function exportSummary(draft: ExportDraft, count: number, chosen: readonl
   switch (draft.format) {
     case "markdown": return `${what} in one Markdown report${options.evidence.on ? "" : ", as a summary"}.`;
     case "csv": return `${what}, one row each, in a CSV file for a spreadsheet.`;
+    case "sarif": return `${what}, the ones the review confirmed, as a SARIF 2.1.0 file for GitHub code scanning or a CI tool.`;
     case "json": return `${what} in one JSON file${options.evidence.on ? "" : ", without their evidence"}.`;
     case "zip": return `${what} in a ZIP: a report, one Markdown file for each finding and a manifest with the SHA-256 of every file${options.evidenceFiles.on ? ", and the requests and responses the runs kept as files" : ""}.`;
   }
@@ -139,7 +143,7 @@ export function exportNotices(chosen: readonly ExportableFinding[], draft: Expor
   return [
     "Credentials OmniWarrant recognises by their shape are replaced with [redacted]. It cannot recognise every secret: read the file, the quoted source code especially, before you hand it on.",
     ...(chosen.some(finding => !isPentestRecord(finding)) && draft.format !== "csv" ? ["Proofs of concept of code scans were written from the source and were not run: the file says so."] : []),
-    ...(draft.notes ? ["Your notes on the findings will be in the file."] : []),
+    ...(optionState(draft, chosen).notes.on ? ["Your notes on the findings will be in the file."] : []),
   ];
 }
 

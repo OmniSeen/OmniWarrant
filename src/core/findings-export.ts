@@ -13,6 +13,7 @@ import {
   type EvidenceEntry, type ReportContext,
 } from "./findings-report";
 import { writeZip } from "./record-zip";
+import { SARIF_VERSION, codeFindingsSarif, isConfirmed, pentestFindingsSarif, sarifText, type SarifLog } from "./sarif";
 
 /*
  * Making the file an export asks for: the Markdown report, the ZIP, the CSV or the JSON.
@@ -327,6 +328,30 @@ async function buildZip(source: ExportSource, findings: readonly ExportableFindi
   return { name, contentType: FORMAT_INFO.zip.mime, body, count: findings.length, notes: gathered.notes };
 }
 
+/* ── SARIF ── */
+
+/**
+ * The SARIF log of the findings: P2's converter (src/core/sarif.ts), the one `omniwarrant findings --format sarif` and the dashboard's SARIF
+ * downloads use, so that the two cannot disagree about what a result is. A scan's findings and a pentest's make runs of their own; with more
+ * than one run, each is named, or a reader that takes runs of one tool for one cannot tell them apart. Only the findings the review confirmed
+ * are results, and the file never holds source code, a request, a script or a note.
+ */
+function buildSarif(findings: readonly ExportableFinding[], context: ExportContext, name: string): ExportResult {
+  const code = findings.filter((finding): finding is FindingRecord => !isPentestRecord(finding)), pentest = findings.filter(isPentestRecord);
+  const options = { version: context.version };
+  const runs = [...(code.length || !pentest.length ? codeFindingsSarif(code, options).runs : []), ...(pentest.length ? pentestFindingsSarif(pentest, options).runs : [])];
+  if (runs.length > 1) runs.forEach((run, index) => { run.automationDetails ??= { id: `omniwarrant/${String(run.properties.kind ?? "run")}-${index + 1}/` }; });
+  const log: SarifLog = { version: SARIF_VERSION, runs };
+  const body = Buffer.from(sarifText(log), "utf8");
+  if (body.length > (context.maxBytes ?? MAX_EXPORT_BYTES)) throw tooLarge(context.maxBytes ?? MAX_EXPORT_BYTES);
+  const results = runs.reduce((total, run) => total + run.results.length, 0);
+  const left = findings.filter(finding => !isConfirmed(finding)).length;
+  return {
+    name, contentType: FORMAT_INFO.sarif.mime, body, count: results,
+    notes: left ? [`${left} finding${left === 1 ? " was" : "s were"} left out of the SARIF file because the review did not confirm ${left === 1 ? "it" : "them"}.`] : [],
+  };
+}
+
 /* ── The export ── */
 
 /**
@@ -335,12 +360,15 @@ async function buildZip(source: ExportSource, findings: readonly ExportableFindi
  */
 export async function buildExport(source: ExportSource, request: ExportRequest, context: ExportContext): Promise<ExportResult> {
   const chosen = await resolveFindings(source, request);
-  const findings = chosen.map(finding => prepareFinding(finding, request));
   const name = exportFileName(request.format, context.now);
+  const findings = chosen.map(finding => prepareFinding(finding, request));
   const base: ReportContext = { generatedAt: context.now, version: context.version, notes: request.notes, evidence: request.evidence };
   let text: string;
   switch (request.format) {
     case "zip": return buildZip(source, findings, request, context, name);
+    // The converter takes the findings as the dashboard lists them: it masks its own log, and a result's fingerprint is made from the finding as it
+    // is, so that the file is the one the command line and the downloads of a scan and a run make for the same findings.
+    case "sarif": return buildSarif(chosen, context, name);
     case "markdown": text = redactPatterns(combinedReport(findings, base)); break;
     case "csv": text = findingsCsv(findings, request); break;
     case "json": {

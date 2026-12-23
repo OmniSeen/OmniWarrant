@@ -219,6 +219,21 @@ describe("what comes back", () => {
     expect((await exportOf({ format: "csv", scope: "all", within: { pentestId, runId: "00000000-0000-4000-8000-000000000000" } })).status).toBe(404);
   });
 
+  test("the SARIF file is the converter's, as a download, for the confirmed findings the page lists", async () => {
+    const { exportOf } = app;
+    const response = await exportOf({ format: "sarif", scope: "all" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/sarif+json; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="omniwarrant-findings-\d{8}-\d{6}\.sarif"$/);
+    expect(response.headers.get("x-omniwarrant-findings")).toBe("4");
+    const text = await response.text();
+    const log = JSON.parse(text) as { version: string; runs: { results: unknown[] }[] };
+    expect(log.version).toBe("2.1.0");
+    expect(log.runs.reduce((total, run) => total + run.results.length, 0)).toBe(4);
+    expectNoSecrets(text, "the SARIF file");
+    expect(text).not.toContain("db.internal");
+  });
+
   test("the CSV is a spreadsheet's file: the byte order mark, the columns, one row for each finding", async () => {
     const { exportOf } = app;
     const response = await exportOf({ format: "csv", scope: "all" });

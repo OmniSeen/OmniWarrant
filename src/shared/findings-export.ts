@@ -18,7 +18,7 @@ export const isPentestRecord = (finding: ExportableFinding): finding is PentestF
 
 /* ── What can be asked for ── */
 
-export const EXPORT_FORMATS = ["markdown", "zip", "csv", "json"] as const;
+export const EXPORT_FORMATS = ["markdown", "zip", "csv", "json", "sarif"] as const;
 export type ExportFormat = typeof EXPORT_FORMATS[number];
 
 export interface FormatInfo {
@@ -34,7 +34,13 @@ export const FORMAT_INFO: Record<ExportFormat, FormatInfo> = {
   zip: { label: "ZIP", extension: "zip", mime: "application/zip", detail: "The report, one Markdown file for each finding and a manifest with the SHA-256 of every file." },
   csv: { label: "CSV", extension: "csv", mime: "text/csv; charset=utf-8", detail: "One row for each finding, for a spreadsheet or a ticket tracker. No source code, requests or scripts." },
   json: { label: "JSON", extension: "json", mime: "application/json; charset=utf-8", detail: "The findings with all their fields, for tools." },
+  sarif: { label: "SARIF", extension: "sarif", mime: "application/sarif+json; charset=utf-8", detail: "The confirmed findings as SARIF 2.1.0, for GitHub code scanning and CI tools. No source code, requests, responses or scripts." },
 };
+
+/** A CSV and a SARIF file hold no evidence whatever is asked: the quoted code, the requests and the scripts are where secrets are. */
+export const holdsEvidence = (format: ExportFormat): boolean => format !== "csv" && format !== "sarif";
+/** A SARIF file holds none of the owner's notes either; a CSV has a column for them. */
+export const holdsNotes = (format: ExportFormat): boolean => format !== "sarif";
 
 /** Which findings: the ones ticked in the list, the ones the list shows with its filters, or every finding. */
 export const EXPORT_SCOPES = ["selected", "filtered", "all"] as const;
