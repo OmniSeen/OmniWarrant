@@ -40,7 +40,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -351,13 +351,22 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
-          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage)$/);
+          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             if (what === "activity") return json({ activity: await pentests.runActivity(id, runId) });
             if (what === "usage") return json({ usage: await pentests.runUsage(id, runId) });
             if (what === "findings") return json({ findings: await pentests.runFindings(id, runId) });
+            // The authorization record, checked now: Verified, Altered, or why it could not be checked (src/core/authorization-record.ts).
+            if (what === "record") return json({ record: await pentests.runRecord(id, runId) });
+            // The report bundle: the masked report with the record, to be checked offline with `omniwarrant verify`.
+            if (what === "bundle") {
+              const bundle = await pentests.reportBundle(id, runId);
+              return new Response(Bun.file(bundle.path), {
+                headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${bundle.name}"`, "Cache-Control": "no-store" },
+              });
+            }
             return new Response(await pentests.reportMarkdown(id, runId), {
               headers: {
                 "Content-Type": "text/markdown; charset=utf-8",
