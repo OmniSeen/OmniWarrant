@@ -91,6 +91,11 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   if (finding.request_evidence) md += `\n### Request\n\n${fenced(finding.request_evidence, "http")}`;
   if (finding.response_evidence) md += `\n### Response\n\n${fenced(finding.response_evidence, "http")}`;
   if (finding.poc?.script) md += `\n### Proof of Concept\n\n${fenced(finding.poc.script)}`;
+  // The requests the proof of concept really sent, as the run kept them (the files hold the messages; this names them and their hashes).
+  if (finding.linked_traffic?.length) {
+    md += `\n### Linked Traffic\n\nCaptured by the egress proxy while the proof of concept ran; the run's evidence folder holds each request and response, with the SHA-256 given here.\n\n`;
+    md += finding.linked_traffic.map(link => `- ${link.role} (${link.run || "run unknown"}): \`${link.method} ${link.url}\` -> HTTP ${link.status}, exchange \`${link.exchange}\`, response SHA-256 \`${link.response_sha256}\``).join("\n") + "\n";
+  }
   if (finding.remediation) md += `\n### Recommended Fix\n\n${finding.remediation}\n`;
   return md.trim();
 }

@@ -37,7 +37,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" |
+  "runTraffic" | "runExchange"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -345,6 +346,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
                 "Cache-Control": "no-store",
               },
             });
+          }
+          // The requests and responses a run kept as evidence of its findings: the list, and one exchange with its two messages.
+          const trafficMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic(?:\/(x-[0-9a-f]{10}))?$/);
+          if (trafficMatch) {
+            const [, id = "", runId = "", exchangeId] = trafficMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return exchangeId ? json({ exchange: await pentests.runExchange(id, runId, exchangeId) }) : json({ traffic: await pentests.runTraffic(id, runId) });
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
