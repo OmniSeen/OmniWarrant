@@ -751,3 +751,68 @@
 .composer-configure > svg {
   opacity: 0.8;
 }
+
+/* Where the Assistant stops reading the older messages word for word, and what the conversation has used. */
+.chat-divider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-divider-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+.chat-divider-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.chat-divider-chevron {
+  opacity: 0.6;
+  transition: transform 150ms ease;
+}
+.chat-divider-toggle[aria-expanded="true"] .chat-divider-chevron {
+  transform: rotate(90deg);
+}
+.chat-divider-label {
+  font-weight: 500;
+}
+.chat-divider-body {
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-3);
+}
+.chat-divider-body p {
+  margin: 0 0 6px;
+}
+.chat-divider-body ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.chat-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-4);
+}
+.chat-cost a {
+  color: var(--fg-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
