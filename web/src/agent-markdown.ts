@@ -7,6 +7,7 @@ import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/
 import { DISPOSITION_LABELS, occurrenceLocation } from "../../src/shared/sweep";
 import { severityTrailText } from "../../src/shared/severity";
 import { proofChangeText, proofLevelLabel, proofLevelOf } from "../../src/shared/proof-level";
+import { assessEvidence, evidenceLevelLine, needsLine, verificationLabel } from "../../src/shared/verification";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
 export function fenced(text: string, language = ""): string {
@@ -97,6 +98,11 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   md += `**Target:** ${finding.targetUrl}\n`;
   md += `**Proof basis:** ${proofBasisLabel(pentestProofBasis(finding))}\n`;
   md += `**Proof level:** ${proofLevelLabel(proofLevelOf(finding))}\n`;
+  // The same on the program's own scale of 0 to 4, so a copied finding is not taken for a better proven one than it is.
+  const scale = assessEvidence(finding);
+  md += `**Evidence level:** ${evidenceLevelLine(scale?.level)}\n`;
+  md += `**Verification:** ${verificationLabel(scale?.verification)}\n`;
+  if (needsLine(scale)) md += `**Next level:** ${needsLine(scale)}\n`;
   // Whether the lines quoted below were found in what the run's commands sent and printed; nothing for a run that did not check.
   const quotes = citationSummary(finding);
   if (quotes) md += `**Quotes checked:** ${quotes}\n`;

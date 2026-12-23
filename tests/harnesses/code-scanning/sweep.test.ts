@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { MAX_SWEEP_NEW, MAX_SWEEP_OCCURRENCES, MAX_SWEEP_QUERIES, sweepSchema, type Candidate, type Finding, type SweepOccurrence } from "../../../src/harnesses/code-scanning/types";
 import { applyGroups } from "../../../src/harnesses/code-scanning/consolidate";
 import {
-  cleanQueries, existingDisposition, findSites, planSites, reconcileSweeps, settleSweep, sweepFinding, sweepReviewPrompt, sweepReviewSchema, sweepSearchPrompt, sweepSearchSchema,
+  causeLookup, causeOf, cleanQueries, existingDisposition, findSites, planSites, reconcileSweeps, sameCause, settledElsewhere, settleSweep, sweepFinding, sweepReviewPrompt, sweepReviewSchema, sweepSearchPrompt, sweepSearchSchema,
   type PlannedSite, type Site, type SweepReview,
 } from "../../../src/harnesses/code-scanning/sweep";
 
@@ -93,19 +93,22 @@ describe("finding the places", () => {
   });
 });
 
+/** What the sweep of `parent` looks for, as the sweep itself works it out. */
+const cause = causeOf(parent, "A lookup by id without the owner");
+
 describe("the order the places are settled in", () => {
   const place = (file: string, line: number): Site => ({ file, line, endLine: line });
 
   test("a place that a candidate already holds comes last, so the limit keeps the ones that still need a judgment", () => {
     const covered = known({ id: "covered00001", file: "a.ts", line: 5, endLine: 5 });
-    const { places } = planSites([place("a.ts", 5), place("b.ts", 7), place("c.ts", 9)], [covered]);
+    const { places } = planSites([place("a.ts", 5), place("b.ts", 7), place("c.ts", 9)], cause, [covered]);
     expect(places.map(entry => entry.site.file)).toEqual(["b.ts", "c.ts", "a.ts"]);
     expect(places[2]!.existing?.id).toBe("covered00001");
   });
 
   test("keeps at most twelve and counts the rest as not reviewed", () => {
     const many = Array.from({ length: 20 }, (_, index) => place(`f${String(index).padStart(2, "0")}.ts`, 3));
-    const { places, unreviewed } = planSites(many, []);
+    const { places, unreviewed } = planSites(many, cause, []);
     expect(places).toHaveLength(MAX_SWEEP_OCCURRENCES);
     expect(unreviewed).toBe(8);
     expect(places.map(entry => entry.site.file)).toEqual(many.slice(0, MAX_SWEEP_OCCURRENCES).map(site => site.file));
@@ -114,13 +117,116 @@ describe("the order the places are settled in", () => {
   test("when several candidates hold one place, the best-standing one is the one it is linked to", () => {
     const rejected = known({ id: "rejected0001", file: "a.ts", line: 5, endLine: 5, validation: "rejected" });
     const confirmed = known({ id: "confirmed001", file: "a.ts", line: 4, endLine: 6, validation: "validated" });
-    expect(planSites([place("a.ts", 5)], [rejected, confirmed]).places[0]!.existing?.id).toBe("confirmed001");
+    expect(planSites([place("a.ts", 5)], cause, [rejected, confirmed]).places[0]!.existing?.id).toBe("confirmed001");
   });
 
   test("a place that another sweep settled is reused, in the order after the ones that need a judgment", () => {
     const earlier: SweepOccurrence = { file: "b.ts", line: 6, endLine: 8, disposition: "downgraded", reason: "Hardening only." };
-    const { places } = planSites([place("b.ts", 7), place("a.ts", 1)], [], [earlier]);
+    const { places } = planSites([place("b.ts", 7), place("a.ts", 1)], cause, [], [{ occurrence: earlier, cause: causeOf({ ...parent, id: "other0000001" }, "A lookup by id without the owner") }]);
     expect(places.map(entry => [entry.site.file, !!entry.settled])).toEqual([["a.ts", false], ["b.ts", true]]);
+  });
+});
+
+describe("a place is judged for the defect that is swept", () => {
+  const place = (file: string, line: number, endLine = line): Site => ({ file, line, endLine });
+  const parameterized = { gate: "controlled", file: "a.ts", line: 9, endLine: 9, code: 'const sql = "select name from users where id = ?";' } as const;
+  /** A SQL injection that its review rejected, citing the parameterized query, on the lines where an XSS is looked for. */
+  const sqli = known({ id: "sqli00000001", title: "SQL injection", cwe: "CWE-89", file: "a.ts", line: 10, endLine: 12, validation: "rejected", verdicts: { judge: { verdict: "rejected", citations: [parameterized] } } });
+  const xss = causeOf({ ...parent, id: "xss000000001", cwe: "CWE-79" }, "Untrusted text is written into the page without encoding");
+  const sqlSweep = causeOf({ ...parent, id: "sqlswept0001", cwe: "CWE-89" }, "A query is built from request input");
+  const earlier: SweepOccurrence = { file: "a.ts", line: 10, endLine: 12, disposition: "eliminated", reason: "The query is parameterized.", defense: parameterized };
+
+  test("a candidate of another CWE on the same lines does not answer for it: the place goes to the model like a new one", () => {
+    const { places } = planSites([place("a.ts", 11), place("b.ts", 7)], xss, [sqli]);
+    expect(places.map(entry => [entry.site.file, entry.existing?.id])).toEqual([["a.ts", undefined], ["b.ts", undefined]]);
+    // The same candidate still answers for a sweep of its own CWE.
+    expect(planSites([place("a.ts", 11), place("b.ts", 7)], sqlSweep, [sqli]).places.map(entry => [entry.site.file, entry.existing?.id])).toEqual([["b.ts", undefined], ["a.ts", "sqli00000001"]]);
+  });
+
+  test("a place that the sweep of another defect settled is not reused for this one, and is for a sweep of the same defect", () => {
+    const settled = [{ occurrence: earlier, cause: sqlSweep }];
+    expect(planSites([place("a.ts", 11)], xss, [], settled).places[0]!.settled).toBeUndefined();
+    expect(planSites([place("a.ts", 11)], causeOf({ ...parent, id: "sqlswept0002", cwe: "CWE-89" }, "Another sentence for the same CWE"), [], settled).places[0]!.settled).toBe(earlier);
+  });
+
+  test("when sweeps of two defects settled the same lines, the one for this defect is the one reused", () => {
+    const forXss: SweepOccurrence = { file: "a.ts", line: 11, endLine: 11, disposition: "downgraded", reason: "Output is encoded by the framework, as far as the code read shows." };
+    const settled = [{ occurrence: earlier, cause: sqlSweep }, { occurrence: forXss, cause: xss }];
+    expect(planSites([place("a.ts", 11)], xss, [], settled).places[0]!.settled).toBe(forXss);
+    expect(planSites([place("a.ts", 11)], sqlSweep, [], settled).places[0]!.settled).toBe(earlier);
+  });
+
+  test("a place that is only held for another defect still costs a judgment, so it counts toward the twelve", () => {
+    const many = Array.from({ length: 13 }, (_, index) => place(`f${String(index).padStart(2, "0")}.ts`, 3));
+    const held = known({ id: "sqli00000002", cwe: "CWE-89", file: "f00.ts", line: 3, endLine: 3, validation: "validated" });
+    const { places, unreviewed } = planSites(many, xss, [held]);
+    expect(places.map(entry => entry.site.file)).toEqual(many.slice(0, MAX_SWEEP_OCCURRENCES).map(site => site.file));
+    expect(places.every(entry => !entry.existing)).toBe(true);
+    expect(unreviewed).toBe(1);
+  });
+
+  test("tells causes apart by CWE when both have one, whatever the sentences say, and by the sentence only when a CWE is missing", () => {
+    const sentence = "A query is built from request input";
+    expect(sameCause(causeOf({ id: "a", cwe: "CWE-89" }, sentence), causeOf({ id: "b", cwe: "CWE-79" }, sentence))).toBe(false);
+    expect(sameCause(causeOf({ id: "a", cwe: "CWE-89" }, "One sentence"), causeOf({ id: "b", cwe: "CWE-89" }, "Another"))).toBe(true);
+    // The same number written another way is the same CWE.
+    expect(sameCause(causeOf({ id: "a", cwe: "CWE-89" }), causeOf({ id: "b", cwe: "cwe-089" }))).toBe(true);
+    // No CWE (CWE-0): nothing to compare unless both say the same thing about the root cause, however it is spaced or cased.
+    const none = (id: string, text?: string) => causeOf({ id, cwe: "CWE-0" }, text);
+    expect(sameCause(none("a"), none("b"))).toBe(false);
+    expect(sameCause(none("a", "Query  built from INPUT"), none("b", "query built from input"))).toBe(true);
+    expect(sameCause(none("a", "Query built from input"), none("b", "Output written to the page"))).toBe(false);
+    expect(sameCause(none("a", sentence), causeOf({ id: "b", cwe: "CWE-89" }, sentence))).toBe(true);
+    // A number the catalogue did not know is the one the model claimed, and counts as that.
+    const claimed = (id: string, cweClaimed: string) => causeOf({ id, cwe: "CWE-0", cweClaimed });
+    expect(sameCause(claimed("a", "CWE-99999"), claimed("b", "CWE-99999"))).toBe(true);
+    expect(sameCause(claimed("a", "CWE-99999"), claimed("b", "CWE-88888"))).toBe(false);
+  });
+
+  test("a finding is the same cause as what its own sweep filed, and a filed candidate takes the cause of the finding it came from", () => {
+    const origin = known({ id: "origin000001", cwe: "CWE-0" });
+    const filed = known({ id: "filed0000001", cwe: "CWE-0", sweepOf: "origin000001" });
+    const lookup = causeLookup([origin, filed]);
+    expect(lookup(filed).origin).toBe("origin000001");
+    expect(sameCause(lookup(filed), causeOf(origin, "Whatever the sweep wrote"))).toBe(true);
+    // A candidate that no sweep filed is its own.
+    expect(lookup(origin).origin).toBe("origin000001");
+    expect(sameCause(lookup(known({ id: "hunter000001", cwe: "CWE-0" })), causeOf(origin, "Whatever the sweep wrote"))).toBe(false);
+    // One whose finding is not in the list falls back to what it says itself.
+    expect(causeLookup([filed])(filed)).toMatchObject({ origin: "filed0000001" });
+  });
+
+  test("the places other sweeps settled come with the cause each one looked for, and leave out the finding being swept and the sweeps that did not run", () => {
+    const swept = (id: string, cwe: string, pattern: string, occurrences: SweepOccurrence[]) => known({ id, cwe, sweep: { status: "swept", pattern, queries: ["q"], occurrences, unreviewed: 0, outOfScope: 0 } });
+    const unavailable = known({ id: "unavailable01", sweep: { status: "unavailable", pattern: "", queries: [], occurrences: [earlier], unreviewed: 0, outOfScope: 0, reason: "No sweep." } });
+    const own = swept("own000000001", "CWE-79", "Own", [earlier]), other = swept("sqlswept0001", "CWE-89", "A  query is built from request input", [earlier]);
+    const list = settledElsewhere([own, other, unavailable], "own000000001");
+    expect(list).toHaveLength(1);
+    expect(list[0]!.occurrence).toBe(earlier);
+    expect(list[0]!.cause).toEqual({ origin: "sqlswept0001", cwe: "CWE-89", pattern: "a query is built from request input" });
+  });
+
+  test("the sweep sends such a place to the model, and keeps what the model said about it, not what became of the other defect", async () => {
+    const source = Array.from({ length: 20 }, (_, index) => index === 10 ? "render(userInput);" : `line ${index + 1};`).join("\n");
+    const files = new Map([["x.ts", source], ["a.ts", source]]);
+    const swept = known({ id: "xssswept0001", title: "Stored XSS", cwe: "CWE-79", file: "x.ts", line: 11, endLine: 11 });
+    const asked: string[] = [], offered: Candidate[] = [];
+    const { sweep } = await sweepFinding({
+      finding: swept, files, known: [sqli], defenses: undefined, file: candidate => { offered.push(candidate); return { id: "new000000001" }; },
+      ask: async <T,>(name: string, prompt: string, schema: z.ZodType<T>) => {
+        asked.push(name);
+        if (name === "Sweep search") return schema.parse({ pattern: "Untrusted text is written into the page", queries: ["render("] });
+        expect(prompt).toContain("PLACE 1 · a.ts · lines 11-11");
+        return schema.parse({ places: [{ place: 1, disposition: "finding", reason: "The text reaches the page unencoded.", dataFlow: "userInput comes from the request body.", citations: [] }] });
+      },
+    });
+    expect(asked).toEqual(["Sweep search", "Sweep review"]);
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toMatchObject({ file: "a.ts", line: 11, cwe: "CWE-79", summary: "The text reaches the page unencoded." });
+    expect(sweep.occurrences).toHaveLength(1);
+    expect(sweep.occurrences[0]).toMatchObject({ file: "a.ts", disposition: "finding", findingId: "new000000001" });
+    expect(sweep.occurrences[0]!.reason).not.toContain("SQL injection");
+    expect(sweep.occurrences[0]!.defense).toBeUndefined();
   });
 });
 

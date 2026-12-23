@@ -259,7 +259,8 @@
 .provider-row[data-ready="false"] .provider-name {
   color: var(--fg-2);
 }
-.provider-default {
+.provider-default,
+.provider-badge {
   display: inline-flex;
   align-items: center;
   height: 20px;
