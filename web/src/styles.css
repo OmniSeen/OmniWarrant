@@ -1828,6 +1828,23 @@ button.sidebar-link {
 .task-row + .task-row {
   border-top: 1px solid var(--line);
 }
+.task-time {
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.task-risk {
+  width: 190px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-row-head {
+  min-height: 26px;
+  font-size: 11px;
+  color: var(--fg-4);
+}
 .text-button {
   border: 0;
   background: none;
