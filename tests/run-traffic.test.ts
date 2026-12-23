@@ -9,11 +9,11 @@ import { PENTEST_TABS, RUN_TABS } from "../web/src/pages/pentests/routes";
 const HASH = "0123456789abcdef".repeat(4);
 const link = (exchange: string, role: string, status = 200) => ({ exchange, role, run: "attack", method: "GET", url: "http://shop.test/api/orders/1", status, request_sha256: HASH, response_sha256: HASH });
 
-test("the run has a Traffic tab, after the trace, and the pentest's own tabs are as they were", () => {
+test("the run has a Traffic tab, with the run's other records of what it did, and the pentest's own tabs are as they were", () => {
   const keys = RUN_TABS.map(([key]) => key);
   expect(keys).toContain("traffic");
-  expect(keys.indexOf("traffic")).toBeGreaterThan(keys.indexOf("trace"));
-  expect(keys.slice(0, 6)).toEqual(["overview", "findings", "assignments", "assets", "graph", "trace"]);
+  expect(keys.indexOf("traffic")).toBe(keys.indexOf("assets") + 1);
+  expect(keys.slice(0, 4)).toEqual(["overview", "findings", "assignments", "assets"]);
   expect(keys.at(-1)).toBe("safeguards");
   expect(new Set(keys).size).toBe(keys.length);
   expect(RUN_TABS.find(([key]) => key === "traffic")![1]).toBe("Traffic");
