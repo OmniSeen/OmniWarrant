@@ -10,6 +10,7 @@ import { planSource, segmentPrompt, orderedPaths, coverageSummary, segmentKey, s
 import { buildSourceGraph } from "./source-graph";
 import { Store } from "./store";
 import type { AgentClient, ReasoningEffort } from "./openai";
+import { vetCwe } from "../../core/knowledge";
 
 export const fingerprint = (f: Candidate) => createHash("sha256").update(`${f.file}\0${f.cwe}\0${f.evidence.replace(/\s+/g, " ").trim()}`).digest("hex").slice(0, 12);
 /** Nested excerpts of the same weakness/location are one candidate, not one per hunter. */
@@ -378,7 +379,9 @@ export async function scan(options: { report: Report; store: Store; client: Agen
           const keys = new Set((task.segments ?? []).map(segmentKey));
           task.reviews = result.reviews.filter(review => keys.has(review.key));
           for (const submitted of result.findings) {
-            const f = canonicalizeEvidence(submitted, project!);
+            // A CWE the catalogue does not know is not kept: it becomes CWE-0, and the number the model gave stays beside it.
+            const vetting = vetCwe(submitted.cwe);
+            const f = canonicalizeEvidence({ ...submitted, cwe: vetting.cwe }, project!);
             const reason = checkEvidence(f, project!);
             const duplicate = report.findings.find(existing => fingerprint(f) === existing.id || (!reason && !checkEvidence(existing, project!) && sameEvidence(existing, f)));
             if (duplicate) {
@@ -388,7 +391,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             }
             const id = fingerprint(f);
             task.findingIds!.push(id);
-            report.findings.push({ ...f, id, validation: reason ? "uncertain" : "pending", validationReason: reason ?? "Queued for independent validation and judging." });
+            report.findings.push({ ...f, id, ...(vetting.claimed ? { cweClaimed: vetting.claimed } : {}), validation: reason ? "uncertain" : "pending", validationReason: reason ?? "Queued for independent validation and judging." });
             event(task.id, `Candidate ${id} · ${f.title}`);
             if (!reason) {
               addTask(`advocate-${id}`, "advocate", `Advocate ${id}`, "", [f.file], id);

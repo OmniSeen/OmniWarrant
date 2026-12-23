@@ -9,7 +9,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "model-lists" | "updates" | "sandbox" | "targets" | "account";
+  id: "model" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -47,9 +47,10 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
   return [
     { id: "model", title: "AI model provider", line: `Source excerpts for scans, and target data for pentests, go to ${where}.`, note: "Nowhere else, and your API key goes only to the provider it belongs to.", state: "used", stateLabel: "When you scan or pentest", reasons: ["model", "pentest-model"] },
     { id: "model-lists", title: "Model lists and key checks", line: "Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list.", note: "No source code, finding or target data is sent.", state: "used", stateLabel: "When you open Settings or save a key", reasons: ["model-list", "key-check"] },
+    { id: "connection-test", title: "Provider connection test", line: "Sends the provider you press Test connection on a few short made-up requests, with your key: a stand-in bash tool, a small JSON schema and, except for OpenAI, a look at the model list for its context window.", note: "No source code, finding or target data is sent, and nothing the provider answers is kept. It usually costs a few hundred to a few thousand tokens. Strict offline mode allows it for the chosen provider only.", state: "used", stateLabel: "Only when you press Test connection", reasons: ["connection-test"] },
     updates,
     { id: "sandbox", title: "Pentest sandbox images", line: "Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line.", note: "Nothing of yours is sent.", state: "used", stateLabel: "Once, before your first pentest", reasons: ["image-pull", "image-build"] },
-    { id: "targets", title: "Pentest traffic", line: "The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log.", note: "Strict offline mode does not block them: they are the test itself.", state: "used", stateLabel: "When you run a pentest", reasons: [] },
+    { id: "targets", title: "Pentest traffic", line: "The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log. The consent dialog asks this computer's DNS resolver for the addresses of the hosts it lists only when you press Look up addresses, and each ask is recorded.", note: "Strict offline mode does not block them: they are the test itself. It does refuse the address lookups.", state: "used", stateLabel: "When you run a pentest", reasons: ["target-lookup"] },
     { id: "account", title: "Account and telemetry", line: "OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it.", note: "There is nothing to turn off.", state: "never", stateLabel: "Never", reasons: [] },
   ];
 }

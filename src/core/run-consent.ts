@@ -1,4 +1,5 @@
 import { consentTargets, sameTargets, type DashboardRunApproval, type RunConsent } from "../shared/pentest-consent";
+import { checkedTable } from "../shared/pentest-addresses";
 import type { PentestEngagement } from "../shared/pentest";
 
 /**
@@ -21,7 +22,8 @@ export type RunConsentCheck = { ok: true; approval: DashboardRunApproval } | { o
  * The record of one consent given in the dashboard: when the server read it, who the person named, the
  * pentest's reference, and the hosts the dialog listed. Refused when those hosts are not the ones the pentest
  * would reach (its scope, or the target's own host when it has none), so a record never names hosts the
- * person did not see.
+ * person did not see. The table of addresses the dialog showed, when there was one, is kept after the server judged
+ * each address again.
  */
 export function dashboardApproval(
   consent: RunConsent,
@@ -30,14 +32,16 @@ export function dashboardApproval(
   nowMs: number,
 ): RunConsentCheck {
   if (!sameTargets(consent.targets, consentTargets(pentest.targetUrl, pentest.scope))) return { ok: false, message: CONSENT_STALE };
+  const at = new Date(nowMs).toISOString();
   // The dialog must also have shown what the owner excluded: the person confirms what the test may and may not reach.
   if (!sameTargets(consent.excluded ?? [], pentest.deny ?? [])) return { ok: false, message: CONSENT_STALE_EXCLUDED };
   return {
     ok: true,
     approval: {
-      via: "dashboard", action, at: new Date(nowMs).toISOString(),
+      via: "dashboard", action, at,
       authorizedBy: consent.authorizedBy.trim(), reference: (pentest.authorization.reference ?? "").trim(), targets: [...consent.targets],
       ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}),
+      ...(consent.addresses ? { addresses: checkedTable(consent.addresses, consent.targets, at) } : {}),
     },
   };
 }
