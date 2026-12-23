@@ -160,6 +160,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
+### Routes that answer every different request the same way (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/constant_gate.py`, `src/shared/constant-gate.ts` |
+| Taken from | ARTEX, `agent/gate_constant.go` and `agent/gate_constant_test.go`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The idea and its numbers: count, for each host and route, how many different inputs got the very same answer (status, length and a hash of the body), warn at 5 and stop at 8, leave timeouts, rate limits (429) and gateway errors out of the count, let an answer that changes start the count again, and note the route on the shared graph so that the other testers see it. Rewritten in Python for OmniWarrant with its own structure: one curl request per command is read (no loop expansion), the stop is a stall like a repeating tester's (`repetition.py`), the thresholds are `LoopConfig` fields that are checked, and nothing is read from a command except the route. No Go code was copied. Not taken: the CTF heuristic that switches a strict mode on, the environment variables, the hand-off to an operator, and the lookup in a traffic store. Added here: only refusals and redirects count (a 2xx never does), a command that measures time or uses an out-of-band channel is never counted, the platform's own proxy refusal is not the target's answer, and a mark is taken off a route that answers differently later. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.

@@ -26,7 +26,8 @@ import { openFindingSource, sourceEditors } from "./editors";
 import { timingSafeEqual } from "node:crypto";
 import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
-import { backupRoute, type DashboardBackups } from "./backups";
+import { BackupError } from "../core/backup";
+import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -42,7 +43,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
+  "runTraffic" | "runExchange"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -105,6 +107,7 @@ function errorStatus(error: Error): number {
   if (error instanceof HttpError) return error.status;
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
+  if (error instanceof BackupError) return backupStatus(error);
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
   if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
@@ -375,6 +378,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
                 "Cache-Control": "no-store",
               },
             });
+          }
+          // The requests and responses a run kept as evidence of its findings: the list, and one exchange with its two messages.
+          const trafficMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic(?:\/(x-[0-9a-f]{10}))?$/);
+          if (trafficMatch) {
+            const [, id = "", runId = "", exchangeId] = trafficMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return exchangeId ? json({ exchange: await pentests.runExchange(id, runId, exchangeId) }) : json({ traffic: await pentests.runTraffic(id, runId) });
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
