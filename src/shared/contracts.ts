@@ -4,7 +4,7 @@ import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
 import type { DataVersionView } from "./data";
 import type { SecretsView } from "./secrets";
-export type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
+export type { Finding, Report, Severity, StaticRisk, Status } from "../harnesses/code-scanning/types";
 
 const modelSchema = z.string().trim().min(1).max(200);
 const providerRefSchema = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.").transform(value => value as ProviderRef);
