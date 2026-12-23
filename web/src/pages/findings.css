@@ -439,6 +439,12 @@
 }
 .fd-badges { gap: 6px; }
 .fd-severity-note { margin: 8px 0 0; color: var(--fg-3); font-size: 13px; }
+.fd-trail {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none;
+  font-size: 13px; line-height: 18px;
+}
+.fd-trail-step { display: flex; align-items: center; gap: 8px; }
+.fd-trail-label { color: var(--fg-4); }
 .fd-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px;
   font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap;
@@ -526,6 +532,26 @@
 }
 .fd-code {
   font-size: 12px;
+}
+/* What a pentest finding's proof does not show: what is missing, what was tried without success, what a resume changed. */
+.fd-notes-label {
+  margin: 10px 0 4px;
+  color: var(--fg-4);
+  font-size: 13px;
+}
+.fd-notes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.fd-resume-note {
+  margin: 0 0 6px;
+  color: var(--amber);
+  font-size: 14px;
+  line-height: 22px;
 }
 .fd-triage {
   margin-top: 28px;
@@ -733,6 +759,8 @@
 .fd-snippet.is-bare .fd-snippet-head { position: absolute; top: 8px; right: 8px; z-index: 1; margin: 0; }
 .fd-evidence-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .fd-evidence-head h3 { margin-bottom: 0; }
+.fd-evidence-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fd-quote-check { margin: 0 0 8px; }
 .fd-code-scroll { border: 1px solid #292929; border-radius: 12px; background: #000; color: #d4d4d4; overflow-x: auto; scrollbar-width: thin; }
 .fd-code-scroll pre {
   display: flex; width: max-content; min-width: 100%; gap: 16px;

@@ -1,5 +1,5 @@
 /*
- * The requests and responses a run keeps as evidence of its findings (the engine's evidence.py), as the dashboard reads them.
+ * The requests and responses a run keeps as evidence of its findings (the engine's exchanges.py), as the dashboard reads them.
  *
  * A proven finding links up to five exchanges of its proof-of-concept runs: what the script really sent and what the target
  * answered, as the egress proxy saw it, with the credentials masked and the SHA-256 of the two stored files. The files live in
