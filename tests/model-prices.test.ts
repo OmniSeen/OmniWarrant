@@ -219,8 +219,50 @@ test("the shipped price list is dated, and each of its models has the figures th
     const price = figures as Record<string, unknown>;
     for (const key of ["input", "cached_input", "output"]) expect(typeof price[key], `${name}.${key}`).toBe("number");
     if (price.cache_write !== undefined) expect(typeof price.cache_write, `${name}.cache_write`).toBe("number");
+    // A model may carry the day its own price was read; it is a real date.
+    if (price.as_of !== undefined) expect(Number.isNaN(Date.parse(price.as_of as string)) || !/^\d{4}-\d{2}-\d{2}$/.test(price.as_of as string), `${name}.as_of`).toBe(false);
   }
 });
+
+test("the Claude models on the shipped list have Anthropic's own figures, so a pentest on Claude has a price and a spend limit", async () => {
+  const list = JSON.parse(await readFile(join(import.meta.dir, "..", "src", "harnesses", "pentest", "engine", "prices.json"), "utf8")) as Record<string, { input: number; cached_input: number; output: number; cache_write: number; as_of?: string }>;
+  const claude = Object.entries(list).filter(([name]) => name.startsWith("claude-"));
+  expect(claude.length).toBeGreaterThan(10);
+  // Spot checks against Anthropic's pricing page of 2026-12-23: input, cache hit, output, 5-minute cache write.
+  const figures = (name: string) => [list[name]!.input, list[name]!.cached_input, list[name]!.output, list[name]!.cache_write];
+  expect(figures("claude-sonnet-4-6")).toEqual([3, 0.3, 15, 3.75]);
+  expect(figures("claude-opus-5-6")).toEqual([4, 0.2, 20, 5]);
+  expect(figures("claude-sonnet-5-6")).toEqual([2, 0.1, 10, 2.5]);
+  expect(figures("claude-haiku-4-5-20251001")).toEqual(figures("claude-haiku-4-5"));
+  expect(figures("claude-opus-4-8")).toEqual([5, 0.5, 25, 6.25]);
+  for (const [name, price] of claude) {
+    // A cache hit costs less than plain input, and a cache write more, as Anthropic bills them; every Claude price says the day it was read.
+    expect(price.cached_input, name).toBeLessThan(price.input);
+    expect(price.cache_write, name).toBeGreaterThan(price.input);
+    expect(price.cache_write / price.input, name).toBeCloseTo(1.25, 5);
+    expect(price.as_of, name).toBe("2026-12-23");
+  }
+  // A model with no price of its own says nothing it does not know: Haiku 5.5 is priced by the length of the prompt, and left out.
+  expect(list["claude-haiku-5-5"]).toBeUndefined();
+});
+
+test("a Claude model's built-in price carries its own date, and the models that have none keep the list's", async () => {
+  const { workspace } = await fixture({ prices: {
+    _as_of: "2026-12-05", "listed-model": { input: 4, cached_input: 0.4, output: 20 },
+    "claude-sonnet-4-6": { input: 3, cached_input: 0.3, output: 15, cache_write: 3.75, as_of: "2026-12-23" },
+  } });
+  expect(await workspace.modelPrice("anthropic", "claude-sonnet-4-6")).toMatchObject({ source: "builtin", asOf: "2026-12-23", prices: { input: 3, cachedInput: 0.3, output: 15, cacheWrite: 3.75 } });
+  expect(await workspace.modelPrice("openai", "listed-model")).toMatchObject({ source: "builtin", asOf: "2026-12-05" });
+  // A pentest on Claude is then priced, so its spend limit applies.
+  expect(await pentestModelPriced(workspace)).toBe(true);
+});
+
+/** Whether a pentest chosen on Claude is handed a price, or the engine's own list is to price it (the model is on that list). */
+async function pentestModelPriced(workspace: LocalWorkspace): Promise<boolean> {
+  await workspace.configureCredential("anthropic", "fixture-anthropic-key");
+  const model = await pentestModel(workspace, { provider: "anthropic", name: "claude-sonnet-4-6" });
+  return model.ok === true && model.api === "anthropic_messages" && (await workspace.modelPrice("anthropic", "claude-sonnet-4-6")).source === "builtin";
+}
 
 async function dashboard() {
   const app = await fixture({ credentials: { openai: "fixture-openai-key" } });
