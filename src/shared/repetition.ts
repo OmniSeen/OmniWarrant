@@ -4,16 +4,21 @@
  * so. Nothing here reads a command: the wording is built from the kind of repeat and how many there were.
  */
 
-/** "failure": the same command failed the same way. "poll": the same read gave the same answer, with a pause between. */
-export type RepeatKind = "failure" | "poll";
+/**
+ * "failure": the same command failed the same way. "poll": the same read gave the same answer, with a pause between.
+ * "gate": one route answered many different requests the same way (ph4/constant_gate.py; see shared/constant-gate.ts).
+ */
+export type RepeatKind = "failure" | "poll" | "gate";
 
 export function isRepeatKind(value: unknown): value is RepeatKind {
-  return value === "failure" || value === "poll";
+  return value === "failure" || value === "poll" || value === "gate";
 }
 
-/** "same error 5 times" or "same read 5 times"; without a usable count, just "same error". */
+const WHAT: Readonly<Record<RepeatKind, string>> = { failure: "same error", poll: "same read", gate: "same answer" };
+
+/** "same error 5 times", "same read 5 times" or "same answer 8 times"; without a usable count, just "same error". */
 export function repeatPhrase(kind: RepeatKind, count: unknown): string {
-  const what = kind === "poll" ? "same read" : "same error";
+  const what = WHAT[kind];
   return typeof count === "number" && Number.isInteger(count) && count > 0 ? `${what} ${count} ${count === 1 ? "time" : "times"}` : what;
 }
 
