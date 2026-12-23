@@ -439,6 +439,12 @@
 }
 .fd-badges { gap: 6px; }
 .fd-severity-note { margin: 8px 0 0; color: var(--fg-3); font-size: 13px; }
+.fd-trail {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none;
+  font-size: 13px; line-height: 18px;
+}
+.fd-trail-step { display: flex; align-items: center; gap: 8px; }
+.fd-trail-label { color: var(--fg-4); }
 .fd-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px;
   font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap;
@@ -526,6 +532,26 @@
 }
 .fd-code {
   font-size: 12px;
+}
+/* What a pentest finding's proof does not show: what is missing, what was tried without success, what a resume changed. */
+.fd-notes-label {
+  margin: 10px 0 4px;
+  color: var(--fg-4);
+  font-size: 13px;
+}
+.fd-notes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.fd-resume-note {
+  margin: 0 0 6px;
+  color: var(--amber);
+  font-size: 14px;
+  line-height: 22px;
 }
 .fd-triage {
   margin-top: 28px;
@@ -689,6 +715,22 @@
 /* The three gates one reviewer decided, a pill each, and the code it cited. */
 .fd-gates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
 .fd-cites { margin-top: 8px; }
+/* The sweep: the places it settled, listed on the finding and on the scan's page, and the count that checks the scan. */
+.fd-sweep-origin { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
+.fd-sweep-summary { margin: 0 0 6px; font-size: 14px; color: var(--fg-2); }
+.fd-sweep-pattern { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+.fd-sweep-pattern code { margin-left: 6px; }
+.fd-occurrences, .sweep-list { margin: 0; padding: 0; list-style: none; }
+.fd-occurrence { padding: 10px 0; border-top: 1px solid var(--line); }
+.fd-occurrence-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.sweep-block .fd-occurrences { padding: 0 14px 6px; }
+.sweep-row { padding: 12px 14px 4px; border-top: 1px solid var(--line); }
+.sweep-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.sweep-row-head a, .sweep-row-head > span.truncate { flex: 1; min-width: 0; color: var(--fg); }
+.sweep-row > p.muted { margin: 4px 0 2px; font-size: 12px; }
+.sweep-block .scan-count { margin: 0 14px 12px; }
+.scan-count { align-items: center; justify-content: space-between; }
+.scan-count.is-open { border-color: var(--amber); }
 /* The validation reviews collapse into one accordion, shut by default. */
 .fd-validation > summary {
   display: flex;
