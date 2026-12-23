@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import {
   customKeyName,
@@ -11,8 +11,10 @@ import {
   type ProviderRef,
 } from "../../../src/shared/providers";
 import { canSetContext } from "../../../src/shared/context";
+import { isPricedProvider } from "../../../src/shared/prices";
 import { Button } from "./controls/Button";
 import { Select } from "./controls/Select";
+import { ModelPriceEditor } from "./ModelPrice";
 import { ProviderContext, type ContextChange } from "./ProviderContext";
 import { ProviderCredentials } from "./ProviderCredentials";
 import { ProviderTest, ProviderTestBadge } from "./ProviderTest";
@@ -72,6 +74,7 @@ export function ProviderSettings({
   onReasoning,
   onContext,
   onMetadata,
+  priceFocus,
 }: {
   settings: SettingsView;
   lists: ModelLists;
@@ -83,8 +86,11 @@ export function ProviderSettings({
   /** A change to the context window or the compaction of a provider that can run pentests. */
   onContext?: (ref: ProviderRef, change: ContextChange) => void;
   onMetadata: (settings: SettingsView) => void;
+  /** A link to a model's price ("Cost unknown" on a run): opens this provider's row on that model's price. */
+  priceFocus?: { provider: string; model?: string };
 }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(priceFocus?.provider ?? null);
+  useEffect(() => { if (priceFocus) setExpanded(priceFocus.provider); }, [priceFocus?.provider, priceFocus?.model]);
   const endpoints = settings.customEndpoints ?? [];
   // Built-in providers, then the hosted presets (a preset with a saved endpoint
   // shows as that endpoint, with its brand mark), then other custom endpoints.
@@ -121,6 +127,10 @@ export function ProviderSettings({
         const model = providerModel(settings, lists, ref);
         const open = expanded === ref;
         const endpoint = isCustomRef(ref) ? settings.customEndpoints?.find((e) => e.id === customRefId(ref)) : undefined;
+        // The price of the chosen model; a link from a run ("Cost unknown") names its own model, and leads here even when the provider
+        // has no key now (the run was made with one).
+        const linked = priceFocus?.provider === ref;
+        const priceModel = linked && priceFocus.model ? priceFocus.model : ready ? model : undefined;
         return (
           <li key={ref} className="provider-row" data-ready={ready ? "true" : "false"} data-open={open ? "true" : "false"}>
             <button
@@ -156,6 +166,9 @@ export function ProviderSettings({
                     <span className="provider-field-label">Model</span>
                     <ProviderModelControl refId={ref} ready={ready} model={model} lists={lists} disabled={disabled} onModel={onModel} settings={settings} />
                   </label>
+                )}
+                {priceModel && isPricedProvider(ref) && (
+                  <ModelPriceEditor provider={ref} model={priceModel} focused={linked} onSaved={onMetadata} />
                 )}
                 {isDefault && onReasoning && (
                   <label className="provider-field">

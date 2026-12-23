@@ -15,6 +15,15 @@ function sameLocation(a: Finding, b: Finding): boolean {
   return a.file === b.file && a.line <= b.endLine && b.line <= a.endLine;
 }
 
+/**
+ * A sweep files a finding for each other place that has the same root cause, so that each place is fixed and
+ * counted on its own. Such a finding is never folded into the one it was swept from, nor into a sibling from the
+ * same sweep: they share a cause and a fix on purpose, and would otherwise look like duplicates.
+ */
+function sweptApart(a: Finding, b: Finding): boolean {
+  return !!(a.sweepOf && (a.sweepOf === b.id || a.sweepOf === b.sweepOf)) || !!(b.sweepOf && b.sweepOf === a.id);
+}
+
 export function applyGroups(findings: Finding[], groups: Group[], protectedIds: Set<string>): Finding[] {
   const byId = new Map(findings.map(f => [f.id, f]));
   const seen = new Set<string>(), conflicts = new Set<string>();
@@ -29,7 +38,9 @@ export function applyGroups(findings: Finding[], groups: Group[], protectedIds: 
   for (const { primary, duplicates } of groups) {
     const first = byId.get(primary);
     if (!first || first.validation !== "validated" || conflicts.has(primary)) continue;
-    const reports = duplicates.map(id => byId.get(id));
+    // What a sweep filed for another place of this cause is left out of the group: it stays a finding of its own.
+    const reports = duplicates.filter(id => { const f = byId.get(id); return !f || !sweptApart(f, first); }).map(id => byId.get(id));
+    if (!reports.length) continue;
     if (!reports.every((f): f is Finding => !!f && (f.cwe === first.cwe || sameLocation(f, first)) &&
       f.validation !== "rejected" && f.validation !== "pending" && !f.duplicateReports?.length &&
       !protectedIds.has(f.id) && !conflicts.has(f.id))) continue;

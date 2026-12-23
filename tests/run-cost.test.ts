@@ -180,7 +180,8 @@ test("the Cost tab shows the totals, the parts, the testers and what a request c
 
 test("the Cost tab says Unknown for a model with no price, and not zero", () => {
   const html = render(view([record({ costUsd: undefined }), record({ costUsd: undefined })]));
-  expect(text(html)).toContain("Cost Unknown");
+  // A cost is always called an estimate (L4).
+  expect(text(html)).toContain("Estimated cost Unknown");
   expect(text(html)).toContain("No price is known for gpt-test");
   expect(text(html)).not.toContain("$0.00");
 });
