@@ -256,9 +256,12 @@ describe("the words the commands take", () => {
 
   test("the help says how to get each format, what the SARIF file holds and leaves out, and the exit codes are as they were", () => {
     const findings = helpFor("findings");
-    for (const word of ["--format FORMAT", "--sarif FILE", "text (the default)", "json (the same as --json)", "markdown", "sarif (SARIF 2.1.0", "omniwarrant findings --format sarif > results.sarif", "no source code, no proof of concept and no secret", "Nothing is uploaded"]) expect(findings).toContain(word);
+    for (const word of ["--format FORMAT", "--sarif FILE", "text (the default)", "json (the same as --json)", "markdown", "sarif (SARIF 2.1.0", "omniwarrant findings --format sarif > results.sarif", "no quoted code, no data flow and no proof of concept", "masks the credentials it can recognize", "read the file before you share it", "Nothing is uploaded"]) expect(findings).toContain(word);
     const scan = helpFor("scan");
     expect(scan).toContain("--sarif FILE");
+    // The help promises what the file does: it does not say that no secret can be in it, because the descriptions are the model's own words.
+    for (const word of ["no quoted code, no data flow and no proof of concept", "masks the credentials it can recognize", "read the file before you share it"]) expect(scan).toContain(word);
+    for (const text of [findings, scan]) expect(text).not.toContain("no secret");
     expect(scan).toContain("Exit codes: 0 complete, 1 failed/partial, 2 fail-on threshold, 130 cancelled.");
     expect(helpFor("resume")).toContain("--sarif FILE");
     expect(help).toContain("omniwarrant findings --format sarif > results.sarif");
