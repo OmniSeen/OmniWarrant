@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AssignmentSpend, RunAssignmentSpend } from "../src/shared/assignment-spend";
-import { adviceLine, averageLine, budgetStop, endedLine, reserveLine, spendCell, spendLine } from "../web/src/pages/pentests/run-spend";
+import { adviceLine, averageLine, endedLine, notStartedPill, reserveLine, spendCell, spendLine } from "../web/src/pages/pentests/run-spend";
 
 /**
  * What the run's page says of what each assignment cost, how they ended and what a run like this one would need. Plain functions of what
@@ -43,15 +43,8 @@ test("what an assignment has used is worded by what it was given", () => {
   expect(spendLine(spend({ limitUsd: 0.83, extended: true }))).toBe("Spent $0.34 of a $0.83 allowance · extended once");
 });
 
-test("an assignment the budget ended says so on its row, and any other reason is left to say what it always said", () => {
-  expect(budgetStop({ reason: "assignment spend limit reached" })).toBe("Stopped at its spend allowance");
-  expect(budgetStop({ reason: "assignment token limit reached" })).toBe("Stopped at its token allowance");
-  expect(budgetStop({ reason: "assignment turn limit reached" })).toBe("Stopped at its model-turn allowance");
-  expect(budgetStop({ reason: "not enough spend left to start another assignment", not_started: true })).toBe("Not started: the run could not pay for it");
-  for (const reason of ["spend limit reached", "stalled: the same command failed", "assignment limit reached", "", undefined, 3]) {
-    expect(budgetStop({ reason })).toBeUndefined();
-  }
-  expect(budgetStop({})).toBeUndefined();
+test("an assignment the run could not pay for starting says so in plain words", () => {
+  expect(notStartedPill).toBe("Not started: the run could not pay for it");
 });
 
 const run = (extra: Partial<RunAssignmentSpend> = {}): RunAssignmentSpend => ({

@@ -11,9 +11,10 @@ test("a count that cannot be trusted is left out rather than shown", () => {
   for (const count of [undefined, null, "5", 0, -2, 2.5, Number.NaN]) expect(repeatPhrase("failure", count)).toBe("same error");
 });
 
-test("only the two kinds the engine writes are known", () => {
+test("only the kinds the engine writes are known", () => {
   expect(isRepeatKind("failure")).toBe(true);
   expect(isRepeatKind("poll")).toBe(true);
+  expect(isRepeatKind("gate")).toBe(true);
   for (const value of ["", "warn", "stop", "FAILURE", undefined, null, 3]) expect(isRepeatKind(value)).toBe(false);
 });
 

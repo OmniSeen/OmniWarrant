@@ -10,6 +10,8 @@ const restoreSchema = z.object({ name: z.string().max(200), confirm: z.literal(t
 
 /** The status each kind of refusal is answered with. A message of a BackupError is written for the person and holds no file content or key. */
 const STATUS: Record<BackupError["problem"], number> = { busy: 409, nothing: 409, missing: 404, invalid: 400, "too-new": 409, space: 507, failed: 500 };
+/** The same answer wherever a BackupError comes from: a scan, a pentest run or an Assistant chat refused while a backup or a restore works is a conflict too. */
+export const backupStatus = (error: BackupError): number => STATUS[error.problem];
 
 interface RouteContext {
   path: string;

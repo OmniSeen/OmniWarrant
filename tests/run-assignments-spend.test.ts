@@ -45,11 +45,11 @@ test("an assignment with no spend, from a run that did not keep it, shows none a
 
 test("an assignment closed at its allowance says so, and what it covered by then", () => {
   const cut = rows(item("access-control", "access control", [claimed, {
-    status: "blocked", findings: 0, commands: 9, reason: "assignment spend limit reached", spend: { ...SPEND, extended: true },
+    status: "blocked", findings: 0, commands: 9, reason: "assignment spend limit reached", stop_cause: "assignment_limit", spend: { ...SPEND, extended: true },
     observed: { observations: 1, routes: 1, actors: ["user"], methods: ["POST"], outcomes: { negative: 1, positive: 0, inconclusive: 0 }, not_tested: [], not_tested_declared: true, cut_short: "assignment spend limit reached" },
   }]))["Access control"]!;
   expect(cut.status).toBe("failed");
-  expect(cut.produced[0]).toBe("Stopped at its spend allowance");
+  expect(cut.produced[0]).toBe("Blocked: Assignment allowance used");
   expect(cut.summary).toBe("Assignment spend limit reached");
   expect(cut.produced).toContain("Tested as an ordinary user only (POST)");
   expect(cut.produced.at(-1)).toBe("Spent $0.34 of a $0.83 allowance · extended once");
@@ -57,7 +57,7 @@ test("an assignment closed at its allowance says so, and what it covered by then
 
 test("an assignment the run could not pay for starting says so, and claims no coverage and no worker", () => {
   const never = rows(item("injection", "injection", [claimed, {
-    status: "blocked", reason: "not enough spend left to start another assignment", not_started: true, lease_until: null }]))["Injection"]!;
+    status: "blocked", reason: "not enough spend left to start another assignment", not_started: true, stop_cause: "not_funded", lease_until: null }]))["Injection"]!;
   expect(never.produced).toEqual(["Not started: the run could not pay for it"]);
   expect(never.summary).toBe("Not enough spend left to start another assignment");
   expect(never.tool).toBe("Not started");
