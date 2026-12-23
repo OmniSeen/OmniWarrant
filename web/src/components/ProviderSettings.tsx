@@ -13,12 +13,15 @@ import {
 import { Button } from "./controls/Button";
 import { Select } from "./controls/Select";
 import { ProviderCredentials } from "./ProviderCredentials";
+import { ProviderTest, ProviderTestBadge } from "./ProviderTest";
 import { CustomEndpointDialog } from "./CustomEndpointSettings";
 import { BrandMark, ProviderIcon } from "./provider-icons";
 import { ChevronDown, Plus } from "./nucleo-icons";
 import { Input } from "./controls/Input";
 import { ErrorBanner } from "./ui";
 import { errorMessage, request } from "../api";
+import { canTestProvider } from "../../../src/shared/provider-test";
+import { forgetProviderTests } from "../provider-test";
 import { PROVIDER_PRESETS, normalizeUrl, presetForUrl, type ProviderPreset } from "../provider-presets";
 
 export type ModelLists = Partial<Record<ProviderRef, { models?: ProviderModel[]; error?: string }>>;
@@ -131,6 +134,7 @@ export function ProviderSettings({
                 </span>
               </span>
               <span className="provider-row-status">
+                {ready && canTestProvider(ref) && <ProviderTestBadge provider={ref} model={model} />}
                 {ready ? (model ? <ModelLabel model={model} lists={lists} refId={ref} /> : "Configured") : "Not configured"}
               </span>
               <ChevronDown size={15} className="provider-row-chevron" />
@@ -160,6 +164,7 @@ export function ProviderSettings({
                     />
                   </label>
                 )}
+                {ready && canTestProvider(ref) && <ProviderTest provider={ref} model={model} disabled={disabled} />}
                 <div className="provider-row-actions">
                   {ready && !isDefault && model && (
                     <Button className="button" disabled={disabled} onClick={() => onDefault(ref)}>
@@ -167,9 +172,9 @@ export function ProviderSettings({
                     </Button>
                   )}
                   {isCustomRef(ref) ? (
-                    <CustomEndpointDialog settings={settings} endpointId={customRefId(ref)} status={status} disabled={disabled} onMetadata={onMetadata} />
+                    <CustomEndpointDialog settings={settings} endpointId={customRefId(ref)} status={status} disabled={disabled} onMetadata={(next) => { forgetProviderTests(ref); onMetadata(next); }} />
                   ) : (
-                    <ProviderCredentials provider={ref} status={status} disabled={disabled} onMetadata={onMetadata} />
+                    <ProviderCredentials provider={ref} status={status} disabled={disabled} onMetadata={(next) => { forgetProviderTests(ref); onMetadata(next); }} />
                   )}
                 </div>
               </div>

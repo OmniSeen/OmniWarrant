@@ -1,6 +1,7 @@
 import { codeLanguage } from "./code-language";
 import type { Finding, FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
+import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
@@ -11,6 +12,9 @@ export function fenced(text: string, language = ""): string {
 }
 
 const ORDER = ["critical", "high", "medium", "low"];
+
+/** "CWE-639: Authorization Bypass Through User-Controlled Key" when the catalogue named it, otherwise just the number. */
+const category = (cwe: string, info?: CweInfo) => (info?.status === "known" && info.name ? `${cwe}: ${info.name}` : cwe);
 
 /** Markdown a coding agent can act on, matching company/app "Copy for Agent". */
 export function findingMarkdown(
@@ -24,7 +28,7 @@ export function findingMarkdown(
       : `${finding.line}`;
   let md = `${heading} ${finding.title}\n\n`;
   md += `**Severity:** ${finding.severity.toUpperCase()}\n`;
-  md += `**Category:** ${finding.cwe}\n`;
+  md += `**Category:** ${category(finding.cwe, (finding as { cweInfo?: CweInfo }).cweInfo)}\n`;
   md += `**File:** \`${root ? `${root}/` : ""}${finding.file}:${range}\`\n`;
   // A scan reads the code and never runs it: say so, so a copied finding is not taken for a reproduced one.
   md += `**Proof basis:** ${proofBasisLabel("static")} (read from the source; nothing was run)\n`;
@@ -76,7 +80,7 @@ export function findingsMarkdown(
 export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = "##") {
   let md = `${heading} ${finding.title}\n\n`;
   md += `**Severity:** ${finding.severity.toUpperCase()}\n`;
-  md += `**Category:** ${finding.cwe}${finding.vulnerability_class ? ` (${finding.vulnerability_class})` : ""}\n`;
+  md += `**Category:** ${category(finding.cwe, finding.cweInfo)}${finding.vulnerability_class ? ` (${finding.vulnerability_class})` : ""}\n`;
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
   md += `**Proof basis:** ${proofBasisLabel(pentestProofBasis(finding))}\n`;
