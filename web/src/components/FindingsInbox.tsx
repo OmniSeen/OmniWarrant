@@ -43,6 +43,7 @@ import { errorMessage, request } from "../api";
 import { EmptyState, ErrorBanner, Loading, Severity, dateTime } from "./ui";
 import { CopyForAgent } from "./CopyForAgent";
 import { FindingMarkdown, CodeSnippet, ValidationReason } from "./FindingContent";
+import { OccurrencePill, SweepSection } from "./SweepBlock";
 import { findingMarkdown } from "../agent-markdown";
 import "../pages/findings.css";
 /** A file name per proof-of-concept language, so the snippet is highlighted as that language. */
@@ -352,6 +353,7 @@ export function FindingsInbox({
         key={selected.key}
         finding={selected}
         showScanLink={showScanLink}
+        hrefFor={hrefFor}
         onSaved={async (finding) => {
           setHistorical(finding);
           await onSaved(finding);
@@ -642,6 +644,7 @@ function FindingRow({
             <span className="row-disclosure">{DISCLOSURE_LABEL[disclosureOf(finding)]}</span>
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
+          {!isPentestFinding(finding) && finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </span>
       </span>
     </a>
@@ -652,10 +655,13 @@ export function FindingDetail({
   finding,
   onSaved,
   showScanLink = true,
+  hrefFor,
 }: {
   finding: FindingRecord;
   onSaved: (finding: FindingRecord) => Promise<void>;
   showScanLink?: boolean;
+  /** Where another finding of the same scan is shown; the sweep links to the ones it filed. */
+  hrefFor?: (key: string) => string;
 }) {
   const form = useTriageForm(finding, `/findings/${encodeURIComponent(finding.key)}`, onSaved);
   const found = foundAt(finding);
@@ -689,7 +695,14 @@ export function FindingDetail({
           <Severity value={finding.severity} />
           <CweChip cwe={finding.cwe} info={finding.cweInfo} />
           <SourceLocation findingKey={finding.key} location={location} />
+          {finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </div>
+        {finding.sweepOf && (
+          <p className="fd-sweep-origin">
+            Found by the sweep of another confirmed finding, which has the same root cause.
+            {hrefFor && <> <a href={hrefFor(`${finding.scanId}:${finding.sweepOf}`)}>Open that finding</a></>}
+          </p>
+        )}
         <div className="fd-meta">
           <StatusField form={form} />
           <DisclosureField form={form} />
@@ -759,6 +772,7 @@ export function FindingDetail({
           <h3>Recommended fix</h3>
           <FindingMarkdown file={finding.file}>{finding.remediation}</FindingMarkdown>
         </section>
+        <SweepSection finding={finding} hrefFor={hrefFor} />
         <section className="fd-section">
           <ValidationReason reason={finding.validationReason} file={finding.file} verdicts={finding.verdicts} />
         </section>

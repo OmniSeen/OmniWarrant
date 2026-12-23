@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { severityLevels, type SeverityLevel } from "./severity";
+export { severityLevels, type SeverityLevel };
 
 /**
  * Triage: what a person decides about a finding, for the findings of code scans and of pentests alike.
@@ -50,9 +52,7 @@ export const DISCLOSURE_LABEL: Record<DisclosureState, string> = {
 export const statusLabel = (status: string): string => (isTriageStatus(status) ? STATUS_LABEL[status] : status);
 export const disclosureLabel = (state: string): string => (isDisclosureState(state) ? DISCLOSURE_LABEL[state] : state);
 
-/** The levels a finding is rated at (the same as severities in src/harnesses/code-scanning/types.ts; a test holds them together). */
-export const severityLevels = ["critical", "high", "medium", "low"] as const;
-export type SeverityLevel = typeof severityLevels[number];
+// The levels a finding is rated at are src/shared/severity.ts's, the same as severities in src/harnesses/code-scanning/types.ts (a test holds them together).
 
 export const NOTE_MAX = 10000;
 export const REASON_MAX = 2000;

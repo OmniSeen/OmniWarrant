@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -8,7 +8,7 @@ import {
 } from "../src/core/secrets";
 import { aadCredential, disableSecrets, enableSecrets, resetSecrets, rotateSecrets, secretsReport } from "../src/core/secrets-files";
 import { expectMode, needsPosix } from "./platform";
-import { API_KEY, COOKIE, HEADER_VALUE, OTHER_KEY, PASSWORD, PLAIN, everything, leaks, populate, useSecretsFolders } from "./secrets-fixture";
+import { API_KEY, COOKIE, HEADER_VALUE, OTHER_KEY, PASSWORD, PLAIN, damaged, everything, leaks, populate, useSecretsFolders } from "./secrets-fixture";
 
 /**
  * Secrets at rest: the sealing itself, the key and where it lives, and what turning it on, off, over or away does to the
@@ -392,6 +392,167 @@ describe("turning encryption off, and changing the key", () => {
     process.env.OMNIWARRANT_SECRET_KEY = randomBytes(32).toString("base64");
     await enableSecrets(home);
     await expect(rotateSecrets(home)).rejects.toThrow("OMNIWARRANT_SECRET_KEY");
+  });
+});
+
+/* ── A rotation that cannot finish must not start ── */
+
+/** Where one sealed value can be damaged, what a refused rotation names, what reset then forgets, and which saved keys stay readable. */
+const SPOILED = [
+  { place: "a saved key", named: "credentials.json (anthropic)", forgotten: { apiKeys: 1, pentestSecrets: 0, traces: 0 }, readable: { openai: API_KEY } },
+  { place: "a test-account header", named: "engagement.json", forgotten: { apiKeys: 0, pentestSecrets: 1, traces: 0 }, readable: { openai: API_KEY, anthropic: OTHER_KEY } },
+  { place: "a raw trace", named: "transcript.jsonl", forgotten: { apiKeys: 0, pentestSecrets: 0, traces: 1 }, readable: { openai: API_KEY, anthropic: OTHER_KEY } },
+] as const;
+
+/** Changes one byte of one sealed value, as a disk fault or an edit by hand would. A trace is the last place a rotation reaches, so a rotation that wrote as it went had rewritten the rest by then. */
+async function spoil(place: (typeof SPOILED)[number]["place"], home: string, saved: Awaited<ReturnType<typeof populate>>): Promise<void> {
+  if (place === "a saved key") {
+    const path = join(home, "credentials.json");
+    const stored = JSON.parse(await readFile(path, "utf8")) as Record<string, string>;
+    await writeFile(path, JSON.stringify({ ...stored, anthropic: damaged(stored.anthropic!) }), { mode: 0o600 });
+  } else if (place === "a test-account header") {
+    const document = JSON.parse(await readFile(saved.engagementFile, "utf8"));
+    document.headers[0].value = damaged(document.headers[0].value);
+    await writeFile(saved.engagementFile, `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600 });
+  } else {
+    const path = join(saved.folderOfRun, "transcript.jsonl");
+    await writeFile(path, `${damaged((await readFile(path, "utf8")).trim())}\n`, { mode: 0o600 });
+  }
+}
+
+describe("a rotation that cannot finish does not start", () => {
+  for (const spoiled of SPOILED) {
+    test(`with ${spoiled.place} that cannot be opened it writes nothing, and every other secret stays readable with the key in use`, async () => {
+      const { home, keyFile } = await folder();
+      const saved = await populate(home);
+      await enableSecrets(home);
+      await spoil(spoiled.place, home, saved);
+      const before = await everything(home), keyBefore = await readFile(keyFile, "utf8"), markerBefore = await readFile(join(home, "secrets.json"), "utf8");
+      const failure = await rotateSecrets(home).catch(error => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure.message).toContain("nothing was replaced");
+      expect(failure.message).toContain(spoiled.named);
+      expect(leaks(failure.message)).toEqual([]);
+      // Nothing was written: not a file of the data folder, not the marker, not the key, and no waiting key is left behind.
+      expect(await everything(home)).toBe(before);
+      expect(await readFile(join(home, "secrets.json"), "utf8")).toBe(markerBefore);
+      expect(await readFile(keyFile, "utf8")).toBe(keyBefore);
+      await expect(stat(`${keyFile}.next`)).rejects.toMatchObject({ code: "ENOENT" });
+      // What is not damaged is read as before, and only the damaged secret is counted as unreadable.
+      expect(await readCredentials(home)).toEqual(spoiled.readable);
+      const report = await secretsReport(home);
+      expect(report.view.state).toBe("on");
+      expect(report.unreadable).toBe(spoiled.forgotten.apiKeys + spoiled.forgotten.pentestSecrets);
+    });
+
+    test(`after that refusal, reset forgets only ${spoiled.place} that cannot be opened, and the rotation then goes through`, async () => {
+      const { home, keyFile } = await folder();
+      const saved = await populate(home);
+      await enableSecrets(home);
+      await spoil(spoiled.place, home, saved);
+      await expect(rotateSecrets(home)).rejects.toThrow("nothing was replaced");
+      expect(await resetSecrets(home)).toMatchObject(spoiled.forgotten);
+      expect(await readCredentials(home)).toEqual(spoiled.readable);
+      const keyBefore = await readFile(keyFile, "utf8");
+      const done = await rotateSecrets(home);
+      expect(done.failed).toEqual([]);
+      expect(await readFile(keyFile, "utf8")).not.toBe(keyBefore);
+      await expect(stat(`${keyFile}.next`)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readCredentials(home)).toEqual(spoiled.readable);
+      expect((await secretsReport(home)).unreadable).toBe(0);
+      expect(leaks(await everything(home))).toEqual([]);
+    });
+  }
+
+  test("a refused rotation keeps the waiting key that secrets are already under, and running it again once that is repaired finishes it", async () => {
+    const { home, keyFile } = await folder();
+    await populate(home);
+    await enableSecrets(home);
+    const staged = `${keyFile}.next`;
+    const next = await createKeyFile(staged);
+    const oldKey = Buffer.from((await readFile(keyFile, "utf8")).trim(), "base64");
+    const stored = JSON.parse(await readFile(join(home, "credentials.json"), "utf8")) as Record<string, string>;
+    // An earlier rotation moved the first saved key under the new key and stopped; since then the second one was damaged.
+    const moved = sealValue(next, aadCredential("openai"), openValue(oldKey, aadCredential("openai"), stored.openai!));
+    await writeFile(join(home, "credentials.json"), JSON.stringify({ openai: moved, anthropic: damaged(stored.anthropic!) }), { mode: 0o600 });
+    const waiting = await readFile(staged, "utf8"), before = await everything(home);
+    await expect(rotateSecrets(home)).rejects.toThrow("credentials.json (anthropic)");
+    // The key the first saved key is under was not made by this run, and is not deleted.
+    expect(await readFile(staged, "utf8")).toBe(waiting);
+    expect(await everything(home)).toBe(before);
+    // Entering the damaged key again repairs it, and the rotation then finishes.
+    await saveCredential(home, "anthropic", OTHER_KEY);
+    const finished = await rotateSecrets(home);
+    expect(finished.failed).toEqual([]);
+    expect(Buffer.from((await readFile(keyFile, "utf8")).trim(), "base64").equals(next)).toBe(true);
+    await expect(stat(staged)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readCredentials(home)).toEqual({ openai: API_KEY, anthropic: OTHER_KEY });
+    expect((await secretsReport(home)).unreadable).toBe(0);
+    expect(leaks(await everything(home))).toEqual([]);
+  });
+
+  test("a write that fails part of the way is undone, so that nothing is replaced as the error says", async () => {
+    const { home, keyFile } = await folder();
+    const saved = await populate(home);
+    await enableSecrets(home);
+    // One write is made to fail: an engagement is saved through a temporary file named after a random id, and a file of that name is in the way.
+    const id = "00000000-0000-4000-8000-000000000000";
+    const blocker = `${saved.engagementFile}.${id}.tmp`;
+    await writeFile(blocker, "in the way");
+    const keyBefore = await readFile(keyFile, "utf8"), markerBefore = await readFile(join(home, "secrets.json"), "utf8"), engagementBefore = await readFile(saved.engagementFile, "utf8");
+    const pinned = spyOn(crypto, "randomUUID").mockReturnValue(id);
+    const failure = await rotateSecrets(home).catch(error => error).finally(() => pinned.mockRestore());
+    // The ids are random again, for this test and for every other.
+    expect(crypto.randomUUID()).not.toBe(crypto.randomUUID());
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure.message).toContain("nothing was replaced");
+    expect(failure.message).toContain("engagement.json");
+    expect(leaks(failure.message)).toEqual([]);
+    // The saved keys, the copy beside the engagement and the traces were rewritten under the new key before this file failed: they are under the key in use again.
+    expect(await readFile(keyFile, "utf8")).toBe(keyBefore);
+    expect(await readFile(join(home, "secrets.json"), "utf8")).toBe(markerBefore);
+    await expect(stat(`${keyFile}.next`)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(saved.engagementFile, "utf8")).toBe(engagementBefore);
+    expect(await readCredentials(home)).toEqual({ openai: API_KEY, anthropic: OTHER_KEY });
+    expect(await secretsReport(home)).toMatchObject({ unreadable: 0, apiKeys: { sealed: 2, plain: 0 }, pentestSecrets: { sealed: 4, plain: 0 }, traces: { sealed: 2, plain: 0 } });
+    // Every sealed value, the traces too, opens with the key in use: turning encryption off writes them all back readable.
+    await rm(blocker);
+    expect(await disableSecrets(home)).toMatchObject({ apiKeys: 2, pentestSecrets: 4, traces: 2, failed: [] });
+    expect(leaks(await everything(home)).sort()).toEqual([...PLAIN].sort());
+  });
+
+  test("a rotation that cannot take the lock on the saved keys writes nothing, says what stopped it, and leaves no waiting key", async () => {
+    const { home, keyFile } = await folder();
+    await populate(home);
+    await enableSecrets(home);
+    // A process that is alive holds the lock that saving a key takes.
+    const lock = join(home, "credentials.lock");
+    await writeFile(lock, `${process.pid}:${crypto.randomUUID()}`, { mode: 0o600 });
+    const before = await everything(home), keyBefore = await readFile(keyFile, "utf8");
+    await expect(rotateSecrets(home)).rejects.toThrow("Another process owns this operation");
+    expect(await everything(home)).toBe(before);
+    expect(await readFile(keyFile, "utf8")).toBe(keyBefore);
+    await expect(stat(`${keyFile}.next`)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readCredentials(home)).toEqual({ openai: API_KEY, anthropic: OTHER_KEY });
+    // Once the lock is free it goes through.
+    await rm(lock);
+    expect((await rotateSecrets(home)).failed).toEqual([]);
+    expect(await readCredentials(home)).toEqual({ openai: API_KEY, anthropic: OTHER_KEY });
+  });
+
+  test("a rotation still seals a trace that was left readable, and counts it", async () => {
+    const { home } = await folder();
+    const saved = await populate(home);
+    await enableSecrets(home);
+    // A run that ended without sealing its trace leaves it as readable text.
+    const trace = join(saved.folderOfRun, "proxy-log.jsonl");
+    await writeFile(trace, `${JSON.stringify({ decision: "allowed", path: `/b;${COOKIE}` })}\n`, { mode: 0o600 });
+    expect(await secretsReport(home)).toMatchObject({ traces: { sealed: 1, plain: 1 } });
+    const change = await rotateSecrets(home);
+    expect(change).toMatchObject({ apiKeys: 2, pentestSecrets: 4, traces: 2, failed: [] });
+    expect((await readFile(trace, "utf8")).startsWith(SEALED_PREFIX)).toBe(true);
+    expect(leaks(await everything(home))).toEqual([]);
+    expect(await secretsReport(home)).toMatchObject({ traces: { sealed: 2, plain: 0 }, unreadable: 0 });
   });
 });
 

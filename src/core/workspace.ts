@@ -9,6 +9,7 @@ import { runCli } from "../providers/cli-process";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
 import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
+import { findEnteredPrice, priceNumbers, pruneOrphanPrices, resolvePrice, stampPrices, type PriceView } from "../shared/prices";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, type ProviderTestResult } from "../shared/provider-test";
 import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } from "../harnesses/code-scanning/scanner";
 
@@ -27,6 +28,7 @@ import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
+import { pruneProviderContexts, runContext } from "../shared/context";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
@@ -252,23 +254,46 @@ export class LocalWorkspace {
       model = settings.models?.[provider] ?? (provider === settings.provider ? settings.model : undefined) ?? await this.defaultModelFor(provider, settings);
     }
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
+    // The provider's own context window and compaction (Settings, Provider), or what it starts with when none was chosen.
+    const context = runContext(provider, settings.providerContext);
+    // A price the person entered, or one the provider publishes, goes to the engine with the run; the built-in list the engine reads itself.
+    const price = await this.priceViewFor(settings, provider, model);
+    const priced = (price.source === "entered" || price.source === "published") && price.prices
+      ? {prices: price.prices, priceSource: price.source, ...(price.asOf ? {priceAsOf: price.asOf} : {})} : {};
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.
       const program = process.env.OMNIWARRANT_OPENAI_CYBER_PROGRAM?.trim();
       const accessProgram = program && /^[a-z_]{1,40}$/.test(program) ? program : undefined;
-      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", ...(accessProgram ? {accessProgram} : {})};
+      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {}), ...priced};
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
-      const prices = await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined);
-      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, ...(prices ? {prices} : {})};
+      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...priced};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
-      ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "",
-      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}),
+      ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "", context,
+      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...priced,
     };
+  }
+  /**
+   * What a model costs and where the figure comes from: the price the person entered in Settings, else the one its provider
+   * publishes (Morph), else OmniWarrant's built-in list by model name, else nothing. The signed-in command-line tools run on a
+   * plan, so they have no price per token.
+   */
+  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string): Promise<PriceView> {
+    if (provider === "codex" || provider === "claude-code") return {source: "unknown", warnings: []};
+    const entered = findEnteredPrice(settings.modelPrices, provider, model);
+    // Morph's list is read through the recorded gate (and cached), even when a price was entered: an entered price replaces it,
+    // but the screen then says what it replaces. When the list cannot be read, the entered price still stands.
+    const published = provider === "morph" ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
+    const builtin = await this.pentests.builtinPrice(model);
+    return resolvePrice({entered, published: published && priceNumbers(published), builtin});
+  }
+  /** The price of a model for the dashboard: its figures, whether they were entered, published or built in, and the date. */
+  async modelPrice(provider: ProviderRef, model: string): Promise<PriceView> {
+    return this.priceViewFor(await this.getConfiguration(), provider, model);
   }
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {
@@ -400,7 +425,12 @@ export class LocalWorkspace {
       const model = valid.model ?? models[provider] ?? (switched ? await this.defaultModelFor(provider, {...current, customEndpoints}) : current.model);
       this.requireModel(provider, model, {customEndpoints});
       models[provider] = model;
-      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints};
+      // OmniWarrant dates each entered price that changed (never the caller), and a removed endpoint takes its prices with it.
+      const stamped = valid.modelPrices !== undefined ? stampPrices(current.modelPrices, valid.modelPrices, new Date().toISOString()) : current.modelPrices;
+      const modelPrices = stamped && pruneOrphanPrices(stamped, customEndpoints);
+      // A custom endpoint that was removed takes its context choices with it, so nothing is left for an id that is gone.
+      const providerContext = pruneProviderContexts(valid.providerContext ?? current.providerContext, customEndpoints.map(endpoint => endpoint.id));
+      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(modelPrices ? {modelPrices} : {}), ...(providerContext ? {providerContext} : {})};
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
@@ -593,9 +623,8 @@ export class LocalWorkspace {
    */
   private async scanLimits(settings: Settings): Promise<ScanLimits> {
     const cli = settings.provider === "codex" || settings.provider === "claude-code";
-    let prices: ScanLimits["prices"];
-    if (settings.provider === "morph") prices = await this.morphPriceList().then(catalog => morphPrices(catalog, settings.model)).catch(() => undefined);
-    else if (!cli) prices = await this.pentests.priceFor(settings.model);
+    // The price the person entered for this model, else Morph's published one, else the built-in list.
+    const prices: ScanLimits["prices"] = cli ? undefined : (await this.priceViewFor(settings, settings.provider, settings.model)).prices;
     return {...(cli ? {maxConcurrent: 8} : {}), spendUsd: settings.maxScanUsd ?? DEFAULT_SCAN_USD, ...(prices ? {prices} : {})};
   }
   private launch(report: Report, settings: Settings, client: AgentClient, limits: ScanLimits = {}): void {

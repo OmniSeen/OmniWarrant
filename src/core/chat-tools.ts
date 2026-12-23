@@ -8,6 +8,7 @@ import type { ChatConsentRequest } from "../shared/chat";
 import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
+import { proofLevelOf } from "../shared/proof-level";
 import { consentTargets } from "../shared/pentest-consent";
 import { budgetText } from "../shared/pentest-limits";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
@@ -169,7 +170,7 @@ function findingSummary(finding: AnyFinding) {
 }
 function findingFields(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", link: findingLink(finding.key) }
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", proofLevel: proofLevelOf(finding) ?? "not recorded", ...(finding.supersedes ? { checkedAgainAfterResume: true } : {}), link: findingLink(finding.key) }
     : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, ...cweName(finding), proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
