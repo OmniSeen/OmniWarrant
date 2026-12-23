@@ -81,12 +81,25 @@ describe("the health kept on this machine", () => {
 });
 
 describe("what a consent names", () => {
-  test("lists the model's own provider first, then the fallback with its mark, each once", () => {
+  test("lists the model's own provider first, then the fallback with its mark", () => {
     expect(consentProviders("OpenAI API")).toEqual(["OpenAI API"]);
     expect(consentProviders("OpenAI API", null)).toEqual(["OpenAI API"]);
     expect(consentProviders(" OpenAI API ", " Morph ")).toEqual(["OpenAI API", `Morph${FALLBACK_MARK}`]);
-    expect(consentProviders("Morph", "Morph")).toEqual(["Morph"]);
     expect(FALLBACK_MARK).toBe(" (fallback)");
+  });
+
+  test("names a fallback that shares its display name with the model's provider, since two providers are not one", () => {
+    // Custom endpoints may carry any name, so two of them can both be "Proxy", and one can be called "Morph" or "OpenAI API" like a built-in
+    // provider. Each is a different host that receives the target's data, so the fallback is listed, with its mark, whatever it is called.
+    for (const name of ["Proxy", "Morph", "OpenAI API"]) {
+      const named = consentProviders(name, name);
+      expect(named).toEqual([name, `${name}${FALLBACK_MARK}`]);
+      expect(namesFallback(named)).toBe(true);
+    }
+    expect(consentProviders(" Proxy ", "Proxy ")).toEqual(["Proxy", `Proxy${FALLBACK_MARK}`]);
+    // A fallback whose name came out blank is still a fallback: it is never dropped for want of a name.
+    expect(consentProviders("Proxy", "  ")).toEqual(["Proxy", `Second provider${FALLBACK_MARK}`]);
+    expect(namesFallback(consentProviders("Proxy", ""))).toBe(true);
   });
 
   test("tells a list that names a fallback from one that does not, and says what the fallback receives and when", () => {

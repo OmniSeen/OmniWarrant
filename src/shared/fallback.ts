@@ -176,14 +176,22 @@ export function healthAfterRun(records: readonly EndpointRecord[], refs: Partial
 /** The mark that tells the consent list which provider is the fallback. */
 export const FALLBACK_MARK = " (fallback)";
 
+/** What a fallback is called in the list when its provider has no name to show. It is still named, as a fallback. */
+const UNNAMED_FALLBACK = "Second provider";
+
 /**
- * The providers that will see a pentest's target data, once each, as the consent dialog lists them and the run's record keeps them:
- * the model's own provider first, then the fallback's with its mark. The same name is not listed twice.
+ * The providers that will see a pentest's target data, as the consent dialog lists them and the run's record keeps them: the model's
+ * own provider first, then the fallback's with its mark, when there is a fallback.
+ *
+ * A fallback is always listed, with its mark, whatever it is called. Display names are not unique: the names of custom endpoints may repeat
+ * (only their ids are unique), and one may be called "Morph" or "OpenAI API" like a built-in provider. Leaving the second provider out because
+ * its name equals the first's would hide a second host that receives the target's data, and the server, seeing no mark in the list, would not
+ * hold the dialog to naming it. The mark is what tells the server that a fallback exists (`namesFallback`).
  */
 export function consentProviders(primary: string, fallback?: string | null): string[] {
   const first = primary.trim();
-  const second = fallback?.trim();
-  return second && second !== first ? [first, `${second}${FALLBACK_MARK}`] : [first];
+  if (fallback === undefined || fallback === null) return [first];
+  return [first, `${fallback.trim() || UNNAMED_FALLBACK}${FALLBACK_MARK}`];
 }
 
 /** Whether a list of provider names (as the dialog listed them) names a fallback. */
