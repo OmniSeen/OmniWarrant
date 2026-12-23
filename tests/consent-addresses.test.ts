@@ -175,6 +175,15 @@ describe("what the server keeps of the table", () => {
     expect(shown.startsWith(plain)).toBe(true);
     expect(shown).toContain("Addresses when confirmed: staging.example.com → 93.184.216.34 (public); api.staging.example.com:8443 → does not resolve; 10.0.0.5 → 10.0.0.5 (internal);");
   });
+
+  test("a run's setup does not say that no name under a wildcard on a local-only suffix can reach an internal address, which the proxy allows", () => {
+    const targets = ["*.corp.internal", "*.cdn.example.com"];
+    const approval = { via: "dashboard" as const, action: "start" as const, at: AT, authorizedBy: "Ana Martin", reference: "", targets, addresses: { at: AT, rows: plannedRows(targets) } };
+    const shown = approvalRow(approval, () => "then")[1];
+    expect(shown).toContain("*.corp.internal → every name under it is judged when the test reaches it, and because names ending in .internal are local-only, one that points at a private network or this computer can be reached;");
+    expect(shown).toContain("*.cdn.example.com → every name under it is judged when the test reaches it, and none can reach an internal address.");
+    expect(shown.match(/none can reach/g)).toHaveLength(1);
+  });
 });
 
 describe("the report's changes of address", () => {

@@ -13,6 +13,7 @@ import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema,
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
+import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { chatAskSchema } from "../shared/chat";
@@ -32,13 +33,16 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "getFinding" | "updateFinding" | "startScan" | "resumeScan" | "cancelScan" |
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
-> & { pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups }
+> & {
+  pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
+  modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
+}
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
-  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "lookupAddresses"
+  "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle"
 >;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -295,6 +299,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           }
           throw new HttpError(405, "Method not allowed.");
         }
+        // What the pentests asked their models, request by request, added up by day and model (counts only, read from the runs' own files).
+        if (path === "/api/usage") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
+          return json({ usage: await workspace.pentests.usageOverview(usageDays(url.searchParams.get("days"))) });
+        }
         if (path === "/api/pentests" || path.startsWith("/api/pentests/")) {
           const pentests = workspace.pentests;
           if (!pentests) throw new HttpError(404, "Pentesting is not available in this install.");
@@ -342,12 +352,22 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
-          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings)$/);
+          const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             if (what === "activity") return json({ activity: await pentests.runActivity(id, runId) });
+            if (what === "usage") return json({ usage: await pentests.runUsage(id, runId) });
             if (what === "findings") return json({ findings: await pentests.runFindings(id, runId) });
+            // The authorization record, checked now: Verified, Altered, or why it could not be checked (src/core/authorization-record.ts).
+            if (what === "record") return json({ record: await pentests.runRecord(id, runId) });
+            // The report bundle: the masked report with the record, to be checked offline with `omniwarrant verify`.
+            if (what === "bundle") {
+              const bundle = await pentests.reportBundle(id, runId);
+              return new Response(Bun.file(bundle.path), {
+                headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${bundle.name}"`, "Cache-Control": "no-store" },
+              });
+            }
             return new Response(await pentests.reportMarkdown(id, runId), {
               headers: {
                 "Content-Type": "text/markdown; charset=utf-8",
@@ -460,6 +480,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const provider = modelsRoute[1] as ProviderRef;
           try { return json({ models: await workspace.listModels(provider, url.searchParams.get("refresh") === "1") }); }
           catch (failure) { throw new HttpError(502, failure instanceof Error ? failure.message : "The provider could not list its models."); }
+        }
+        // What a model costs and where the figure comes from (entered, published or built in), for the price pill.
+        const priceRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|custom:[a-f0-9-]{36})\/price$/);
+        if (priceRoute) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.modelPrice) throw new HttpError(404, "API route not found.");
+          const model = url.searchParams.get("model")?.trim() ?? "";
+          if (!model || model.length > 200) throw new HttpError(400, "Name the model to price.");
+          return json({ price: await workspace.modelPrice(priceRoute[1] as ProviderRef, model) });
         }
         // A real, short request to a provider that can run pentests, to see what it can do (src/providers/connection-test.ts). It sends made-up text only.
         const testRoute = path.match(/^\/api\/providers\/(openai|anthropic|morph|codex|claude-code|custom:[a-f0-9-]{36})\/test$/);
