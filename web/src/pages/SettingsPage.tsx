@@ -24,6 +24,8 @@ import { dataVersionSummary } from "../../../src/shared/data";
 import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
+import { withProviderContext } from "../../../src/shared/context";
+import type { ContextChange } from "../components/ProviderContext";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
@@ -89,6 +91,14 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
     const models = { ...settings.models, [ref]: model };
     setSettings({ ...settings, models, ...(ref === settings.provider ? { model } : {}) });
     void save({ models, ...(ref === settings.provider ? { model } : {}) });
+  }
+
+  /** The context window or the compaction of one provider; the saved record keeps only what differs from the provider's default. */
+  function setContext(ref: ProviderRef, change: ContextChange) {
+    if (!settings) return;
+    const providerContext = withProviderContext(settings.providerContext, ref, change);
+    setSettings({ ...settings, providerContext });
+    void save({ providerContext });
   }
 
   // Live model lists for every connected provider (the API, or the signed-in CLI).
@@ -170,6 +180,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                     disabled={refreshing}
                     onDefault={setDefault}
                     onModel={setModel}
+                    onContext={setContext}
                     onReasoning={(effort) => {
                       setSettings({ ...settings, reasoning: (effort || undefined) as SettingsView["reasoning"] });
                       void save({ reasoning: effort || null });

@@ -118,6 +118,7 @@ CI runs the TypeScript tests on Ubuntu, macOS and Windows (`.github/workflows/te
 - Build paths with `node:path` or `pathlib`, never by joining strings with a slash. A path inside the Linux sandbox is always written with `/` (`Path.as_posix()`).
 - Do not call `os.killpg` or depend on GNU tar without a guard. On Windows, the GNU tar that comes with Git reads `C:` as a host name; use the system's own tar, as `scripts/test-package.ts` does.
 - A pause a test would otherwise wait out for real (a retry delay, a timeout) is replaced by an injected clock or `sleep`, as in `src/harnesses/pentest/engine/tests/test_swarm.py::test_a_worker_that_fails_closes_its_intent_and_the_run_goes_on`.
+- Give the cases of a parametrized test a name when one of their values is long. pytest 8 makes the id of a case out of its values, so a command of 135,000 characters makes a test id of 135,000 characters. pytest keeps that id in the environment variable `PYTEST_CURRENT_TEST`, and Windows allows at most 32,767 characters in one, so each case with an id that long errors in setup and in teardown on a Windows machine while Linux and CI pass (pytest 9 shortens these ids itself, and `src/harnesses/pentest/engine/pyproject.toml` allows both). Write `pytest.param(value, id="a long word")`, or `ids=[...]` on the `parametrize`. `src/harnesses/pentest/engine/tests/test_test_ids.py::test_no_test_id_is_a_payload_instead_of_a_name` fails when a test id of the run is longer than 1,000 characters.
 
 ## The documentation test
 
