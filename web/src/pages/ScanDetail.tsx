@@ -3,6 +3,7 @@ import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
 import type { FindingRecord, Report } from "../../../src/shared/contracts";
+import { cacheReads, cacheReadsNote } from "../../../src/shared/scan-cache";
 import {
   ChevronRight,
   Play,
@@ -339,6 +340,7 @@ const scanCost = (usd: number) => usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toF
 function Overview({ scan }: { scan: Report }) {
   const provider = (scan.provider ?? "openai") as ProviderRef;
   const tokens = scan.usage.input + scan.usage.output;
+  const cache = cacheReads(scan);
   return (
     <div className="detail-scroll scan-body">
       {scan.error &&
@@ -376,6 +378,13 @@ function Overview({ scan }: { scan: Report }) {
           </Fact>
           <Fact label="Files">{scan.inventory.files.toLocaleString()}</Fact>
           <Fact label="Tokens">{tokens.toLocaleString()}</Fact>
+          {cache && (
+            <Fact label="Read from cache">
+              <Tooltip content={cacheReadsNote(cache)}>
+                <span tabIndex={0}>{cache.tokens.toLocaleString()}</span>
+              </Tooltip>
+            </Fact>
+          )}
           <Fact label="Estimated cost">
             {scan.usage.costUsd === undefined ? (
               <Tooltip content="No price for this model (enter one in Settings, Provider), or the scan was saved before cost was recorded.">
