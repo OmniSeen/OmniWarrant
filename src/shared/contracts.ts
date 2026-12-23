@@ -3,10 +3,11 @@ import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type
 import { providerContextsSchema } from "./context";
 import { modelPricesSchema } from "./prices";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
-import type { Finding, Report, Status } from "../harnesses/code-scanning/types";
+import type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
 import type { CweInfo } from "./knowledge";
 import type { DataVersionView } from "./data";
 import type { SecretsView } from "./secrets";
+import type { DisclosureState } from "./triage";
 export type { Finding, Report, Severity, StaticRisk, Status } from "../harnesses/code-scanning/types";
 export type { CweInfo } from "./knowledge";
 
@@ -70,10 +71,16 @@ export interface SettingsView extends Settings {
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
 export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
-export const triagePatchSchema = z.object({status: z.enum(["open", "resolved", "dismissed"]).optional(), note: z.string().max(10000).optional()}).strict().refine(value => value.status !== undefined || value.note !== undefined, "Provide status or note.");
-export type TriagePatch = z.infer<typeof triagePatchSchema>;
+export { bulkTriagePatchSchema, triagePatchSchema } from "./triage";
+export type { BulkTriagePatch, DisclosureState, TriagePatch, TriageStatus } from "./triage";
 export interface FindingRecord extends Finding {
   key: string; scanId: string; project: string; root: string; status: Status; note: string; updatedAt: string;
+  /** Why the status was chosen (src/shared/triage.ts); always there for a risk accepted. Absent until given. */
+  reason?: string;
+  /** Where a report of this finding stands (submitted, accepted, rejected, duplicate); absent means none. */
+  disclosure?: DisclosureState;
+  /** What the model rated the finding, when the owner rated it otherwise: `severity` is then the owner's. Absent when the two agree. */
+  originalSeverity?: Severity;
   /** What the embedded catalogue says about this finding's CWE: its name and link (see src/core/knowledge.ts). */
   cweInfo?: CweInfo;
 }

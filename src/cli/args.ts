@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { startScanSchema, type StartScanInput } from "../shared/contracts";
 import { safe } from "./display";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
+import { REASON_REQUIRED, currentStatuses, disclosureStates, isDisclosureState, isTriageStatus, severityLevels, type DisclosureState, type SeverityLevel, type TriagePatch, type TriageStatus } from "../shared/triage";
 
 const providerFlags = ["openai", "anthropic", "codex", "claude-code"] as const;
 export function parseCli(args: string[]) {
@@ -15,6 +16,7 @@ export function parseCli(args: string[]) {
     context: { type: "string" }, "fail-on": { type: "string" }, state: { type: "string" },
     severity: { type: "string" }, yes: { type: "boolean" },
     keep: { type: "string" }, to: { type: "string" },
+    reason: { type: "string" }, disclosure: { type: "string" },
     sha256: { type: "string" }, signer: { type: "string" }, "require-signature": { type: "boolean" },
   } });
 }
@@ -34,14 +36,47 @@ export function scanOptions(values: CliValues): Omit<StartScanInput, "path"> {
 
 const aliases: Record<string, string> = { history: "scans", list: "findings", settings: "config" };
 export const commandName = (name?: string): string | undefined => name === undefined ? undefined : aliases[name] ?? name;
+
+/* ── Triage: the words the commands take (src/shared/triage.ts) ── */
+const STATUS_HELP = currentStatuses.join(", ");
+const STATES_HELP = `${STATUS_HELP}, closed (every state but open); resolved and dismissed are the older names`;
+const DISCLOSURE_HELP = disclosureStates.join(", ");
+const SEVERITY_HELP = severityLevels.join(", ");
+
+/** What `findings --state` takes: a status, or `closed` for every status but open. */
+export function parseState(value: string): TriageStatus | "closed" {
+  if (value === "closed" || isTriageStatus(value)) return value;
+  throw new Error(`Unknown state: ${safe(value)}. Use one of ${STATES_HELP}.`);
+}
+export function parseDisclosure(value: string): DisclosureState {
+  if (isDisclosureState(value)) return value;
+  throw new Error(`Unknown disclosure state: ${safe(value)}. Use one of ${DISCLOSURE_HELP}.`);
+}
+/** The change `omniwarrant status` asks for: a status, a reason, a severity, a disclosure state, or several. */
+export function statusChange(status: string | undefined, values: Pick<CliValues, "reason" | "disclosure" | "severity">): TriagePatch {
+  if (status === undefined && values.reason === undefined && values.disclosure === undefined && values.severity === undefined) {
+    throw new Error("Give a status, --reason, --severity or --disclosure. Use omniwarrant help status.");
+  }
+  if (values.severity !== undefined && !(severityLevels as readonly string[]).includes(values.severity)) throw new Error(`Unknown severity: ${safe(values.severity)}. Use one of ${SEVERITY_HELP}.`);
+  if (status !== undefined && !isTriageStatus(status)) throw new Error(`Unknown status: ${safe(status)}. Use one of ${STATUS_HELP} (resolved and dismissed still work).`);
+  return {
+    ...(status !== undefined ? { status: status as TriageStatus } : {}),
+    ...(values.reason !== undefined ? { reason: values.reason } : {}),
+    ...(values.severity !== undefined ? { severity: values.severity as SeverityLevel } : {}),
+    ...(values.disclosure !== undefined ? { disclosure: parseDisclosure(values.disclosure) } : {}),
+  };
+}
+/** The store's refusal of a risk accepted without a reason, in the command line's words. */
+export const withFlagHint = (error: unknown): unknown =>
+  error instanceof Error && error.message === REASON_REQUIRED ? new Error(`${REASON_REQUIRED} Add --reason "why".`) : error;
 const commands: Record<string, { usage: string; description: string; flags: string[]; min: number; max: number }> = {
   scan: { usage: "scan [directory]", description: "Scan the current directory, or a supplied project path.\n\nProvider: --codex | --claude-code | --openai | --anthropic | --provider ID\nOptions:  --model ID --workers 1..100 --steps 1..30\n          --reasoning LEVEL --context TEXT --fail-on SEVERITY --json\n\nExamples:\n  omniwarrant scan\n  omniwarrant scan --codex\n  omniwarrant scan --claude-code\n  omniwarrant scan ../project --openai --model gpt-5-mini\n\nProvider shortcuts apply only to this scan; they do not change saved settings.\nExit codes: 0 complete, 1 failed/partial, 2 fail-on threshold, 130 cancelled.", flags: [...providerFlags, "provider", "model", "workers", "steps", "reasoning", "context", "fail-on", "json"], min: 0, max: 1 },
   dashboard: { usage: "dashboard [start|stop|status]", description: "Without an action, run in the foreground until Ctrl+C.\nstart: start/reuse the background dashboard and open it.\nstop: checkpoint active dashboard scans and stop the server.\nstatus: show whether the dashboard is running.\n\nOptions: --port PORT --no-open (start/foreground) --json (status/stop)", flags: ["port", "no-open", "json"], min: 0, max: 1 },
   scans: { usage: "scans [directory] [--all] [--json]", description: "List scans for the current directory. Supply a path for another project,\nor --all for all projects. Alias: history.", flags: ["all", "json"], min: 0, max: 1 },
-  findings: { usage: "findings [directory] [--all] [--severity LEVEL] [--state STATE] [--json]", description: "List current findings for the current directory, a supplied path, or --all projects.\nSeverity: critical, high, medium, low. State: open, resolved, dismissed.\nAlias: list.", flags: ["all", "severity", "state", "json"], min: 0, max: 1 },
+  findings: { usage: "findings [directory] [--all] [--severity LEVEL] [--state STATE] [--disclosure STATE] [--json]", description: `List current findings for the current directory, a supplied path, or --all projects.\nSeverity: critical, high, medium, low. State: ${STATES_HELP}.\nDisclosure: ${DISCLOSURE_HELP}.\nAlias: list.`, flags: ["all", "severity", "state", "disclosure", "json"], min: 0, max: 1 },
   show: { usage: "show <scan-id> [--json]", description: "Show a saved scan from any project.", flags: ["json"], min: 1, max: 1 },
   resume: { usage: "resume <scan-id> [--steps 1..30] [--fail-on LEVEL] [--json]", description: "Resume unfinished work using its saved project, provider, model and settings.\nThe source snapshot must be unchanged. Ctrl+C saves a checkpoint.", flags: ["steps", "fail-on", "json"], min: 1, max: 1 },
-  status: { usage: "status <scan-id:finding-id> <open|resolved|dismissed> [--json]", description: "Update a finding's triage status. Use dashboard status for server status.", flags: ["json"], min: 2, max: 2 },
+  status: { usage: "status <scan-id:finding-id> [STATUS] [--reason TEXT] [--severity LEVEL] [--disclosure STATE] [--json]", description: `Update a finding's triage. Use dashboard status for server status.\nSTATUS: ${STATUS_HELP}.\n--reason TEXT is required for risk_accepted and optional for the others: say why. A new status replaces the earlier reason.\n--severity LEVEL: ${SEVERITY_HELP}. Your rating replaces the model's everywhere; the model's stays on the finding as originalSeverity, and giving its own rating takes yours off.\n--disclosure STATE: where a report of the finding stands (${DISCLOSURE_HELP}). It can be given with a status or alone.\nresolved and dismissed are the older names and still work.\n\nExamples:\n  omniwarrant status SCAN_ID:FINDING_ID false_positive\n  omniwarrant status SCAN_ID:FINDING_ID risk_accepted --reason "Internal tool, behind the VPN"\n  omniwarrant status SCAN_ID:FINDING_ID --disclosure submitted`, flags: ["json", "reason", "severity", "disclosure"], min: 1, max: 2 },
   note: { usage: "note <scan-id:finding-id> <text> [--json]", description: "Save a finding note. Quote text containing spaces; use an empty string to clear it.", flags: ["json"], min: 2, max: 2 },
   providers: { usage: "providers [--json]", description: "Check API-key configuration and existing Codex/Claude Code subscription logins.\nSubscription providers use the installed CLI login without extra configuration.\nomniwarrant doctor repeats this check as one part of its report.", flags: ["json"], min: 0, max: 0 },
   doctor: { usage: "doctor [--json] [--port PORT]", description: "Check this installation and say what to fix: the data folder and its disk space, the dashboard port,\nDocker (command, engine, buildx, socket), WSL 2 on Windows, the sandbox images, the model providers\n(the same check as omniwarrant providers) and updates. It also shows where each setting comes from:\nthe default, the settings file or an environment variable.\nIt only looks at this machine: nothing is sent anywhere, no key is shown and nothing is changed.\n--port PORT checks that port instead of the saved one. With --json the providers are under \"providers\".\nExit codes: 0 no problem found, 1 a check found a problem.", flags: ["json", "port"], min: 0, max: 0 },
@@ -110,7 +145,7 @@ Run omniwarrant to open the local dashboard, starting it in the background if ne
   findings [directory]         Findings for this directory (--all for all)
   show <scan-id>               Show a saved scan
   resume <scan-id>             Resume unfinished work
-  status <scan-id:finding-id> <open|resolved|dismissed>
+  status <scan-id:finding-id> [status]  Triage: open, fixed, false_positive, risk_accepted (--reason), duplicate; --disclosure
   note <scan-id:finding-id> <text>
   dashboard [start|stop|status] Manage the dashboard; no action runs foreground
   providers                   Check provider availability
