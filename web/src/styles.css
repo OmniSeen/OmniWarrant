@@ -912,17 +912,21 @@ button.sidebar-link {
   color: var(--fg);
 }
 .status-cancelled,
-.status-dismissed {
+.status-dismissed,
+.status-false_positive,
+.status-duplicate {
   color: var(--fg-3);
 }
 .status-failed {
   color: var(--danger);
 }
 .status-partial,
-.status-paused {
+.status-paused,
+.status-risk_accepted {
   color: var(--amber);
 }
-.status-resolved {
+.status-resolved,
+.status-fixed {
   color: var(--success);
 }
 .status-running {
