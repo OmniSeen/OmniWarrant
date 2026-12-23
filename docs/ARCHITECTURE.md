@@ -93,6 +93,7 @@ The Assistant is a chat (`src/core/chats.ts`) that can read the dashboard's data
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
     triage.json                  status and notes for its findings
+  skills/<name>/SKILL.md         your own skills for the pentest tester (optional: you make this folder)
   pentests/<engagement id>/
     engagement.json              the engagement, with test accounts (passwords and header values sealed when encryption is on)
     triage.json                  status and notes for its findings
