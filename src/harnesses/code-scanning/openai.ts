@@ -3,6 +3,7 @@ import { systemPrompt } from "./prompts";
 
 import { scanTools, scanToolSet, type ToolSet } from "./tools";
 import { MAX_COMPLETION_BYTES, readJsonLimited } from "../../providers/bounded-json";
+import { ContextOverflowError, saysTooLong, throwIfTooLong } from "../../providers/context-overflow";
 import { toolResultText } from "../../providers/data-frame";
 import { isOutboundRefusal } from "../../shared/outbound";
 const tools = scanTools.map(tool => ({type: "function", strict: true, ...tool}));
@@ -30,7 +31,12 @@ export interface AgentOptions<T> {
    */
   frameToolResults?: boolean;
   onTool: (name: string, args: Record<string, unknown>) => unknown;
-  onUsage: (input: number, output: number, cached?: number) => void;
+  /**
+   * Tokens in and out of one request. `cached` and `written` are parts of `input`, not on top of it: how many of
+   * its tokens the provider read from its prompt cache, and how many it wrote to it (some providers bill a write
+   * above plain input). A provider that does not say leaves them out.
+   */
+  onUsage: (input: number, output: number, cached?: number, written?: number) => void;
   onEvent: (message: string) => void;
   beforeRequest?: () => Promise<void>;
   onFinish?: (reason: "completed" | "tool_limit") => void;
@@ -98,8 +104,11 @@ export class OpenAIClient implements AgentClient {
       }
       // Do not echo response bodies: provider errors may contain source or credentials.
       let detail = "";
+      if (response.status === 413) await throwIfTooLong(response, this.label);
       if (response.status === 400) {
         const value: unknown = await readJsonLimited(response, 1024 * 1024).catch(() => null);
+        // A request longer than the model's window is told apart, so the Assistant can ask again with less of the conversation.
+        if (saysTooLong(value)) throw new ContextOverflowError(this.label);
         const body = value && typeof value === "object" ? value as {error?: {param?: unknown}} : {};
         const param = body.error?.param;
         // Only known API field names; never reflect the provider message or arbitrary values.

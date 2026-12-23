@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { FindingRecord, Report, SettingsResponse } from "../../../src/shared/contracts";
 import { EXPIRED_RESULT, type Chat, type ChatAction, type ChatConsentGiven, type ChatResponse, type ChatSummary, type ChatsResponse } from "../../../src/shared/chat";
 import type { PentestFindingRecord, PentestsResponse } from "../../../src/shared/pentest";
@@ -8,6 +8,7 @@ import { errorMessage, request } from "../api";
 import { navigate, routeHash } from "../App";
 import { Select } from "../components/controls/Select";
 import { ChatMarkdown, type ChatLinks } from "../components/ChatMarkdown";
+import { CostNote, SummaryDivider } from "../components/ChatNotes";
 import { ModelPicker, type ModelGroup } from "../components/ModelPicker";
 import { EntitySheet, type SheetEntry } from "../components/EntitySheet";
 import type { InboxFinding } from "../components/FindingsInbox";
@@ -15,6 +16,7 @@ import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug
 import { GroundMark, relative, Spinner } from "../components/ui";
 import { ProviderIcon } from "../components/provider-icons";
 import { cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
+import { costLine, summarySeparator } from "../chat-notes";
 import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
@@ -325,16 +327,23 @@ function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: C
   const count = chat?.messages.length ?? 0;
   const latest = chat?.messages.at(-1);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [count, latest?.state, latest?.content, latest?.actions?.length]);
+  // Where the Assistant stops reading the conversation word for word, and what it has used so far.
+  const separator = chat ? summarySeparator(chat) : undefined;
+  const cost = chat ? costLine(chat) : undefined;
   return (
     <div className="home-transcript" aria-live="polite">
       <div className="home-messages">
-        {chat?.messages.map((message) =>
-          message.role === "user" ? (
-            <div key={message.id} className="home-user-message">{message.content}</div>
-          ) : (
-            <Answer key={message.id} message={message} links={links} deciding={deciding} onDecide={onDecide} />
-          ),
-        )}
+        {chat?.messages.map((message, index) => (
+          <Fragment key={message.id}>
+            {message.role === "user" ? (
+              <div className="home-user-message">{message.content}</div>
+            ) : (
+              <Answer message={message} links={links} deciding={deciding} onDecide={onDecide} />
+            )}
+            {separator?.after === index && <SummaryDivider separator={separator} />}
+          </Fragment>
+        ))}
+        {cost && <CostNote line={cost} />}
         <div ref={end} />
       </div>
     </div>
