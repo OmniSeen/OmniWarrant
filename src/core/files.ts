@@ -65,7 +65,7 @@ export async function atomicJson(path: string, value: unknown, options: { durabl
   return atomicText(path, `${JSON.stringify(value, null, 2)}\n`, options);
 }
 /** Replaces a file with this text in one step (a temporary file beside it, then a rename); what `atomicJson` does once the JSON is written. */
-export async function atomicText(path: string, content: string, options: { durable?: boolean } = {}): Promise<void> {
+export async function atomicText(path: string, content: string | Uint8Array, options: { durable?: boolean } = {}): Promise<void> {
   const existing = await lstat(path).catch(error => { if (isMissing(error)) return null; throw error; });
   if (existing && !existing.isFile()) throw new Error("Storage must contain regular files only.");
   const temp = `${path}.${crypto.randomUUID()}.tmp`;

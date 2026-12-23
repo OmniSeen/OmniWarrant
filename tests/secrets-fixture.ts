@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveCredential } from "../src/core/credentials";
+import { SEALED_PREFIX } from "../src/core/secrets";
 
 /**
  * What the tests of secrets at rest share: values that must never be found in a file once encryption is on, a data folder
@@ -59,6 +60,13 @@ export async function populate(home: string) {
   await writeFile(join(folderOfRun, "proxy-log.jsonl"), `${JSON.stringify({ decision: "allowed", path: `/a;${COOKIE}` })}\n`, { mode: 0o600 });
   await writeFile(join(folderOfRun, "report.json"), JSON.stringify({ findings: [] }), { mode: 0o600 });
   return { id, run, engagementFile: join(engagement, "engagement.json"), backup: join(engagement, "engagement.json.v0.bak"), folderOfRun };
+}
+
+/** A sealed value with one byte of its tag changed: what a damaged file leaves behind, and what no key opens. */
+export function damaged(sealed: string): string {
+  const bytes = Buffer.from(sealed.slice(SEALED_PREFIX.length), "base64");
+  bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 1;
+  return SEALED_PREFIX + bytes.toString("base64");
 }
 
 /** Every byte of every file under a folder, as text: what a copy of the folder would carry. */

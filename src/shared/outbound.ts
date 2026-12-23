@@ -11,7 +11,7 @@ import { MORPH_BASE_URL, customRefId, isCustomRef, providerLabel, type CustomEnd
 
 /** Why OmniWarrant connects somewhere. Every code is explained on the Privacy screen (src/shared/privacy.ts). */
 export const outboundReasons = [
-  "model", "model-list", "key-check", "connection-test", "update-check", "update-download", "pentest-model", "image-pull", "image-build",
+  "model", "model-list", "key-check", "connection-test", "update-check", "update-download", "pentest-model", "image-pull", "image-build", "target-lookup",
 ] as const;
 export type OutboundReason = typeof outboundReasons[number];
 
@@ -26,6 +26,7 @@ export const reasonLabels: Record<OutboundReason, string> = {
   "pentest-model": "Pentest model requests",
   "image-pull": "Sandbox image download",
   "image-build": "Sandbox image build",
+  "target-lookup": "Target address lookup",
 };
 /** A reason's name; a code this version does not know (a record written by a newer one) is shown as it is. */
 export const reasonLabel = (reason: string): string => (reasonLabels as Record<string, string>)[reason] ?? reason;
