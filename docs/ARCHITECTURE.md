@@ -54,7 +54,7 @@ Everything runs on the user's machine. OmniWarrant has no server of its own, nee
 3. **Review.** The scan maps trust boundaries and lists the defenses that many routes share, such as middleware, wrappers, validators and sanitizers (`src/harnesses/code-scanning/gates.ts`). Then agents review focused areas such as access and identity, input and execution, and data and business logic. They have four read-only tools: list files, read a file, search, and follow the import graph (`src/harnesses/code-scanning/tools.ts`).
 4. **Challenge and judge.** Candidate findings are checked against the source, validated independently and judged. Each of the three reviewers receives the list of shared defenses and decides three gates: the code is reachable, the attacker controls what reaches it, and exploiting it gives the attacker something they lack. A finding is confirmed only when all three pass, and a rejection stands only when it cites the code that stops the attack and that code is found in the source at the cited lines; anything less stays uncertain for a person to read (`src/harnesses/code-scanning/gates.ts::settleReview`). Duplicates are merged (`src/harnesses/code-scanning/consolidate.ts`).
 5. **Proof of concept.** A confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. A check flags a script that contacts hosts of its own or runs risky commands (`src/harnesses/code-scanning/scanner.ts::pocWarnings`).
-6. **Storage.** Reports are saved as JSON after every change, so a scan can be stopped and resumed from its checkpoint (`src/harnesses/code-scanning/store.ts`). Triage (open, resolved, dismissed, notes) carries forward across scans of the same project.
+6. **Storage.** Reports are saved as JSON after every change, so a scan can be stopped and resumed from its checkpoint (`src/harnesses/code-scanning/store.ts`). Triage carries forward across scans of the same project: a status (open, fixed, false positive, risk accepted with its reason, duplicate; resolved and dismissed are the older names and stay valid), the severity the owner gave when it is not the model's, where a report of the finding stands (submitted, accepted, rejected, duplicate) and a note (`src/shared/triage.ts`). Many findings can be changed at once, in the findings list and through `PATCH /api/findings`.
 
 The scan sends the source excerpts it needs to the model provider the user chose.
 
@@ -100,10 +100,10 @@ A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/sc
   chats/                         the Assistant's conversations
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
-    triage.json                  status and notes for its findings
+    triage.json                  status, reason, severity, disclosure state and note for its findings
   pentests/<engagement id>/
     engagement.json              the engagement, with test accounts (passwords and header values sealed when encryption is on)
-    triage.json                  status and notes for its findings
+    triage.json                  status, reason, severity, disclosure state and note for its findings
     runs/<run id>.json           a run's state and recorded setup
     runs/<run id>/               the engine's report, events, transcript and proxy log, as written, owner-only (the transcript and proxy log sealed when encryption is on)
   backups/                       the archives of `omniwarrant backup`, owner-only (see Backups below)
@@ -120,7 +120,7 @@ Files are written atomically, in owner-only folders where the platform supports 
 
 ### Data versions
 
-Settings, chats, scan reports, engagements and run records carry a `schemaVersion` as their first key (`src/core/migrations.ts`). A file without one is version 0: how OmniWarrant 2.1.1 wrote it. Credentials, triage, project markers and the engine's own reports are not versioned and are never rewritten by an update.
+Settings, chats, scan reports, engagements and run records carry a `schemaVersion` as their first key (`src/core/migrations.ts`). A file without one is version 0: how OmniWarrant 2.1.1 wrote it. Credentials, triage, project markers and the engine's own reports are not versioned and are never rewritten by an update. The triage grew without a conversion: its new fields are optional and its older statuses stay valid, so a file written before them reads as it was.
 
 - **Starting.** The command line and the dashboard call `LocalWorkspace.prepareData()` (`src/core/workspace.ts`) before they read anything. When `<data folder>/data-version.json` says the folder is current, that is one small read. Otherwise, under a lock, every older file is converted by the steps of `MIGRATIONS` in order, and the marker is written last.
 - **Copies.** Before a file is rewritten it is copied beside itself, byte for byte and readable by its owner only, as `name.json.v0.bak` (the number is the version the copy holds, so a later step never overwrites an earlier copy), and the copy is read back and checked. A file that changed while it was converted is not overwritten. Deleting a chat or a pentest deletes its copies too.

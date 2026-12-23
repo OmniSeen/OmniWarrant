@@ -150,7 +150,8 @@ input[type="search"]::-webkit-search-decoration {
   cursor: pointer;
   outline: none;
 }
-.control-checkbox[data-checked] {
+.control-checkbox[data-checked],
+.control-checkbox[data-indeterminate] {
   background: var(--fg-menu);
   border-color: var(--fg-menu);
 }

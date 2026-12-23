@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "../../shared/providers";
+import { disclosureStates, NOTE_MAX, ratedSeverity, REASON_MAX, triageStatuses } from "../../shared/triage";
 
 export const MAX_WORKERS = 100;
 export const severities = ["critical", "high", "medium", "low"] as const;
-export const statuses = ["open", "resolved", "dismissed"] as const;
+/** What a person decides about a finding (src/shared/triage.ts); `resolved` and `dismissed` are the older names, still valid. */
+export const statuses = triageStatuses;
 /** Shared by every agent that assigns severity, so ratings are comparable. */
 export const SEVERITY_RUBRIC = "Severity rubric. critical: an unauthenticated attacker, or any self-registered user, can execute code or commands, bypass authentication, take over other accounts, gain admin privileges, or read, modify or delete other users' data or arbitrary server files. high: the same kinds of impact but needing a meaningful precondition (a privileged account, victim interaction such as stored XSS, a non-default configuration), or exposure of secrets or credentials. medium: impact limited in scope, such as partial data disclosure, SSRF without shown internal reach, CSRF, open redirect or business-logic abuse with bounded loss. low: hardening and defense-in-depth gaps with little direct impact. Rate the realistic impact if exploited from the source; do not lower severity only because exploitation was not run.";
 export const candidateSchema = z.object({
@@ -130,7 +132,14 @@ const reviewedCandidateSchema = candidateSchema.extend({
 export const findingSchema = reviewedCandidateSchema.extend({
   duplicateReports: z.array(reviewedCandidateSchema).optional(),
 });
-export const triageSchema = z.object({ status: z.enum(statuses), note: z.string().max(10000), updatedAt: z.string() });
+/** A finding's triage as stored. Files from before the reason and the disclosure state existed have neither, and read as they were. */
+export const triageSchema = z.object({
+  status: z.enum(statuses), note: z.string().max(NOTE_MAX),
+  reason: z.string().max(REASON_MAX).optional(), disclosure: z.enum(disclosureStates).optional(),
+  /** The owner's rating, when it is not the model's. */
+  severity: z.enum(severities).optional(),
+  updatedAt: z.string(),
+});
 export const agentEventSchema = z.object({ at: z.string(), actor: z.string(), text: z.string(), tone: z.enum(["success", "warning", "danger"]).optional() });
 export const sourceSegmentSchema = z.object({ path: z.string(), from: z.number(), to: z.number(), start: z.number(), end: z.number() });
 export type SourceSegment = z.infer<typeof sourceSegmentSchema>;
@@ -195,3 +204,11 @@ export type Severity = typeof severities[number];
 export type TriageMap = Record<string, Triage>;
 export const rank = (s: Severity) => severities.indexOf(s);
 export const stateFor = (id: string, triage: TriageMap): Triage => triage[id] ?? { status: "open", note: "", updatedAt: "" };
+/**
+ * What a finding's record takes from its triage: the status, the note, the reason and the disclosure state, and its severity, which is
+ * the owner's rating when they set one (the model's, as `originalSeverity`, stays on the record). Nothing is added to a finding nobody triaged.
+ */
+export function triageState(finding: { id: string; severity: Severity }, triage: TriageMap) {
+  const { severity: owner, ...state } = stateFor(finding.id, triage);
+  return { ...state, ...ratedSeverity(finding.severity, owner) };
+}

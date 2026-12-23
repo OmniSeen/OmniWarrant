@@ -4,9 +4,9 @@ import { providerDefinitions } from "../shared/providers";
 import { LocalWorkspace } from "../core/workspace";
 import { runDashboard, startDashboardBackground, getDashboardStatus, stopDashboard } from "./dashboard";
 import { readCredentials } from "../core/credentials";
-import { rank, severities, statuses } from "../harnesses/code-scanning/types";
+import { rank, severities } from "../harnesses/code-scanning/types";
 import { settingsPatchSchema } from "../shared/contracts";
-import { parseCli, scanOptions, helpFor, commandName, validateCli } from "./args";
+import { parseCli, scanOptions, helpFor, commandName, validateCli, parseState, parseDisclosure, statusChange, withFlagHint } from "./args";
 import { printScans, printFindings, printScan, safe } from "./display";
 
 import { startScanProgress } from "./scan-progress";
@@ -119,15 +119,18 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   if (command === "show") { const scan = await workspace.getScan(requireArg(1,"scan ID")); return values.json ? json(scan) : printScan(scan); }
   if (command === "findings" || command === "list") {
     const severity = values.severity ? z.enum(severities).parse(values.severity) : undefined;
-    const state = values.state ? z.enum(statuses).parse(values.state) : undefined;
-    const findings = (await workspace.listFindings(values.all ? undefined : positionals[1] ?? process.cwd())).filter(f => (!severity || f.severity === severity) && (!state || f.status === state));
+    const state = values.state ? parseState(values.state) : undefined;
+    const disclosure = values.disclosure ? parseDisclosure(values.disclosure) : undefined;
+    const findings = (await workspace.listFindings(values.all ? undefined : positionals[1] ?? process.cwd())).filter(f => (!severity || f.severity === severity)
+      && (!state || (state === "closed" ? f.status !== "open" : f.status === state)) && (!disclosure || (f.disclosure ?? "none") === disclosure));
     return values.json ? json(findings) : printFindings(findings);
   }
   if (command === "status" || command === "note") {
     const key = requireArg(1,"finding key"), parts = key.split(":");
     if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error("Use the full scan-id:finding-id key from omniwarrant findings.");
-    const value = requireArg(2,command === "status" ? "status" : "note text");
-    const finding = await workspace.updateFinding(parts[0],parts[1],command === "status" ? {status:z.enum(statuses).parse(value)} : {note:value});
+    // A status, a reason and a disclosure state can come together; a note is text of its own.
+    const change = command === "status" ? statusChange(positionals[2], values) : {note:requireArg(2,"note text")};
+    const finding = await workspace.updateFinding(parts[0],parts[1],change).catch(error => { throw withFlagHint(error); });
     return values.json ? json(finding) : console.log("Finding updated.");
   }
   if (command === "docker") {

@@ -1,7 +1,6 @@
 import { Button } from "./controls/Button";
 import { Checkbox } from "./controls/Checkbox";
 import { Select } from "./controls/Select";
-import { Textarea } from "./controls/Textarea";
 import { Tooltip } from "./controls/Tooltip";
 import { Input } from "./controls/Input";
 import {
@@ -9,11 +8,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type ReactNode,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRequestGate } from "../use-request-gate";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -21,15 +18,20 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  CircleAlert,
   CircleSlash,
   Search,
 } from "./nucleo-icons";
-import type {
-  FindingRecord,
-  Status as FindingStatus,
-} from "../../../src/shared/contracts";
+import type { FindingRecord } from "../../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { proofBasisOf } from "../../../src/shared/proof";
+import { DISCLOSURE_LABEL, statusLabel } from "../../../src/shared/triage";
+import { useTriageForm } from "../use-triage-form";
+import {
+  checkState, disclosureFilterOptions, disclosureOf, isClosed, matchesDisclosure, selectedAmong, toggleAll, toggleKey,
+} from "../triage-view";
+import { BulkTriage } from "./BulkTriage";
+import { DisclosureField, SeverityField, StatusField, TriageNotes } from "./TriageFields";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { MeasuredImpact, ProofBadge } from "./ProofBadge";
 import { SourceLocation } from "./SourceLocation";
@@ -151,6 +153,11 @@ export function FindingsInbox({
   // Off by default: uncertain findings are still worth a look.
   const [validatedParam, setValidatedParam] = useUrlState("validated", "");
   const validatedOnly = validatedParam === "1";
+  // Where a report of the finding stands: any, or one of none, submitted, accepted, rejected, duplicate.
+  const [disclosure, setDisclosure] = useUrlState("disclosure", "all");
+  // The findings ticked for a change of status; only ones the list shows now stay ticked.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [historical, setHistorical] = useState<InboxFinding>();
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -191,7 +198,8 @@ export function FindingsInbox({
     for (const finding of findings) {
       if (severity !== "all" && finding.severity !== severity) continue;
       if (validatedOnly && finding.validation !== "validated") continue;
-      const closed = finding.status !== "open";
+      if (!matchesDisclosure(finding, disclosure)) continue;
+      const closed = isClosed(finding);
       if (openClosed === "open" && closed) continue;
       if (openClosed === "closed" && !closed) continue;
       const pentest = isPentestFinding(finding);
@@ -230,7 +238,16 @@ export function FindingsInbox({
         b.rows.length - a.rows.length ||
         a.label.localeCompare(b.label),
     );
-  }, [findings, severity, validatedOnly, openClosed, query, groupBy]);
+  }, [findings, severity, validatedOnly, disclosure, openClosed, query, groupBy]);
+  // Every finding the filters keep, also in a group that is folded: what "select all" means.
+  const listedKeys = useMemo(() => groups.flatMap((group) => group.rows.map((row) => row.key)), [groups]);
+  useEffect(() => {
+    setTicked((current) => {
+      const kept = selectedAmong(current, listedKeys);
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [listedKeys]);
+  const chosen = selectedAmong(ticked, listedKeys);
 
   const collapsedSig = JSON.stringify(collapsed);
   const isCollapsed = (group: Group) =>
@@ -426,6 +443,50 @@ export function FindingsInbox({
             />
           </div>
         </div>
+        <div className="inbox-filters inbox-select-row">
+          <label className="checkbox-label inbox-select-all">
+            <Checkbox
+              checked={checkState(ticked, listedKeys) === "all"}
+              indeterminate={checkState(ticked, listedKeys) === "some"}
+              disabled={!listedKeys.length}
+              onCheckedChange={(on) => setTicked((current) => toggleAll(current, listedKeys, on))}
+              aria-label="Select every finding in the list"
+            />
+            Select all
+          </label>
+          <Select
+            className="inbox-severity"
+            aria-label="Filter disclosure"
+            prefix="Disclosure"
+            value={disclosure}
+            onValueChange={setDisclosure}
+            options={disclosureFilterOptions()}
+          />
+        </div>
+        {chosen.length > 0 && (
+          <div className="inbox-bulk" role="region" aria-label="Selected findings">
+            <span>{chosen.length} selected</span>
+            <span className="inbox-bulk-actions">
+              <Button className="button" onClick={() => setBulkOpen(true)}>
+                Change status…
+              </Button>
+              <Button className="button" onClick={() => setTicked(new Set())}>
+                Clear
+              </Button>
+            </span>
+          </div>
+        )}
+        {bulkOpen && chosen.length > 0 && (
+          <BulkTriage
+            keys={chosen}
+            onClose={() => setBulkOpen(false)}
+            onDone={async (updated) => {
+              setBulkOpen(false);
+              setTicked(new Set());
+              if (updated[0]) await onSaved(updated[0]);
+            }}
+          />
+        )}
         <div className="inbox-groups" ref={listRef}>
           {findings.length === 0 && emptyListText ? (
             <p className="inbox-empty-text">{emptyListText}</p>
@@ -434,7 +495,7 @@ export function FindingsInbox({
               {validatedOnly && !query && severity === "all"
                 ? "No validated findings here. Turn off Validated to see uncertain ones."
                 : openClosed === "open" && !query && severity === "all"
-                ? "Nothing is open. Resolved and dismissed findings are under Closed."
+                ? "Nothing is open. Findings you triaged are under Closed."
                 : "Try another search or filter."}
             </EmptyState>
           ) : (
@@ -478,12 +539,21 @@ export function FindingsInbox({
                         <span className="inbox-count">{item.group.rows.length}</span>
                       </button>
                     ) : (
-                      <FindingRow
-                        finding={item.finding}
-                        href={hrefFor(item.finding.key)}
-                        showSeverity={groupBy !== "severity"}
-                        selected={item.finding.key === selectedId}
-                      />
+                      <div className="inbox-row-wrap">
+                        <span className="inbox-row-check">
+                          <Checkbox
+                            checked={ticked.has(item.finding.key)}
+                            onCheckedChange={(on) => setTicked((current) => toggleKey(current, item.finding.key, on))}
+                            aria-label={`Select ${item.finding.title}`}
+                          />
+                        </span>
+                        <FindingRow
+                          finding={item.finding}
+                          href={hrefFor(item.finding.key)}
+                          showSeverity={groupBy !== "severity"}
+                          selected={item.finding.key === selectedId}
+                        />
+                      </div>
                     )}
                   </div>
                 );
@@ -523,9 +593,12 @@ export function FindingsInbox({
 }
 
 function StatusIcon({ status }: { status: string }) {
-  if (status === "resolved")
+  // Fixed (and the older Resolved) is done; a risk accepted is still there, and says so; false positives, duplicates and dismissals are set aside.
+  if (status === "resolved" || status === "fixed")
     return <Check size={14} className="row-status row-resolved" />;
-  if (status === "dismissed")
+  if (status === "risk_accepted")
+    return <CircleAlert size={14} className="row-status row-accepted" />;
+  if (status === "dismissed" || status === "false_positive" || status === "duplicate")
     return <CircleSlash size={14} className="row-status" />;
   return <Circle size={14} className="row-status" />;
 }
@@ -546,7 +619,7 @@ function FindingRow({
       href={href}
       className="inbox-row"
       data-key={finding.key}
-      data-closed={finding.status !== "open" ? "true" : undefined}
+      data-closed={isClosed(finding) ? "true" : undefined}
       aria-current={selected ? "true" : undefined}
     >
       <span className="inbox-row-icon">
@@ -561,6 +634,12 @@ function FindingRow({
           {showSeverity && <Severity value={finding.severity} />}
           {finding.validation === "rejected" && (
             <span className="validation">Rejected</span>
+          )}
+          {isClosed(finding) && (
+            <span className={`status status-${finding.status}`}>{statusLabel(finding.status)}</span>
+          )}
+          {disclosureOf(finding) !== "none" && (
+            <span className="row-disclosure">{DISCLOSURE_LABEL[disclosureOf(finding)]}</span>
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
         </span>
@@ -578,70 +657,18 @@ export function FindingDetail({
   onSaved: (finding: FindingRecord) => Promise<void>;
   showScanLink?: boolean;
 }) {
-  const action = useRequestGate();
-  const revision = useRef(0);
-  const dirty = useRef(false);
-  const [status, setStatus] = useState<FindingStatus>(finding.status);
-  const [note, setNote] = useState(finding.note);
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    // Polling follows external triage changes only while this form is untouched.
-    if (!dirty.current) {
-      setStatus(finding.status);
-      setNote(finding.note);
-    }
-  }, [finding.status, finding.note]);
-  const changed = status !== finding.status || note !== finding.note;
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (note.length > 10000) {
-      setError("Notes must be 10,000 characters or fewer.");
-      return;
-    }
-    const signal = action.begin();
-    if (!signal) return;
-    const submittedRevision = revision.current;
-    setBusy(true);
-    setError(null);
-    setSaved(false);
-    try {
-      const result = await request<{ finding: FindingRecord }>(
-        `/findings/${encodeURIComponent(finding.key)}`,
-        {
-          method: "PATCH",
-          signal,
-          body: JSON.stringify({ status, note }),
-        },
-      );
-      if (!action.owns(signal)) return;
-      await onSaved(result.finding);
-      if (action.owns(signal) && revision.current === submittedRevision) {
-        dirty.current = false;
-        setStatus(result.finding.status);
-        setNote(result.finding.note);
-        setSaved(true);
-      }
-    } catch (failure) {
-      if (action.owns(signal)) setError(errorMessage(failure));
-    } finally {
-      if (action.owns(signal)) setBusy(false);
-      action.finish(signal);
-    }
-  }
+  const form = useTriageForm(finding, `/findings/${encodeURIComponent(finding.key)}`, onSaved);
   const found = foundAt(finding);
   const location = `${finding.file}:${finding.line}${finding.endLine !== finding.line ? `–${finding.endLine}` : ""}`;
   return (
-    <form noValidate className="inbox-detail-scroll" onSubmit={save}>
+    <form noValidate className="inbox-detail-scroll" onSubmit={form.save}>
       <div className="finding-detail">
         <header className="fd-header">
           <h2 className="fd-title">{finding.title}</h2>
           <div className="fd-actions">
-            {changed && (
-              <Button className="button primary" type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save changes"}
+            {form.changed && (
+              <Button className="button primary" type="submit" disabled={form.busy}>
+                {form.busy ? "Saving…" : "Save changes"}
               </Button>
             )}
             <CopyForAgent
@@ -664,29 +691,9 @@ export function FindingDetail({
           <SourceLocation findingKey={finding.key} location={location} />
         </div>
         <div className="fd-meta">
-          <div className="fd-meta-item">
-            <span className="fd-meta-label">Status</span>
-            <Select
-              className="fd-status"
-              value={status}
-              aria-label="Finding status"
-              onValueChange={(value) => {
-                revision.current++;
-                dirty.current = true;
-                setStatus(value as FindingStatus);
-                setSaved(false);
-              }}
-              options={[
-                { value: "open", label: "Open" },
-                { value: "resolved", label: "Resolved" },
-                { value: "dismissed", label: "Dismissed" },
-              ]}
-            />
-          </div>
-          <div className="fd-meta-item">
-            <span className="fd-meta-label">Severity</span>
-            <Severity value={finding.severity} />
-          </div>
+          <StatusField form={form} />
+          <DisclosureField form={form} />
+          <SeverityField form={form} />
           <div className="fd-meta-item">
             <span className="fd-meta-label">Project</span>
             <Tooltip content={finding.root || finding.project}>
@@ -755,37 +762,7 @@ export function FindingDetail({
         <section className="fd-section">
           <ValidationReason reason={finding.validationReason} file={finding.file} verdicts={finding.verdicts} />
         </section>
-        <section className="fd-section fd-triage">
-          <h3>Notes</h3>
-          <Textarea
-            value={note}
-            maxLength={10000}
-            rows={5}
-            aria-label="Notes"
-            onChange={(event) => {
-              revision.current++;
-              dirty.current = true;
-              setNote(event.target.value);
-              setSaved(false);
-            }}
-            placeholder="Add context or a follow-up…"
-          />
-          <ErrorBanner message={error} />
-          <div className="fd-triage-actions">
-            <Button className="button primary" type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save changes"}
-            </Button>
-            {saved && (
-              <span className="success-text" role="status">
-                Changes saved.
-              </span>
-            )}
-          </div>
-          <p className="helper">
-            Status and notes apply to matching findings in future scans.
-            Resolved is a manual assessment.
-          </p>
-        </section>
+        <TriageNotes form={form} helper="Status, reason, disclosure and notes apply to matching findings in future scans. A status is your own assessment: OmniWarrant does not check it." />
       </div>
     </form>
   );

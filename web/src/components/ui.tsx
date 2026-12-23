@@ -68,6 +68,10 @@ export function Status({ value }: { value: string }) {
         failed: "Failed",
         resolved: "Resolved",
         dismissed: "Dismissed",
+        fixed: "Fixed",
+        false_positive: "False positive",
+        risk_accepted: "Risk accepted",
+        duplicate: "Duplicate",
       } as Record<string, string>
     )[value] || value;
   return <span className={`status status-${value}`}>{label}</span>;

@@ -166,7 +166,7 @@ export function DashboardPage({
                 {open.length
                   ? `${validated} validated · ${closed} closed`
                   : closed
-                    ? `${closed} resolved or dismissed`
+                    ? `${closed} closed`
                     : "Nothing found yet"}
               </span>
             </Column>
