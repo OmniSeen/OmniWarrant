@@ -37,6 +37,8 @@ export const confirmedAfterUntrustedRead: ReadonlySet<string> = new Set(["update
 export const ownDataTools: ReadonlySet<string> = new Set([
   "get_overview", "list_projects", "list_scans", "get_settings", "get_pentest_setup", "refresh_providers",
   "cancel_scan", "resume_scan", "cancel_pentest_run", "prepare_pentest_sandbox",
+  // The CWE and testing guide catalogues are embedded in OmniWarrant: nothing in them was written by a project or a target.
+  "knowledge_lookup",
   // The four tools of this file and the pentest cards return states and the person's own words.
   "start_scan", "update_settings", "update_finding", "start_docker",
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run",

@@ -46,11 +46,11 @@ function code(file: string): string {
 }
 
 /** What can open a connection from a program. `fetch` as a word, but not as the method of an object (`outbound.fetch(`). */
-const PRIMITIVES = /(?<![\w.])fetch\b|globalThis\.fetch|Bun\.fetch|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|from "node:(?:http|https|http2|net|tls|dgram|dns)"|from "(?:http|https|net|tls|dgram|dns)"|Bun\.connect|Bun\.udpSocket|createConnection\(|Bun\.serve/;
+const PRIMITIVES = /(?<![\w.])fetch\b|globalThis\.fetch|Bun\.fetch|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|from "node:(?:http|https|http2|net|tls|dgram|dns(?:\/promises)?)"|from "(?:http|https|net|tls|dgram|dns(?:\/promises)?)"|Bun\.connect|Bun\.udpSocket|createConnection\(|Bun\.serve/;
 const PRIMITIVES_ALL = new RegExp(PRIMITIVES.source, "g");
 
 const RAW: Record<string, string> = {
-  "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made.",
+  "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made, a name lookup included (Outbound.lookup).",
   "src/core/updates.ts": "The updater's fallback when it is built without the gate (a test). The dashboard and the command line always give it one; a test below pins that.",
   "src/harnesses/code-scanning/openai.ts": "A model client's fallback when it is built without the gate (a test). createClient always gives one; a test pins that for every provider.",
   "src/providers/anthropic.ts": "Same: the client's fallback when built without the gate.",
@@ -93,6 +93,7 @@ const HOSTS: Record<string, string> = {
   "openrouter.ai": "A preset for a custom endpoint, and the one provider whose key check is asked directly: only if the person picks it.",
   "desktop.docker.com": "A link to Docker's installer, shown to the person. Never fetched.",
   "docs.docker.com": "A link to Docker's documentation, shown to the person. Never fetched.",
+  "cwe.mitre.org": "A link to a CWE's page on MITRE's site, built from the CWE number and shown beside a finding (src/shared/knowledge.ts). Never fetched: the page opens only when the person clicks the link.",
   "a.com": "A placeholder in a form.",
 };
 /** Names that cannot reach anyone: this machine, and the names reserved for examples and tests. */

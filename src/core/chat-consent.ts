@@ -1,5 +1,6 @@
 import type { ChatAction, ChatConsentGiven } from "../shared/chat";
 import { AUTHORIZER_REQUIRED, sameTargets, type AssistantRunApproval, type PentestRunApproval } from "../shared/pentest-consent";
+import { checkedTable, type AddressTable } from "../shared/pentest-addresses";
 
 /**
  * The Assistant's cards that create a pentest, start or resume a run, or move a pentest's target run only
@@ -54,6 +55,8 @@ export interface CardConsent {
   excluded?: string[];
   authorizedBy: string;
   reference: string;
+  /** Where the hosts pointed when the person confirmed, if they asked the dialog to look it up; each address judged again here. */
+  addresses?: AddressTable;
 }
 
 /** `consent` is set exactly when the card needed it. When `expired` is set the card can never run: it should show as expired. */
@@ -76,9 +79,13 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
   const authorizedBy = typeof given.authorizedBy === "string" ? given.authorizedBy.trim() : "";
   if (!authorizedBy) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
+  const at = new Date(nowMs).toISOString();
   return {
     ok: true,
-    consent: { at: new Date(nowMs).toISOString(), chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}), authorizedBy, reference: request.reference },
+    consent: {
+      at, chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}), authorizedBy, reference: request.reference,
+      ...(given.addresses ? { addresses: checkedTable(given.addresses, given.targets, at) } : {}),
+    },
   };
 }
 
@@ -87,5 +94,6 @@ export function runApproval(consent: CardConsent, action: PentestRunApproval["ac
   return {
     via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets],
     ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), chat: consent.chat, card: consent.card,
+    ...(consent.addresses ? { addresses: consent.addresses } : {}),
   };
 }

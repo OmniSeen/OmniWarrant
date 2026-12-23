@@ -1,14 +1,84 @@
 import { basename } from "node:path";
 import type { Project } from "./project";
-import type { Report, SourceSegment } from "./types";
+import { FAMILIES, compareNames, familyHits, rankFamily } from "./source-risk";
+import type { Report, SourceSegment, StaticRisk } from "./types";
 
+/**
+ * Where a path sits in the folder layout: 0 manifests and configuration, 1 code under the folders that
+ * hold the application's entry points, 2 other code, 3 tests and documentation. It orders files that no
+ * attack-family pattern separates, and keeps tests and documentation last.
+ */
 export function sourcePriority(path: string) {
   if (/(^|\/)(test[s]?|__tests__|docs|fixtures)(\/|\.)/.test(path) || /\.(md|test\.[jt]sx?|spec\.[jt]sx?)$/.test(path)) return 3;
   if (/^(package\.json|pyproject\.toml|go\.mod|Cargo\.toml|Gemfile|composer\.json|.*config\.[cm]?[jt]s)$/.test(basename(path))) return 0;
   if (/(^|\/)(auth|middleware|api|routes|controllers|server|services|lib)(\/|\.)/.test(path)) return 1;
   return 2;
 }
-export const orderedPaths = (project: Project) => [...project.files.keys()].sort((a, b) => sourcePriority(a) - sourcePriority(b) || a.localeCompare(b));
+
+/** What a file is most exposed to, by the pentest's own score (source-risk.ts). */
+export interface FileRisk {
+  /** The family the file ranks best in; on a tie, the one with more weighted matches, then the first listed. */
+  family: string;
+  /** Its place among the files that match that family, 1 for the most exposed. Manifests, code and tests rank apart. */
+  rank: number;
+  /** Weighted matches in that family. */
+  hits: number;
+  /** Weighted matches across every family. */
+  total: number;
+}
+export interface SourceRanking {
+  /** Every path of the snapshot, in the order the scan reads it. */
+  readonly order: readonly string[];
+  /** A path's place in `order`; a path outside the snapshot comes after all the others. */
+  position(path: string): number;
+  /** Undefined when no attack-family pattern matched the file. */
+  risk(path: string): FileRisk | undefined;
+}
+
+/**
+ * The order the scan reads a snapshot in. Only the order: every file, and every segment of it, is still
+ * planned, so nothing is skipped; the order decides what is read first when a scan stops early, for
+ * example at its spend limit.
+ *
+ * Manifests and configuration come first (the recon agent reads them to learn the stack), tests and
+ * documentation last. Within each, the files that match an attack family's patterns come first, in rounds:
+ * the most exposed file of every family, then the second most exposed of every family, and so on, so no one
+ * family's common keywords crowd out the others. Files that match nothing follow, by folder layout.
+ */
+export function rankSource(project: Pick<Project, "files">): SourceRanking {
+  const tier = new Map<string, number>(), hitsByKind: Map<string, Record<string, number>>[] = [new Map(), new Map(), new Map()];
+  const kindOf = (path: string) => { const t = tier.get(path)!; return t === 0 ? 0 : t === 3 ? 2 : 1; };
+  for (const [path, text] of project.files) {
+    tier.set(path, sourcePriority(path));
+    const found = familyHits(path, text);
+    if (Object.keys(found).length) hitsByKind[kindOf(path)]!.set(path, found);
+  }
+  const risks = new Map<string, FileRisk>();
+  for (const hits of hitsByKind) {
+    for (const family of FAMILIES) rankFamily(hits, family).forEach((path, index) => {
+      const here = hits.get(path)![family]!, rank = index + 1, known = risks.get(path);
+      if (known && (rank > known.rank || (rank === known.rank && here <= known.hits))) return;
+      risks.set(path, { family, rank, hits: here, total: Object.values(hits.get(path)!).reduce((sum, n) => sum + n, 0) });
+    });
+  }
+  const order = [...project.files.keys()].sort((a, b) => {
+    const ka = kindOf(a), kb = kindOf(b);
+    if (ka !== kb) return ka - kb;
+    const ra = risks.get(a), rb = risks.get(b);
+    if (ra && rb) return ra.rank - rb.rank || rb.total - ra.total || tier.get(a)! - tier.get(b)! || compareNames(a, b);
+    if (ra || rb) return ra ? -1 : 1;
+    return tier.get(a)! - tier.get(b)! || compareNames(a, b);
+  });
+  const place = new Map(order.map((path, index) => [path, index] as const));
+  return { order, position: path => place.get(path) ?? order.length, risk: path => risks.get(path) };
+}
+export const orderedPaths = (project: Project, ranking: SourceRanking = rankSource(project)) => [...ranking.order];
+/** The most exposed files among an assignment's paths, in the order they are read; undefined when none matches. */
+export function batchRisk(paths: Iterable<string>, ranking: SourceRanking, limit = 3): StaticRisk | undefined {
+  const files = [...new Set(paths)].filter(path => ranking.risk(path)).sort((a, b) => ranking.position(a) - ranking.position(b)).slice(0, limit);
+  if (!files.length) return undefined;
+  return { files: files.map(path => { const risk = ranking.risk(path)!; return { path, family: risk.family, rank: risk.rank, hits: Math.round(risk.hits * 100) / 100 }; }) };
+}
 export const segmentKey = (s: SourceSegment) => `${s.path}@${s.from}:${s.to}`;
 
 // Keep source packets small enough for focused review. Bounded dependency
@@ -17,11 +87,14 @@ export const segmentKey = (s: SourceSegment) => `${s.path}@${s.from}:${s.to}`;
 const MAX_BATCH_CHARS = 32_000;
 const MAX_BATCH_SEGMENTS = 6;
 
-/** Every source character has an assignment. Long files are split, never silently clipped. */
-export function planSource(project: Project): SourceSegment[][] {
+/**
+ * Every source character has an assignment. Long files are split, never silently clipped. The ranking only
+ * sets the order of the assignments; it never removes a file or a segment.
+ */
+export function planSource(project: Project, ranking: SourceRanking = rankSource(project)): SourceSegment[][] {
   const batches: SourceSegment[][] = [];
   let batch: SourceSegment[] = [], size = 0;
-  for (const path of orderedPaths(project)) {
+  for (const path of ranking.order) {
     const source = project.files.get(path)!;
     let from = 0;
     do {
