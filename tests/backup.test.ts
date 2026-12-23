@@ -454,6 +454,105 @@ describe("a backup is refused while a scan or a pentest is running", () => {
   });
 });
 
+/* ── What starts while a backup or a restore works ── */
+
+describe("work that would start while a backup or a restore runs", () => {
+  async function saved() {
+    const home = await temp();
+    await dataFolder(home);
+    return { home, report: await backups(home).create() };
+  }
+  const safetyCopies = async (home: string) => (await readdir(join(home, BACKUP_FOLDER))).filter(name => parseBackupName(name)?.kind === "before-restore");
+
+  test("the lock is held while the program is asked what is running, so that a start that looks at the lock cannot miss the operation", async () => {
+    const { home, report } = await saved();
+    const held: boolean[] = [];
+    const tool = backups(home, { busy: async () => { held.push(await stat(join(home, "backup.lock")).then(() => true, () => false)); return undefined; } });
+    await tool.create();
+    await tool.restore(report.path);
+    expect(held.length).toBeGreaterThanOrEqual(4);
+    expect(held.every(Boolean)).toBe(true);
+    expect(await notRestoreWork(home)).toEqual([]);
+  });
+
+  test("what starts work asks first: refused while this process backs up or restores, and while another does", async () => {
+    const { home, report } = await saved();
+    const answers: string[] = [];
+    const tool: DataBackups = backups(home, {
+      busy: async operation => { answers.push(`${operation}: ${await tool.refuseNewWork().then(() => "allowed", (error: BackupError) => `${error.problem} ${error.message}`)}`); return undefined; },
+    });
+    await tool.create();
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatch(/^backup: busy A backup of your data is running\. /);
+    answers.length = 0;
+    await tool.restore(report.path);
+    expect(answers.length).toBeGreaterThanOrEqual(3);
+    for (const answer of answers) expect(answer).toMatch(/^restore: busy A restore of your data is running\. /);
+    // Nothing is working: nothing is in the way.
+    await expect(tool.refuseNewWork()).resolves.toBeUndefined();
+
+    // Another process (or another copy of the program) holds the lock: the same refusal, which says where the lock is.
+    const release = await processLock(join(home, "backup.lock"));
+    try {
+      const failure = await tool.refuseNewWork().catch(error => error);
+      expect(failure).toBeInstanceOf(BackupError);
+      expect(failure.problem).toBe("busy");
+      expect(failure.message).toContain("in another OmniWarrant process");
+      expect(failure.message).toContain(join(home, "backup.lock"));
+    } finally { await release(); }
+    await expect(tool.refuseNewWork()).resolves.toBeUndefined();
+    // A lock left by a process that is gone is nobody's.
+    await put(home, "backup.lock", "99999999:aaaa");
+    await expect(tool.refuseNewWork()).resolves.toBeUndefined();
+    await rm(join(home, "backup.lock"));
+  });
+
+  test("a restore asks again once the archive is staged and again right before it swaps, and what began in between stops it with nothing changed", async () => {
+    const { home, report } = await saved();
+    await put(home, "settings.json", json({ schemaVersion: 1, provider: "anthropic", steps: 3 }));
+    const before = await everything(home);
+    // A scan starts while the archive is being read: the program says so once the data is staged, before a copy of what is here is made.
+    const staged = backups(home, { busy: async () => ((await readdir(home)).some(name => name.startsWith(".restore-")) ? "A scan is running." : undefined) });
+    await expect(staged.restore(report.path)).rejects.toMatchObject({ problem: "busy", message: expect.stringContaining("A scan is running.") });
+    expect(await safetyCopies(home)).toEqual([]);
+    expect(await everything(home)).toEqual(before);
+    expect(await notRestoreWork(home)).toEqual([]);
+
+    // A pentest starts while the copy is being kept (which is the long part): the program says so once that copy is there.
+    const copied = backups(home, { busy: async () => ((await safetyCopies(home)).length ? "A pentest is running." : undefined) });
+    await expect(copied.restore(report.path)).rejects.toMatchObject({ problem: "busy", message: expect.stringContaining("A pentest is running.") });
+    // Nothing was replaced, so the copy made for this restore is no way back to anything, and is not left behind.
+    expect(await safetyCopies(home)).toEqual([]);
+    expect(await everything(home)).toEqual(before);
+    expect(await notRestoreWork(home)).toEqual([]);
+
+    // The same for what only the caller can see (the dashboard a terminal restore asks about).
+    let asked = 0;
+    await expect(backups(home).restore(report.path, { alsoBusy: () => (++asked >= 3 ? "The dashboard is running a scan or a pentest." : undefined) })).rejects.toMatchObject({ problem: "busy" });
+    expect(asked).toBe(3);
+    expect(await safetyCopies(home)).toEqual([]);
+    expect(await everything(home)).toEqual(before);
+
+    // With nothing starting, the same restore goes through.
+    await expect(backups(home).restore(report.path)).resolves.toBeDefined();
+    expect(JSON.parse(await readFile(join(home, "settings.json"), "utf8")).provider).toBe("openai");
+  });
+
+  test("the last look is the first thing the swap does: work reported only once the swap has begun stops it before anything has moved", async () => {
+    const { home, report } = await saved();
+    await put(home, "settings.json", json({ schemaVersion: 1, provider: "anthropic", steps: 3 }));
+    const before = await everything(home);
+    let swapping = false, hooks = 0;
+    const tool = backups(home, { beforeSwap: () => { swapping = true; hooks++; }, busy: () => (swapping ? "A scan is running." : undefined) });
+    await expect(tool.restore(report.path)).rejects.toMatchObject({ problem: "busy", message: expect.stringContaining("A scan is running.") });
+    // The swap announced its first move, asked once more, and moved nothing.
+    expect(hooks).toBe(1);
+    expect(await everything(home)).toEqual(before);
+    expect(await safetyCopies(home)).toEqual([]);
+    expect(await notRestoreWork(home)).toEqual([]);
+  });
+});
+
 /* ── Restoring ── */
 
 describe("a restore", () => {

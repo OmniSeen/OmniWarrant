@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
-import { open, unlink } from "node:fs/promises";
+import { open, readdir, unlink } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -93,6 +93,20 @@ export async function getDashboardStatus(workspace: Pick<LocalWorkspace, "home">
   const activeScans = current.activeScans ?? 0;
   if (runtime && runtime.instanceId === current.instanceId && processAlive(runtime.pid)) return { state: "running", url, activeScans };
   return { state: "unmanaged", url, activeScans, detail: "This dashboard was started without local lifecycle controls. Stop it in its original terminal." };
+}
+
+/**
+ * The ports that a dashboard of this data folder keeps a state file for (`dashboard-<port>.json`), lowest first. A dashboard started
+ * with `omniwarrant --port 7001` has its port saved nowhere else. The files are only listed, never read: what is in one is a token. A
+ * dashboard that was killed leaves its file, and asking its port then finds nobody.
+ */
+export async function runtimePorts(home: string): Promise<number[]> {
+  const ports = new Set<number>();
+  for (const name of await readdir(home).catch(() => [] as string[])) {
+    const match = /^dashboard-([1-9]\d{0,4})\.json$/.exec(name);
+    if (match && Number(match[1]) <= 65535) ports.add(Number(match[1]));
+  }
+  return [...ports].sort((a, b) => a - b);
 }
 
 /** Who answers on a port: nobody, an OmniWarrant dashboard of this data folder, or another program. Only local requests are made. */

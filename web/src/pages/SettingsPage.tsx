@@ -1,8 +1,10 @@
 import { Button } from "../components/controls/Button";
 import { NumberInput } from "../components/controls/NumberInput";
 import { Textarea } from "../components/controls/Textarea";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequestGate } from "../use-request-gate";
+import { useUrlState } from "../url-state";
+import { NO_PRICE_PROTECTION, readPriceFocus } from "../model-prices";
 import { RefreshCw } from "../components/nucleo-icons";
 import "./settings.css";
 import { ProviderSettings, providerModel, type ModelLists } from "../components/ProviderSettings";
@@ -46,6 +48,10 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
   const [settings, setSettings] = useState<SettingsView>();
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // A link from a run's "Cost unknown" (#/settings?price=<provider>&model=<model>) opens that model's price.
+  const [priceParam] = useUrlState("price", "");
+  const [modelParam] = useUrlState("model", "");
+  const priceFocus = useMemo(() => readPriceFocus(new URLSearchParams({ price: priceParam, model: modelParam })), [priceParam, modelParam]);
   const [lists, setLists] = useState<ModelLists>({});
   const [listVersion, setListVersion] = useState(0);
   useEffect(() => {
@@ -186,6 +192,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                       void save({ reasoning: effort || null });
                     }}
                     onMetadata={mergeProviderMetadata}
+                    {...(priceFocus ? { priceFocus } : {})}
                   />
                 </section>
               )}
@@ -322,7 +329,7 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
         </div>
         <div className="settings-rows">
           <LimitRow title="Max agents at once" desc="From 1 to 100. Codex and Claude Code run at most 8, since each agent is a program on this machine." value={settings.workers} min={1} max={100} onSave={(workers) => scan({ workers })} />
-          <LimitRow title="Max spend per scan" desc="From $1 to $1,000. The scan stops starting agents at this amount; Resume continues it. Applies where the model's prices are known (Morph, and listed OpenAI models); Codex and Claude Code use your plan." value={settings.maxScanUsd ?? SCAN_SPEND_FALLBACK} min={1} max={1000} step={5} digits={2} suffix="USD" onSave={(maxScanUsd) => scan({ maxScanUsd })} />
+          <LimitRow title="Max spend per scan" desc="From $1 to $1,000. The scan stops starting agents at this amount; Resume continues it. Applies where the model's price is known: one you entered under Provider, Morph's published prices, or a listed model's built-in price. Codex and Claude Code use your plan." value={settings.maxScanUsd ?? SCAN_SPEND_FALLBACK} min={1} max={1000} step={5} digits={2} suffix="USD" onSave={(maxScanUsd) => scan({ maxScanUsd })} />
         </div>
       </section>
       <section className="settings-card">
@@ -334,7 +341,7 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
         </div>
         <div className="settings-rows">
           <LimitRow title="Max time" desc="The whole run: mapping, testing, and checking and proving findings. From 10 minutes to 8 hours." value={pentest.minutes} min={10} max={480} step={10} suffix="min" onSave={(minutes) => setPentest({ minutes })} />
-          <LimitRow title="Max spend" desc="Model spend for the whole run. From $0.10 to $1,000." value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
+          <LimitRow title="Max spend" desc={`Model spend for the whole run. From $0.10 to $1,000. It needs the model's price (see Provider). ${NO_PRICE_PROTECTION}`} value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
           <LimitRow title="Max requests per second" desc="The most traffic sent to the target. From 0.1 to 100." value={pentest.maxRequestsPerSecond} min={0.1} max={100} step={1} digits={1} suffix="per second" onSave={(maxRequestsPerSecond) => setPentest({ maxRequestsPerSecond })} />
         </div>
       </section>

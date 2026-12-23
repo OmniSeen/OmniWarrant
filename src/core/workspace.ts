@@ -9,18 +9,21 @@ import { runCli } from "../providers/cli-process";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
 import { LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
+import { findEnteredPrice, priceNumbers, pruneOrphanPrices, resolvePrice, stampPrices, type PriceView } from "../shared/prices";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, type ProviderTestResult } from "../shared/provider-test";
 import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } from "../harnesses/code-scanning/scanner";
 
 /** A scan's spend limit when Settings has none. */
 const DEFAULT_SCAN_USD = 50;
 import { Store, projectStores } from "../harnesses/code-scanning/store";
-import { stateFor, type Report } from "../harnesses/code-scanning/types";
+import { triageState, type Report, type TriageMap } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
+import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
+import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
-import { DataBackups } from "./backup";
+import { DataBackups, type BackupOptions } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -43,8 +46,10 @@ export interface WorkspaceOptions {
   listModels?: typeof listProviderModels;
   /** Checks an endpoint key directly where its model list is public (OpenRouter). Off when listModels is faked. */
   checkEndpointKey?: typeof checkEndpointKey;
-  /** Overrides for the pentest harness (tests use a fake harness). */
-  pentests?: Partial<Omit<PentestsOptions, "home">>;
+  /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
+  pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
+  /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
+  backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
   lookup?: NameLookup;
 }
@@ -64,6 +69,8 @@ export class LocalWorkspace {
   readonly outbound: Outbound;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
+  /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
+  private starting = 0;
 
   private dataReady?: Promise<MigrationReport>;
   /**
@@ -101,6 +108,8 @@ export class LocalWorkspace {
       contextSizes: async () => (await this.getConfiguration()).contextSizes,
       outbound: this.outbound,
       ...options.pentests,
+      // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
     this.chats = new LocalChats({
       home: this.home,
@@ -120,15 +129,30 @@ export class LocalWorkspace {
         listModels: provider => this.listModels(provider),
         pentests: this.pentests,
       },
+      // The Assistant does not start an answer while a backup or a restore works on the data folder.
+      refuseStart: () => this.backups.refuseNewWork(),
     });
-    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation) });
+    this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation), ...options.backups });
   }
-  /** What this process is doing that a backup or a restore must wait for. A restore also waits for the Assistant, which saves its chat as it answers. */
+  /**
+   * What this process is doing that a backup or a restore must wait for. A scan or a pentest run that is being set up counts as running:
+   * it has asked whether it may start, and is about to write. A restore also waits for the Assistant, which saves its chat as it answers.
+   */
   private workInProgress(operation: "backup" | "restore"): string | undefined {
-    if (this.active.size) return "A scan is running.";
-    if (this.pentests.activeCount) return "A pentest is running.";
+    if (this.active.size || this.starting) return "A scan is running.";
+    if (this.pentests.activeCount || this.pentests.startingCount) return "A pentest is running.";
     if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
     return undefined;
+  }
+  /**
+   * Sets a scan up, once no backup or restore is working on this data folder (in this process or another: what starts then would be
+   * written to the data a restore is replacing, or change the files a backup is reading). The scan counts as starting from before that
+   * question until it runs, so that a backup or a restore that begins meanwhile finds it.
+   */
+  private async startingWork<T>(setUp: () => Promise<T>): Promise<T> {
+    this.starting++;
+    try { await this.backups.refuseNewWork(); return await setUp(); }
+    finally { this.starting--; }
   }
   /** Scan settings with the chosen provider and model (else that provider's saved model). */
   /**
@@ -255,23 +279,44 @@ export class LocalWorkspace {
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
     // The provider's own context window and compaction (Settings, Provider), or what it starts with when none was chosen.
     const context = runContext(provider, settings.providerContext);
+    // A price the person entered, or one the provider publishes, goes to the engine with the run; the built-in list the engine reads itself.
+    const price = await this.priceViewFor(settings, provider, model);
+    const priced = (price.source === "entered" || price.source === "published") && price.prices
+      ? {prices: price.prices, priceSource: price.source, ...(price.asOf ? {priceAsOf: price.asOf} : {})} : {};
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.
       const program = process.env.OMNIWARRANT_OPENAI_CYBER_PROGRAM?.trim();
       const accessProgram = program && /^[a-z_]{1,40}$/.test(program) ? program : undefined;
-      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {})};
+      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {}), ...priced};
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
-      const prices = await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined);
-      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...(prices ? {prices} : {})};
+      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...priced};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
       ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "", context,
-      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}),
+      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...priced,
     };
+  }
+  /**
+   * What a model costs and where the figure comes from: the price the person entered in Settings, else the one its provider
+   * publishes (Morph), else OmniWarrant's built-in list by model name, else nothing. The signed-in command-line tools run on a
+   * plan, so they have no price per token.
+   */
+  private async priceViewFor(settings: Pick<Settings, "modelPrices">, provider: ProviderRef, model: string): Promise<PriceView> {
+    if (provider === "codex" || provider === "claude-code") return {source: "unknown", warnings: []};
+    const entered = findEnteredPrice(settings.modelPrices, provider, model);
+    // Morph's list is read through the recorded gate (and cached), even when a price was entered: an entered price replaces it,
+    // but the screen then says what it replaces. When the list cannot be read, the entered price still stands.
+    const published = provider === "morph" ? await this.morphPriceList().then(catalog => morphPrices(catalog, model)).catch(() => undefined) : undefined;
+    const builtin = await this.pentests.builtinPrice(model);
+    return resolvePrice({entered, published: published && priceNumbers(published), builtin});
+  }
+  /** The price of a model for the dashboard: its figures, whether they were entered, published or built in, and the date. */
+  async modelPrice(provider: ProviderRef, model: string): Promise<PriceView> {
+    return this.priceViewFor(await this.getConfiguration(), provider, model);
   }
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {
@@ -403,9 +448,12 @@ export class LocalWorkspace {
       const model = valid.model ?? models[provider] ?? (switched ? await this.defaultModelFor(provider, {...current, customEndpoints}) : current.model);
       this.requireModel(provider, model, {customEndpoints});
       models[provider] = model;
+      // OmniWarrant dates each entered price that changed (never the caller), and a removed endpoint takes its prices with it.
+      const stamped = valid.modelPrices !== undefined ? stampPrices(current.modelPrices, valid.modelPrices, new Date().toISOString()) : current.modelPrices;
+      const modelPrices = stamped && pruneOrphanPrices(stamped, customEndpoints);
       // A custom endpoint that was removed takes its context choices with it, so nothing is left for an id that is gone.
       const providerContext = pruneProviderContexts(valid.providerContext ?? current.providerContext, customEndpoints.map(endpoint => endpoint.id));
-      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(providerContext ? {providerContext} : {})};
+      const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(modelPrices ? {modelPrices} : {}), ...(providerContext ? {providerContext} : {})};
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
@@ -485,33 +533,69 @@ export class LocalWorkspace {
     for (const report of settled) if (!latest.has(report.root)) latest.set(report.root, report);
     const groups = await Promise.all([...latest.values()].map(async report => {
       const triage = await new Store(report.root, this.home).triage();
-      return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+      return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     }));
     return groups.flat();
   }
   async listScanFindings(scanId: string): Promise<FindingRecord[]> {
     const report = await this.getScan(scanId);
     const triage = await new Store(report.root, this.home).triage();
-    return report.findings.map(finding => ({...finding, ...stateFor(finding.id, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
   }
   async getFinding(scanId: string, findingId: string): Promise<FindingRecord> {
     const report = await this.getScan(scanId), finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
     const triage = await new Store(report.root, this.home).triage();
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async updateFinding(scanId: string, findingId: string, patch: TriagePatch): Promise<FindingRecord> {
     const valid = triagePatchSchema.parse(patch), report = await this.getScan(scanId);
     const finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
-    const triage = await new Store(report.root, this.home).update([findingId], valid);
-    return {...finding, ...stateFor(findingId, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    const triage = await new Store(report.root, this.home).update([findingId], valid, { [findingId]: finding.severity });
+    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+  }
+  /**
+   * One change of status, reason or disclosure state for many findings, code scans and pentests alike (a key is `scan:finding`
+   * or `pentest:run:finding`). Every finding is looked up before anything is written, so a key that names nothing changes
+   * nothing; each project's triage and each pentest's triage is then written once. Returns the findings as they are now.
+   */
+  async updateFindings(request: BulkTriagePatch): Promise<(FindingRecord | PentestFindingRecord)[]> {
+    const { keys, ...change } = bulkTriagePatchSchema.parse(request);
+    const unique = [...new Set(keys)];
+    const code = unique.filter(key => !isPentestKey(key)), pentest = unique.filter(isPentestKey);
+    const commits = [await this.planFindingUpdates(code, change), await this.pentests.planFindingUpdates(pentest, change)];
+    const updated = new Map<string, FindingRecord | PentestFindingRecord>();
+    for (const commit of commits) for (const finding of await commit()) updated.set(finding.key, finding);
+    return unique.map(key => updated.get(key)!);
+  }
+  private async planFindingUpdates(keys: readonly string[], change: TriagePatch): Promise<() => Promise<FindingRecord[]>> {
+    const wanted = keys.map(key => {
+      const [scanId, findingId, ...rest] = key.split(":");
+      if (!scanId || !findingId || rest.length) throw new Error("Invalid finding key: use scan-id:finding-id.");
+      return { scanId, findingId };
+    });
+    const reports = new Map<string, Report>();
+    for (const scanId of new Set(wanted.map(item => item.scanId))) reports.set(scanId, await this.getScan(scanId));
+    const located = wanted.map(({ scanId, findingId }) => {
+      const report = reports.get(scanId)!;
+      const finding = report.findings.find(item => item.id === findingId) ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
+      if (!finding) throw new Error(`Finding ${findingId} not found.`);
+      return { report, finding };
+    });
+    return async () => {
+      const ids = new Map<string, string[]>();
+      for (const { report, finding } of located) ids.set(report.root, [...(ids.get(report.root) ?? []), finding.id]);
+      const triage = new Map<string, TriageMap>();
+      for (const [root, list] of ids) triage.set(root, await new Store(root, this.home).update(list, change));
+      return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    };
   }
   async startScan(input: StartScanInput): Promise<Report> {
     const valid = startScanSchema.parse(input);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       const root = await realpath(resolve(valid.path)).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error(`No folder at ${valid.path}.`);
@@ -534,11 +618,11 @@ export class LocalWorkspace {
       await new Store(root, this.home).save(report);
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   async resumeScan(id: string, options: {steps?: number} = {}): Promise<Report> {
     const valid = z.object({steps: z.number().int().min(1).max(30).optional()}).strict().parse(options);
-    return this.exclusive(async () => {
+    return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
       if (this.active.has(id)) throw new Error("This scan is already running.");
       const report = await this.getScan(id), store = new Store(report.root, this.home);
@@ -554,7 +638,7 @@ export class LocalWorkspace {
       report.state = "running"; report.phase = "Resuming scan"; report.finishedAt = undefined; report.error = undefined; report.paused = undefined;
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
-    });
+    }));
   }
   /**
    * The ceilings a scan runs under: Codex and Claude Code run a program per agent, so they
@@ -562,9 +646,8 @@ export class LocalWorkspace {
    */
   private async scanLimits(settings: Settings): Promise<ScanLimits> {
     const cli = settings.provider === "codex" || settings.provider === "claude-code";
-    let prices: ScanLimits["prices"];
-    if (settings.provider === "morph") prices = await this.morphPriceList().then(catalog => morphPrices(catalog, settings.model)).catch(() => undefined);
-    else if (!cli) prices = await this.pentests.priceFor(settings.model);
+    // The price the person entered for this model, else Morph's published one, else the built-in list.
+    const prices: ScanLimits["prices"] = cli ? undefined : (await this.priceViewFor(settings, settings.provider, settings.model)).prices;
     return {...(cli ? {maxConcurrent: 8} : {}), spendUsd: settings.maxScanUsd ?? DEFAULT_SCAN_USD, ...(prices ? {prices} : {})};
   }
   private launch(report: Report, settings: Settings, client: AgentClient, limits: ScanLimits = {}): void {

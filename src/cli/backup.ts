@@ -4,27 +4,71 @@ import { BackupError } from "../core/backup";
 import type { LocalWorkspace } from "../core/workspace";
 import { DEFAULT_KEEP, EVIDENCE_NOTE, KEY_NOTE, LEFT_OUT_SENTENCE, backupLines, formatSize, formatWhen, plural, previewLines, restoredLines, restoreWarning } from "../shared/backup";
 import type { CliValues } from "./args";
-import { getDashboardStatus, type DashboardStatus } from "./dashboard";
+import { getDashboardStatus, runtimePorts, type DashboardStatus } from "./dashboard";
 import { safe } from "./display";
 
-/** What a test can replace in these commands: the look at the dashboard, which is the only thing here that talks to a program. */
-export interface BackupDependencies {
-  /** The dashboard of this data folder, if one is running, and how much it has running. Only this machine is asked. */
-  dashboard?: (workspace: Pick<LocalWorkspace, "home" | "getConfiguration">) => Promise<Pick<DashboardStatus, "state" | "activeScans">>;
+type PortLook = Pick<DashboardStatus, "state" | "activeScans">;
+/** What these commands need to know of the dashboards of a data folder, taken together. */
+interface Look extends PortLook {
+  /** The ports of the dashboards that are up (running, or started without controls), and the saved port: when every port was asked. */
+  up?: readonly number[];
+  saved?: number;
 }
 
-async function dashboardOf(workspace: Pick<LocalWorkspace, "home" | "getConfiguration">, dependencies: BackupDependencies): Promise<Pick<DashboardStatus, "state" | "activeScans">> {
+/** What a test can replace in these commands: the look at the dashboards, which is the only thing here that talks to a program. */
+export interface BackupDependencies {
+  /** The dashboards of this data folder, if any is running, and how much they have running, taken together. Only this machine is asked. */
+  dashboard?: (workspace: Pick<LocalWorkspace, "home" | "getConfiguration">) => Promise<Look>;
+  /** What the dashboard on one port says, asked for each port a dashboard may be on. A test replaces it, so that no real port is asked. */
+  portStatus?: (workspace: Pick<LocalWorkspace, "home">, port: number) => Promise<PortLook>;
+}
+
+/** Which of two states says more about a dashboard: one that is up with its controls, one without, another program on the port, nobody. */
+const RANK: Record<DashboardStatus["state"], number> = { stopped: 0, occupied: 1, unmanaged: 2, running: 3 };
+const isUp = (state: DashboardStatus["state"]) => state === "running" || state === "unmanaged";
+
+/**
+ * Every dashboard of this data folder that may be running, as one look. `omniwarrant --port 7001` saves its port nowhere, and neither
+ * `backup` nor `restore` takes a --port, so the ports asked are the saved one and each one a dashboard keeps a state file for in the
+ * data folder. A pentest in one of them holds no lock file, so what it says about itself is all there is to see.
+ */
+async function dashboardOf(workspace: Pick<LocalWorkspace, "home" | "getConfiguration">, dependencies: BackupDependencies): Promise<Look> {
   if (dependencies.dashboard) return dependencies.dashboard(workspace);
   // Settings that cannot be read are no reason to refuse: they may be what the restore is for. The default port is then the one asked.
-  const port = await workspace.getConfiguration().then(settings => settings.port, () => 6969);
-  return getDashboardStatus(workspace, port).catch(() => ({ state: "stopped" as const, activeScans: 0 }));
+  const saved = await workspace.getConfiguration().then(settings => settings.port, () => 6969);
+  const ports = [...new Set([saved, ...await runtimePorts(workspace.home)])];
+  const ask = dependencies.portStatus ?? getDashboardStatus;
+  const looks = await Promise.all(ports.map(async (port): Promise<PortLook & { port: number }> => {
+    try { return { port, ...await ask(workspace, port) }; }
+    catch { return { port, state: "stopped", activeScans: 0 }; }
+  }));
+  return {
+    state: looks.reduce<DashboardStatus["state"]>((most, look) => (RANK[look.state] > RANK[most] ? look.state : most), "stopped"),
+    activeScans: looks.reduce((total, look) => total + look.activeScans, 0),
+    up: looks.filter(look => isUp(look.state)).map(look => look.port),
+    saved,
+  };
 }
 
-/** A scan or a pentest the dashboard is running is invisible from here but for what it says about itself. */
-const dashboardBusy = (workspace: Pick<LocalWorkspace, "home" | "getConfiguration">, dependencies: BackupDependencies) => async () => {
+/** A scan or a pentest a dashboard is running is invisible from here but for what it says about itself. */
+const dashboardBusy = (workspace: Pick<LocalWorkspace, "home" | "getConfiguration">, dependencies: BackupDependencies, options: { anyDashboard?: boolean } = {}) => async () => {
   const dashboard = await dashboardOf(workspace, dependencies);
+  if (options.anyDashboard && isUp(dashboard.state)) return "The dashboard is running.";
   return dashboard.activeScans > 0 ? "The dashboard is running a scan or a pentest." : undefined;
 };
+
+/** "7001", "7001 and 7002", "7001, 7002 and 7003". */
+const listed = (items: readonly number[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+
+/** Why a restore does not go ahead while a dashboard is up, and the command that stops each one: --port only where it is not the saved port. */
+function dashboardUp(look: Look): string {
+  const ports = look.up ?? [];
+  const stop = (port: number) => (port === look.saved ? "omniwarrant dashboard stop" : `omniwarrant dashboard stop --port ${port}`);
+  const after = "then restore again, or restore from Settings > Data in the dashboard.";
+  if (ports.length === 0 || (ports.length === 1 && ports[0] === look.saved)) return `The dashboard is running, and it would go on writing to the data it is replacing. Stop it with omniwarrant dashboard stop, ${after}`;
+  if (ports.length === 1) return `The dashboard on port ${ports[0]} is running, and it would go on writing to the data it is replacing. Stop it with ${stop(ports[0]!)}, ${after}`;
+  return `Dashboards on ports ${listed(ports)} are running, and they would go on writing to the data they are replacing. Stop each of them (${ports.map(stop).join(", ")}), ${after}`;
+}
 
 function keepOf(values: Pick<CliValues, "keep">): number | undefined {
   if (values.keep === undefined) return undefined;
@@ -76,10 +120,9 @@ export async function runRestore(workspace: LocalWorkspace, positionals: string[
   }
   // A running dashboard would go on writing to the folder that is being replaced: it is stopped first. The one in the browser restores from inside.
   const dashboard = await dashboardOf(workspace, dependencies);
-  if (dashboard.state === "running" || dashboard.state === "unmanaged") {
-    throw new BackupError("busy", "The dashboard is running, and it would go on writing to the data it is replacing. Stop it with omniwarrant dashboard stop, then restore again, or restore from Settings > Data in the dashboard.");
-  }
-  const report = await workspace.backups.restore(archive, { alsoBusy: dashboardBusy(workspace, dependencies) });
+  if (isUp(dashboard.state)) throw new BackupError("busy", dashboardUp(dashboard));
+  // The restore asks again before it replaces anything, and a dashboard started since is one more reason to stop.
+  const report = await workspace.backups.restore(archive, { alsoBusy: dashboardBusy(workspace, dependencies, { anyDashboard: true }) });
   if (values.json) return json({ applied: true, ...report });
   for (const line of restoredLines(report)) console.log(safe(line));
   if (report.safetyCopy) console.log(`  ${safe(report.safetyCopy.path)}`);

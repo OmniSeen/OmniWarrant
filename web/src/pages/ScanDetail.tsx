@@ -3,6 +3,7 @@ import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
 import type { FindingRecord, Report } from "../../../src/shared/contracts";
+import { cacheReads, cacheReadsNote } from "../../../src/shared/scan-cache";
 import {
   ChevronRight,
   Play,
@@ -16,6 +17,7 @@ import { CopyForAgent } from "../components/CopyForAgent";
 import { openNewScan } from "./NewScanPage";
 import { findingsMarkdown } from "../agent-markdown";
 import { FindingsInbox } from "../components/FindingsInbox";
+import { CountCheck, SweepBlock } from "../components/SweepBlock";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
@@ -31,6 +33,7 @@ const STAGES: { key: string; label: string; roles: Task["role"][] }[] = [
   { key: "validation", label: "Validation", roles: ["advocate", "validator"] },
   { key: "judging", label: "Judging", roles: ["judge"] },
   { key: "proof", label: "Proof of concept", roles: ["proof"] },
+  { key: "sweep", label: "Sweep", roles: ["sweep"] },
 ];
 
 const SCAN_STATUS: Record<Report["state"], { label: string; tone: Tone }> = {
@@ -337,6 +340,7 @@ const scanCost = (usd: number) => usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toF
 function Overview({ scan }: { scan: Report }) {
   const provider = (scan.provider ?? "openai") as ProviderRef;
   const tokens = scan.usage.input + scan.usage.output;
+  const cache = cacheReads(scan);
   return (
     <div className="detail-scroll scan-body">
       {scan.error &&
@@ -374,13 +378,20 @@ function Overview({ scan }: { scan: Report }) {
           </Fact>
           <Fact label="Files">{scan.inventory.files.toLocaleString()}</Fact>
           <Fact label="Tokens">{tokens.toLocaleString()}</Fact>
-          <Fact label="Cost">
+          {cache && (
+            <Fact label="Read from cache">
+              <Tooltip content={cacheReadsNote(cache)}>
+                <span tabIndex={0}>{cache.tokens.toLocaleString()}</span>
+              </Tooltip>
+            </Fact>
+          )}
+          <Fact label="Estimated cost">
             {scan.usage.costUsd === undefined ? (
-              <Tooltip content="No published price for this model, or the scan was saved before cost was recorded.">
+              <Tooltip content="No price for this model (enter one in Settings, Provider), or the scan was saved before cost was recorded.">
                 <span tabIndex={0}>Unknown</span>
               </Tooltip>
             ) : (
-              <Tooltip content="Estimated from the model's published token prices.">
+              <Tooltip content="Estimated from the model's token prices: the one you entered, else the provider's published or OmniWarrant's built-in price.">
                 <span tabIndex={0}>{scanCost(scan.usage.costUsd)}</span>
               </Tooltip>
             )}
@@ -392,6 +403,7 @@ function Overview({ scan }: { scan: Report }) {
         </div>
       </section>
       <Progress scan={scan} />
+      <SweepBlock scan={scan} hrefFor={(key) => `${routeHash("scans", scan.id, key)}${currentQuery()}`} />
       <Activity scan={scan} />
     </div>
   );
@@ -553,6 +565,19 @@ export function ScanDetail({
             change or drop out before it finishes.
           </span>
         </div>
+      )}
+      {view === "findings" && (
+        <CountCheck
+          scan={scan}
+          action={
+            scan.findings.some((finding) => finding.sweep) ? (
+              <Button className="button" onClick={() => setView("overview")}>
+                Sweep details
+                <ChevronRight size={11} />
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {view === "overview" ? (
         <Overview scan={scan} />
