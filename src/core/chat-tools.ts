@@ -10,6 +10,7 @@ import { COMPARISON_NOTE } from "../shared/exchange-compare";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
 import { pentestProofBasis } from "../shared/proof";
 import { proofLevelOf } from "../shared/proof-level";
+import { evidenceLevelOf, verificationOf } from "../shared/verification";
 import { consentTargets } from "../shared/pentest-consent";
 import { budgetText } from "../shared/pentest-limits";
 import { STOP_EXPLANATIONS } from "../shared/stop-cause";
@@ -175,7 +176,7 @@ function findingSummary(finding: AnyFinding) {
 }
 function findingFields(finding: AnyFinding) {
   return isPentest(finding)
-    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", proofLevel: proofLevelOf(finding) ?? "not recorded", ...(finding.supersedes ? { checkedAgainAfterResume: true } : {}), link: findingLink(finding.key) }
+    ? { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "pentest", pentest: finding.engagementName, location: finding.endpoint, cwe: finding.cwe, ...cweName(finding), proofBasis: pentestProofBasis(finding) ?? "not recorded", proofLevel: proofLevelOf(finding) ?? "not recorded", evidenceLevel: evidenceLevelOf(finding) ?? "not recorded", verification: verificationOf(finding) ?? "not recorded", ...(finding.supersedes ? { checkedAgainAfterResume: true } : {}), link: findingLink(finding.key) }
     : { key: finding.key, title: finding.title, severity: finding.severity, status: finding.status, validation: finding.validation, source: "code", project: finding.project, location: `${finding.file}:${finding.line}`, cwe: finding.cwe, ...cweName(finding), proofBasis: "static", link: findingLink(finding.key) };
 }
 function counts(findings: AnyFinding[]) {
