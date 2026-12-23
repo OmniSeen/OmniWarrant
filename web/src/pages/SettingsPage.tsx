@@ -25,6 +25,8 @@ import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 import { withProviderContext } from "../../../src/shared/context";
+import type { ProviderHealthMap, ProviderHealthResponse } from "../../../src/shared/fallback";
+import { fallbackPatch } from "../provider-fallback";
 import type { ContextChange } from "../components/ProviderContext";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
@@ -48,6 +50,15 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [lists, setLists] = useState<ModelLists>({});
   const [listVersion, setListVersion] = useState(0);
+  // What the engine's circuit breaker left each provider as in the last pentest run that used it (no run, no badge).
+  const [health, setHealth] = useState<ProviderHealthMap>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<ProviderHealthResponse>("/providers/health", { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) setHealth(result.health); })
+      .catch(() => { /* a badge is a courtesy: Settings works without it */ });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void request<SettingsResponse>("/settings", { signal: controller.signal })
@@ -91,6 +102,14 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
     const models = { ...settings.models, [ref]: model };
     setSettings({ ...settings, models, ...(ref === settings.provider ? { model } : {}) });
     void save({ models, ...(ref === settings.provider ? { model } : {}) });
+  }
+
+  /** The provider a new pentest starts with as its fallback; none until one is chosen. */
+  function setFallback(value: string) {
+    if (!settings) return;
+    const patch = fallbackPatch(value);
+    setSettings({ ...settings, pentestFallback: patch.pentestFallback });
+    void save(patch);
   }
 
   /** The context window or the compaction of one provider; the saved record keeps only what differs from the provider's default. */
@@ -181,6 +200,8 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                     onDefault={setDefault}
                     onModel={setModel}
                     onContext={setContext}
+                    onFallback={setFallback}
+                    health={health}
                     onReasoning={(effort) => {
                       setSettings({ ...settings, reasoning: (effort || undefined) as SettingsView["reasoning"] });
                       void save({ reasoning: effort || null });

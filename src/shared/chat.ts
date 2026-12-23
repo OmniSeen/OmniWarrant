@@ -18,6 +18,8 @@ export const chatConsentRequestSchema = z.object({
   targets: z.array(z.string()).min(1),
   /** The hosts, domains, addresses and ranges the owner excluded, which the dialog lists in red; absent when there are none. */
   excluded: z.array(z.string()).max(100).optional(),
+  /** The model providers the dialog names as receiving the target's data (src/shared/fallback.ts); absent when the card cannot say. */
+  providers: z.array(z.string().max(120)).max(4).optional(),
   /** Who the pentest names as the authorizer, shown in the dialog so the person can check it. */
   authorizedBy: z.string(),
   reference: z.string(),
@@ -106,6 +108,8 @@ export const chatConsentGivenSchema = z.object({
   targets: z.array(z.string().max(300)).min(1).max(100),
   /** The excluded hosts the dialog listed; absent when it listed none. */
   excluded: z.array(z.string().max(300)).max(100).optional(),
+  /** The model providers the dialog named as receiving the target's data. */
+  providers: z.array(z.string().max(120)).max(4).optional(),
   /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
   authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().min(1, AUTHORIZER_REQUIRED).max(200),
   /** The table the dialog showed, when the person asked it to look the hosts up (src/shared/pentest-addresses.ts). */

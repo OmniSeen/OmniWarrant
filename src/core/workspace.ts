@@ -26,6 +26,8 @@ import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
 import { pruneProviderContexts, runContext } from "../shared/context";
+import type { ProviderHealthMap } from "../shared/fallback";
+import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
@@ -292,7 +294,7 @@ export class LocalWorkspace {
     const provider = providerHosts(settings.provider, settings.customEndpoints ?? []);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured() }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback }),
       ...await this.outbound.log(),
     };
   }
@@ -404,6 +406,9 @@ export class LocalWorkspace {
       // A custom endpoint that was removed takes its context choices with it, so nothing is left for an id that is gone.
       const providerContext = pruneProviderContexts(valid.providerContext ?? current.providerContext, customEndpoints.map(endpoint => endpoint.id));
       const merged = {...current, ...(switched ? {reasoning: undefined} : {}), ...valid, provider, model, models, customEndpoints, ...(providerContext ? {providerContext} : {})};
+      // A fallback on a custom endpoint that was removed goes with it, so that no pentest starts with a provider that is gone.
+      const fallbackRef = merged.pentestFallback?.provider;
+      if (fallbackRef && isCustomRef(fallbackRef) && !customEndpoints.some(endpoint => customRef(endpoint.id) === fallbackRef)) merged.pentestFallback = null;
       // A changed set of endpoints re-lists their models.
       if (valid.customEndpoints !== undefined) for (const [key] of this.modelCache) if (isCustomRef(key)) this.modelCache.delete(key);
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
@@ -412,6 +417,10 @@ export class LocalWorkspace {
       await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
       return this.settingsView(settings);
     } finally { await release(); }
+  }
+  /** What the engine's circuit breaker said of each provider in the last run that used it, for the badges in Settings (src/core/provider-health.ts). */
+  async providerHealth(): Promise<ProviderHealthMap> {
+    return readProviderHealthFile(this.home).catch(() => ({}));
   }
   private async settingsView(settings: Settings): Promise<SettingsView> {
     const credentials = await readCredentials(this.home);
