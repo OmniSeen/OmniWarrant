@@ -74,6 +74,8 @@ test("a screen shows an identity by its kind, and says what each kind means", ()
   expect(identityText("whatever", "anonymous")).toBe("Anonymous");
   expect(identityText("whatever", "unknown")).toBe("Unknown");
   expect(IDENTITY_MEANING.anonymous).toContain("no Authorization");
+  // The headers the owner asked every request to carry are the application's: a request that carries only those is anonymous.
+  expect(IDENTITY_MEANING.anonymous).toContain("the headers the owner asked every request to carry");
   expect(IDENTITY_MEANING.unknown).toContain("no account of the engagement owns");
   expect(Object.keys(CREDENTIALS_TEXT).sort()).toEqual(["different", "not_comparable", "not_observed", "same"]);
   expect(REQUEST_PARTS.map(part => PART_TEXT[part])).toEqual(["the method", "the address", "the headers", "the body", "a capture that is not whole"]);
