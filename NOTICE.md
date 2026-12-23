@@ -21,7 +21,7 @@ Components bundled by OpenHack keep their own licenses. They are listed in [THIR
 
 ## Other sources
 
-Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); nothing has been taken from Norma yet.
+Code, text or skills taken from another project are listed here with their origin, version and license, in the same commit that adds them. The reference projects are ARTEX (AGPL-3.0) and Norma (Apache-2.0); no code of Norma has been copied, and the one entry below that names it records ideas only.
 
 ### The API playbook (ARTEX, reverse-skill)
 
@@ -141,6 +141,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | Taken from | ARTEX, `server/sharedbrowser.go` (`captchaFrameHosts`, `humanCheckProbe` and `humanCheckWording`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of that file | AGPL-3.0, the license of this project as well |
 | What was taken | The lists: the CAPTCHA providers recognised by the address of their frame (reCAPTCHA, hCaptcha, Cloudflare Turnstile, Arkose Labs, DataDome, GeeTest), the selectors of the widgets a provider puts into a page, and the wording of verification pages. The code is rewritten in Python and JavaScript for this project's probe, which is a different design (it reports facts from inside the sandbox's own browser scripts and the engine decides); no Go code was copied and nothing else of ARTEX is used. |
+
+### The skill engine (Norma, ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/skills.py`, `src/harnesses/pentest/owner-skills.ts` and the loop and swarm changes that use them |
+| Taken from | Norma, `skill/skill.go` and `llm/skillmsg.go`, https://github.com/BaaRai/Norma, v0.4.14, commit `d582d87d153a9d64ce5a810997317730b1f49561`; ARTEX, `agent/deferred.go` (`SkillIndexBlock`, `skillIndexMax`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
+| What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
 ## Trademarks
 
