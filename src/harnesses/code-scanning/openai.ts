@@ -31,7 +31,12 @@ export interface AgentOptions<T> {
    */
   frameToolResults?: boolean;
   onTool: (name: string, args: Record<string, unknown>) => unknown;
-  onUsage: (input: number, output: number, cached?: number) => void;
+  /**
+   * Tokens in and out of one request. `cached` and `written` are parts of `input`, not on top of it: how many of
+   * its tokens the provider read from its prompt cache, and how many it wrote to it (some providers bill a write
+   * above plain input). A provider that does not say leaves them out.
+   */
+  onUsage: (input: number, output: number, cached?: number, written?: number) => void;
   onEvent: (message: string) => void;
   beforeRequest?: () => Promise<void>;
   onFinish?: (reason: "completed" | "tool_limit") => void;
