@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { automaticChecksOn, updatesConfigured } from "../src/core/updates";
-import { providerHosts, type OutboundTotal } from "../src/shared/outbound";
+import { providerHosts, reasonLabel, type OutboundTotal } from "../src/shared/outbound";
 import { CHOOSE_PROVIDER_LINE, connectionRows, outcomeLabel, privacyChannels, type ChannelInput } from "../src/shared/privacy";
 import { generateKeyPairSync } from "node:crypto";
 
@@ -56,7 +56,11 @@ test("pentest traffic is said to be outside strict offline mode, and the engine'
   const targets = channel({}, "targets");
   expect(targets.note).toContain("Strict offline mode does not block them");
   expect(targets.line).toContain("egress proxy");
-  expect(targets.reasons).toEqual([]);
+  // The one thing in this channel that OmniWarrant itself asks for: the address lookup the consent dialog's button makes, which strict offline mode does refuse.
+  expect(targets.line).toContain("only when you press Look up addresses");
+  expect(targets.note).toContain("It does refuse the address lookups");
+  expect(targets.reasons).toEqual(["target-lookup"]);
+  expect(reasonLabel("target-lookup")).toBe("Target address lookup");
   expect(channel({}, "sandbox").line).toContain("OmniWarrant cannot see inside Docker");
   expect(channel({}, "model").reasons).toEqual(["model", "pentest-model"]);
 });
