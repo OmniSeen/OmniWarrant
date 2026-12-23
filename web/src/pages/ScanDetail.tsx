@@ -21,6 +21,7 @@ import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
 import { dateTime, duration, ErrorBanner, relative, Status } from "../components/ui";
+import { hasStaticRisk, staticRiskCell } from "../static-risk";
 
 type Task = NonNullable<Report["execution"]>["tasks"][number];
 type Tone = "running" | "success" | "danger" | "warning" | "muted";
@@ -169,6 +170,8 @@ function Progress({ scan }: { scan: Report }) {
             const open =
               toggled[stage.key] ??
               (status.tone === "running" || status.tone === "danger");
+            // Source review tasks are listed in the order they are read, with why: the most exposed files first.
+            const showRisk = stage.key === "review" && hasStaticRisk(stage.tasks);
             return (
               <li key={stage.key} className="stage">
                 <Disclosure
@@ -199,17 +202,34 @@ function Progress({ scan }: { scan: Report }) {
                 </Disclosure>
                 {open && (
                   <ul className="task-list">
-                    {stage.tasks.map((task) => (
-                      <li className="task-row" key={task.id}>
-                        <span className="truncate">{task.title}</span>
-                        <span className="muted nowrap">
-                          {seconds(task.elapsed)}
-                        </span>
-                        <span className="stage-status">
-                          <StatusDot {...TASK_STATUS[task.state]} />
-                        </span>
+                    {showRisk && (
+                      <li className="task-row task-row-head" aria-hidden="true">
+                        <span className="truncate">Read in this order</span>
+                        <span className="task-risk">Static risk</span>
+                        <span className="task-time">Time</span>
+                        <span className="stage-status" />
                       </li>
-                    ))}
+                    )}
+                    {stage.tasks.map((task) => {
+                      const risk = showRisk ? staticRiskCell(task.risk) : undefined;
+                      return (
+                        <li className="task-row" key={task.id}>
+                          <span className="truncate">{task.title}</span>
+                          {risk && (
+                            <span className="task-risk muted" title={risk.detail}>
+                              <span className="sr-only">Static risk: </span>
+                              {risk.text}
+                            </span>
+                          )}
+                          <span className={showRisk ? "muted nowrap task-time" : "muted nowrap"}>
+                            {seconds(task.elapsed)}
+                          </span>
+                          <span className="stage-status">
+                            <StatusDot {...TASK_STATUS[task.state]} />
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </li>

@@ -1,6 +1,7 @@
 import { codeLanguage } from "./code-language";
 import type { Finding, FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
+import { citationSummary } from "../../src/shared/citations";
 import type { CweInfo } from "../../src/shared/knowledge";
 import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/shared/proof";
 import { DISPOSITION_LABELS, occurrenceLocation } from "../../src/shared/sweep";
@@ -91,6 +92,9 @@ export function pentestFindingMarkdown(finding: PentestFindingRecord, heading = 
   md += `**Endpoint:** \`${finding.endpoint}\`\n`;
   md += `**Target:** ${finding.targetUrl}\n`;
   md += `**Proof basis:** ${proofBasisLabel(pentestProofBasis(finding))}\n`;
+  // Whether the lines quoted below were found in what the run's commands sent and printed; nothing for a run that did not check.
+  const quotes = citationSummary(finding);
+  if (quotes) md += `**Quotes checked:** ${quotes}\n`;
   if (finding.impact) md += `\n### Impact\n\n${finding.impact}\n`;
   const measured = measuredImpactOf(finding);
   if (measured) md += `\n### Measured Impact\n\n${measured}\n`;

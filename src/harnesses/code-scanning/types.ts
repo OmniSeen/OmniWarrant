@@ -176,6 +176,16 @@ export const triageSchema = z.object({ status: z.enum(statuses), note: z.string(
 export const agentEventSchema = z.object({ at: z.string(), actor: z.string(), text: z.string(), tone: z.enum(["success", "warning", "danger"]).optional() });
 export const sourceSegmentSchema = z.object({ path: z.string(), from: z.number(), to: z.number(), start: z.number(), end: z.number() });
 export type SourceSegment = z.infer<typeof sourceSegmentSchema>;
+/**
+ * The files of one source assignment that match the patterns of an attack family, the most exposed first
+ * (at most three), each with the family it ranks best in, its place among the files that match that family
+ * (1 is the most exposed) and its weighted matches there. The dashboard shows it as the assignment's static
+ * risk. It says where the scan reads first, not what is wrong: an assignment whose files match nothing has none.
+ */
+export const staticRiskSchema = z.object({
+  files: z.array(z.object({ path: z.string(), family: z.string().max(80), rank: z.number().int().positive(), hits: z.number().nonnegative() })).max(3),
+});
+export type StaticRisk = z.infer<typeof staticRiskSchema>;
 export const agentTaskSchema = z.object({
   id: z.string(), role: z.enum(["planner", "research", "advocate", "validator", "judge", "proof", "sweep"]), title: z.string(), scope: z.array(z.string()),
   state: z.enum(["queued", "running", "complete", "failed", "blocked", "limited"]), elapsed: z.number(), duration: z.number(), files: z.number(),
@@ -183,6 +193,7 @@ export const agentTaskSchema = z.object({
   instruction: z.string().optional(), findingIds: z.array(z.string()).optional(), verdict: verdictSchema.optional(),
   segments: z.array(sourceSegmentSchema).optional(), stopReason: z.enum(["completed", "tool_limit"]).optional(),
   reviews: storedReviewsSchema.optional(), recoveryOf: z.string().optional(), recovered: z.boolean().optional(),
+  risk: staticRiskSchema.optional(),
 });
 export type AgentTask = z.infer<typeof agentTaskSchema>;
 export type AgentEvent = z.infer<typeof agentEventSchema>;
