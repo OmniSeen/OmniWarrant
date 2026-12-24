@@ -6,6 +6,7 @@ import { FindPalette } from "./components/FindPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NotFoundPage } from "./components/StatusPage";
 import { SidebarLinks, type ThemeChoice } from "./components/SidebarMenu";
+import { MobileBar, NavDrawer, useMobileNav } from "./components/MobileNav";
 import { DARK_QUERY, THEME_STORAGE_KEY, resolveTheme, savedThemeChoice } from "./theme";
 import type {
   FindingRecord,
@@ -105,7 +106,7 @@ function useResolvedTheme(choice: ThemeChoice) {
   return resolveTheme(choice, systemDark);
 }
 
-/** Below this width the sidebar is always the 56px rail (company/app v2 shell). */
+/** Below this width the sidebar is always the 56px rail (company/app v2 shell), until the window is a phone's: there it is a drawer (mobile-nav.ts). */
 const RAIL_QUERY = "(max-width: 760px)";
 function useRailForced() {
   const [forced, setForced] = useState(() => window.matchMedia(RAIL_QUERY).matches);
@@ -127,10 +128,15 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  // On a phone the sidebar is a drawer with every label, opened from a top bar (components/MobileNav.tsx).
+  const mobile = useMobileNav();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [findOpen, setFindOpen] = useState(false);
-  const openFind = useCallback(() => setFindOpen(true), []);
+  // Find takes the screen over, so the drawer closes first.
+  const openFind = useCallback(() => { setDrawerOpen(false); setFindOpen(true); }, []);
   const railForced = useRailForced();
-  const rail = collapsed || railForced;
+  const rail = !mobile && (collapsed || railForced);
   // The council can still reject a running scan's candidates; show settled results only.
   const runningIds = useMemo(
     () => new Set(scans.filter((scan) => scan.state === "running").map((scan) => scan.id)),
@@ -228,6 +234,9 @@ export function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  // The drawer closes when the page changes (a keyboard shortcut can change it), and when the window
+  // grows wide enough to show the sidebar in place, so that narrowing it again does not reopen it.
+  useEffect(() => { setDrawerOpen(false); }, [route, mobile]);
   useEffect(() => {
     // ⌘B / Ctrl+B toggles the sidebar, as in company/app.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -286,6 +295,8 @@ export function App() {
       >
         Skip to content
       </a>
+      {mobile && <MobileBar menuRef={menuButton} open={drawerOpen} onMenu={() => setDrawerOpen(true)} onFind={openFind} />}
+      <NavDrawer enabled={mobile} open={drawerOpen} onOpenChange={setDrawerOpen} returnFocus={menuButton}>
       <aside className="sidebar" aria-label="Sidebar">
         <div className="sidebar-header">
           <a href="#/" className="brand" aria-label="OmniWarrant home">
@@ -347,6 +358,7 @@ export function App() {
           />
         </div>
       </aside>
+      </NavDrawer>
       <div className="main-frame">
       <main id="main-content" className="main" tabIndex={-1}>
         <ErrorBanner message={error} />

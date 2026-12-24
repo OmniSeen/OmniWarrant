@@ -8,7 +8,7 @@ import { Dialog, DialogDescription, DialogTitle } from "../components/controls/D
 import { Input } from "../components/controls/Input";
 import { Select } from "../components/controls/Select";
 import { Textarea } from "../components/controls/Textarea";
-import { Plus, X } from "../components/nucleo-icons";
+import { Lock, Plus, X } from "../components/nucleo-icons";
 import { EmptyState, ErrorBanner, Loading, SearchField } from "../components/ui";
 import { useUrlState } from "../url-state";
 import { usePoll } from "./pentests/use-poll";
@@ -57,6 +57,7 @@ export function ScopePage() {
       ) : scopes.length === 0 && clients.length === 0 ? (
         <EmptyState
           title="No saved scopes yet"
+          icon={Lock}
           action={
             <Button className="button primary" onClick={() => setEditing("new")}>
               <Plus size={12} />

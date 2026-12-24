@@ -6,7 +6,7 @@ import { errorMessage, request } from "../api";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { RefreshCw } from "../components/nucleo-icons";
-import { ErrorBanner, Loading, Spinner, dateTime } from "../components/ui";
+import { EmptyState, ErrorBanner, Loading, Spinner, dateTime } from "../components/ui";
 
 /** How many of the newest connections are listed under the table. */
 const LATEST = 20;
@@ -134,7 +134,7 @@ export function PrivacyTab({ onChange }: { onChange: (next: SettingsView) => voi
         </div>
         <ErrorBanner message={error ?? view.problem ?? null} />
         {rows.length === 0 ? (
-          <p className="privacy-empty" role="status">Nothing has left this machine yet.</p>
+          <EmptyState compact title="Nothing has left this machine yet">A connection to a model provider, a scan target or a download is listed here once it is made.</EmptyState>
         ) : (
           <div className="privacy-table-wrap">
             <table className="privacy-table">

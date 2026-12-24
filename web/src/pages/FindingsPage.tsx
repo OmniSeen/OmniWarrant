@@ -3,7 +3,9 @@ import { projectOptions } from "../project-options";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { Select } from "../components/controls/Select";
-import { File, GitHub, Globe, RefreshCw } from "../components/nucleo-icons";
+import { File, GitHub, Globe, Play, RefreshCw } from "../components/nucleo-icons";
+import { EMPTY_COMMANDS } from "../empty-state";
+import { openNewScan } from "./NewScanPage";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { EmptyState, Loading } from "../components/ui";
@@ -113,8 +115,18 @@ export function FindingsPage({
       ) : findings.length === 0 && !selectedId ? (
         <>
           {header}
-          <EmptyState title="No findings yet">
-            Findings from your latest project scans and pentests will appear here.
+          <EmptyState
+            title="No findings yet"
+            icon={File}
+            command={EMPTY_COMMANDS.scan}
+            action={
+              <Button className="button primary" onClick={() => openNewScan()}>
+                <Play size={12} />
+                Scan a project
+              </Button>
+            }
+          >
+            Findings from your latest project scans and pentests will appear here. Scan a project to get the first ones.
           </EmptyState>
         </>
       ) : (

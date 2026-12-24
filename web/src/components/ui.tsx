@@ -1,8 +1,7 @@
 import { Input } from "./controls/Input";
 import { severityBadge, statusBadge } from "../status-badge";
-import { Search, ShieldCheck } from "./nucleo-icons";
+import { Search } from "./nucleo-icons";
 import { StatusBadge } from "./StatusBadge";
-import type { ReactNode } from "react";
 
 /** The one loading spinner (company/app components/ui/button-label.tsx): a faint ring with a turning arc. */
 export function Spinner({ size = 14, className = "" }: { size?: number; className?: string }) {
@@ -57,24 +56,8 @@ export function SearchField({
   );
 }
 
-export function EmptyState({
-  title,
-  children,
-  action,
-}: {
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="empty-state">
-      <ShieldCheck size={25} strokeWidth={1.3} />
-      <h2>{title}</h2>
-      <div className="empty-copy">{children}</div>
-      {action}
-    </div>
-  );
-}
+/** The one empty screen lives in EmptyState.tsx (the convention is in AGENTS.md); it is exported here with the other shared pieces. */
+export { EmptyState } from "./EmptyState";
 
 export function ErrorBanner({
   message,
