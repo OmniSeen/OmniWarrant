@@ -92,7 +92,7 @@ describe("the icon module", () => {
 
   test("the sidebar takes its entries from the same module", () => {
     expect(Object.keys(navIcons).sort()).toEqual(["IconNavHome", "IconNavOverview", "IconNavPentests", "IconNavProjects", "IconNavScans", "IconNavSettings", "IconNavShield"]);
-    for (const [name, icon] of Object.entries(navIcons)) expect(icon, name).toBe(all[name]);
+    for (const [name, icon] of Object.entries(navIcons)) expect(icon === (all[name] as unknown), name).toBe(true);
   });
 
   test("the sidebar entries are all different, so two links never look the same", () => {
@@ -157,7 +157,7 @@ describe("the icon library", () => {
   test("the installed copy is under the ISC licence", () => {
     const installed = JSON.parse(readFileSync(join(ROOT, "node_modules/lucide-react/package.json"), "utf8")) as { license: string; version: string };
     expect(installed.license).toBe("ISC");
-    expect(installed.version).toBe(manifest.dependencies["lucide-react"]);
+    expect(installed.version).toBe(manifest.dependencies["lucide-react"]!);
   });
 
   test("the third-party notices credit Lucide (ISC, with its Feather portions) and the GitHub mark, and no longer a Nucleo manifest", () => {
