@@ -3,23 +3,73 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import ChainGraph from "../../web/src/pages/pentests/ChainGraph";
-import { RELATION_COLORS, currentGraphTheme, graphThemeOf, subscribeToTheme, type GraphTheme } from "../../web/src/pages/pentests/graph-theme";
-import { RELATION_KINDS, type RelationKind } from "../../web/src/pages/pentests/run-chain";
+import ChainGraph, { Legend } from "../../web/src/pages/pentests/ChainGraph";
+import { RELATION_COLORS, currentGraphTheme, graphThemeOf, subscribeToTheme, useGraphTheme, type GraphTheme } from "../../web/src/pages/pentests/graph-theme";
+import { EXPLORE_KINDS, RELATION_KINDS, type RelationKind } from "../../web/src/pages/pentests/run-chain";
 import { graph } from "../run-chain-fixture";
 import { composite, contrastRatio, parseColor, relativeLuminance, themeTokens, tokenColor, withoutComments, type Rgb, type Tokens } from "./contrast";
+import { fakePage, type FakeElement } from "./fake-page";
 
 /**
  * The run's graph follows the dashboard's theme. Its colours are custom properties (run-graph-theme.css) in a light and a dark
  * set, and the two stylesheets that draw the graph (run-graph.css for the Routes view, run-chain.css for the Chain view) may use
  * nothing else: a colour written in place would stay as it is when the theme changes, which is the canvas that stayed black on
  * the light theme. What is checked here is what a person would notice: that no colour is written in place, that both themes set
- * every colour, that each text can be read on what it sits on, and that the colours a script paints are the stylesheet's.
+ * every colour, that each text can be read on what it sits on, and that the colours a script paints are the stylesheet's. And that
+ * the graph is drawn again when the theme changes while it is open: the hook is drawn into a stand-in page (fake-page.ts) whose
+ * theme is changed, and the source of ChainGraph is read for the one thing that cannot be drawn without a browser, that its arrows
+ * are built again when the theme changes.
  */
 
 const webSource = join(import.meta.dir, "../../web/src");
 const pentests = join(webSource, "pages/pentests");
 const read = (file: string) => readFileSync(join(pentests, file), "utf8");
+/** A component's source without its comments (blocks, and lines that are only a comment), so a word in a comment is not read as code. */
+const codeOf = (source: string) => withoutComments(source).replace(/^[ \t]*\/\/.*$/gm, "");
+
+/** The index where the string, template string or bracketed group that starts at `start` ends: what is inside it is not looked into. */
+function endOf(text: string, start: number): number {
+  const char = text[start]!;
+  let at = start + 1;
+  if (char === '"' || char === "'") {
+    while (text[at] !== char) at += text[at] === "\\" ? 2 : 1;
+    return at;
+  }
+  if (char === "`") {
+    while (text[at] !== "`") {
+      if (text[at] === "\\") at++;
+      else if (text[at] === "$" && text[at + 1] === "{") at = endOf(text, at + 1);
+      at++;
+    }
+    return at;
+  }
+  for (; at < text.length; at++) {
+    if (`"'\`([{`.includes(text[at]!)) at = endOf(text, at);
+    else if (")]}".includes(text[at]!)) return at;
+  }
+  throw new Error(`Nothing closes the ${char} at ${start}.`);
+}
+
+/** The calls of a hook that is given what to compute and what that depends on: the code it computes, and the names it lists. */
+function hookCalls(source: string, hook: string): { body: string; dependencies: string[] }[] {
+  const calls: { body: string; dependencies: string[] }[] = [];
+  for (const match of source.matchAll(new RegExp(`\\b${hook}\\(`, "g"))) {
+    const open = match.index + match[0].length - 1;
+    const inner = source.slice(open + 1, endOf(source, open));
+    // The list is the last bracketed list at the top level of the call: the call ends with it.
+    let list: [number, number] | undefined;
+    for (let at = 0; at < inner.length; at++) {
+      if (!`"'\`([{`.includes(inner[at]!)) continue;
+      const end = endOf(inner, at);
+      if (inner[at] === "[") list = [at, end];
+      at = end;
+    }
+    if (!list) continue;
+    const names = inner.slice(list[0] + 1, list[1]).split(",").map(name => name.trim()).filter(Boolean);
+    calls.push({ body: inner.slice(0, list[0]), dependencies: names });
+  }
+  return calls;
+}
 
 const appThemes = themeTokens(readFileSync(join(webSource, "styles.css"), "utf8"));
 const themeCss = withoutComments(read("run-graph-theme.css"));
@@ -42,6 +92,9 @@ function graphRules(css: string): { selectors: string[]; light: Tokens; dark: To
   expect(dark, "one rule for the dark set").toHaveLength(1);
   return { selectors: [light[0]!.selector, dark[0]!.selector], light: light[0]!.tokens, dark: dark[0]!.tokens };
 }
+
+/** A component that is only the theme the hook gives it, as text. */
+const ThemeProbe = () => useGraphTheme();
 
 const rules = graphRules(themeCss);
 const THEMES = ["light", "dark"] as const;
@@ -252,29 +305,11 @@ describe("the theme the graph is drawn in", () => {
   });
 
   describe("follows the page", () => {
-    const real = { document: Reflect.get(globalThis, "document"), observer: Reflect.get(globalThis, "MutationObserver") };
-    afterEach(() => {
-      Reflect.set(globalThis, "document", real.document);
-      Reflect.set(globalThis, "MutationObserver", real.observer);
-    });
-
-    /** A page with a theme attribute and an observer that records what it was asked to watch. */
-    function fakePage(theme: string | undefined) {
-      const root = { dataset: { theme } as { theme?: string } };
-      const watching: { target: unknown; options: unknown; notify: () => void; disconnected: boolean }[] = [];
-      class FakeObserver {
-        entry = { target: undefined as unknown, options: undefined as unknown, notify: () => {}, disconnected: false };
-        constructor(notify: () => void) { this.entry.notify = notify; watching.push(this.entry); }
-        observe(target: unknown, options: unknown) { this.entry.target = target; this.entry.options = options; }
-        disconnect() { this.entry.disconnected = true; }
-      }
-      Reflect.set(globalThis, "document", { documentElement: root });
-      Reflect.set(globalThis, "MutationObserver", FakeObserver);
-      return { root, watching };
-    }
+    let page: ReturnType<typeof fakePage> | undefined;
+    afterEach(() => { page?.restore(); page = undefined; });
 
     test("reads the attribute the dashboard sets on the page, each time it is asked", () => {
-      const page = fakePage("dark");
+      page = fakePage("dark");
       expect(currentGraphTheme()).toBe("dark");
       page.root.dataset.theme = "light";
       expect(currentGraphTheme()).toBe("light");
@@ -283,7 +318,7 @@ describe("the theme the graph is drawn in", () => {
     });
 
     test("is told when that attribute changes, and only that one, and stops when asked", () => {
-      const page = fakePage("light");
+      page = fakePage("light");
       let told = 0;
       const stop = subscribeToTheme(() => { told++; });
       expect(page.watching).toHaveLength(1);
@@ -296,9 +331,89 @@ describe("the theme the graph is drawn in", () => {
     });
 
     test("does nothing, and fails nothing, where there is no page", () => {
+      page = fakePage(undefined);
       Reflect.set(globalThis, "document", undefined);
       expect(currentGraphTheme()).toBe("light");
       expect(() => subscribeToTheme(() => {})()).not.toThrow();
+    });
+
+    // What a person sees: the dashboard changes its theme while a graph is open, and the graph is drawn again in the new one.
+    describe("and a graph that is open is drawn again when the theme changes", () => {
+      /** The colour each arrow of a legend is drawn in. */
+      const arrows = (drawn: FakeElement) => drawn.find(element => element.getAttribute("class") === "rc-arrow").map(arrow => arrow.style.background);
+
+      test("the hook gives the theme the page is in, then the one it changes to, and back", async () => {
+        page = fakePage("light");
+        const drawn = await page.mount(createElement(ThemeProbe));
+        expect(drawn.textContent).toBe("light");
+        page.setTheme("dark");
+        expect(drawn.textContent).toBe("dark");
+        page.setTheme("light");
+        expect(drawn.textContent).toBe("light");
+        // A theme this version does not know is the light one, as in styles.css.
+        page.setTheme("dark");
+        page.setTheme("system");
+        expect(drawn.textContent).toBe("light");
+      });
+
+      test("the hook starts in the dark theme when the page already is", async () => {
+        page = fakePage("dark");
+        expect((await page.mount(createElement(ThemeProbe))).textContent).toBe("dark");
+      });
+
+      test("the hook watches the page's theme attribute while it is drawn, once, and stops when it is not drawn", async () => {
+        page = fakePage("light");
+        await page.mount(createElement(ThemeProbe));
+        expect(page.watching).toHaveLength(1);
+        expect(page.watching[0]!.target).toBe(page.root);
+        expect(page.watching[0]!.options).toEqual({ attributes: true, attributeFilter: ["data-theme"] });
+        expect(page.watching[0]!.disconnected).toBe(false);
+        page.unmount();
+        expect(page.watching[0]!.disconnected).toBe(true);
+      });
+
+      test("the legend of the chain draws each arrow in the colour of the theme, and in the other one when it changes", async () => {
+        page = fakePage("light");
+        const counts = Object.fromEntries(EXPLORE_KINDS.map(kind => [kind, kind === "asset" ? 2 : 0])) as Record<(typeof EXPLORE_KINDS)[number], number>;
+        const drawn = await page.mount(createElement(Legend, { counts, relations: RELATION_KINDS, grouped: false }));
+        const colours = (theme: GraphTheme) => RELATION_KINDS.map(kind => RELATION_COLORS[theme][kind]);
+        expect(arrows(drawn)).toEqual(colours("light"));
+        page.setTheme("dark");
+        expect(arrows(drawn)).toEqual(colours("dark"));
+        page.setTheme("light");
+        expect(arrows(drawn)).toEqual(colours("light"));
+      });
+    });
+  });
+
+  describe("and the graph itself is told the theme, and builds its arrows from it again when it changes", () => {
+    // react-flow cannot be drawn without a browser, so what keeps the arrows in step with the theme is read from the source: the
+    // theme is what the hook gives, and it is among what the arrows are built from (a list of what a memo is built from that
+    // misses it keeps the arrows, and their heads, in the colour of the theme the graph was opened in).
+    const components = ["ChainGraph.tsx", "RunGraph.tsx"] as const;
+
+    for (const file of components) {
+      test(`${file} takes the theme from the hook, not from a value of its own`, () => {
+        expect(codeOf(read(file))).toMatch(/\bconst theme = useGraphTheme\(\);/);
+      });
+    }
+
+    test("ChainGraph.tsx builds the arrows (their colour, head and words) from the theme, so it lists the theme as what they depend on", () => {
+      const memos = hookCalls(codeOf(read("ChainGraph.tsx")), "useMemo");
+      expect(memos.length, "the memos that were found").toBeGreaterThan(5);
+      const arrowMemos = memos.filter(memo => memo.body.includes("RELATION_COLORS[theme]"));
+      expect(arrowMemos, "the memo that builds the arrows").toHaveLength(1);
+      expect(arrowMemos[0]!.dependencies).toContain("theme");
+      // Whatever else is built from the theme in this component is built again when it changes.
+      for (const memo of memos) if (/\btheme\b/.test(memo.body)) expect(memo.dependencies, memo.body.slice(0, 60)).toContain("theme");
+    });
+
+    test("the way the dependencies are read finds a theme that is missing", () => {
+      const missing = "const flow = useMemo(() => { const color = RELATION_COLORS[theme][kind]; return color; }, [view, lit]);";
+      const listed = "const flow = useMemo(() => ({ color: RELATION_COLORS[theme][kind], a: [1, 2], b: `${x}` }), [view, lit, theme]);";
+      expect(hookCalls(missing, "useMemo")[0]!.dependencies).toEqual(["view", "lit"]);
+      expect(hookCalls(listed, "useMemo")[0]!.dependencies).toEqual(["view", "lit", "theme"]);
+      expect(hookCalls(listed, "useMemo")[0]!.body).toContain("RELATION_COLORS[theme]");
     });
   });
 });
