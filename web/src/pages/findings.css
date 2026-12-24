@@ -1043,3 +1043,22 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
 }
 .source-editor-dialog .editor-default { color: light-dark(#171717, #fff); border-color: transparent; background: transparent; }
+
+/* A group header ends with the severity counters of the group and its total. */
+.inbox-group-end {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 10px;
+}
+/* The weakness and host menus name what the list holds, which can be long: they stop at the width of the list and cut the name. */
+.findings-inbox .select-trigger.inbox-type {
+  max-width: 100%;
+  min-width: 0;
+}
+.findings-inbox .select-trigger.inbox-type .select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

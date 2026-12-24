@@ -871,6 +871,28 @@ button.sidebar-link {
 .severity-square.high { background: var(--high); }
 .severity-square.medium { background: var(--medium); }
 .severity-square.low { background: var(--low); }
+/* C, H, M and L with a count each (SeverityCounters): in a table all four show, in a list header only those that have findings. */
+.severity-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.severity-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg-2);
+}
+.severity-counter > span:first-of-type {
+  color: var(--fg-3);
+}
+.severity-counter[data-empty="true"] {
+  opacity: 0.45;
+}
 .toolbar .bar-filter {
   height: 30px;
   min-height: 30px;

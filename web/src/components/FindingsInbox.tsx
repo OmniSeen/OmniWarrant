@@ -23,12 +23,15 @@ import {
   Search,
 } from "./nucleo-icons";
 import type { FindingRecord } from "../../../src/shared/contracts";
-import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { proofBasisOf } from "../../../src/shared/proof";
 import {
   inboxEvidenceLevel, inboxVerification, levelFilterOptions, matchesLevel, matchesVerification, verificationFilterOptions,
 } from "../../../src/shared/verification";
 import { DISCLOSURE_LABEL, statusLabel } from "../../../src/shared/triage";
+import {
+  GROUP_LABEL, groupChoices, groupFindings, groupTitle, hostFilterOptions, hostOfFinding, isPentestFinding, matchesHost, matchesType, resolveFilter,
+  resolveGroupBy, typeFilterOptions, type FindingGroup, type GroupBy, type InboxFinding,
+} from "../findings-view";
 import { useTriageForm } from "../use-triage-form";
 import {
   checkState, disclosureFilterOptions, disclosureOf, isClosed, matchesDisclosure, selectedAmong, toggleAll, toggleKey,
@@ -41,6 +44,7 @@ import { LiveBadge, LiveNote } from "./LiveBadge";
 import { EvidenceLevelChip } from "./EvidenceLevel";
 import { SourceLocation } from "./SourceLocation";
 import { CweChip } from "./CweChip";
+import { SeverityCounters } from "./SeverityCounters";
 import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
 import { useUrlState } from "../url-state";
@@ -55,30 +59,12 @@ import "../pages/findings.css";
 /** A file name per proof-of-concept language, so the snippet is highlighted as that language. */
 const POC_FILE: Record<string, string> = { bash: "poc.sh", python: "poc.py", javascript: "poc.js", http: "poc.http" };
 
-const SEVERITY_RANK: Record<string, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-const rank = (severity: string) => SEVERITY_RANK[severity] ?? 4;
 export type OpenClosed = "open" | "closed" | "all";
-/** The inbox lists code findings and pentest findings side by side. */
-export type InboxFinding = FindingRecord | PentestFindingRecord;
-export const isPentestFinding = (finding: InboxFinding): finding is PentestFindingRecord =>
-  "source" in finding && finding.source === "pentest";
-interface Group {
-  key: string;
-  label: string;
-  /** Folder path for a project, target URL for a pentest. */
-  root: string;
-  pentest: boolean;
-  rows: InboxFinding[];
-}
+export { isPentestFinding, type GroupBy, type InboxFinding };
 /** A flattened list entry: a group header, or a finding row under it. */
 type InboxItem =
-  | { type: "header"; group: Group; closed: boolean }
-  | { type: "row"; finding: InboxFinding; group: Group };
+  | { type: "header"; group: FindingGroup; closed: boolean }
+  | { type: "row"; finding: InboxFinding; group: FindingGroup };
 /** Where a finding was found: its file and line, or the endpoint the pentest exercised. */
 const locationOf = (finding: InboxFinding) =>
   isPentestFinding(finding) ? finding.endpoint : `${finding.file}:${finding.line}`;
@@ -106,8 +92,6 @@ function foundAt(finding: InboxFinding): string | undefined {
     ? dateTime(new Date(stamp).toISOString())
     : undefined;
 }
-
-export type GroupBy = "project" | "severity";
 
 /**
  * Two-pane findings inbox (company/app vulnerabilities inbox): searchable,
@@ -172,6 +156,17 @@ export function FindingsInbox({
   const hasPentest = useMemo(() => findings.some(isPentestFinding), [findings]);
   const level = hasPentest ? levelParam : "all";
   const verification = hasPentest ? verificationParam : "all";
+  // The kind of weakness (its CWE) and the host a finding was found on: each offers what the list holds, and a link made for another list filters nothing here.
+  const [typeParam, setType] = useUrlState("type", "all");
+  const [hostParam, setHost] = useUrlState("host", "all");
+  const typeOptions = useMemo(() => typeFilterOptions(findings), [findings]);
+  const hostOptions = useMemo(() => hostFilterOptions(findings), [findings]);
+  const type = resolveFilter(typeOptions, typeParam);
+  const host = resolveFilter(hostOptions, hostParam);
+  // How the list is grouped: the page's own grouping unless the URL asks for another one the list offers.
+  const [groupParam, setGroup] = useUrlState("group", groupBy);
+  const groupChoicesList = useMemo(() => groupChoices(findings, groupBy), [findings, groupBy]);
+  const activeGroup = resolveGroupBy(groupParam, groupChoicesList, groupBy);
   // The findings ticked for a change of status; only ones the list shows now stay ticked.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -209,55 +204,25 @@ export function FindingsInbox({
   const selected =
     fromList || (historical?.key === selectedId ? historical : undefined);
 
-  const groups = useMemo<Group[]>(() => {
+  const groups = useMemo<FindingGroup[]>(() => {
     const needle = query.trim().toLowerCase();
-    const byKey = new Map<string, Group>();
-    for (const finding of findings) {
-      if (severity !== "all" && finding.severity !== severity) continue;
-      if (validatedOnly && finding.validation !== "validated") continue;
-      if (!matchesDisclosure(finding, disclosure)) continue;
-      if (!matchesLevel(inboxEvidenceLevel(finding), level)) continue;
-      if (!matchesVerification(inboxVerification(finding), verification)) continue;
+    const kept = findings.filter((finding) => {
+      if (severity !== "all" && finding.severity !== severity) return false;
+      if (validatedOnly && finding.validation !== "validated") return false;
+      if (!matchesDisclosure(finding, disclosure)) return false;
+      if (!matchesLevel(inboxEvidenceLevel(finding), level)) return false;
+      if (!matchesVerification(inboxVerification(finding), verification)) return false;
+      if (!matchesType(finding, type)) return false;
+      if (!matchesHost(finding, host)) return false;
       const closed = isClosed(finding);
-      if (openClosed === "open" && closed) continue;
-      if (openClosed === "closed" && !closed) continue;
-      const pentest = isPentestFinding(finding);
-      const place = pentest ? finding.engagementName : finding.project;
-      if (
-        needle &&
-        !`${finding.title} ${locationOf(finding)} ${place} ${finding.cwe}`
-          .toLowerCase()
-          .includes(needle)
-      )
-        continue;
-      const key =
-        groupBy === "project"
-          ? pentest ? `pentest:${finding.engagementId}` : finding.root
-          : finding.severity;
-      const group = byKey.get(key) ?? {
-        key,
-        label:
-          groupBy === "project"
-            ? place
-            : finding.severity.charAt(0).toUpperCase() +
-              finding.severity.slice(1),
-        root: pentest ? finding.targetUrl : finding.root,
-        pentest,
-        rows: [],
-      };
-      group.rows.push(finding);
-      byKey.set(key, group);
-    }
-    const list = [...byKey.values()];
-    for (const group of list)
-      group.rows.sort((a, b) => rank(a.severity) - rank(b.severity));
-    return list.sort(
-      (a, b) =>
-        rank(a.rows[0]!.severity) - rank(b.rows[0]!.severity) ||
-        b.rows.length - a.rows.length ||
-        a.label.localeCompare(b.label),
-    );
-  }, [findings, severity, validatedOnly, disclosure, level, verification, openClosed, query, groupBy]);
+      if (openClosed === "open" && closed) return false;
+      if (openClosed === "closed" && !closed) return false;
+      if (!needle) return true;
+      const place = isPentestFinding(finding) ? finding.engagementName : finding.project;
+      return `${finding.title} ${locationOf(finding)} ${place} ${finding.cwe} ${hostOfFinding(finding)}`.toLowerCase().includes(needle);
+    });
+    return groupFindings(kept, activeGroup);
+  }, [findings, severity, validatedOnly, disclosure, level, verification, type, host, openClosed, query, activeGroup]);
   // Every finding the filters keep, also in a group that is folded: what "select all" means.
   const listedKeys = useMemo(() => groups.flatMap((group) => group.rows.map((row) => row.key)), [groups]);
   useEffect(() => {
@@ -269,7 +234,7 @@ export function FindingsInbox({
   const chosen = selectedAmong(ticked, listedKeys);
 
   const collapsedSig = JSON.stringify(collapsed);
-  const isCollapsed = (group: Group) =>
+  const isCollapsed = (group: FindingGroup) =>
     !!collapsed[group.key] && !group.rows.some((row) => row.key === selectedId);
   const visibleRows = useMemo(
     () => groups.flatMap((group) => (isCollapsed(group) ? [] : group.rows)),
@@ -503,6 +468,40 @@ export function FindingsInbox({
             />
           </div>
         )}
+        {(typeOptions.length > 2 || hostOptions.length > 2 || groupChoicesList.length > 1) && (
+          <div className="inbox-filters inbox-proof-row">
+            {typeOptions.length > 2 && (
+              <Select
+                className="inbox-severity inbox-type"
+                aria-label="Filter weakness type"
+                prefix="Type"
+                value={type}
+                onValueChange={setType}
+                options={typeOptions}
+              />
+            )}
+            {hostOptions.length > 2 && (
+              <Select
+                className="inbox-severity inbox-type"
+                aria-label="Filter host"
+                prefix="Host"
+                value={host}
+                onValueChange={setHost}
+                options={hostOptions}
+              />
+            )}
+            {groupChoicesList.length > 1 && (
+              <Select
+                className="inbox-severity"
+                aria-label="Group findings by"
+                prefix="Group by"
+                value={activeGroup}
+                onValueChange={setGroup}
+                options={groupChoicesList.map((value) => ({ value, label: GROUP_LABEL[value] }))}
+              />
+            )}
+          </div>
+        )}
         {chosen.length > 0 && (
           <div className="inbox-bulk" role="region" aria-label="Selected findings">
             <span>{chosen.length} selected</span>
@@ -537,7 +536,9 @@ export function FindingsInbox({
             <p className="inbox-empty-text">{emptyListText}</p>
           ) : groups.length === 0 ? (
             <EmptyState title="No matching findings">
-              {level !== "all"
+              {type !== "all" || host !== "all"
+                ? "No finding has this type or host together with the other filters. Set the type and host to Any, or change a filter."
+                : level !== "all"
                 ? "No finding has this proof level. Code scan findings have none: a scan reads source and runs nothing."
                 : validatedOnly && !query && severity === "all"
                 ? "No validated findings here. Turn off Validated to see uncertain ones."
@@ -562,7 +563,7 @@ export function FindingsInbox({
                         type="button"
                         className="inbox-group-header"
                         aria-expanded={!item.closed}
-                        aria-label={item.group.label}
+                        aria-label={groupTitle(item.group, activeGroup, dateTime)}
                         onClick={() =>
                           setCollapsed((prev) => ({
                             ...prev,
@@ -572,18 +573,21 @@ export function FindingsInbox({
                       >
                         <span className="inbox-group-label">
                           {item.closed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                          {groupBy === "severity" ? (
+                          {activeGroup === "severity" ? (
                             <Severity value={item.group.key} />
                           ) : (
                             <Tooltip content={item.group.root || item.group.label}>
                               <span className="inbox-project-chip">
                                 {item.group.pentest ? <Globe size={12} /> : <GitHub size={12} />}
-                                <span className="truncate">{item.group.label}</span>
+                                <span className="truncate">{groupTitle(item.group, activeGroup, dateTime)}</span>
                               </span>
                             </Tooltip>
                           )}
                         </span>
-                        <span className="inbox-count">{item.group.rows.length}</span>
+                        <span className="inbox-group-end">
+                          {activeGroup !== "severity" && <SeverityCounters counts={item.group.counts} compact />}
+                          <span className="inbox-count">{item.group.rows.length}</span>
+                        </span>
                       </button>
                     ) : (
                       <div className="inbox-row-wrap">
@@ -597,7 +601,7 @@ export function FindingsInbox({
                         <FindingRow
                           finding={item.finding}
                           href={hrefFor(item.finding.key)}
-                          showSeverity={groupBy !== "severity"}
+                          showSeverity={activeGroup !== "severity"}
                           selected={item.finding.key === selectedId}
                         />
                       </div>
@@ -615,7 +619,7 @@ export function FindingsInbox({
             to navigate
           </span>
           <span>
-            {visibleCount} · Grouped by {groupBy}
+            {visibleCount} · Grouped by {GROUP_LABEL[activeGroup].toLowerCase()}
           </span>
         </footer>
       </aside>
