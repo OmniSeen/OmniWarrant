@@ -68,6 +68,7 @@ A change must not add a failing test compared with the branch you started from, 
 
 ## Documentation map
 
+- `README.md`: what OmniWarrant is, where it comes from, how to run it, and a link to every other document.
 - `docs/ARCHITECTURE.md`: how the parts fit together and where they live.
 - `docs/PENTEST-SAFEGUARDS.md`: each safeguard, the files that enforce it and the tests that cover it.
 - `docs/SANDBOX.md`: the pentest sandbox, its network and its limits.

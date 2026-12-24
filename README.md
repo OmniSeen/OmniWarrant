@@ -1,18 +1,33 @@
 # OmniWarrant
 
-OmniWarrant is a local AI security scanner. It reviews source code, and it pentests running web apps you are authorized to test. Pick a project or a target, connect your AI provider, and review findings in a browser dashboard or your terminal.
+OmniWarrant is a local AI security tool. It reviews the source code of a project, and it pentests running web apps that you are authorized to test. Pick a project or a target, connect your own AI model provider, and review the findings in a browser dashboard or in your terminal.
 
-![OmniWarrant v2 demo showing onboarding, scanning, and reviewing findings](docs/assets/omniwarrant-v2-demo.gif)
+It runs on your machine. It has no account, no server of its own and no telemetry. What leaves the machine is only what you set up yourself (see [Privacy](#privacy)).
 
-The v2 harness maps your codebase, assigns focused source reviews, challenges candidate findings, and judges the evidence. Scan history, findings, notes, and configuration stay in your local workspace. The selected AI provider processes the source excerpts needed for each review.
+**Only test what you are allowed to test.** A pentest sends real attack traffic to a real system. OmniWarrant refuses to save or run one until you confirm, by name, that you are authorized, and it asks again each time a run starts or resumes (see [Pentest safeguards](#pentest-safeguards)).
+
+## Where it comes from
+
+OmniWarrant is derived from OpenHack v2.1.1, which is licensed under AGPL-3.0-only, and it is licensed under AGPL-3.0-only too. [NOTICE.md](NOTICE.md) gives the exact point of departure (version, commit and where it was published), the license of what was taken and the origin of every file taken from another project. [ORIGINE.md](ORIGINE.md) (in French) keeps the history of the fork and what was cut.
+
+The services OpenHack ran for its own product are not part of OmniWarrant: its update service, install event, hosted account and mailbox, and its "Pro" page were removed, and so were its name, addresses and visuals. OmniWarrant has not published a release yet.
+
+## What it does
+
+- **Source scans** read a project's code and report weaknesses. A scan maps the codebase, assigns focused reviews, challenges the candidate findings and judges the evidence. The code is read, never run. The proof of concept written for a confirmed finding is text for you to run yourself, against a system you own or may test; OmniWarrant does not run it.
+- **Pentests** test a running web app from the outside, inside a Docker sandbox whose only exit is a proxy that allows the hosts in scope. See [Pentests](#pentests).
+- **The Assistant** is a chat that can read the dashboard's data and a project's source with read-only tools. A risky action (starting a scan, changing settings, creating, editing or deleting a pentest, starting or resuming a run) is only proposed as a card, and happens when you approve it. Starting or resuming a pentest from a card goes through the same consent dialog as everywhere else.
+- **A findings inbox** keeps code and pentest findings together, with their evidence, your triage (status, reason, severity, disclosure state, notes) and exports to Markdown, ZIP, CSV, JSON and SARIF.
+
+Scan history, findings, notes and configuration stay in your local workspace. The AI provider you chose processes the excerpts and data each job needs.
 
 ## Install
 
-OmniWarrant has not published a release yet, so there is nothing to download, nothing for `install.sh` or `install.ps1` to install (they stop before they download anything), and nothing to update to. Until it does, run OmniWarrant from a copy of the source (see [Development](#development)). The in-app updater will install only releases signed with the project's own key.
+OmniWarrant has not published a release yet, so there is nothing to download, nothing for `install.sh` or `install.ps1` to install (they stop before they download anything), and nothing to update to. Until it does, run OmniWarrant from a copy of the source (see [Development](#development)). The installers and the in-app updater accept only releases signed with the project's own key.
 
-**macOS and Linux:** `install.sh` installs the release for your system into `~/.local/bin`.
+**macOS and Linux:** once there is a release, `install.sh` installs the one for your system into `~/.local/bin`.
 
-**Windows:** `install.ps1` downloads the `.zip` for your processor (x64 or ARM64), checks its SHA-256 and the project's signature before it unpacks anything, installs `omniwarrant.exe` into `%LOCALAPPDATA%\Programs\OmniWarrant` and adds that folder to your user PATH (`-NoPath` leaves your PATH alone, `-InstallDir` chooses another folder, `-Version` another release). It needs no administrator rights, and it never downloads or installs Docker. Run it with:
+**Windows:** once there is a release, `install.ps1` downloads the `.zip` for your processor (x64 or ARM64), checks its SHA-256 and the project's signature before it unpacks anything, installs `omniwarrant.exe` into `%LOCALAPPDATA%\Programs\OmniWarrant` and adds that folder to your user PATH (`-NoPath` leaves your PATH alone, `-InstallDir` chooses another folder, `-Version` another release). It needs no administrator rights, and it never downloads or installs Docker. Run it with:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -30,24 +45,26 @@ An AI provider is required to scan. API-key mode needs no additional provider so
 omniwarrant
 ```
 
-OmniWarrant opens the dashboard at **http://127.0.0.1:6969**. The inline setup walks you through three steps:
+OmniWarrant opens the dashboard at **http://127.0.0.1:6969**. The inline setup shows first where your data can go (see [Privacy](#privacy)), then walks you through three steps:
 
-1. **Connect a provider.** Save an OpenAI or Anthropic API key, or use an existing Codex or Claude Code login.
+1. **Connect a provider.** Save an OpenAI, Anthropic or Morph API key, or use an existing Codex or Claude Code login.
 2. **Choose a project.** Browse with the native folder chooser or enter a directory path. On systems without a native chooser, use the built-in folder browser.
 3. **Start the scan.** Review the settings and follow the scan's progress.
 
-The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser, or `omniwarrant --port 6970` to choose another port.
+The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser, or `omniwarrant --port 6970` to choose another port. It listens on `127.0.0.1` only.
 
 ## Providers
 
-| Provider | Authentication | Billing |
-| --- | --- | --- |
-| OpenAI API | OpenAI API key | Your API account |
-| Anthropic API | Anthropic API key | Your API account |
-| Morph | Morph API key | Your Morph account |
-| Custom endpoint | Any OpenAI-compatible API (Chat Completions or Responses), with a bearer key, a key in another header, or no key | Wherever the endpoint bills |
-| Codex | Official Codex CLI login | ChatGPT plan limits or API billing, depending on the login |
-| Claude Code | Official Claude Code CLI login | Your Claude plan's usage limits |
+| Provider | Authentication | Billing | Pentests |
+| --- | --- | --- | --- |
+| OpenAI API | OpenAI API key | Your API account | Yes |
+| Anthropic API | Anthropic API key | Your API account | Yes |
+| Morph | Morph API key | Your Morph account | Yes |
+| Custom endpoint | Any OpenAI-compatible API (Chat Completions or Responses), with a bearer key, a key in another header, or no key | Wherever the endpoint bills | Yes |
+| Codex | Official Codex CLI login | ChatGPT plan limits or API billing, depending on the login | No |
+| Claude Code | Official Claude Code CLI login | Your Claude plan's usage limits | No |
+
+Scans can use any of them. Pentests need one that can run them (the last column), because the pentest engine talks to the model itself.
 
 Connect a provider in **Settings** or use environment variables for API access:
 
@@ -62,7 +79,7 @@ export MORPH_API_KEY='your-api-key'
 omniwarrant scan /path/to/project --provider morph
 ```
 
-A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio. When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
+A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio (see [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for pentests on a local model). When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
 
 For existing subscriptions:
 
@@ -91,28 +108,39 @@ Switching the saved provider chooses its default model. A model supplied for an 
 
 ## Dashboard
 
+- **Assistant:** the chat described above.
 - **Dashboard:** project overview, open findings, severity counts, and recent scans.
 - **Scans:** all projects, live activity, agent tasks, coverage, findings, and controls to stop or resume scans.
-- **Findings:** code and pentest findings in one inbox: source or request/response evidence, validation, proof of concept, remediation guidance, notes, and manual open/resolved/dismissed status.
+- **Findings:** code and pentest findings in one inbox: source or request/response evidence, validation, proof of concept, remediation guidance, notes, and your triage. Remediation guidance is advice: OmniWarrant never changes your code.
 - **Pentests:** engagements against running web apps, their runs with live progress, and what each run found. See [Pentests](#pentests).
-- **Settings:** provider credentials, model, reasoning effort, worker count, tool rounds, system instructions, and local configuration.
+- **Scope:** saved scopes and clients, as records of who authorized a test and which hosts it covers. A saved scope is never consent: a run still asks for it.
+- **Projects:** the projects OmniWarrant has scanned.
+- **Settings:** provider credentials and model, system instructions, skills, limits, workspace (saved secrets, updates, model usage record), data (backup and restore), privacy, and installation health.
 
 A scan with useful results and unfinished work is marked **Partial**. Its findings remain available, and resume retries unfinished tasks. A partial scan does not mean the codebase is clean.
 
 ## Pentests
 
-A pentest tests a running web app from the outside, as an attacker would, inside a Docker sandbox whose only exit is a proxy that allows the hosts in scope. It maps the app, tests it, has each finding validated independently, and writes and runs a proof of concept for each one.
+A pentest tests a running web app from the outside, as an attacker would, inside a Docker sandbox whose only exit is a proxy that allows the hosts in scope. It maps the app, tests it with several workers, has findings validated by a separate review, and replays a proof of concept for each finding inside the sandbox. Results you already have from nmap, httpx, ffuf or nuclei can be imported as unverified leads (never as findings); OmniWarrant does not run those scanners for you.
 
-Every request a pentest sends carries the header `X-OmniWarrant-Engagement: <the pentest's ID>`, so the owner of a target can recognise the test's traffic and block it. The ID is the one in the pentest's address in the dashboard. The proxy sets the header on plain HTTP; inside HTTPS the sandbox's own tools (curl, Python, ffuf, sqlmap, the browser) send it. In the browser this makes cross-origin requests ask the other origin's permission first, as any custom header does.
+### Pentest safeguards
 
-Only test systems you are authorized to test. Each engagement records who authorized it, and the dashboard asks you to confirm again when the target or scope changes.
+These exist so that a pentest is only run with permission, and so that the owner of a target can recognise it and block it. None of them can be turned off: there is no setting, flag or environment variable for that, and a change to the code must keep each one at least as strict. [docs/PENTEST-SAFEGUARDS.md](docs/PENTEST-SAFEGUARDS.md) says what enforces each one and which tests cover it.
 
-What a pentest needs:
+- **Authorization confirmation.** A pentest cannot be saved or run without your confirmation that you may test the target and the name of who authorized it. The engine refuses to start without both.
+- **Consent screens.** Starting or resuming a run, from any page or from the Assistant, goes through a consent dialog whose box starts unticked each time. It asks again when the target or the scope changes.
+- **Traffic marker.** Every request a pentest sends carries the header `X-OmniWarrant-Engagement: <the pentest's ID>`, so the owner of a target can recognise the test's traffic and block it. The ID is the one in the pentest's address in the dashboard. The proxy sets the header on plain HTTP; inside HTTPS the sandbox's own tools (curl, Python, ffuf, the browser) send it. In the browser this makes cross-origin requests ask the other origin's permission first, as any custom header does.
+- **Scope and pacing.** The sandbox's only exit is the egress proxy. It refuses hosts outside the scope you confirmed, refuses internal addresses that a name later resolves to, and paces requests. Bare wildcard scopes are rejected.
+- **Non-destructive default.** Destructive tests are off unless the owner of the pentest allows them, and a command guard refuses damaging commands from every caller.
+- **The record.** Who confirmed the authorization, the scope and the pentest's ID are stored with every run, with a chained journal that `omniwarrant verify` checks offline. It can also be signed with a key kept on your machine (`omniwarrant signing enable`).
+- **Autonomous runs never wait for a human.** A run has no one to click an approval. Where one would be asked, the code answers, and the answer is recorded in the run.
+
+### What a pentest needs
 
 - **Docker**, running (Docker Desktop, OrbStack or Colima). When one is installed but stopped, the Pentests page starts it. When none is installed, the page links to [Docker's install page](https://docs.docker.com/get-started/get-docker/); OmniWarrant does not download or install Docker for you.
-- **A model** from OpenAI, Morph or a custom OpenAI-compatible endpoint. Pentests use the default provider when it can run them, otherwise the first of those that is connected.
+- **A model** from OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint. A pentest uses the default provider when it can run pentests, otherwise the first of those that is connected, unless you chose a model for that pentest.
 
-Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are built on your machine before the first pentest and reused after that. OmniWarrant has not published prebuilt images, so nothing is pulled from a registry; once it does, they are pulled only by a digest recorded in the install.
+Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are built on your machine before the first pentest and reused after that. OmniWarrant has not published prebuilt images, so nothing is pulled from a registry; once it does, they are pulled only by a digest recorded in the install. [docs/SANDBOX.md](docs/SANDBOX.md) describes what runs and how it is locked down.
 
 ### Docker Desktop and WSL 2 on Windows
 
@@ -124,9 +152,11 @@ On Windows the sandbox runs in Docker Desktop's Linux engine, which runs on WSL 
 
 `omniwarrant doctor` checks the docker command, the engine and WSL 2, and says what to fix. Run OmniWarrant from Windows itself (PowerShell or a command prompt), not from inside a WSL distribution. The engine's container reaches Docker through `/var/run/docker.sock`, which Docker Desktop provides inside its own virtual machine; the project's tests never start Docker, so that path has not been tried on a real Docker Desktop yet.
 
-Flows that need an email (sign-up confirmations, one-time codes, magic links) are not tested: OmniWarrant has no mailbox service, and a pentest has no inbox of its own.
+### Limits, cost and what is not tested
 
-Each engagement sets a time limit and a spend limit; a run stops at whichever comes first. The spend limit needs the model's price: Morph publishes its prices, and OpenAI prices are in `src/harnesses/pentest/engine/prices.json`. For other models only the time limit applies, and the Pentests page says so. Test-account passwords stay in the engagement file, are never returned by the dashboard API, and leave the host's disk as soon as they are handed to the engine's container.
+Flows that need an email (sign-up confirmations, one-time codes sent by mail, magic links) are not tested: OmniWarrant has no mailbox service, and a pentest has no inbox of its own.
+
+Each engagement sets a time limit and a spend limit; a run stops at whichever comes first. The spend limit needs the model's price: one you enter in Settings, one the provider publishes (Morph does), or the built-in list in `src/harnesses/pentest/engine/prices.json`. For a model with no price the spend limit cannot stop a run, and the Pentests page says so; the time limit and the caps on tokens and model turns still apply. Test-account passwords stay in the engagement file, are never returned by the dashboard API, and leave the host's disk as soon as they are handed to the engine's container.
 
 Each run also keeps a record of the requests it made to its model (`usage.jsonl` in the run's folder), which the run's Cost tab and the Model usage page add up: tokens in, from the provider's cache and out, time, status, the cost where the model's price is known, and how many bytes each part of a request was. It holds counts and labels only (never a prompt, an answer, a command's output or an error's text) and stays on this machine. To stop counting the bytes of each part of a request, turn off Settings → Workspace → Model usage record → Count the size of each part of a request, or run `omniwarrant config set contextSizes off`; it applies to the runs started or resumed from then on.
 
@@ -138,6 +168,7 @@ omniwarrant scan /path/to/project
 omniwarrant scan . --workers 4 --steps 20
 omniwarrant scan . --context 'Multi-tenant API; verify tenant isolation.'
 omniwarrant scan . --json --fail-on high
+omniwarrant scan . --sarif results.sarif # Also write the confirmed findings as SARIF
 
 omniwarrant scans                       # Current project's history
 omniwarrant scans --all                 # All projects
@@ -145,8 +176,22 @@ omniwarrant show SCAN_ID
 omniwarrant resume SCAN_ID --steps 30
 
 omniwarrant findings --severity high --state open
-omniwarrant status SCAN_ID:FINDING_ID resolved
+omniwarrant findings --state open --format markdown
+omniwarrant findings --format sarif > results.sarif
+omniwarrant status SCAN_ID:FINDING_ID false_positive
+omniwarrant status SCAN_ID:FINDING_ID risk_accepted --reason 'Internal tool, behind the VPN'
 omniwarrant note SCAN_ID:FINDING_ID 'Reviewed the authorization boundary.'
+
+omniwarrant pentest list                # Read and cancel pentests; it never starts one
+omniwarrant pentest findings PENTEST_ID --fail-on high
+omniwarrant pentest report PENTEST_ID RUN_ID > report.md
+omniwarrant pentest cancel PENTEST_ID
+omniwarrant verify report-bundle.zip    # Check a run's report bundle offline
+
+omniwarrant doctor                      # Check Docker, WSL 2, the port, the images
+omniwarrant docker status
+omniwarrant backup                      # Save your data to a dated archive, keys left out
+omniwarrant restore ARCHIVE --yes
 
 omniwarrant dashboard status
 omniwarrant dashboard stop
@@ -154,20 +199,28 @@ omniwarrant version
 omniwarrant help scan
 ```
 
-`scans` and `findings` default to the current project; pass a directory or `--all` to broaden the scope. The dashboard always shows all projects. Use `omniwarrant help` or `omniwarrant COMMAND --help` for the full command reference.
+`scans` and `findings` default to the current project; pass a directory or `--all` to broaden the scope. The dashboard always shows all projects. Use `omniwarrant help` for the list of commands, and `omniwarrant help scan` (or the name of any other command) for the full reference of one.
+
+A pentest can be started or resumed only from the dashboard (or an Assistant card), where the consent dialog is: the command line reads and cancels pentests, and has no word that starts one.
 
 Progress goes to stderr; `--json` writes the final report to stdout. Scan exit codes are `0` for complete, `1` for failed/partial or invalid input, `2` when an open validated finding meets `--fail-on`, and `130` for cancellation.
 
 Ctrl+C saves a checkpoint for a terminal scan. Use Stop for a dashboard scan. Resume requires the same source snapshot; after changing the source, start a new scan. `omniwarrant dashboard stop` checkpoints scans owned by that dashboard before shutting it down.
 
+Findings leave as files that OmniWarrant makes on your machine and never uploads: [docs/EXPORT.md](docs/EXPORT.md) covers the command line and [docs/REPORTS.md](docs/REPORTS.md) the dashboard's Export window.
+
 ## Data and source handling
 
-OmniWarrant listens on loopback and stores its workspace under `~/.omniwarrant`:
+OmniWarrant stores its workspace under `~/.omniwarrant`:
 
 ```text
 settings.json
-credentials.json
+credentials.json          # your saved provider keys (sealed when encryption is on)
 secrets.json              # only when encryption of saved secrets is on: its marker, never the key
+outbound.jsonl            # the record of connections made out of this machine
+chats/                    # the Assistant's conversations
+library/                  # saved scopes and clients
+backups/                  # archives made by omniwarrant backup
 dashboard-<port>.json
 dashboard-<port>.log
 projects/<project-hash>/
@@ -179,12 +232,17 @@ pentests/<engagement-id>/
   triage.json
   runs/<run-id>.json
   runs/<run-id>/          # the engine's report, events, transcript and proxy log
+  runs/<run-id>.authorization/   # the run's record of who authorized what
 pentest/                  # the pentest engine, extracted by standalone executables
 ```
 
-Use `OMNIWARRANT_HOME` or `--home DIRECTORY` to choose a different workspace. Reports include source evidence, coverage, configuration, usage, activity, and checkpoints. Triage carries forward across scans of the same project; older reports remain available in scan history.
+Use `OMNIWARRANT_HOME` or `--home DIRECTORY` to choose a different workspace. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) lists every file. Reports include source evidence, coverage, configuration, usage, activity, and checkpoints. Triage carries forward across scans of the same project; older reports remain available in scan history.
 
-Saved API keys are local plaintext in `credentials.json` until you turn on encryption (next section), with owner-only file permissions where supported. They are not returned by the dashboard API or included in reports. An API key in the environment takes precedence over a saved key. Provider login tokens remain managed by the provider CLI.
+Saved API keys are local plaintext in `~/.omniwarrant/credentials.json` until you turn on encryption (next section), with owner-only file permissions where supported. They are not returned by the dashboard API or included in reports. An API key in the environment takes precedence over a saved key. Provider login tokens remain managed by the provider CLI.
+
+### Backups
+
+`omniwarrant backup` (or Settings → Data) saves your scans, findings, pentests with their evidence, chats and settings to one dated archive, and `omniwarrant restore` puts one back. A backup never holds your saved provider keys, the test-account passwords or header values of your pentests, or any key file, and there is no option that adds them; a restored pentest needs its test accounts entered again. See [docs/BACKUP.md](docs/BACKUP.md).
 
 ### Encrypting saved secrets (optional, off by default)
 
@@ -202,9 +260,23 @@ The key is never in the data folder, so a copy or a backup of that folder does n
 
 This protects a copy or a backup of the data folder, a folder you share, or a file picked up by mistake. It does not protect against a program running under your account, which can read the key as OmniWarrant does, and it does not protect a backup that also copies the key file (a backup of your whole user folder, for example).
 
+### Source handling
+
 Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning.
 
-Project code is read, not executed. Required source excerpts and paths are sent to your chosen remote AI provider; scanning is not offline inference. OpenAI API requests use `store: false`. Provider usage and retention policies still apply. Findings are AI source reviews, not proof of a successful runtime exploit. Each confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. OmniWarrant does not run it: use it only against an instance you own or are authorized to test, or run a [pentest](#pentests) to have findings proven against a running app. The local scanner does not automatically modify code or create pull requests.
+Project code is read, not executed. Required source excerpts and paths are sent to your chosen remote AI provider; scanning is not offline inference. OpenAI API requests use `store: false`. Provider usage and retention policies still apply. Findings are AI source reviews, not proof of a successful runtime exploit. Each confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. OmniWarrant does not run it: use it only against an instance you own or are authorized to test, or run a [pentest](#pentests) to have findings proven against a running app. OmniWarrant does not automatically modify code or create pull requests.
+
+## Privacy
+
+OmniWarrant has no telemetry, no usage events, no account and no automatic update check, and it sends nothing to the people who make it. What leaves your machine is only what you set up yourself:
+
+- requests to the AI provider you chose: source excerpts for scans, and target data for pentests (the consent screen names the provider, and a fallback provider only if you chose one);
+- the requests a pentest sends to the targets in its scope, through its egress proxy;
+- downloads you ask for: the packages and sandbox images a pentest needs, and an update when you request one.
+
+Every connection OmniWarrant makes itself is written to a local record, `~/.omniwarrant/outbound.jsonl`: the host, why, when and how many bytes, never a path, a header, a key or any content. Settings → Privacy lists every way out in one line each, shows that record, and has **strict offline mode** (`omniwarrant config set strictOffline on`), which makes OmniWarrant connect to nothing but the chosen model provider. Strict offline mode does not block the requests of a pentest to its targets: they are the test, and the proxy keeps them in scope.
+
+A new outbound feature must be opt-in and off by default, listed on the Privacy screen, recorded in that log and covered by a test that fails if it is on by default. Every address that points outside this repository (release repository, signing keys, image registry, documentation and source links) is in `src/shared/identity.ts`, empty until the owner fills it in, and `tests/identity.test.ts` fails if an OpenHack address or its release key comes back.
 
 ## Updating
 
@@ -221,15 +293,20 @@ On macOS and Linux the release is a `.tar.gz` unpacked with the system's `tar`. 
 
 A check asks the repository for its latest release and sends nothing about you or your work. `OMNIWARRANT_NO_UPDATE_CHECK=1` turns automatic checks off whatever the setting says. A copy run from source is updated with git.
 
-## Privacy
+## Documentation
 
-OmniWarrant has no telemetry, no usage events, no account and no automatic update check, and it sends nothing to the people who make it. What leaves your machine is only what you set up yourself:
-
-- requests to the AI provider you chose: source excerpts for scans, and target data for pentests (the consent screen names the provider);
-- the requests a pentest sends to the targets in its scope, through its egress proxy;
-- downloads you ask for: the packages and sandbox images a pentest needs, and an update when you request one.
-
-The code OpenHack used for its own update service, install event, hosted account and mailbox, and its "Pro" page was removed (see [ORIGINE.md](ORIGINE.md)). Every address that points outside this repository (release repository, signing keys, image registry, documentation and source links) is in `src/shared/identity.ts`, empty until it is filled in, and `tests/identity.test.ts` fails if an OpenHack address or its release key comes back.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit together, where data lives and what may leave the machine.
+- [docs/PENTEST-SAFEGUARDS.md](docs/PENTEST-SAFEGUARDS.md): each safeguard, the code that enforces it and the tests that cover it.
+- [docs/SANDBOX.md](docs/SANDBOX.md): the pentest sandbox, its network and its limits.
+- [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md): pentests on a model you run yourself.
+- [docs/REPORTS.md](docs/REPORTS.md) and [docs/EXPORT.md](docs/EXPORT.md): exporting findings and reports.
+- [docs/BACKUP.md](docs/BACKUP.md): backing up and restoring your data.
+- [docs/TESTING.md](docs/TESTING.md): how to run and write tests.
+- [docs/RELEASING.md](docs/RELEASING.md): how a release is built, signed and published, and how to check one.
+- [SECURITY.md](SECURITY.md): authorized use, and how to report a flaw in OmniWarrant.
+- [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [CHANGELOG.md](CHANGELOG.md).
+- [AGENTS.md](AGENTS.md) and [DECISIONS.md](DECISIONS.md): the rules the code follows and the owner's product decisions.
+- [NOTICE.md](NOTICE.md), [ORIGINE.md](ORIGINE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): where the code comes from and what it includes.
 
 ## Development
 
@@ -247,17 +324,18 @@ The development UI runs at **http://localhost:5173** with hot reload, and its AP
 OMNIWARRANT_DEV_API_PORT=6970 bun run dev
 ```
 
-Development uses the same workspace unless you override `OMNIWARRANT_HOME`. To replay the complete onboarding flow against existing scan history, open `http://localhost:5173/?demo=onboarding#/`. Finishing setup starts a real scan and opens the full scan list. This replay is development-only and is excluded from production builds.
+Development uses the same workspace unless you override `OMNIWARRANT_HOME`. `bun run dev:demo` serves made-up data instead, with a permanent banner: nothing real is read, saved or sent, and every change is refused. To replay the first-run setup against existing scan history, add `?onboarding` to the address, as in `http://localhost:5173/?onboarding#/` (the dashboard's development build has a **Demo onboarding** button for it).
 
-Validation does not call paid model APIs:
+Validation does not call paid model APIs or start containers:
 
 ```sh
 bun run check          # Types, deterministic tests, production build
+bun run lint           # Biome
 bun run test:package   # Extracted package and dashboard lifecycle
 bun audit
 ```
 
-The pentest engine has its own tests, which use fakes for the model and the sandbox:
+The pentest engine has its own tests (Python 3.11 or newer), which use fakes for the model and the sandbox:
 
 ```sh
 cd src/harnesses/pentest/engine
@@ -265,7 +343,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 PYTHONPATH=src .venv/bin/python -m pytest
 ```
 
-The terminal cancellation test uses Python 3's standard-library PTY support on macOS/Linux. This is a development test dependency, not an installation requirement for OmniWarrant.
+The terminal cancellation test uses Python 3's standard-library PTY support on macOS/Linux. This is a development test dependency, not an installation requirement for OmniWarrant. [docs/TESTING.md](docs/TESTING.md) says what a test may and may not do, and how the tests behave on Windows. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: the pentest safeguards are not up for change.
 
 ## Building standalone executables
 
@@ -284,7 +362,7 @@ bun run build:standalone --target=bun-linux-x64
 bun run package:standalone bun-linux-x64
 ```
 
-Cross-platform executables are written to `dist/standalone/<platform>/`; versioned archives and checksums go to `dist/releases/`. `bun run release:key FILE` makes the release signing key pair: it writes the private key to FILE, which must be outside this repository, and prints the public key and its fingerprint for `RELEASE_KEYS` in `src/shared/identity.ts`. `bun run sign:release` signs each archive with the private key named by `OMNIWARRANT_RELEASE_KEY_FILE`; the in-app updater installs only signed releases. The private key never belongs in this repository. CI builds and smoke-tests each of the six targets on its corresponding operating system and architecture, including dashboard assets and start/reuse/stop behavior with no runtime on `PATH`.
+Cross-platform executables are written to `dist/standalone/<platform>/`; versioned archives and checksums go to `dist/releases`. `bun run release:key FILE` makes the release signing key pair: it writes the private key to FILE, which must be outside this repository, and prints the public key and its fingerprint for `RELEASE_KEYS` in `src/shared/identity.ts`. `bun run sign:release` signs each archive with the private key named by `OMNIWARRANT_RELEASE_KEY_FILE`; the in-app updater installs only signed releases. The private key never belongs in this repository. [docs/RELEASING.md](docs/RELEASING.md) has the whole release procedure. CI builds and smoke-tests each of the six targets on its corresponding operating system and architecture, including dashboard assets and start/reuse/stop behavior with no runtime on `PATH`.
 
 The general build workflow uploads unsigned CI artifacts. The separate **Signed macOS builds** workflow runs manually from `main`: it signs with Developer ID, requires Apple notarization to succeed, tests the signed executable on its native architecture, and only then packages the archive and final checksums. It never publishes a release automatically. Windows publisher signing remains a separate release prerequisite. A successful cross-compile alone is not a native runtime test.
 
@@ -294,10 +372,8 @@ For local signing, set `OMNIWARRANT_SIGNING_IDENTITY`, `OMNIWARRANT_SIGNING_KEYC
 
 ## License
 
-Copyright (c) 2026 OmniWarrant. OmniWarrant is licensed under the **GNU Affero General Public License, version 3 only (AGPL-3.0-only)**. See [LICENSE](LICENSE) for the full terms, including source-sharing obligations for distribution and modified versions used over a network. OmniWarrant is provided without warranty as described in the license.
+OmniWarrant is licensed under the **GNU Affero General Public License, version 3 only (AGPL-3.0-only)**. See [LICENSE](LICENSE) for the full terms, including source-sharing obligations for distribution and modified versions used over a network. OmniWarrant is provided without warranty as described in the license.
 
-This license applies from the license-change commit onward. The previously published **v2.0.0** release and earlier MIT-licensed revisions retain their original MIT terms.
+It is derived from OpenHack v2.1.1, Copyright (c) 2026 OpenHack, which is under the same license. OpenHack releases up to v2.0.0 were published under the MIT License; the code here comes from v2.1.1. Every change made since is recorded in the git history. See [NOTICE.md](NOTICE.md) and [ORIGINE.md](ORIGINE.md).
 
-Source code and build instructions are in this repository. OmniWarrant is derived from OpenHack v2.1.1; see [NOTICE.md](NOTICE.md) and [ORIGINE.md](ORIGINE.md).
-
-Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Standalone distributions include Bun, font, and dependency license notices.
+Source code and build instructions are in this repository. Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Standalone distributions include Bun, font, and dependency license notices.
