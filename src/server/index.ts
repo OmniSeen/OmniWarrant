@@ -17,6 +17,8 @@ import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retes
 import { RetestRefused } from "../harnesses/pentest/retests";
 import { ExtensionRefused } from "../shared/run-budget";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
+import { scanImportCheckSchema, scanImportSchema } from "../shared/scan-import";
+import { ScanFileError } from "../harnesses/pentest/scan-streams";
 import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
 import { usageDays } from "../shared/usage";
@@ -59,8 +61,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
+  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage" | "runAccessMatrix"
+> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory" | "checkScanImport" | "importScan" | "scanImports" | "removeScanImport">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -69,6 +71,12 @@ function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const issue = parsed.error.issues[0];
   const field = issue?.path.join(".");
   throw new HttpError(400, issue ? `${field ? `${field}: ` : ""}${issue.message}` : "Invalid pentest data.");
+}
+
+/** A scan file the person pointed at that cannot be read is a mistake of theirs to fix: its message says what, and never quotes the file. */
+async function readingScan<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work(); }
+  catch (error) { throw error instanceof ScanFileError ? new HttpError(400, error.message) : error; }
 }
 
 /**
@@ -430,6 +438,34 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
           }
+          // A scan file the person already has (nmap, httpx, ffuf or nuclei output), read by code on this machine as leads for the pentest. The check
+          // reads it against the scope being built and stores nothing; an import is stored with the pentest. A file of up to 256 MiB takes a while.
+          if (path === "/api/pentests/scan-check") {
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.checkScanImport) throw new HttpError(404, "Importing a scan is not available in this install.");
+            const check = pentests.checkScanImport.bind(pentests);
+            const input = pentestInput(scanImportCheckSchema, await body(request));
+            server.timeout(request, 0);
+            return json({ summary: await readingScan(() => check(input)) });
+          }
+          const importsMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/imports(?:\/([0-9a-f]{8}))?$/);
+          if (importsMatch) {
+            const [, id = "", importId] = importsMatch;
+            if (!pentests.importScan || !pentests.scanImports || !pentests.removeScanImport) throw new HttpError(404, "Importing a scan is not available in this install.");
+            if (!importId && method === "GET") return json(await pentests.scanImports(id));
+            if (!importId && method === "POST") {
+              const input = pentestInput(scanImportSchema, await body(request));
+              server.timeout(request, 0);
+              const importScan = pentests.importScan.bind(pentests);
+              return json(await readingScan(() => importScan(id, input)), 201);
+            }
+            if (importId && method === "DELETE") {
+              if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Removing an import expects an empty JSON object.");
+              await pentests.removeScanImport(id, importId);
+              return json({ deleted: true });
+            }
+            throw new HttpError(405, "Method not allowed.");
+          }
           const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle|sarif|har)$/);
           if (runFileMatch) {
             const [, id = "", runId = "", what] = runFileMatch;
@@ -474,6 +510,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
                 "Cache-Control": "no-store",
               },
             });
+          }
+          // The requests of the test accounts replayed as the other identities, with what each got back: read only, a suspicion and no verdict.
+          const accessMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/access-matrix$/);
+          if (accessMatch) {
+            const [, id = "", runId = ""] = accessMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ matrix: await pentests.runAccessMatrix(id, runId) });
           }
           // Two of those exchanges set side by side: calculated from what the engine stored, read only, no verdict.
           const compareMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic\/compare$/);
