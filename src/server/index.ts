@@ -59,7 +59,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
+  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage" | "runAccessMatrix"
 > & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
@@ -474,6 +474,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
                 "Cache-Control": "no-store",
               },
             });
+          }
+          // The requests of the test accounts replayed as the other identities, with what each got back: read only, a suspicion and no verdict.
+          const accessMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/access-matrix$/);
+          if (accessMatch) {
+            const [, id = "", runId = ""] = accessMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ matrix: await pentests.runAccessMatrix(id, runId) });
           }
           // Two of those exchanges set side by side: calculated from what the engine stored, read only, no verdict.
           const compareMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic\/compare$/);
