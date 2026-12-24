@@ -8,14 +8,14 @@ import remarkGfm from "remark-gfm";
 import { releaseNotes, withoutTitle } from "../web/src/project-docs";
 
 /**
- * The project documents (security policy, changelog, contributing guide, pull request template and docs/)
+ * The project documents (readme, security policy, changelog, contributing guide, pull request template and docs/)
  * must stay true. They name files, tests and functions; this test fails when one of them has moved or gone.
  */
 
 const ROOT = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8").replace(/\r\n?/g, "\n");
 
-const ROOT_DOCS = ["SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md", ".github/pull_request_template.md"];
+const ROOT_DOCS = ["README.md", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md", ".github/pull_request_template.md"];
 const EXPECTED_DOCS = ["docs/ARCHITECTURE.md", "docs/PENTEST-SAFEGUARDS.md", "docs/SANDBOX.md", "docs/TESTING.md"];
 const docsFolder = () => readdirSync(join(ROOT, "docs")).filter(name => name.endsWith(".md")).sort().map(name => `docs/${name}`);
 const CHECKED = () => [...ROOT_DOCS, ...docsFolder()];
