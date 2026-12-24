@@ -57,6 +57,9 @@ describe("the Model step's fallback menu", () => {
     expect(setupProviders(model, fallback)).toEqual(["OpenAI API", "Morph (fallback)"]);
     expect(setupProviders(model, null)).toEqual(["OpenAI API"]);
     expect(setupProviders(null, fallback)).toEqual([]);
+    // Two providers with the same display name are two hosts: the fallback is named with its mark all the same.
+    const twin = { providerLabel: "OpenAI API", modelLabel: "GPT-5" };
+    expect(setupProviders(model, twin)).toEqual(["OpenAI API", "OpenAI API (fallback)"]);
     expect(setupChain(model, fallback)).toBe("OpenAI API · GPT-5 mini, then Morph · GLM if it cannot answer");
     expect(setupChain(model, null)).toBe("OpenAI API · GPT-5 mini");
     expect(setupChain(null, null)).toBe("");

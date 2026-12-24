@@ -134,7 +134,8 @@ describe("through the API", () => {
 
   const resolved = (ref: string, label: string): PentestModel => ({ ok: true, ref, label, model: `${ref}-model`, api: "chat_completions", key: `key-of-${ref}` });
 
-  async function fixture() {
+  /** `models` stands in for the provider settings: the default is OpenAI's, and a pentest may name Morph's. */
+  async function fixture(models: (choice?: { provider: string; name: string }) => Promise<PentestModel> = async choice => (choice?.provider === "morph" ? resolved("morph", "Morph") : resolved("openai", "the OpenAI API"))) {
     const home = await mkdtemp(join(tmpdir(), "omniwarrant-fallback-consent-"));
     directories.push(home);
     const launched: LaunchOptions[] = [];
@@ -148,8 +149,7 @@ describe("through the API", () => {
       home,
       pentests: {
         root: home, skipChecks: true, launcher, docker: new Docker(async () => ({ code: 0, stdout: "", stderr: "" })),
-        // The default model is OpenAI's; a pentest may name Morph's.
-        model: async choice => (choice?.provider === "morph" ? resolved("morph", "Morph") : resolved("openai", "the OpenAI API")),
+        model: models,
       },
     });
     workspaces.push(workspace);
@@ -225,6 +225,27 @@ describe("through the API", () => {
     expect(await errorOf(stale)).toBe(CONSENT_STALE_PROVIDERS);
     expect(app.launched).toHaveLength(0);
     expect((await app.send(`/api/pentests/${id}/runs`, "POST", { consent: consentFor({ providers: TWO_FOR_API }) })).status).toBe(202);
+  });
+
+  test("a fallback that shares its name with the model's provider is still named, so a dialog that leaves it out is refused", async () => {
+    // Custom endpoints may all be called "Proxy": they are different hosts, and each one receives the target's data.
+    const app = await fixture(async choice => (choice?.provider === "custom:two" ? resolved("custom:two", "Proxy") : resolved("custom:one", "Proxy")));
+    const id = await app.create({ fallback: { provider: "custom:two", name: "model-two" } });
+    const read = async () => ((await (await app.send(`/api/pentests/${id}`, "GET")).json()) as { providers?: string[] }).providers;
+    expect(await read()).toEqual(["Proxy", "Proxy (fallback)"]);
+    const path = `/api/pentests/${id}/runs`;
+    for (const providers of [undefined, [], ["Proxy"], ["Proxy", "Proxy"]]) {
+      const refused = await app.send(path, "POST", { consent: consentFor(providers ? { providers } : {}) });
+      expect(refused.status).toBe(409);
+      expect(await errorOf(refused)).toBe(CONSENT_STALE_PROVIDERS);
+    }
+    expect(app.launched).toHaveLength(0);
+    expect(await app.workspace.pentests.runs(id)).toEqual([]);
+
+    const started = await app.send(path, "POST", { consent: consentFor({ providers: ["Proxy (fallback)", "Proxy"] }) });
+    expect(started.status).toBe(202);
+    await until(() => app.launched.length === 1);
+    expect(app.launched[0]!.fallbackKey).toBe("key-of-custom:two");
   });
 
   test("a pentest with one provider starts from a dialog that names it, or that names none, as before", async () => {
