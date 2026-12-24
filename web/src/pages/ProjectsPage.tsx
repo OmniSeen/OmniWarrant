@@ -3,7 +3,8 @@ import { navigate, routeHash } from "../App";
 import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { openNewScan } from "./NewScanPage";
-import { ChevronRight, GitHub, Play, Plus } from "../components/nucleo-icons";
+import { ChevronRight, Folder, GitHub, Play, Plus } from "../components/nucleo-icons";
+import { EMPTY_COMMANDS } from "../empty-state";
 import { dateTime, EmptyState, Loading, relative, SearchField, Status } from "../components/ui";
 import { projectOptions } from "../project-options";
 import { useUrlState } from "../url-state";
@@ -60,6 +61,8 @@ export function ProjectsPage({
       ) : projects.length === 0 ? (
         <EmptyState
           title="No projects yet"
+          icon={Folder}
+          command={EMPTY_COMMANDS.scan}
           action={
             <Button className="button primary" onClick={() => setScanPath("")}>
               <Play size={12} />
@@ -67,7 +70,7 @@ export function ProjectsPage({
             </Button>
           }
         >
-          A project appears here after its first scan.
+          A project appears here after its first scan. Scan a folder from here, or from a terminal.
         </EmptyState>
       ) : (
         <>
@@ -130,7 +133,7 @@ export function ProjectsPage({
                           <Status value={project.latest.paused ? "paused" : project.latest.state} />
                         </span>
                       </td>
-                      <td className="muted">{project.scans}</td>
+                      <td className="muted">{project.scans}<span className="scans-word"> {project.scans === 1 ? "scan" : "scans"}</span></td>
                       <td>
                         <span className="project-actions">
                           <ChevronRight size={12} className="project-chevron" />
