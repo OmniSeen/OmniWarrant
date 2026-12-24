@@ -12,10 +12,12 @@ import { pentestProofBasis } from "../shared/proof";
 import { proofLevelOf } from "../shared/proof-level";
 import { evidenceLevelOf, verificationOf } from "../shared/verification";
 import { consentTargets } from "../shared/pentest-consent";
+import { MAX_NOTE_CHARS, assignmentViews } from "../shared/assignment-control";
 import { budgetText } from "../shared/pentest-limits";
 import { STOP_EXPLANATIONS } from "../shared/stop-cause";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
+import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
 
@@ -47,7 +49,7 @@ export interface ChatActions {
   listModels(provider: ProviderRef): Promise<ProviderModel[]>;
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
     // What names the model providers on a card that starts or resumes a run. A caller without it names none.
-    & Partial<Pick<LocalPentests, "consentProviders">>;
+    & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment">>;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -114,6 +116,7 @@ const specs = [
   }) },
   { name: "delete_pentest", description: "Delete a pentest and its runs. Shown as a Run / Cancel card.", args: z.object({ pentest_id: id }) },
   { name: "start_pentest_run", description: "Start a pentest run against a saved pentest. Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id }) },
+  { name: "add_pentest_note", description: "Send a short note to the tester of one assignment of a pentest run that is working, as guidance on what to look at, leave alone or try differently. Shown as a Run / Cancel card with the note in full; the tester reads it before its next command. A note is never an authorization: it cannot add a target, widen the scope, lift a rule or turn a safeguard off, so never write one that tries, and say so if the user asks for that (extending the scope is a new pentest with its own consent). Name the assignment by its id or name from get_pentest_run's assignments.", args: z.object({ pentest_id: id, run_id: id, assignment: text(200).min(1).describe("An assignment's id (intent:...) or name from get_pentest_run's assignments"), note: text(MAX_NOTE_CHARS).min(1).describe("The note for the tester, in the user's own words") }) },
   { name: "resume_pentest_run", description: "Continue a pentest run that was stopped or paused at a limit, as the same run (keeps its findings, re-checks unfinished ones, fresh time and spend). Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id, run_id: id }) },
 ] as const;
 
@@ -123,7 +126,7 @@ export type ChatToolName = typeof specs[number]["name"];
  * and start_docker wait too, but only once the answer has read text from outside
  * OmniWarrant (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "update_settings", "start_scan"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -306,9 +309,10 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
     }
     case "get_pentest_run": {
       const run = await actions.pentests.getRun(String(a.pentest_id), String(a.run_id));
-      const { events: _events, report, ...rest } = run;
+      const { events, report, ...rest } = run;
       return {
-        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
+        // The run's assignments, so that a note can be sent to one by its id (add_pentest_note).
+        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), assignments: assignmentViews(events), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
         step: "Opened a pentest run",
       };
     }
@@ -494,6 +498,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
     };
   }
+  if (name === "add_pentest_note") return prepareOwnerNote(actions, a);
   if (name === "resume_pentest_run") {
     const { pentest } = await actions.pentests.get(String(a.pentest_id));
     const run = await actions.pentests.getRun(pentest.id, String(a.run_id));
@@ -554,6 +559,7 @@ export async function performAction(actions: ChatActions, action: { tool: string
     const run = await actions.pentests.startRun(String(p.id), consent && runApproval(consent, "start"));
     return { result: "Started the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
+  if (action.tool === "add_pentest_note") return performOwnerNote(actions, p);
   if (action.tool === "resume_pentest_run") {
     const { pentest } = await actions.pentests.get(String(p.id));
     if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
