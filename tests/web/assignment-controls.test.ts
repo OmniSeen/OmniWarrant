@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { PentestEvent, PentestRunActivity, PentestRunDetail } from "../../src/shared/pentest";
+import type { PentestEvent, PentestRunActivity, PentestRunDetail, PentestTraceEntry } from "../../src/shared/pentest";
 import {
   BUTTONS, BUTTON_TITLES, CANCEL_WINDOW, NOTE_WINDOW, anyOffered, controlBody, controlPath, controlView, controlViews, countLine, noteProblem, offeredActions, reasonProblem, sentLine,
 } from "../../web/src/pages/pentests/assignment-controls";
-import { assignmentsOf } from "../../web/src/pages/pentests/PentestRunPage";
+import { assignmentsOf, traceGroups, traceKeys, traceOutcome } from "../../web/src/pages/pentests/PentestRunPage";
 import { MAX_NOTE_CHARS, MAX_REASON_CHARS, NOTE_REQUIRED, REASON_REQUIRED, assignmentState } from "../../src/shared/assignment-control";
 import { runRequestSchema } from "../../src/shared/pentest-consent";
 import { runRequestBody } from "../../web/src/pages/pentests/run-consent";
@@ -217,5 +217,42 @@ describe("the Assignments tab shows what the owner did", () => {
     expect(chainState({ status: "cancelled" }, true)).toBe("Cancelled by you");
     expect(chainState({ status: "cancelled" }, false)).toBe("Cancelled by you");
     expect(assignmentState({ status: "cancelled" })).toBe("cancelled");
+  });
+});
+
+describe("the Trace tab says the same of a cancelled assignment as the Assignments tab", () => {
+  const step = (worker: string, assignment: string | undefined): PentestTraceEntry => ({
+    t: 1, stage: "testing", kind: "command", title: "curl -s https://app.example.com/api", worker, ...(assignment !== undefined ? { assignment } : {}),
+  }) as PentestTraceEntry;
+  /** The detail line the Trace tab shows for the tester of the one assignment of this run. */
+  const detailOf = (list: PentestEvent[], state = "running") => {
+    const trace = [step("w1", "injection")];
+    const groups = traceGroups(detail(list, state), trace, traceKeys(trace));
+    return groups.find(group => group.title === "Testing")!.agents[0]!.detail;
+  };
+
+  test("one the owner cancelled before it reported anything is cancelled, never \"nothing found\"", () => {
+    const list = events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "cancelled", reason: "it drifted", findings: 0, observed });
+    expect(detailOf(list)).toBe("w1 · cancelled by you");
+    expect(detailOf(list, "completed")).toBe("w1 · cancelled by you");
+    expect(detailOf(list)).not.toContain("nothing found");
+    // It does not borrow the words of one that finished clean with what it covered, either.
+    expect(detailOf(list)).not.toContain("no findings");
+  });
+
+  test("one the owner cancelled after it reported something keeps what it reported, and says so", () => {
+    expect(detailOf(events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "cancelled", reason: "enough", findings: 2 })))
+      .toBe("w1 · cancelled by you · 2 findings kept");
+    expect(detailOf(events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "cancelled", reason: "enough", findings: 1 })))
+      .toBe("w1 · cancelled by you · 1 finding kept");
+  });
+
+  test("the other ways an assignment ends read as they always did", () => {
+    expect(detailOf(events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "found", findings: 2 }))).toBe("w1 · 2 findings");
+    expect(detailOf(events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "clean", findings: 0, observed })))
+      .toBe("w1 · no findings · tested as anonymous only");
+    expect(detailOf(events("injection", "injection", { status: "claimed", worker: "w1" }, { status: "blocked", findings: 0 }))).toBe("w1 · nothing found");
+    expect(traceOutcome({ status: "blocked" })).toBe("nothing found");
+    expect(traceOutcome({ status: "cancelled", findings: "x" })).toBe("cancelled by you");
   });
 });
