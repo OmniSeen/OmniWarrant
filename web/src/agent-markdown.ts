@@ -7,6 +7,7 @@ import { measuredImpactOf, pentestProofBasis, proofBasisLabel } from "../../src/
 import { DISPOSITION_LABELS, occurrenceLocation } from "../../src/shared/sweep";
 import { severityTrailText } from "../../src/shared/severity";
 import { proofChangeText, proofLevelLabel, proofLevelOf } from "../../src/shared/proof-level";
+import { LIVE_LABEL, liveSource, type LiveCheck } from "../../src/shared/scan-leads";
 import { assessEvidence, evidenceLevelLine, needsLine, verificationLabel } from "../../src/shared/verification";
 
 /** A fenced block whose fence is longer than any run of backticks inside, so the text cannot close it early. */
@@ -37,6 +38,9 @@ export function findingMarkdown(
   md += `**File:** \`${root ? `${root}/` : ""}${finding.file}:${range}\`\n`;
   // A scan reads the code and never runs it: say so, so a copied finding is not taken for a reproduced one.
   md += `**Proof basis:** ${proofBasisLabel("static")} (read from the source; nothing was run)\n`;
+  // What a pentest found out about it on its target, when one used it as a lead: "not reproduced" says nothing about the code.
+  const live = (finding as { live?: LiveCheck }).live;
+  if (live) md += `**On the target:** ${LIVE_LABEL[live.result]} (${liveSource(live)})${live.result === "not-reproduced" ? ", which does not clear the code" : ""}\n`;
   md += `\n### Description\n\n${finding.summary}\n`;
   if (finding.impact) md += `\n### Impact\n\n${finding.impact}\n`;
   if (finding.evidence) md += `\n### Vulnerable Code\n\n${fenced(finding.evidence, codeLanguage(finding.file))}`;
