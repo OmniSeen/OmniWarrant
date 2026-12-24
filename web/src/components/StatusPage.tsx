@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { OmniWarrantLogo } from "./ui";
+import { OmniWarrantMark } from "./OmniWarrantMark";
 
 /**
  * Full-page 404 and error states, matching the company/app app/not-found.tsx and
@@ -12,7 +12,7 @@ function StatusShell({ dotGrid = true, compact = false, children }: { dotGrid?: 
       {!compact && (
         <header className="status-header">
           <a href="#/" className="status-brand" aria-label="OmniWarrant home">
-            <OmniWarrantLogo size={16} />
+            <OmniWarrantMark size={18} />
             <span>OmniWarrant</span>
           </a>
         </header>

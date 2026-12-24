@@ -244,6 +244,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The idea only, no code and no text: repeat what one session requested as another session and with no session, through the proxy that records and limits everything, and set the answers side by side, knowing that equal answers prove nothing alone. ARTEX does it when an operator or its agent asks for one replay. Written again for OmniWarrant, which does it for every request its run recorded: the platform picks the requests (a test account's, answered with a success, never an action, a payload or a public page), the replay is a script that runs in the sandbox and sends nothing except through the egress proxy, with the traffic marker, only GET, HEAD and OPTIONS unless the engagement allows destructive tests (then POST, PUT and PATCH with the body the account really sent, and never DELETE), the sessions are headers the tester saved in the sandbox and that the engine never reads, and the rows are rated by how suspicious their answers are and handed to the independent validator, which decides. No Go code was copied. |
 
+### The OmniWarrant mark and the tab icon (drawn for this project)
+
+| | |
+|---|---|
+| Files here | `web/src/brand-mark.ts`, `web/src/components/OmniWarrantMark.tsx`, `web/public/favicon.svg`, and the welcome animation in `web/src/components/onboarding.css` |
+| Taken from | Nothing. The mark was drawn for OmniWarrant: a shield whose hem is cut in a "W", with an "O" ring and a dot inside it, built from straight lines and two circles on a 24 x 24 grid. No other project's artwork, icon or font was copied, traced or used as a base. |
+| License | AGPL-3.0-only, like the rest of this repository. |
+| What it replaces | The mark that came with OpenHack v2.1.1 (its two drawings and the gold variant it used for the Assistant) is gone from the dashboard, and a test fails if its outline data, its names or its gold comes back. The page of OpenHack's hosted offer (`ProPage`, its style and `web/public/pro/`) was removed earlier, and a test fails if it comes back. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
