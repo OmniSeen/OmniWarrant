@@ -12,6 +12,8 @@ import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
+import { RetestRefused } from "../harnesses/pentest/retests";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
@@ -52,7 +54,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "retestIssue" | "retestHistory">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -457,6 +459,26 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = ""] = coverageMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return json({ coverage: await pentests.runCoverage(id, runId) });
+          }
+          // Retesting one issue: its saved proof of concept is replayed with its control run, with no model. It sends real traffic to the targets,
+          // so it starts only with the consent dialog's answer, as a run does (src/core/run-consent.ts). GET reads an issue's history.
+          const retestMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/retests$/);
+          if (retestMatch) {
+            const id = retestMatch[1]!;
+            if (!pentests.retestIssue || !pentests.retestHistory) throw new HttpError(404, "API route not found.");
+            if (method === "GET") {
+              const issue = url.searchParams.get("issue") ?? "";
+              if (!issue || issue.length > 100) throw new HttpError(400, "Name the issue whose retests to read.");
+              return json({ history: await pentests.retestHistory(id, issue) } satisfies RetestHistoryResponse);
+            }
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            const { issue, consent } = pentestInput(retestRequestSchema, await body(request));
+            const { pentest } = await pentests.get(id);
+            // A retest asks no model, so the dialog names no provider and none is checked; the hosts and exclusions it listed must be the pentest's own.
+            const checked = dashboardApproval(consent, "start", pentest, Date.now());
+            if (!checked.ok) throw new HttpError(409, checked.message);
+            try { return json({ run: await pentests.retestIssue(id, issue, checked.approval) }, 202); }
+            catch (failure) { throw failure instanceof RetestRefused ? new HttpError(409, failure.message) : failure; }
           }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {

@@ -243,7 +243,7 @@ function RunView({ pentestId, runId, findings, onOpen, onClose }: { pentestId: s
       <Facts items={[
         ["Status", <RunStatus key="s" state={run.state} paused={run.paused} />],
         ["Phase", run.phase],
-        ["Model", `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
+        ["Model", run.retest ? `Retest of ${run.retest.title}: no model was asked` : `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
         ["Duration", runDuration(run.startedAt, run.finishedAt)],
         ...(run.costUnknown ? [["Estimated cost", <>Unknown: no price for this model. <a href={priceSettingsHref(run.providerRef, run.model)} onClick={onClose}>Set one</a></>] as [string, ReactNode]]
           : run.estimatedCostUsd !== undefined ? [["Estimated cost", money(run.estimatedCostUsd)] as [string, ReactNode]] : []),
