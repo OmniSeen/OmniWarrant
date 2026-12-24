@@ -70,12 +70,21 @@ interface Planned { path: string; file: string; size: number; mtimeMs: number }
 interface Plan { files: Planned[]; skipped: BackupSkip[] }
 
 const isRunFile = (path: string) => /^pentests\/[a-f0-9-]{36}\/runs\/[a-f0-9-]{36}\/./.test(path);
+/**
+ * What a pentest's runs folder holds is its runs: `<run id>.json`, `<run id>/` (the engine's files) and `<run id>.authorization/`.
+ * Anything else in it is not a run: the folders a launcher makes for the engine (the engagement with its test accounts, the model
+ * key, a copy of the source), which a program killed while it started a run leaves behind. They hold exactly what a backup must never
+ * hold, so a name in that folder is taken only if it begins with a run's id.
+ */
+const NOT_A_RUN = /^pentests\/[a-f0-9-]{36}\/runs\/(?![a-f0-9-]{36}(?:[./]|$))./;
+const LEFT_BY_A_LAUNCHER = "left by a run that stopped while it started";
 const isEngagement = (path: string) => /^pentests\/[a-f0-9-]{36}\/engagement\.json$/.test(path);
 
 async function plan(home: string): Promise<Plan> {
   const files: Planned[] = [], skipped: BackupSkip[] = [], taken = new Set<string>();
   const skip = (path: string, reason: string) => { skipped.push({ path, reason }); };
   async function consider(path: string, file: string): Promise<void> {
+    if (NOT_A_RUN.test(path)) return skip(path, LEFT_BY_A_LAUNCHER);
     if (!isRunFile(path) && NOT_DATA.test(path)) return;
     if (pathProblem(path)) return skip(path, "name not allowed on every system");
     let info;
@@ -94,7 +103,9 @@ async function plan(home: string): Promise<Plan> {
     catch (error) { if (!isMissing(error)) skip(path, "could not be read"); return; }
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       const child = `${path}/${entry.name}`, location = join(folder, entry.name);
-      if (entry.isDirectory()) await walk(child, location, depth + 1);
+      // A folder that is not a run is named once, not file by file.
+      if (entry.isDirectory() && NOT_A_RUN.test(`${child}/`)) skip(child, LEFT_BY_A_LAUNCHER);
+      else if (entry.isDirectory()) await walk(child, location, depth + 1);
       else await consider(child, location);
     }
   }
@@ -427,6 +438,8 @@ export class DataBackups {
           const top = filePath.split("/")[0]!;
           // A backup holds these names and no other: an archive cannot plant a key, a lock or the dashboard's state in the folder.
           if (!allowed.has(top) || ((FILES as readonly string[]).includes(top) && filePath !== top)) throw new ArchiveError("The archive holds a file that is not part of a backup, so it is not restored.");
+          // A backup made before launcher leftovers were left out may hold them. They are read and checked with the rest, never written back.
+          if (NOT_A_RUN.test(filePath)) return undefined;
           return staged ? stagingSink(staged, filePath) : undefined;
         },
       });

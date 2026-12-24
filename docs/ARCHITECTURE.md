@@ -163,6 +163,7 @@ A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/sc
     runs/<run id>/usage.jsonl    one line per model request of the run: tokens, cache, time, status, cost, part of the run (counts only, so never sealed)
     runs/<run id>.authorization/ the run's authorization record, owner-only: manifest.json, journal.jsonl (lines chained by SHA-256), manifest.sig.json when signing is on, and report-bundle.zip once the run has ended (see The authorization record below)
   signing.json                   only once signing has been turned on or off: its marker, never the key
+  scratch/p<process number>/     what a run's launcher hands to the engine (the engagement with its test accounts, the model key, a copy of the source) until it is inside the container, owner-only, never in a backup. Removed when it is copied in; the next start removes what a killed process left (`src/harnesses/pentest/runner.ts::sweepScratch`)
   backups/                       the archives of `omniwarrant backup`, owner-only (see Backups below)
   dashboard-<port>.json          the background dashboard's state, with the token that only its owner can read
   dashboard-<port>.session-key   the key that signs the browsers the dashboard signed in, owner-only, never returned or logged
@@ -171,6 +172,10 @@ A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/sc
 ```
 
 Files are written atomically, in owner-only folders where the platform supports it (`src/core/files.ts`). Storage refuses symbolic links.
+
+**Saves that arrive together take turns.** A save of the settings, of a saved key or of a finding's triage holds a lock file while it reads and writes, so that two saves never lose each other's change. A second save of the same file waits for the lock (`src/core/files.ts::whileLocked`, about five seconds at most) instead of failing; a scan or a backup that must not run twice still refuses at once. A lock held by a live process that never lets go fails with "Another process owns this operation". The test is `tests/concurrent-writes.test.ts`.
+
+**One damaged file does not take a list down.** A scan file, a project's `<project folder>/project.json` or a pentest's run file that cannot be read (cut short, empty, not what it should be, or naming another folder's project) is left out of the list it belongs to, and named once on the error stream with its path under the data folder and nothing it held (`src/core/files.ts::noteUnreadable`); the file is not touched, so it can be repaired or restored by hand. The home folder and the folders of the layout above are still refused when they are not real folders. A damaged `<project folder>/triage.json` is still an error rather than an empty triage, because the next save would overwrite what could be repaired. The test is `tests/corrupt-records.test.ts`.
 
 ### The authorization record
 

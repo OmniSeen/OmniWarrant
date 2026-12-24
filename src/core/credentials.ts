@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { atomicJson, dataHome, isMissing, privateDirectory, processLock, regularDirectory } from "./files";
+import { atomicJson, dataHome, isMissing, privateDirectory, regularDirectory, whileLocked } from "./files";
 import { isSealed, openVault, type Vault } from "./secrets";
 import { aadCredential } from "./secrets-files";
 import { LEGACY_CUSTOM_ID } from "../shared/providers";
@@ -93,15 +93,15 @@ function carryOver(stored: Record<string, string>, vault: Vault): Record<string,
 async function rewrite(home: string | undefined, change: (kept: Record<string, string>, vault: Vault) => void): Promise<void> {
   const directory = dataHome(home);
   await privateDirectory(directory);
-  const release = await processLock(join(directory, "credentials.lock"));
-  try {
+  // Saves that arrive together take turns, and each reads the file inside the lock, so none of them loses another's key.
+  await whileLocked(join(directory, "credentials.lock"), async () => {
     // Read inside the lock, so the marker and the key are the ones in force while this writes.
     const stored = await readStored(directory);
     const vault = await openVault(directory);
     const kept = carryOver(stored, vault);
     change(kept, vault);
     await atomicJson(join(directory, "credentials.json"), kept, { durable: true });
-  } finally { await release(); }
+  });
 }
 
 export async function saveCredential(home: string | undefined, provider: CredentialProvider, key: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { mkdir, lstat, link, open, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 
 export function dataHome(home?: string): string {
   return resolve(home ?? process.env.OMNIWARRANT_HOME ?? `${homedir()}/.omniwarrant`);
@@ -80,6 +80,17 @@ export async function atomicText(path: string, content: string | Uint8Array, opt
 export function isMissing(error: unknown): boolean {
   return hasCode(error, "ENOENT");
 }
+const toldUnreadable = new Set<string>();
+/**
+ * Says, once for each file in this process and on the error stream, that a saved file could not be read and is left out of what is
+ * shown, so that one damaged file does not take every list down with it. Only the file's path under the data folder is named: never
+ * what it held, and never what a parser said of it (that can quote the content). The file itself is not touched.
+ */
+export function noteUnreadable(home: string, path: string): void {
+  if (toldUnreadable.has(path)) return;
+  toldUnreadable.add(path);
+  console.error(`OmniWarrant could not read ${relative(home, path).split(sep).join("/")}, so it is left out of what is shown. The file was not changed.`);
+}
 function hasCode(error: unknown, code: string): boolean { return !!error && typeof error === "object" && "code" in error && error.code === code; }
 export function processAlive(pid: number): boolean {
   if (!Number.isSafeInteger(pid) || pid < 1) return false;
@@ -89,6 +100,34 @@ export function processAlive(pid: number): boolean {
 /** Atomic nonempty publication prevents a crash between creating a lock and writing its owner. */
 export async function processLock(path: string): Promise<() => Promise<void>> {
   return acquireLock(path, 0);
+}
+/**
+ * Whether `error` is `processLock` saying that a live process holds the lock (or that the gate that recovers a dead holder's lock is
+ * busy for a moment): the one failure that is worth waiting out. An invalid lock, a folder that cannot be written and the rest are not.
+ */
+export function lockIsBusy(error: unknown): boolean {
+  return error instanceof Error && /Another process owns|recovery is busy/.test(error.message);
+}
+/**
+ * Runs `work` while holding the lock file at `path`, and waits for the lock when somebody holds it. `processLock` refuses at once, which
+ * is right for a scan that must not run twice but wrong for a save: two saves of the same file that arrive together (two tabs, two
+ * quick clicks) are the same process, which holds the lock for a few milliseconds, and the second one was refused with a message
+ * about "another process". A lock that stays held past `waitMs` (a live holder that never lets go) fails with `processLock`'s own
+ * message, and nothing is taken. The lock is let go when the work ends, however it ends.
+ */
+export async function whileLocked<T>(path: string, work: () => Promise<T>, options: { waitMs?: number } = {}): Promise<T> {
+  const deadline = Date.now() + (options.waitMs ?? 5000);
+  for (;;) {
+    const release = await processLock(path).catch(error => {
+      if (!lockIsBusy(error) || Date.now() >= deadline) throw error;
+      return undefined;
+    });
+    if (release) {
+      try { return await work(); } finally { await release(); }
+    }
+    // A short, uneven pause, so that callers that waited together do not wake together.
+    await new Promise(resolve => setTimeout(resolve, 10 + Math.random() * 20));
+  }
 }
 async function acquireLock(path: string, depth: number): Promise<() => Promise<void>> {
   if (depth > 8) throw new Error("Storage recovery is busy. Retry shortly.");

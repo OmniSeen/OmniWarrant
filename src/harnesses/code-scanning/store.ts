@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reportSchema, triageSchema, type Report, type TriageMap } from "./types";
-import { atomicJson, dataHome, isMissing, privateDirectory, processAlive, processLock, readRegular, regularDirectory } from "../../core/files";
+import { atomicJson, dataHome, isMissing, noteUnreadable, privateDirectory, processAlive, processLock, readRegular, regularDirectory, whileLocked } from "../../core/files";
 import { stamp } from "../../core/migrations";
 import { applyTriagePatch, type SeverityLevel, type TriagePatch } from "../../shared/triage";
 
@@ -46,12 +46,21 @@ export class Store {
     let names: string[];
     try { await this.checkDirectories(); names = await readdir(join(this.dir, "scans")); }
     catch (error) { if (isMissing(error)) return []; throw error; }
+    // A scan file that cannot be used (cut short, not a report, a report of another project's folder) is left out and said so once: one
+    // damaged file must not take down the list of every scan of every project. The file is not touched.
     const reports = await Promise.all(names.filter(n => /^[a-zA-Z0-9-]+\.json$/.test(n)).map(async name => {
-      const report = reportSchema.parse(JSON.parse(await readRegular(join(this.dir, "scans", name))));
-      if (resolve(report.root) !== this.root) throw new Error("Stored report has an invalid project root.");
-      return normalizeSavedOutcome(report);
+      const path = join(this.dir, "scans", name);
+      try {
+        const report = reportSchema.parse(JSON.parse(await readRegular(path)));
+        if (resolve(report.root) !== this.root) throw new Error("Stored report has an invalid project root.");
+        return normalizeSavedOutcome(report);
+      } catch (error) {
+        // A scan deleted since the folder was listed is not a damaged one.
+        if (!isMissing(error)) noteUnreadable(this.home, path);
+        return undefined;
+      }
     }));
-    return reports.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return reports.filter((report): report is Report => !!report).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   }
   async latest(id?: string): Promise<Report> {
     const reports = await this.history();
@@ -70,8 +79,8 @@ export class Store {
    */
   async update(ids: string[], change: TriagePatch, modelRated: Readonly<Record<string, SeverityLevel>> = {}): Promise<TriageMap> {
     await this.ensure();
-    const release = await processLock(join(this.dir, "triage.lock"));
-    try {
+    // Two changes that arrive together take turns: each reads the triage inside the lock, so both land.
+    return whileLocked(join(this.dir, "triage.lock"), async () => {
       const all = await this.triage();
       const now = new Date().toISOString();
       for (const id of ids) {
@@ -79,7 +88,7 @@ export class Store {
         all[id] = triageSchema.parse(applyTriagePatch(all[id], change, now, modelRated[id]));
       }
       await atomicJson(join(this.dir, "triage.json"), all, { durable: true }); return all;
-    } finally { await release(); }
+    });
   }
 }
 export async function projectStores(home?: string): Promise<Store[]> {
@@ -88,13 +97,16 @@ export async function projectStores(home?: string): Promise<Store[]> {
   try { await regularDirectory(base); await regularDirectory(projects); names = await readdir(projects); } catch (error) { if (isMissing(error)) return []; throw error; }
   const stores: Store[] = [];
   for (const name of names.filter(n => /^[a-f0-9]{32}$/.test(n))) {
-    await regularDirectory(join(projects, name));
-    let data: string;
-    try { data = await readRegular(join(projects, name, "project.json")); }
-    catch (error) { if (isMissing(error)) continue; throw error; }
-    const metadata = z.object({root: z.string().min(1)}).parse(JSON.parse(data));
-    if (projectId(metadata.root) !== name) throw new Error("Stored project metadata does not match its directory.");
-    stores.push(new Store(metadata.root, base));
+    // A project whose folder or description cannot be used is left out and said so once; the other projects are listed as before.
+    // The home and the projects folder were checked above, and a problem with them still stops everything.
+    let where = join(projects, name);
+    try {
+      await regularDirectory(where);
+      where = join(where, "project.json");
+      const metadata = z.object({root: z.string().min(1)}).parse(JSON.parse(await readRegular(where)));
+      if (projectId(metadata.root) !== name) throw new Error("Stored project metadata does not match its directory.");
+      stores.push(new Store(metadata.root, base));
+    } catch (error) { if (!isMissing(error)) noteUnreadable(base, where); }
   }
   return stores;
 }

@@ -38,7 +38,7 @@ import { LocalPentests, type PentestModel, type PentestsOptions } from "../harne
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 import type { ChatAsk } from "../shared/chat";
-import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
+import { atomicJson, dataHome, isMissing, privateDirectory, readRegular, regularDirectory, whileLocked } from "./files";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
 import { secretsView } from "./secrets";
 import { enableSecrets, type SecretsChange } from "./secrets-files";
@@ -462,8 +462,8 @@ export class LocalWorkspace {
   async updateSettings(patch: z.infer<typeof settingsPatchSchema>): Promise<SettingsView> {
     const valid = settingsPatchSchema.parse(patch);
     await privateDirectory(this.home);
-    const release = await processLock(join(this.home, "settings.lock"));
-    try {
+    // Two saves that arrive together (two tabs) take turns: each reads what is saved inside the lock, so both changes land.
+    return whileLocked(join(this.home, "settings.lock"), async () => {
       const current = await this.getConfiguration();
       const switched = valid.provider !== undefined && valid.provider !== current.provider;
       const provider = valid.provider ?? current.provider;
@@ -489,7 +489,7 @@ export class LocalWorkspace {
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
       await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
       return this.settingsView(settings);
-    } finally { await release(); }
+    });
   }
   /** What the engine's circuit breaker said of each provider in the last run that used it, for the badges in Settings (src/core/provider-health.ts). */
   async providerHealth(): Promise<ProviderHealthMap> {

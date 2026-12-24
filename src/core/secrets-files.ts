@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { open, readdir, unlink } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { SECRET_KEY_VARIABLE, type SecretsView } from "../shared/secrets";
-import { atomicJson, atomicText, isMissing, privateDirectory, processLock, readRegular } from "./files";
+import { atomicJson, atomicText, isMissing, privateDirectory, readRegular, whileLocked } from "./files";
 import {
   SEALED_PREFIX, SecretsLockedError, createKeyFile, isSealed, keyFileFor, lookupKey, openVault, openValue, readMarker, removeMarker,
   sealValue, secretsView, writeMarker, SECRET_KEY_FILE_VARIABLE, type FoundKey, type Vault,
@@ -138,17 +138,8 @@ async function names(folder: string): Promise<string[]> {
   try { return (await readdir(folder)).sort(); } catch (error) { if (isMissing(error)) return []; throw error; }
 }
 
-async function whileLocked<T>(lock: string, action: () => Promise<T>): Promise<T> {
-  // Another OmniWarrant saving a key holds this for a few milliseconds.
-  for (let attempt = 0; ; attempt++) {
-    const release = await processLock(lock).catch(error => {
-      if (attempt >= 40 || !(error instanceof Error && /Another process owns|recovery is busy/.test(error.message))) throw error;
-      return undefined;
-    });
-    if (!release) { await new Promise(resolve => setTimeout(resolve, 50)); continue; }
-    try { return await action(); } finally { await release(); }
-  }
-}
+/** Another OmniWarrant saving a key holds these locks for a few milliseconds: wait about two seconds for it, no longer. */
+const heldLock = <T>(lock: string, action: () => Promise<T>): Promise<T> => whileLocked(lock, action, { waitMs: 2000 });
 
 async function sweepApiKeys(home: string, visit: Visit, options: SweepOptions, result: SweepResult): Promise<void> {
   const path = join(home, "credentials.json");
@@ -180,7 +171,7 @@ async function sweepApiKeys(home: string, visit: Visit, options: SweepOptions, r
     if (options.write) await atomicJson(path, next, { durable: true });
     result.changed.apiKey += changed;
   };
-  if (options.write) await whileLocked(join(home, "credentials.lock"), run); else await run();
+  if (options.write) await heldLock(join(home, "credentials.lock"), run); else await run();
 }
 
 async function sweepEngagements(home: string, visit: Visit, options: SweepOptions, result: SweepResult): Promise<void> {
@@ -261,7 +252,7 @@ const describe = (found: FoundKey): NonNullable<SecretsChange["key"]> => ({ id: 
 
 async function exclusive<T>(home: string, action: () => Promise<T>): Promise<T> {
   await privateDirectory(home);
-  return whileLocked(join(home, "secrets.lock"), action);
+  return heldLock(join(home, "secrets.lock"), action);
 }
 
 /**
