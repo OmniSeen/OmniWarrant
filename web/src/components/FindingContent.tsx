@@ -1,6 +1,8 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { CopyForAgent } from "./CopyForAgent";
+import { EvidenceViewSwitch, RawText } from "./RawEvidence";
 import Markdown from "react-markdown";
+import { asText, evidenceCopyText, rawEvidenceText, type EvidenceView } from "../evidence-view";
 import { lazyWithFallback } from "../stale-build";
 import { REVIEW_ROLES, citationLocation, gatePills, GATE_LABELS, type ReviewSummary } from "../review-gates";
 import type { Finding } from "../../../src/shared/contracts";
@@ -40,29 +42,37 @@ export function CodeSnippet({ source, language, location, startLine, title }: {
 }
 
 /**
- * A request or response section: the heading (with a badge beside it when there is one) and Copy on one row. Engines often describe the
- * exchange in a sentence rather than quoting it, so a sentence reads as prose (its JSON as inline
- * code) and only a raw HTTP message gets the code view.
+ * A request or response section: the heading (with a badge beside it when there is one), the Formatted / Raw switch and Copy on one
+ * row. Formatted is the default: engines often describe the exchange in a sentence rather than quoting it, so a sentence reads as
+ * prose (its JSON as inline code) and only a raw HTTP message gets the coloured code view. Raw is the exact text of the record in one
+ * plain block, and Copy then copies exactly that.
  */
-export function Evidence({ heading, source, badge }: { heading: string; source: unknown; badge?: ReactNode }) {
-  const text = (typeof source === "string" ? source : asText(source)).replace(/\n$/, "");
-  const raw = looksLikeHttp(text);
+export function Evidence({ heading, source, badge, initialView = "formatted" }: { heading: string; source: unknown; badge?: ReactNode; initialView?: EvidenceView }) {
+  const [view, setView] = useState<EvidenceView>(initialView);
+  const exact = rawEvidenceText(source);
+  const text = exact.replace(/\n$/, "");
+  const http = looksLikeHttp(text);
   return <section className="fd-section fd-evidence">
     <div className="fd-evidence-head">
       <div className="fd-evidence-title">
         <h3>{heading}</h3>
         {badge}
       </div>
-      <CopyForAgent markdown={() => text} label="Copy" />
+      <div className="fd-evidence-tools">
+        <EvidenceViewSwitch label={`${heading} view`} value={view} onChange={setView} />
+        <CopyForAgent markdown={() => evidenceCopyText(view, source)} label="Copy" />
+      </div>
     </div>
-    {raw
-      ? <div className="fd-code-scroll" tabIndex={0} aria-label={heading}>
-          <pre>
-            <span className="fd-line-numbers" aria-hidden="true">{text.split("\n").map((_, i) => i + 1).join("\n")}</span>
-            <SourceCode language="http">{text}</SourceCode>
-          </pre>
-        </div>
-      : <FindingMarkdown>{inlineJson(text.trim())}</FindingMarkdown>}
+    {view === "raw"
+      ? <RawText label={heading} text={exact} />
+      : http
+        ? <div className="fd-code-scroll" tabIndex={0} aria-label={heading}>
+            <pre>
+              <span className="fd-line-numbers" aria-hidden="true">{text.split("\n").map((_, i) => i + 1).join("\n")}</span>
+              <SourceCode language="http">{text}</SourceCode>
+            </pre>
+          </div>
+        : <FindingMarkdown>{inlineJson(text.trim())}</FindingMarkdown>}
   </section>;
 }
 
@@ -93,17 +103,6 @@ function looksLikeHttp(text: string): boolean {
     || /^HTTP\/\d/.test(first)
     || /^curl\s/.test(first)
     || /^[A-Za-z-]+: .+\n[A-Za-z-]+: /m.test(text);
-}
-
-/** Coerce any value to plain text for a code block, never throwing. */
-function asText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value == null) return "";
-  if (Array.isArray(value)) return value.map(asText).join("\n");
-  if (typeof value === "object") {
-    try { return JSON.stringify(value, null, 2); } catch { return String(value); }
-  }
-  return String(value);
 }
 
 /**

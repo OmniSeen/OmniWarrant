@@ -1,0 +1,61 @@
+/* "Why this finding is reliable": a short lead, then one row per reason (what was checked, and what is only claimed). */
+.fd-trust-lead {
+  margin: 0 0 12px;
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.fd-trust-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+}
+.fd-trust-row {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 10rem) minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.fd-trust-row dt {
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 22px;
+}
+.fd-trust-row dd {
+  position: relative;
+  margin: 0;
+  padding-inline-start: 16px;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+/* The dot is decoration: the sentence beside it says the same thing in words. */
+.fd-trust-row dd::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fg-4);
+}
+.fd-trust-row[data-tone="good"] dd::before {
+  background: var(--success);
+}
+.fd-trust-row[data-tone="warn"] dd::before {
+  background: var(--amber);
+}
+.fd-trust-none {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+@media (max-width: 560px) {
+  .fd-trust-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,8 +1,9 @@
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { reopenedPill, retestPill, seenPill, type IssuePill } from "../../../src/shared/issues";
+import { StatusBadge } from "./StatusBadge";
 
 function Pill({ pill }: { pill: IssuePill }) {
-  return <span className={`fd-badge fd-badge-${pill.tone}`} title={pill.hint}>{pill.text}</span>;
+  return <StatusBadge tone={pill.tone} label={pill.text} title={pill.hint} />;
 }
 
 /**
