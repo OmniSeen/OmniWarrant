@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
 import { Button, Input } from "./controls";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Folder, Play, Plus, RefreshCw, Search } from "./nucleo-icons";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Folder, Play, Plus, RefreshCw, Search } from "./icons";
 import { BrandMark, ProviderIcon } from "./provider-icons";
-import { ErrorBanner, GroundMark, Loading } from "./ui";
+import { MARK_BODY_PATH, MARK_DOT_PATH, MARK_VIEW_BOX } from "../brand-mark";
+import { OmniWarrantMark } from "./OmniWarrantMark";
+import { ErrorBanner, Loading } from "./ui";
 import {
   customEndpointSchema,
   customKeyName,
@@ -75,7 +77,7 @@ function SetupFrame({ brand = true, aside, children }: { brand?: boolean; aside?
         {/* The welcome's own mark stands in for the brand; it fades in from the first step. */}
         {brand ? (
           <span className="setup-brand">
-            <GroundMark size={17} />
+            <OmniWarrantMark size={20} />
             OmniWarrant
           </span>
         ) : <span />}
@@ -96,11 +98,9 @@ function Welcome({ onStart }: { onStart: () => void }) {
     <SetupFrame brand={false}>
       <div className="setup-welcome">
         <div className="setup-mark" aria-hidden="true">
-          <svg viewBox="-14 -6.5 193 193" width={52} height={52} fill="currentColor">
-            <rect className="setup-mark-stem" x="73.75" y="1" width="17.75" height="89.25" />
-            <rect className="setup-mark-bar setup-mark-bar-1" x="1" y="90.25" width="163.25" height="17.75" />
-            <rect className="setup-mark-bar setup-mark-bar-2" x="23.5" y="125.75" width="118.25" height="17.75" />
-            <rect className="setup-mark-bar setup-mark-bar-3" x="46" y="161.5" width="73.25" height="17.75" />
+          <svg viewBox={MARK_VIEW_BOX} width={64} height={64} fill="currentColor">
+            <path className="setup-mark-body" fillRule="evenodd" d={MARK_BODY_PATH} />
+            <path className="setup-mark-dot" d={MARK_DOT_PATH} />
           </svg>
         </div>
         <h1 className="setup-rise" style={{ animationDelay: "900ms" }}>Welcome to OmniWarrant</h1>

@@ -123,7 +123,7 @@ export function describeContents(contents: BackupContents): string {
  */
 export const LEFT_OUT: readonly { what: string; why: string }[] = [
   { what: "Saved provider keys (credentials.json)", why: "A key stays on the machine that saved it. Enter it again on another machine." },
-  { what: "Test-account passwords and request-header values of pentests", why: "They are secrets. The pentests come back without their test accounts and headers: add them again." },
+  { what: "Test-account passwords, one-time-code secrets and request-header values of pentests", why: "They are secrets. The pentests come back without their test accounts and headers: add them again." },
   { what: "Key files and account tokens (secret.key, account.json and the like)", why: "A key never travels with the data it opens, and an account token never leaves the machine." },
   { what: "Locks, logs, the record of outbound connections, temporary files, the dashboard's own state, this machine's encryption setting and earlier backups", why: "They belong to this machine and this moment, not to your data: the record of what left this machine is never rewound by a restore, and a restore never changes how this machine keeps its secrets." },
 ];

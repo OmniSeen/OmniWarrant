@@ -42,7 +42,7 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "knowledge_lookup",
   // The four tools of this file and the pentest cards return states and the person's own words.
   "start_scan", "update_settings", "update_finding", "start_docker",
-  "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run",
+  "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
 ]);
 
 /** What each reading tool returns, in the words of the card's warning. Anything not listed is "other content". */

@@ -1,9 +1,12 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { CopyForAgent } from "./CopyForAgent";
+import { EvidenceViewSwitch, RawText } from "./RawEvidence";
 import Markdown from "react-markdown";
+import { asText, evidenceCopyText, rawEvidenceText, type EvidenceView } from "../evidence-view";
 import { lazyWithFallback } from "../stale-build";
 import { REVIEW_ROLES, citationLocation, gatePills, GATE_LABELS, type ReviewSummary } from "../review-gates";
 import type { Finding } from "../../../src/shared/contracts";
+import { t } from "../i18n";
 
 // Plain, unhighlighted code if the highlighter's file can't load (a tab left open across an update).
 const SyntaxTokens = lazyWithFallback(
@@ -15,7 +18,7 @@ export function SourceCode({ children, language = "", inline = false }: { childr
   const code = <code className="syntax"><Suspense fallback={children}>
     <SyntaxTokens language={language} inline={inline}>{children}</SyntaxTokens>
   </Suspense></code>;
-  return inline ? <span className="fd-inline-code">{code}<CopyForAgent markdown={() => children} label="Copy" className="fd-inline-copy" /></span> : code;
+  return inline ? <span className="fd-inline-code">{code}<CopyForAgent markdown={() => children} label={t("Copy")} className="fd-inline-copy" /></span> : code;
 }
 
 export function CodeSnippet({ source, language, location, startLine, title }: {
@@ -27,10 +30,10 @@ export function CodeSnippet({ source, language, location, startLine, title }: {
   return <div className={title || location ? "fd-snippet" : "fd-snippet is-bare"}>
     <div className="fd-snippet-head">
       {title && <strong>{title}</strong>}
-      {location && <><span>Location</span><code>{location}</code></>}
-      <CopyForAgent markdown={() => text} label="Copy" />
+      {location && <><span>{t("Location")}</span><code>{location}</code></>}
+      <CopyForAgent markdown={() => text} label={t("Copy")} />
     </div>
-    <div className="fd-code-scroll" tabIndex={0} aria-label={location ?? "Code snippet"}>
+    <div className="fd-code-scroll" tabIndex={0} aria-label={location ?? t("Code snippet")}>
       <pre className={startLine === undefined ? "" : "fd-flagged-code"}>
         <span className="fd-line-numbers" aria-hidden="true">{lines.map((_, i) => (startLine ?? 1) + i).join("\n")}</span>
         <SourceCode language={language}>{text.replace(/\n$/, "")}</SourceCode>
@@ -40,29 +43,37 @@ export function CodeSnippet({ source, language, location, startLine, title }: {
 }
 
 /**
- * A request or response section: the heading (with a badge beside it when there is one) and Copy on one row. Engines often describe the
- * exchange in a sentence rather than quoting it, so a sentence reads as prose (its JSON as inline
- * code) and only a raw HTTP message gets the code view.
+ * A request or response section: the heading (with a badge beside it when there is one), the Formatted / Raw switch and Copy on one
+ * row. Formatted is the default: engines often describe the exchange in a sentence rather than quoting it, so a sentence reads as
+ * prose (its JSON as inline code) and only a raw HTTP message gets the coloured code view. Raw is the exact text of the record in one
+ * plain block, and Copy then copies exactly that.
  */
-export function Evidence({ heading, source, badge }: { heading: string; source: unknown; badge?: ReactNode }) {
-  const text = (typeof source === "string" ? source : asText(source)).replace(/\n$/, "");
-  const raw = looksLikeHttp(text);
+export function Evidence({ heading, source, badge, initialView = "formatted" }: { heading: string; source: unknown; badge?: ReactNode; initialView?: EvidenceView }) {
+  const [view, setView] = useState<EvidenceView>(initialView);
+  const exact = rawEvidenceText(source);
+  const text = exact.replace(/\n$/, "");
+  const http = looksLikeHttp(text);
   return <section className="fd-section fd-evidence">
     <div className="fd-evidence-head">
       <div className="fd-evidence-title">
         <h3>{heading}</h3>
         {badge}
       </div>
-      <CopyForAgent markdown={() => text} label="Copy" />
+      <div className="fd-evidence-tools">
+        <EvidenceViewSwitch label={t("{heading} view", { heading })} value={view} onChange={setView} />
+        <CopyForAgent markdown={() => evidenceCopyText(view, source)} label={t("Copy")} />
+      </div>
     </div>
-    {raw
-      ? <div className="fd-code-scroll" tabIndex={0} aria-label={heading}>
-          <pre>
-            <span className="fd-line-numbers" aria-hidden="true">{text.split("\n").map((_, i) => i + 1).join("\n")}</span>
-            <SourceCode language="http">{text}</SourceCode>
-          </pre>
-        </div>
-      : <FindingMarkdown>{inlineJson(text.trim())}</FindingMarkdown>}
+    {view === "raw"
+      ? <RawText label={heading} text={exact} />
+      : http
+        ? <div className="fd-code-scroll" tabIndex={0} aria-label={heading}>
+            <pre>
+              <span className="fd-line-numbers" aria-hidden="true">{text.split("\n").map((_, i) => i + 1).join("\n")}</span>
+              <SourceCode language="http">{text}</SourceCode>
+            </pre>
+          </div>
+        : <FindingMarkdown>{inlineJson(text.trim())}</FindingMarkdown>}
   </section>;
 }
 
@@ -93,17 +104,6 @@ function looksLikeHttp(text: string): boolean {
     || /^HTTP\/\d/.test(first)
     || /^curl\s/.test(first)
     || /^[A-Za-z-]+: .+\n[A-Za-z-]+: /m.test(text);
-}
-
-/** Coerce any value to plain text for a code block, never throwing. */
-function asText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value == null) return "";
-  if (Array.isArray(value)) return value.map(asText).join("\n");
-  if (typeof value === "object") {
-    try { return JSON.stringify(value, null, 2); } catch { return String(value); }
-  }
-  return String(value);
 }
 
 /**
@@ -156,7 +156,7 @@ export function FindingMarkdown({ children, file = "" }: { children: unknown; fi
 function GatePills({ review }: { review?: ReviewSummary }) {
   const pills = gatePills(review?.gates);
   if (!pills.length) return null;
-  return <ul className="fd-gates" aria-label="Gates">
+  return <ul className="fd-gates" aria-label={t("Gates")}>
     {pills.map(pill => <li key={pill.gate} className={`fd-badge fd-badge-${pill.tone}`}>{pill.text}</li>)}
   </ul>;
 }
@@ -166,7 +166,7 @@ function CitedCode({ review }: { review?: ReviewSummary }) {
   if (!review?.citations?.length) return null;
   return <div className="fd-cites">
     {review.citations.map(cited => <CodeSnippet
-      key={`${cited.gate}:${cited.file}:${cited.line}`} title={`Cited code · ${GATE_LABELS[cited.gate]}`}
+      key={`${cited.gate}:${cited.file}:${cited.line}`} title={t("Cited code · {gate}", { gate: GATE_LABELS[cited.gate] })}
       location={citationLocation(cited)} language={cited.file} source={cited.code} startLine={cited.line} />)}
   </div>;
 }
@@ -193,9 +193,9 @@ export function ValidationReason({ reason, file, verdicts }: { reason: unknown; 
           <CitedCode review={review} />
         </div>;
       })
-    : <FindingMarkdown file={file}>{text || "This finding has not yet been reviewed."}</FindingMarkdown>;
+    : <FindingMarkdown file={file}>{text || t("This finding has not yet been reviewed.")}</FindingMarkdown>;
   return <details className="fd-validation">
-    <summary>How this was validated</summary>
+    <summary>{t("How this was validated")}</summary>
     <div className="fd-validation-body">{body}</div>
   </details>;
 }

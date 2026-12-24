@@ -52,6 +52,8 @@ export interface CoverageFamily {
   name: string;
   classes: string[];
   routesAttacked: number;
+  /** The owner left this family out of the run (the engine's `skipped: true`): it is not a gap, and it is not counted in the share. Present only when true. */
+  skipped?: true;
 }
 
 export interface CoverageRoute {
@@ -78,6 +80,11 @@ export interface PentestCoverageMatrix {
   families: CoverageFamily[];
   classes: CoverageClass[];
   familiesNotExamined: string[];
+  /**
+   * The families the owner left out of the run, by name: the ones the record marks on its families and the ones its summary names (which can hold
+   * a family the matrix has no column for). Present only when the owner left something out.
+   */
+  familiesSkipped?: string[];
   routes: CoverageRoute[];
   /** Routes the record left out because it holds at most 2,000. */
   routesOmitted: number;
@@ -165,7 +172,8 @@ function readFamily(value: unknown): CoverageFamily | undefined {
   const name = cleanText(item?.name, NAME_CHARS);
   if (!item || !name) return undefined;
   const classes = (Array.isArray(item.classes) ? item.classes : []).slice(0, MAX_CLASSES).map(entry => cleanText(entry, NAME_CHARS)).filter(Boolean);
-  return { name, classes, routesAttacked: count(item.routes_attacked) };
+  // Only the value true is a mark: the engine writes `skipped: true` on a family the owner left out, and nothing on the others.
+  return { name, classes, routesAttacked: count(item.routes_attacked), ...(item.skipped === true ? { skipped: true as const } : {}) };
 }
 
 /**
@@ -178,11 +186,18 @@ export function readCoverageRecord(value: unknown): PentestCoverageMatrix | unde
   if (!record || record.schema !== COVERAGE_SCHEMA || !Array.isArray(record.routes)) return undefined;
   const routes = record.routes.slice(0, MAX_MATRIX_ROUTES).map(readRoute).filter((route): route is CoverageRoute => route !== undefined);
   const classes = (Array.isArray(record.classes) ? record.classes : []).slice(0, MAX_CLASSES).map(readClass).filter((item): item is CoverageClass => item !== undefined);
-  const families = (Array.isArray(record.families) ? record.families : []).slice(0, MAX_FAMILIES).map(readFamily).filter((item): item is CoverageFamily => item !== undefined);
+  const summary = readCoverage(record.summary);
+  // A family is left out when the record marks it or when the run's own summary names it: the engine writes both, and either one is enough
+  // for the matrix to say so, so a family the owner left out is never drawn as one that nobody tested.
+  const named = new Set((summary?.familiesSkipped ?? []).map(name => cleanText(name, NAME_CHARS)));
+  const families = (Array.isArray(record.families) ? record.families : []).slice(0, MAX_FAMILIES).map(readFamily).filter((item): item is CoverageFamily => item !== undefined)
+    .map((family): CoverageFamily => (family.skipped || !named.has(family.name) ? family : { ...family, skipped: true }));
+  const skipped = [...new Set([...families.filter(family => family.skipped).map(family => family.name), ...named])].filter(Boolean).slice(0, MAX_FAMILIES);
   return {
-    summary: readCoverage(record.summary),
+    summary,
     percentBasis: cleanText(record.percent_basis, NOTE_CHARS),
     families, classes,
+    ...(skipped.length ? { familiesSkipped: skipped } : {}),
     familiesNotExamined: (Array.isArray(record.families_not_examined) ? record.families_not_examined : []).slice(0, MAX_FAMILIES).map(entry => cleanText(entry, NAME_CHARS)).filter(Boolean),
     routes,
     // What the engine left out, and what this reader leaves out of a record that holds more than the engine ever writes.

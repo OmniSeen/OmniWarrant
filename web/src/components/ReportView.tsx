@@ -7,8 +7,8 @@ import { countFrom, fileNameFrom, notesFrom, savedMessage } from "../export-view
 import { Button } from "./controls/Button";
 import { CopyForAgent } from "./CopyForAgent";
 import { ExportDialog } from "./ExportDialog";
-import { File } from "./nucleo-icons";
-import { ErrorBanner, Loading } from "./ui";
+import { File } from "./icons";
+import { EmptyState, ErrorBanner, Loading } from "./ui";
 import "./export.css";
 
 /** One level down from the page's own: the report's title is the tab's heading, not a second page title. */
@@ -98,7 +98,7 @@ export function ReportPanel({ source, version, emptyText, findings, within, labe
       </div>
       <ErrorBanner message={zip.error ?? null} />
       {zip.message && <p className="export-saved" role="status">{zip.message}</p>}
-      {report.loading && report.text === undefined ? <Loading /> : report.error ? <ErrorBanner message={report.error} /> : report.text === undefined ? <p className="pentest-empty">{emptyText}</p> : <ReportView text={report.text} />}
+      {report.loading && report.text === undefined ? <Loading /> : report.error ? <ErrorBanner message={report.error} /> : report.text === undefined ? <EmptyState compact icon={File} title="No report">{emptyText}</EmptyState> : <ReportView text={report.text} />}
       <p className="report-footnote">
         Credentials OmniWarrant recognises by their shape are replaced with [redacted] here and in every file made from this report. It cannot recognise every secret: read a
         report before you hand it on.

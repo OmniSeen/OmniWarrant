@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { version as appVersion } from "../../package.json";
-import { redactPatterns, redactStrings } from "../harnesses/pentest/redaction";
+import { redactStrings, type Redact } from "../harnesses/pentest/redaction";
 import type { FindingRecord } from "../shared/contracts";
 import { DOCS_URL, SOURCE_URL } from "../shared/identity";
 import type { CweInfo } from "../shared/knowledge";
@@ -10,6 +10,7 @@ import { proofLevelOf } from "../shared/proof-level";
 import { isSeverityLevel, severityLevels, type SeverityLevel } from "../shared/severity";
 import { isClosedStatus, statusLabel } from "../shared/triage";
 import { cweInfo } from "./knowledge";
+import { holdsSecrets, quotedBy, redactShareable, scrubber } from "./sarif-redaction";
 
 /*
  * SARIF 2.1.0 for the findings of a scan and of a pentest run.
@@ -21,19 +22,27 @@ import { cweInfo } from "./knowledge";
  * What the file holds:
  *  - Confirmed findings only. A candidate that is still pending, was rejected or stayed uncertain is not a finding to
  *    report: GitHub would show it as an alert. The run says how many were left out.
- *  - For a code scan: the rule (the CWE), the severity, the file and the lines, the model's description, and the state of
- *    the finding (validation, triage, disclosure, how far it was proven) as properties. A finding a person closed carries a
- *    suppression, which is how SARIF says "closed here".
- *  - For a pentest: the same, with the endpoint as a logical location and as an address, and the proof of concept's
- *    result (its status, what its attack run saw and what its control run saw) as properties.
+ *  - For a code scan: the rule (the CWE), the severity, the file and the lines, the model's description (its summary, impact and
+ *    remediation), and the state of the finding (validation, triage, disclosure, how far it was proven) as properties. A finding a
+ *    person closed carries a suppression, which is how SARIF says "closed here".
+ *  - For a pentest: the same, with the endpoint as a logical location and as an address (the host and the route: no credentials,
+ *    no path parameter such as `;jsessionid=`, no query and no fragment, in the address, in the names and in the properties),
+ *    and the proof of concept's result (its status, what its attack run saw and what its control run saw) as properties.
  *
  * What it never holds, whoever calls it:
- *  - Source code. A finding's evidence is a quotation of the project, and may be a hard-coded key. GitHub shows the code from
- *    the repository itself, so nothing is lost there. (The evidence is hashed into the result's fingerprint: that is all.)
+ *  - Quoted code. A finding's evidence is a quotation of the project, and may be a hard-coded key. GitHub shows the code from
+ *    the repository itself, so nothing is lost there. (The evidence is hashed into the result's fingerprint: that is all.) The
+ *    data flow, which is mostly code, stays out too, and so does a fenced block of code in a description, and a line of the
+ *    evidence that a description copies whole. What stays is the model's own words, which may name an identifier in a few
+ *    characters of inline code: this is a description, not a copy of the source.
  *  - A proof of concept's script, or a request or response. A code scan's proof of concept is written from the source and has
  *    not been run: its properties say `executed: false`, and no property claims the opposite.
- *  - A secret. Every string of the log passes through the credential patterns of src/harnesses/pentest/redaction.ts,
- *    twice: when the text is made and, at the end, over the whole log.
+ *  - A credential that can be recognised. Every string of the log passes through the credential patterns of
+ *    src/harnesses/pentest/redaction.ts and the stricter shapes of src/core/sarif-redaction.ts (the keys of well-known services, a
+ *    private key, a header or a password written in the middle of a sentence, a session id in a path), twice: when the text is
+ *    made and, at the end, over the whole log. The texts of one finding also lose every secret that its own evidence quotes,
+ *    wherever they come back, and a finding about a secret keeps its title and not its summary. A secret that looks like any
+ *    other word, and that the finding never quoted, cannot be seen: docs/EXPORT.md says so, and the file is read before it is shared.
  *  - A path of this machine. The files are relative to the scanned folder; the log has no base address of its own.
  *
  * There is no `$schema` member: it is optional, and writing the address of the schema would write a host into the code.
@@ -114,19 +123,23 @@ function clip(text: string, max: number): string {
   return `${text.slice(0, end).trimEnd()}…`;
 }
 
-/** One line: credentials masked, controls dropped, whitespace made single, cut at `max`. Masking comes first so that a cut cannot leave half a token. */
-const line = (value: unknown, max = NAME_MAX): string =>
-  typeof value === "string" ? clip(redactPatterns(value.replace(CONTROLS, "")).replace(/\s+/g, " ").trim(), max) : "";
+/**
+ * One line: credentials masked, controls dropped, whitespace made single, cut at `max`. Masking comes first so that a cut cannot leave
+ * half a token. `scrub` is what a finding's text passes through (`scrubber` in src/core/sarif-redaction.ts: what that finding's own
+ * evidence quotes, and then the shapes of every credential); a text with no finding behind it passes the shapes alone.
+ */
+const line = (value: unknown, max = NAME_MAX, scrub: Redact = redactShareable): string =>
+  typeof value === "string" ? clip(scrub(value.replace(CONTROLS, "")).replace(/\s+/g, " ").trim(), max) : "";
 
 /** A paragraph: the same, with its line breaks kept. */
-const paragraph = (value: unknown, max = FIELD_MAX): string =>
-  typeof value === "string" ? clip(redactPatterns(value.replace(/\r\n?/g, "\n").replace(CONTROLS, "")).trim(), max) : "";
+const paragraph = (value: unknown, max = FIELD_MAX, scrub: Redact = redactShareable): string =>
+  typeof value === "string" ? clip(scrub(value.replace(/\r\n?/g, "\n").replace(CONTROLS, "")).trim(), max) : "";
 
 /** A title and what follows it, as one message. The title is the first sentence, which is all GitHub shows when the room is short. */
-function messageOf(title: string, rest: string): SarifMessage {
-  const first = line(title, 200) || "Finding";
+function messageOf(title: string, rest: string, scrub: Redact): SarifMessage {
+  const first = line(title, 200, scrub) || "Finding";
   const sentence = /[.!?]$/.test(first) ? first : `${first}.`;
-  const more = line(rest, MESSAGE_MAX);
+  const more = line(rest, MESSAGE_MAX, scrub);
   return { text: clip(more ? `${sentence} ${more}` : sentence, MESSAGE_MAX) };
 }
 
@@ -156,19 +169,40 @@ export function artifactUri(file: string): string {
 }
 
 /**
- * A path of a web address, written so that nothing in it can start a query, a fragment or another host. A path parameter
- * ("/orders/2;session=...") is left out: it is where a session id travels, and it does not say which route this is.
+ * The route of a path as a person reads it: percent-escapes decoded, credentials masked, and the path parameters left out. A path
+ * parameter ("/orders/2;jsessionid=...") is where a session id travels, and it does not say which route this is. The address, both
+ * names of a logical location and the endpoint property are all made from this one route, so none of them can keep what another leaves out.
  */
-function uriPath(path: string): string {
-  try {
-    let raw = path;
-    try { raw = decodeURIComponent(path); } catch { /* not valid percent-encoding: keep it as it was written */ }
-    const route = raw.split("/").map(step => step.split(";")[0]).join("/");
-    return encodeURI(redactPatterns(route)).replace(/\?/g, "%3F").replace(/#/g, "%23");
-  } catch { return "/"; }
+function routeOf(path: string, scrub: Redact = redactShareable): string {
+  let raw = path;
+  try { raw = decodeURIComponent(path); } catch { /* not valid percent-encoding: keep it as it was written */ }
+  return scrub(raw.split("/").map(step => step.split(";")[0]).join("/"));
 }
-function readablePath(path: string): string {
-  try { return decodeURIComponent(path); } catch { return path; }
+
+/** A path of a web address, written so that nothing in it can start a query, a fragment or another host. */
+function uriPath(path: string, scrub: Redact = redactShareable): string {
+  try { return encodeURI(routeOf(path, scrub)).replace(/\?/g, "%3F").replace(/#/g, "%23"); } catch { return "/"; }
+}
+
+/**
+ * A web address, or a path, in a text: it starts at a slash that no word comes before (so "read/write" and "1/2" are not one) and runs to
+ * a space or a quote. A bracket belongs to it in two places only: the mask that a value was given before it got here (`https://[redacted]@host`)
+ * and the host of an IPv6 address.
+ */
+const ADDRESS = /(?<![\w/])(?:https?:\/\/|\/)(?:\[redacted\]|\[[0-9A-Fa-f:.]+\]|[^\s`'")\]>[])*/gi;
+
+/**
+ * A text that holds web addresses or paths (an endpoint as the tester wrote it), with each of them cut to its route: no credentials in
+ * front of the host, no path parameter, no query and no fragment, whether the address stands alone or after a method. What is not an
+ * address is left as it was written.
+ */
+function cutAddresses(text: unknown): string {
+  if (typeof text !== "string") return "";
+  return text.replace(ADDRESS, address => {
+    const plain = address.replace(/%3b/gi, ";").replace(/^(https?:\/\/)[^/]*@/i, "$1");
+    const end = plain.search(/[?#]/);
+    return (end === -1 ? plain : plain.slice(0, end)).replace(/;[^/]*/g, "");
+  });
 }
 
 function httpUrl(text: string, base?: URL): URL | undefined {
@@ -182,23 +216,24 @@ const REQUEST = /(?<![A-Za-z])(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)[ \t
 
 /**
  * Where a pentest finding is, from its endpoint ("GET /api/orders/{id}", "POST https://shop.example.com/login"): the request's
- * method and path as a logical location, and its address, without the credentials or the query that a link may carry, as the
- * place of the result. An endpoint that names no request is kept as written, and its address is the target's.
+ * method and route as a logical location, and its address, without the credentials, the path parameter, the query or the fragment
+ * that a link may carry, as the place of the result. An endpoint that names no request is kept as written (its addresses cut to
+ * their routes), and its address is the target's.
  */
-function endpointLocation(endpoint: string, targetUrl: string): SarifLocation {
+function endpointLocation(endpoint: string, targetUrl: string, scrub: Redact): SarifLocation {
   const target = httpUrl(targetUrl);
   const request = REQUEST.exec(endpoint);
   const asked = request ? httpUrl(request[2]!.replace(/[`'"),.;:>]+$/, ""), target) : undefined;
   const location: SarifLocation = {};
   if (request && asked) {
     const method = request[1]!.toUpperCase();
-    const path = readablePath(asked.pathname);
-    location.physicalLocation = { artifactLocation: { uri: `${asked.origin}${uriPath(asked.pathname)}` } };
-    location.logicalLocations = [{ name: line(`${method} ${path}`), fullyQualifiedName: line(`${method} ${asked.origin}${path}`), kind: "resource" }];
+    const route = routeOf(asked.pathname, scrub);
+    location.physicalLocation = { artifactLocation: { uri: `${asked.origin}${uriPath(asked.pathname, scrub)}` } };
+    location.logicalLocations = [{ name: line(`${method} ${route}`, NAME_MAX, scrub), fullyQualifiedName: line(`${method} ${asked.origin}${route}`, NAME_MAX, scrub), kind: "resource" }];
     return location;
   }
-  if (target) location.physicalLocation = { artifactLocation: { uri: `${target.origin}${uriPath(target.pathname)}` } };
-  location.logicalLocations = [{ name: line(endpoint) || "unknown endpoint", kind: "resource" }];
+  if (target) location.physicalLocation = { artifactLocation: { uri: `${target.origin}${uriPath(target.pathname, scrub)}` } };
+  location.logicalLocations = [{ name: line(cutAddresses(endpoint), NAME_MAX, scrub) || "unknown endpoint", kind: "resource" }];
   return location;
 }
 
@@ -262,9 +297,9 @@ interface Draft {
 }
 
 /** What a person's decision about a finding becomes: SARIF's suppression, which says that a result is closed and why. */
-function suppressionsOf(finding: { status: string; reason?: string }): { suppressions?: SarifSuppression[] } {
+function suppressionsOf(finding: { status: string; reason?: string }, scrub: Redact): { suppressions?: SarifSuppression[] } {
   if (!isClosedStatus(finding.status)) return {};
-  const reason = line(finding.reason, 500);
+  const reason = line(finding.reason, 500, scrub);
   return { suppressions: [{ kind: "external", status: "accepted", justification: `${statusLabel(finding.status)} in OmniWarrant${reason ? `: ${reason}` : ""}` }] };
 }
 
@@ -280,13 +315,17 @@ function codeDraft(finding: FindingRecord): Draft {
   const end = Number.isInteger(finding.endLine) && finding.endLine >= start ? finding.endLine : start;
   const poc = finding.poc;
   const notRun = poc?.status === "written" ? { note: "Written from the source by a model. OmniWarrant reads code and never runs it." } : {};
+  // The model's words quote what they describe. Whatever this finding's evidence holds that a description could bring back (its lines,
+  // the secrets it gives to names that say so) is taken out of every text below, and a finding about a secret keeps its title alone.
+  const secret = holdsSecrets({ cwe: finding.cwe, cweClaimed: finding.cweClaimed, title: finding.title });
+  const scrub = scrubber(quotedBy([finding.evidence, finding.dataFlow, finding.poc?.script], { strict: secret, lines: [finding.evidence] }));
   return {
     rule: ruleSpec(info, "", "code"), rank: severityLevels.indexOf(level), where: `${uri}\0${String(start).padStart(9, "0")}`, id: finding.id,
     result: {
-      level: LEVEL[level], message: messageOf(finding.title, finding.summary),
+      level: LEVEL[level], message: messageOf(finding.title, secret ? "" : finding.summary, scrub),
       locations: [{ physicalLocation: { artifactLocation: { uri, uriBaseId: SOURCE_ROOT }, region: { startLine: start, endLine: end } } }],
       partialFingerprints: { [FINGERPRINT_NAME]: codeFingerprint(finding) },
-      ...suppressionsOf(finding),
+      ...suppressionsOf(finding, scrub),
       properties: {
         "security-severity": SECURITY_SEVERITY[level], severity: level,
         ...(finding.originalSeverity ? { originalSeverity: finding.originalSeverity } : {}),
@@ -296,7 +335,8 @@ function codeDraft(finding: FindingRecord): Draft {
         proofBasis: proofBasisOf(finding),
         // Said in words as well as in a flag: a viewer that shows only the properties must not read a written script as a run one.
         proofOfConcept: { status: poc?.status ?? "none", ...(poc?.language ? { language: poc.language } : {}), executed: false, ...notRun },
-        impact: paragraph(finding.impact), dataFlow: paragraph(finding.dataFlow), remediation: paragraph(finding.remediation),
+        // The data flow is not here: it is the field of a finding that holds the most code (the sink and the source, as the model quotes them).
+        impact: paragraph(finding.impact, FIELD_MAX, scrub), remediation: paragraph(finding.remediation, FIELD_MAX, scrub),
         scanId: finding.scanId, findingId: finding.id,
       },
     },
@@ -311,25 +351,31 @@ function pentestDraft(finding: PentestFindingRecord): Draft {
   const poc = finding.poc;
   const proven = proofLevelOf(finding);
   const basis = proofBasisOf(finding);
+  // The tester's words quote the traffic they describe: what the requests, the responses and the scripts of this finding give to names
+  // that say they are secrets is taken out of every text below, and a finding about a secret keeps its title alone.
+  const secret = holdsSecrets({ cwe: finding.cwe, cweClaimed: finding.cwe_claimed, title: finding.title });
+  const scrub = scrubber(quotedBy([finding.request_evidence, finding.response_evidence, finding.validator_evidence, finding.steps, poc?.script, poc?.output, poc?.control_output], { strict: secret }));
+  // The endpoint as the file says it, everywhere: addresses cut to their routes, so that the name, the property and the order agree with the address.
+  const endpoint = line(cutAddresses(finding.endpoint), NAME_MAX, scrub);
   return {
-    rule: ruleSpec(info, finding.vulnerability_class, "pentest"), rank: severityLevels.indexOf(level), where: line(finding.endpoint), id: finding.id,
+    rule: ruleSpec(info, finding.vulnerability_class, "pentest"), rank: severityLevels.indexOf(level), where: endpoint, id: finding.id,
     result: {
-      level: LEVEL[level], message: messageOf(finding.title, finding.impact),
-      locations: [endpointLocation(finding.endpoint, finding.targetUrl)],
+      level: LEVEL[level], message: messageOf(finding.title, secret ? "" : finding.impact, scrub),
+      locations: [endpointLocation(finding.endpoint, finding.targetUrl, scrub)],
       ...(typeof finding.fingerprint === "string" && FINGERPRINT.test(finding.fingerprint) ? { partialFingerprints: { [FINGERPRINT_NAME]: finding.fingerprint } } : {}),
-      ...suppressionsOf(finding),
+      ...suppressionsOf(finding, scrub),
       properties: {
         "security-severity": SECURITY_SEVERITY[level], severity: level,
         ...(finding.originalSeverity ? { originalSeverity: finding.originalSeverity } : {}),
         cwe: realCwe(info), ...(info.claimed ? { cweClaimed: info.claimed } : {}),
-        ...(line(finding.vulnerability_class, 100) ? { vulnerabilityClass: line(finding.vulnerability_class, 100) } : {}),
-        validation: finding.validation, confidence: line(finding.confidence, 20), triageStatus: finding.status,
+        ...(line(finding.vulnerability_class, 100, scrub) ? { vulnerabilityClass: line(finding.vulnerability_class, 100, scrub) } : {}),
+        validation: finding.validation, confidence: line(finding.confidence, 20, scrub), triageStatus: finding.status,
         ...(finding.disclosure && finding.disclosure !== "none" ? { disclosure: finding.disclosure } : {}),
         ...(basis ? { proofBasis: basis } : {}), ...(proven ? { proofLevel: proven } : {}),
         // What the harness's own runs of the proof of concept saw, as the engine recorded it. The script and its output stay out.
         ...(poc ? { proofOfConcept: { status: line(poc.status, 40), ...(poc.attack_result ? { attackResult: line(poc.attack_result, 40) } : {}), ...(poc.control_result ? { controlResult: line(poc.control_result, 40) } : {}) } } : {}),
-        endpoint: line(finding.endpoint), ...(finding.host ? { host: line(finding.host, 253) } : {}), target: cleanAddress(finding.targetUrl),
-        impact: paragraph(finding.impact), remediation: paragraph(finding.remediation),
+        endpoint, ...(finding.host ? { host: line(finding.host, 253, scrub) } : {}), target: cleanAddress(finding.targetUrl),
+        impact: paragraph(finding.impact, FIELD_MAX, scrub), remediation: paragraph(finding.remediation, FIELD_MAX, scrub),
         engagementId: finding.engagementId, runId: finding.runId, findingId: finding.id,
       },
     },
@@ -383,7 +429,7 @@ function grouped<T>(findings: readonly T[], key: (finding: T) => string): T[][] 
 function logOf(runs: SarifRun[], names: string[]): SarifLog {
   if (runs.length > 1) runs.forEach((run, position) => { run.automationDetails = { id: `omniwarrant/${slug(names[position]!) || "run"}/` }; });
   // The whole log passes the credential patterns once more: whatever a field holds, no credential shape is left in the file.
-  return redactStrings<SarifLog>({ version: SARIF_VERSION, runs }, redactPatterns);
+  return redactStrings<SarifLog>({ version: SARIF_VERSION, runs }, redactShareable);
 }
 
 /**

@@ -294,11 +294,131 @@ describe("what the file of a code scan never holds", () => {
     const log = expectValid(codeFindingsSarif([code({ summary: long, impact: long, remediation: long, dataFlow: long, title: long })]));
     const [first] = resultsOf(log);
     expect(first!.message.text.length).toBeLessThanOrEqual(1000);
-    for (const field of ["impact", "remediation", "dataFlow"]) expect((first!.properties[field] as string).length, field).toBeLessThanOrEqual(2000);
+    for (const field of ["impact", "remediation"]) expect((first!.properties[field] as string).length, field).toBeLessThanOrEqual(2000);
     // The message is cut right where a pair of surrogates starts: the pair goes whole, never half.
     const astral = resultsOf(codeFindingsSarif([code({ summary: `${"a".repeat(981)}😀 and after` })]))[0]!.message.text;
     expect(astral).toBe(`Unscoped lookup. ${"a".repeat(981)}…`);
     expect(() => encodeURIComponent(astral)).not.toThrow();
+  });
+});
+
+describe("what the words of a finding cannot bring into the file", () => {
+  const AWS = "AKIAIOSFODNN7EXAMPLE";
+  const GITHUB = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+  const OPENAI = "sk-proj-abcdefghijklmnopqrstuvwxyz";
+  const PASSWORD = "hunter2hunter2";
+  const PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun\n-----END RSA PRIVATE KEY-----";
+  const talk = (lead: string) => `${lead} ${AWS}, ${GITHUB}, ${OPENAI}, password = "${PASSWORD}", Authorization: Bearer abc.def.ghi and then the end.`;
+  const masked = (lead: string) => `${lead} [redacted], [redacted], [redacted], password = "[redacted]", Authorization: Bearer [redacted] and then the end.`;
+  const SECRETS = [AWS, GITHUB, OPENAI, PASSWORD, "abc.def.ghi", "MIIEowIBAAKC"];
+
+  test("masks the keys of well-known services, a password that is set and a header written in the middle of a sentence, in every text of a finding", () => {
+    const log = expectValid(codeFindingsSarif([code({
+      summary: talk("The summary has"), impact: talk("The impact has"), remediation: `${talk("The remediation has")}\n${PEM}`,
+      dataFlow: talk("The flow has"), status: "fixed", reason: talk("Closed with"),
+    })]));
+    const file = sarifText(log);
+    for (const secret of SECRETS) expect(file.includes(secret), secret).toBe(false);
+    const [result] = resultsOf(log);
+    expect(result!.message.text).toBe(`Unscoped lookup. ${masked("The summary has")}`);
+    expect(result!.properties.impact).toBe(masked("The impact has"));
+    expect(result!.properties.remediation).toBe(`${masked("The remediation has")}\n[redacted]`);
+    expect(result!.suppressions![0]!.justification).toBe(`Fixed in OmniWarrant: ${masked("Closed with")}`);
+  });
+
+  test("masks the same things in the texts of a pentest finding", () => {
+    const log = expectValid(pentestFindingsSarif([pentest({ title: "Keys in a response", impact: talk("The page has"), remediation: talk("Rotate"), reason: talk("Closed with"), status: "risk_accepted" })]));
+    const file = sarifText(log);
+    for (const secret of SECRETS) expect(file.includes(secret), secret).toBe(false);
+    expect(resultsOf(log)[0]!.properties.remediation).toBe(masked("Rotate"));
+  });
+
+  test("a finding about a secret keeps its title and its place and not its summary, whichever CWE it was filed under", () => {
+    const message = (change: Partial<FindingRecord>) => resultsOf(codeFindingsSarif([code(change)]))[0]!.message.text;
+    const summary = `The key is ${AWS} and nobody rotates it.`;
+    expect(message({ cwe: "CWE-798", title: "Hard-coded AWS key", summary })).toBe("Hard-coded AWS key.");
+    // The CWE the model claimed counts as well as the one the finding was filed under.
+    expect(message({ cwe: "CWE-0", cweClaimed: "CWE-798", title: "Credentials in the repository", summary })).toBe("Credentials in the repository.");
+    // So does a title that names a secret and says where it sits.
+    expect(message({ cwe: "CWE-200", title: "API key committed to the repository", summary })).toBe("API key committed to the repository.");
+    expect(message({ cwe: "CWE-200", title: "Hard-coded value", summary })).toBe("Hard-coded value.");
+    // A finding that only mentions a token or a password does not lose its summary.
+    expect(message({ cwe: "CWE-352", title: "Missing CSRF token on the transfer form", summary: "The form has no token." })).toBe("Missing CSRF token on the transfer form. The form has no token.");
+    expect(message({ cwe: "CWE-521", title: "Weak password policy", summary: "Passwords of four characters are accepted." })).toBe("Weak password policy. Passwords of four characters are accepted.");
+  });
+
+  test("a hard-coded key written into the title and the summary of a finding is in none of the file's texts (CWE-798)", () => {
+    const KEY = "AKIAIOSFODNN7EXAMPLE", ANTHROPIC = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123";
+    const log = expectValid(codeFindingsSarif([code({
+      cwe: "CWE-798", title: `Hard-coded key ${KEY}`, summary: `key is ${ANTHROPIC}`,
+      impact: `Whoever reads the repository has ${KEY}`, remediation: `Rotate ${ANTHROPIC} and ${KEY}`, status: "false_positive", reason: `The key ${KEY} is a documented example`,
+    })]));
+    const file = sarifText(log);
+    for (const secret of [KEY, ANTHROPIC]) expect(file.includes(secret), secret).toBe(false);
+    // The title is what the file keeps of a finding about a secret, with the key masked; the summary is dropped.
+    expect(resultsOf(log)[0]!.message.text).toBe("Hard-coded key [redacted].");
+  });
+
+  test("a finding about a secret loses every literal its evidence holds, from the texts that stay", () => {
+    const [result] = resultsOf(expectValid(codeFindingsSarif([code({
+      cwe: "CWE-798", title: "Hard-coded signing key", evidence: 'const signer = new Signer("zz-literal-value-xyz", "second literal");',
+      summary: "ignored", impact: "Anyone who reads the repository can sign with zz-literal-value-xyz or with second literal.",
+      // A key that sits on another line of the file than the evidence is not in the evidence: its shape, or the finding being about a secret, is what finds it.
+      remediation: `Remove ${AWS} from the code and rotate it, and the key 9f8a7b6c5d4e3f2a1b0c9f8a7b6c5d4e that is read elsewhere.`,
+    })])));
+    expect(result!.message.text).toBe("Hard-coded signing key.");
+    expect(result!.properties.impact).toBe("Anyone who reads the repository can sign with [redacted] or with [redacted].");
+    expect(result!.properties.remediation).toBe("Remove [redacted] from the code and rotate it, and the key [redacted] that is read elsewhere.");
+  });
+
+  test("takes out of every text what the evidence of the finding quotes: a line that is copied whole, and the secrets it sets", () => {
+    const evidence = ['const dbPassword = "correct-horse-9";', 'client.connect("0f1e2d3c4b5a69788796a5b4c3d2e1f0", { retries: 3 });', "return db.find(tenantId, id);"].join("\n");
+    const [result] = resultsOf(expectValid(codeFindingsSarif([code({
+      evidence,
+      summary: "The line `return db.find(tenantId, id);` has no owner check, and the pool signs in with correct-horse-9 and the key 0f1e2d3c4b5a69788796a5b4c3d2e1f0.",
+      impact: "Every tenant's rows come back from db.find(tenantId, id) with no check.", remediation: "Scope the query: `db.find(tenantId, id, ownerId)`.",
+      dataFlow: 'id -> db.find(tenantId, id) with password = "correct-horse-9"',
+    })])));
+    expect(result!.message.text).toBe("Unscoped lookup. The line `[code omitted]` has no owner check, and the pool signs in with [redacted] and the key [redacted].");
+    // A fragment of a line is a description of it, and stays; only a whole copy of the line goes.
+    expect(result!.properties.impact).toBe("Every tenant's rows come back from db.find(tenantId, id) with no check.");
+    expect(result!.properties.remediation).toBe("Scope the query: `db.find(tenantId, id, ownerId)`.");
+  });
+
+  test("takes a short secret out where it is quoted and leaves the same word alone where it is prose", () => {
+    const [result] = resultsOf(codeFindingsSarif([code({
+      evidence: 'const token = "dev";', summary: 'The code sets the token to "dev" and to \'dev\'; a dev server and the word dev stay.',
+    })]));
+    expect(result!.message.text).toBe('Unscoped lookup. The code sets the token to "[redacted]" and to \'[redacted]\'; a dev server and the word dev stay.');
+  });
+
+  test("leaves the words of an ordinary description as they are: identifiers, routes, addresses, header names, algorithms and numbers", () => {
+    const evidence = [
+      'const algorithm = "aes-256-cbc";', 'res.setHeader("Content-Type", "text/html");', 'const url = "https://api.example.com/v1/users";',
+      'app.get("/api/v1/orders/:id", handler);', "const user = await findByEmail(email);",
+    ].join("\n");
+    const summary = [
+      "The route /api/v1/orders/:id returns the record that findByEmail finds, over https://api.example.com/v1/users with aes-256-cbc,",
+      "and the Content-Type header is text/html. The token-based session lasts 3600 seconds, the bypass flag is off and the Authorization: header is read",
+      "with TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA by a dbPassword field of 12 characters.",
+    ].join(" ");
+    const [result] = resultsOf(codeFindingsSarif([code({ evidence, summary })]));
+    expect(result!.message.text).toBe(`Unscoped lookup. ${summary}`);
+  });
+
+  test("keeps the data flow out of the file: it is the field that holds the most of the project's code", () => {
+    const log = expectValid(codeFindingsSarif([code({ dataFlow: "user -> `exec(req.body.cmd)` -> shell\nconst x = readFile(p)" })]));
+    expect("dataFlow" in resultsOf(log)[0]!.properties).toBe(false);
+    const file = sarifText(log);
+    for (const forbidden of ["exec(req.body.cmd)", "readFile(p)", "dataFlow", "id to database"]) expect(file.includes(forbidden), forbidden).toBe(false);
+  });
+
+  test("leaves a block of code that a description carries out of the file, and the end of a block that is never closed", () => {
+    const [result] = resultsOf(codeFindingsSarif([code({
+      summary: 'The query is built like this:\n```ts\nconst q = "SELECT * FROM t WHERE id = " + id;\n```\nso the id is injected.', impact: "A block that never ends:\n```\nrm -rf /",
+    })]));
+    expect(result!.message.text).toBe("Unscoped lookup. The query is built like this: [code omitted] so the id is injected.");
+    expect(result!.properties.impact).toBe("A block that never ends:\n[code omitted]");
   });
 });
 
@@ -360,15 +480,86 @@ describe("the log of a pentest run", () => {
     })]));
     const file = sarifText(log);
     for (const forbidden of [secret, password, "tester"]) expect(file.includes(forbidden), forbidden).toBe(false);
-    // The endpoint property says what the finding says, with the credentials masked; the places are made of the host and the route alone.
-    expect(resultsOf(log)[0]!.properties.endpoint).toBe("GET https://[redacted]@shop.example.com/api/invoices/2;session=[redacted]#frag");
+    // The address, both names of the logical location and the endpoint property are made of the same route: the host and the path alone.
     const place = resultsOf(log)[0]!.locations[0]!;
-    // A path parameter is where a session id travels: it is not in the address, and what the logical name keeps of it is masked.
     expect(place.physicalLocation!.artifactLocation.uri).toBe("https://shop.example.com/api/invoices/2");
-    expect(place.logicalLocations![0]!.name).toBe("GET /api/invoices/2;session=[redacted]");
-    expect(place.logicalLocations![0]!.fullyQualifiedName).toBe("GET https://shop.example.com/api/invoices/2;session=[redacted]");
+    expect(place.logicalLocations![0]!.name).toBe("GET /api/invoices/2");
+    expect(place.logicalLocations![0]!.fullyQualifiedName).toBe("GET https://shop.example.com/api/invoices/2");
+    expect(resultsOf(log)[0]!.properties.endpoint).toBe("GET https://shop.example.com/api/invoices/2");
     expect(log.runs[0]!.properties.target).toBe("https://shop.example.com/");
     expect(resultsOf(log)[0]!.properties.target).toBe("https://shop.example.com/");
+  });
+
+  describe("the session id of a path parameter", () => {
+    const ID = "ABCDEF123";
+    const place = (endpoint: string, targetUrl = "https://shop.example.com") => {
+      const log = expectValid(pentestFindingsSarif([pentest({ endpoint, targetUrl })]));
+      return { log, result: resultsOf(log)[0]!, file: sarifText(log), location: resultsOf(log)[0]!.locations[0]! };
+    };
+
+    test("is in none of the places a request is written to: not the address, not the two names of the logical location, not the endpoint property", () => {
+      const { result, file, location } = place(`POST /login;jsessionid=${ID}`);
+      expect(location).toEqual({
+        physicalLocation: { artifactLocation: { uri: "https://shop.example.com/login" } },
+        logicalLocations: [{ name: "POST /login", fullyQualifiedName: "POST https://shop.example.com/login", kind: "resource" }],
+      });
+      expect(result.properties.endpoint).toBe("POST /login");
+      for (const forbidden of [ID, "jsessionid"]) expect(file.includes(forbidden), forbidden).toBe(false);
+    });
+
+    test("is left out whatever the parameter is called: a servlet's jsessionid and a name nobody knows are in no member of the file", () => {
+      for (const [endpoint, value] of [["GET /app;jsessionid=0123456789ABCDEF0123/x", "0123456789ABCDEF0123"], ["GET /a;foo=barbazquux1234567/x", "barbazquux1234567"]] as const) {
+        const { result, file, location } = place(endpoint);
+        expect(file.includes(value), endpoint).toBe(false);
+        expect(location.logicalLocations![0]!.name, endpoint).not.toContain(";");
+        expect(location.logicalLocations![0]!.fullyQualifiedName, endpoint).not.toContain(";");
+        expect(String(result.properties.endpoint), endpoint).not.toContain(";");
+      }
+    });
+
+    test("is left out of an address that is complete, of a path with parameters in the middle, of one that is written with an escaped semicolon, and of one with a query", () => {
+      // The endpoint as written, then what the file says of it: the name, the qualified name and the endpoint property.
+      const cases: [string, string, string, string][] = [
+        [`GET https://api.example.com:8443/v2/items;jsessionid=${ID}/7`, "GET /v2/items/7", "GET https://api.example.com:8443/v2/items/7", "GET https://api.example.com:8443/v2/items/7"],
+        [`PUT /orders;v=1;jsessionid=${ID}/items/9`, "PUT /orders/items/9", "PUT https://shop.example.com/orders/items/9", "PUT /orders/items/9"],
+        [`GET /account%3Bjsessionid=${ID}`, "GET /account", "GET https://shop.example.com/account", "GET /account"],
+        [`GET /cart;jsessionid=${ID}?sid=${ID}&page=2#top`, "GET /cart", "GET https://shop.example.com/cart", "GET /cart"],
+        [`DELETE /a/b;x=${ID}`, "DELETE /a/b", "DELETE https://shop.example.com/a/b", "DELETE /a/b"],
+      ];
+      for (const [endpoint, name, qualified, property] of cases) {
+        const { result, file, location } = place(endpoint);
+        expect(location.logicalLocations![0], endpoint).toMatchObject({ name, fullyQualifiedName: qualified });
+        expect(result.properties.endpoint, endpoint).toBe(property);
+        expect(file.includes(ID), endpoint).toBe(false);
+        expect(location.physicalLocation!.artifactLocation.uri, endpoint).not.toMatch(/[;?#]/);
+      }
+    });
+
+    test("is left out when the endpoint reaches the converter already masked, as it does from a run, and from an address with an IPv6 host", () => {
+      // A run's findings are read through its masking first: the credentials of the address are `[redacted]` by the time they get here.
+      const fromARun = place(`GET https://[redacted]@shop.example.com/api/invoices/2;jsessionid=[redacted]?access_token=[redacted]`);
+      expect(fromARun.result.properties.endpoint).toBe("GET https://shop.example.com/api/invoices/2");
+      expect(fromARun.location.logicalLocations![0]).toMatchObject({ name: "GET /api/invoices/2", fullyQualifiedName: "GET https://shop.example.com/api/invoices/2" });
+      const v6 = place(`GET https://[::1]:8443/a;jsessionid=${ID}?x=1`);
+      expect(v6.result.properties.endpoint).toBe("GET https://[::1]:8443/a");
+      expect(v6.location.logicalLocations![0]).toMatchObject({ name: "GET /a", fullyQualifiedName: "GET https://[::1]:8443/a" });
+      for (const { file } of [fromARun, v6]) expect(file.includes(ID)).toBe(false);
+    });
+
+    test("is left out of an endpoint that names no request, and of the text around the addresses it holds", () => {
+      const { result, file, location } = place(`the login form at /login;jsessionid=${ID}?next=/home (admin only)`);
+      expect(location.logicalLocations![0]!.name).toBe("the login form at /login (admin only)");
+      expect(result.properties.endpoint).toBe("the login form at /login (admin only)");
+      expect(file.includes(ID)).toBe(false);
+      // Words that are not an address are left as they were written, and so is a slash inside a word.
+      expect(place("the read/write API, 1/2 of the users").result.properties.endpoint).toBe("the read/write API, 1/2 of the users");
+    });
+
+    test("does not change the order of the results, which depends on the route and not on the session id", () => {
+      // The same route, and session ids that sort the other way round than the findings' own ids.
+      const first = pentest({ id: "F001", endpoint: "GET /a;jsessionid=ZZZ" }), second = pentest({ id: "F002", endpoint: "GET /a;jsessionid=AAA" });
+      expect(resultsOf(pentestFindingsSarif([second, first])).map(item => item.properties.findingId)).toEqual(["F001", "F002"]);
+    });
   });
 
   test("reports only the confirmed findings, files them by CWE or by class, and carries the engine's own fingerprint", () => {
@@ -412,6 +603,17 @@ describe("the log of a pentest run", () => {
     expect(file.includes(`token=${secret}`)).toBe(false);
     expect(file.includes(`key=${secret}`)).toBe(false);
     expect(file.includes(`sig=${secret}`)).toBe(false);
+  });
+
+  test("takes out of the tester's words the secrets that its own traffic quotes, and says nothing more of a finding about a secret than its title", () => {
+    const KEY = "9f8a7b6c5d4e3f2a1b0c9f8a7b6c5d4e";
+    const quoting = { response_evidence: `HTTP/1.1 200 OK\n\n{"api_key": "${KEY}", "owner": "bob"}`, impact: `The page leaks the key ${KEY} of the tenant bob.`, remediation: `Rotate ${KEY} now.` };
+    const [plain] = resultsOf(expectValid(pentestFindingsSarif([pentest(quoting)])));
+    expect(plain!.message.text).toBe("Any user can read another user's invoices. The page leaks the key [redacted] of the tenant bob.");
+    expect(plain!.properties.remediation).toBe("Rotate [redacted] now.");
+    const [secret] = resultsOf(pentestFindingsSarif([pentest({ ...quoting, cwe: "CWE-798", title: "API key exposed in the JavaScript bundle" })]));
+    expect(secret!.message.text).toBe("API key exposed in the JavaScript bundle.");
+    expect(sarifText(pentestFindingsSarif([pentest(quoting)])).includes(KEY)).toBe(false);
   });
 });
 

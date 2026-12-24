@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { severityLevels, type SeverityLevel } from "./severity";
 export { severityLevels, type SeverityLevel };
 
@@ -41,12 +42,13 @@ export type DisclosureState = typeof disclosureStates[number];
 export const isDisclosureState = (value: unknown): value is DisclosureState =>
   typeof value === "string" && (disclosureStates as readonly string[]).includes(value);
 
+/** The labels are marked for translation (src/shared/i18n-mark.ts): the dashboard shows them through t(), reports and the CLI keep them in English. */
 export const STATUS_LABEL: Record<TriageStatus, string> = {
-  open: "Open", fixed: "Fixed", false_positive: "False positive", risk_accepted: "Risk accepted", duplicate: "Duplicate",
-  resolved: "Resolved", dismissed: "Dismissed",
+  open: msg("Open"), fixed: msg("Fixed"), false_positive: msg("False positive"), risk_accepted: msg("Risk accepted"), duplicate: msg("Duplicate"),
+  resolved: msg("Resolved"), dismissed: msg("Dismissed"),
 };
 export const DISCLOSURE_LABEL: Record<DisclosureState, string> = {
-  none: "None", submitted: "Submitted", accepted: "Accepted", rejected: "Rejected", duplicate: "Duplicate",
+  none: msg("None"), submitted: msg("Submitted"), accepted: msg("Accepted"), rejected: msg("Rejected"), duplicate: msg("Duplicate"),
 };
 /** A status as a person reads it; a value this build does not know (a file from a newer one) is shown as it is. */
 export const statusLabel = (status: string): string => (isTriageStatus(status) ? STATUS_LABEL[status] : status);
@@ -58,7 +60,7 @@ export const NOTE_MAX = 10000;
 export const REASON_MAX = 2000;
 /** The most findings one bulk change may name: with the longest keys and reason it still fits the dashboard's 64 KB request limit. */
 export const MAX_BULK_FINDINGS = 400;
-export const REASON_REQUIRED = "Accepting a risk requires a reason: say why it is accepted.";
+export const REASON_REQUIRED = msg("Accepting a risk requires a reason: say why it is accepted.");
 
 const hasChange = (value: Record<string, unknown>) => Object.values(value).some(item => item !== undefined);
 

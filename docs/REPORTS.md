@@ -24,7 +24,7 @@ Candidates the review **rejected** are never in an export unless the list was sh
 | ZIP | The same report, one Markdown file for each finding, and a manifest that lists every file with its SHA-256. |
 | CSV | One row for each finding, under fixed columns, for a spreadsheet or a ticket tracker. It never holds source code, requests, responses or scripts. |
 | JSON | The findings with all their fields, under a short header that says how the file was made. |
-| SARIF | The findings the review confirmed, as SARIF 2.1.0 for GitHub code scanning and CI tools. It is the converter of `docs/EXPORT.md` (`src/core/sarif.ts`), the one `omniwarrant findings --format sarif` and the SARIF downloads of a scan and a run use, so the window and the command line give the same file for the same findings. It holds no source code, request, response, script or note, and one run for each scan or pentest run. |
+| SARIF | The findings the review confirmed, as SARIF 2.1.0 for GitHub code scanning and CI tools. It is the converter of `docs/EXPORT.md` (`src/core/sarif.ts`), the one `omniwarrant findings --format sarif` and the SARIF downloads of a scan and a run use, so the window and the command line give the same file for the same findings. It holds no quoted code, request, response, script or note, and one run for each scan or pentest run. Credentials that OmniWarrant can recognise are masked in it, but the descriptions are the model's own words and a secret that looks like any other word cannot be seen: read the file before you upload it. |
 
 Three options:
 

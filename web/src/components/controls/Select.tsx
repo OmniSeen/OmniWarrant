@@ -1,6 +1,6 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import type { ReactNode } from "react";
-import { Check, ChevronDown } from "../nucleo-icons";
+import { Check, ChevronDown } from "../icons";
 
 export interface SelectOption {
   value: string;

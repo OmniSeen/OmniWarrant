@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import type { ProviderModel, ProviderRef } from "../../../src/shared/providers";
-import { Check, ChevronDown, ChevronRight } from "./nucleo-icons";
+import { Check, ChevronDown, ChevronRight } from "./icons";
 import { ProviderIcon } from "./provider-icons";
 
 /** One provider in the picker; `models` is undefined while its list loads. */

@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import type { Report } from "../../../src/shared/contracts";
-import { ArrowRight, Copy, Dots, RefreshCw } from "./nucleo-icons";
+import { ArrowRight, Copy, Dots, RefreshCw } from "./icons";
 
 /** A scan row's "…" menu (company/app Scans table): view it, run it again, copy its link. */
 export function ScanRowMenu({ scan, onRerun }: { scan: Report; onRerun: (scan: Report) => void }) {

@@ -164,3 +164,30 @@ test("the identities are the engine's four, in its order", () => {
   expect([...COVERAGE_IDENTITIES]).toEqual(["anonymous", "user", "second_user", "privileged"]);
   expect(example.record.identities).toEqual([...COVERAGE_IDENTITIES]);
 });
+
+test("a family the owner left out keeps its mark, whether the record marks it, its summary names it, or both", () => {
+  // As the engine writes it (ph4/frontier.py build_record): `skipped: true` on the family, and `families_skipped` in the summary.
+  const marked = readCoverageRecord({
+    ...record,
+    families: record.families.map(family => (family.name === "injection" ? { ...family, skipped: true } : family)),
+    summary: { ...record.summary, families_skipped: ["injection", "information exposure"] },
+  })!;
+  expect(marked.families.find(family => family.name === "injection")).toEqual({
+    name: "injection", classes: ["injection", "command_execution", "template_injection", "xml_external_entity", "prototype_pollution"], routesAttacked: 1, skipped: true,
+  });
+  expect(marked.families.filter(family => family.skipped).map(family => family.name)).toEqual(["injection"]);
+  // The summary can name a family the matrix has no column for ("information exposure" has no attack class).
+  expect(marked.familiesSkipped).toEqual(["injection", "information exposure"]);
+  expect(marked.summary?.familiesSkipped).toEqual(["injection", "information exposure"]);
+  // Either source is enough: a summary that names the family marks it, and so does the mark alone.
+  const named = readCoverageRecord({ ...record, summary: { ...record.summary, families_skipped: ["client-side"] } })!;
+  expect(named.families.filter(family => family.skipped).map(family => family.name)).toEqual(["client-side"]);
+  const alone = readCoverageRecord({ ...record, families: record.families.map(family => (family.name === "business logic" ? { ...family, skipped: true } : family)) })!;
+  expect(alone.familiesSkipped).toEqual(["business logic"]);
+  // Only the value true is a mark, and a record that leaves nothing out carries no list.
+  const loose = readCoverageRecord({ ...record, families: record.families.map(family => ({ ...family, skipped: "true" })) })!;
+  expect(loose.families.some(family => family.skipped)).toBe(false);
+  expect("familiesSkipped" in loose).toBe(false);
+  expect("familiesSkipped" in readCoverageRecord(record)!).toBe(false);
+  expect(readCoverageRecord(record)!.families.some(family => "skipped" in family)).toBe(false);
+});

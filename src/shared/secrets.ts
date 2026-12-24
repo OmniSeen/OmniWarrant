@@ -29,7 +29,7 @@ export function secretsSummary(view: SecretsView): { value: string; detail: stri
   if (view.state === "on") {
     return {
       value: "Encrypted at rest",
-      detail: `Saved API keys, test-account passwords, request-header values and the raw traces of pentest runs are encrypted at rest with AES-256-GCM. The key is in ${where}, outside the storage directory: keep a copy of it, because without it these secrets cannot be read and have to be entered again. This protects a copy or a backup of the storage directory, not a program running under your account, and not a backup that also copies the key.`,
+      detail: `Saved API keys, test-account passwords, the secrets behind their one-time codes, request-header values and the raw traces of pentest runs are encrypted at rest with AES-256-GCM. The key is in ${where}, outside the storage directory: keep a copy of it, because without it these secrets cannot be read and have to be entered again. This protects a copy or a backup of the storage directory, not a program running under your account, and not a backup that also copies the key.`,
     };
   }
   if (view.state === "locked") {
@@ -43,6 +43,6 @@ export function secretsSummary(view: SecretsView): { value: string; detail: stri
   }
   return {
     value: "Off",
-    detail: `Saved API keys, test-account passwords and request-header values are stored as readable text in the storage directory, which only your account can open. Encrypting them seals them with AES-256-GCM and keeps the key in ${where}, outside the storage directory. It protects a copy or a backup of the storage directory, not a program running under your account. If the key is lost, the secrets have to be entered again.`,
+    detail: `Saved API keys, test-account passwords, the secrets behind their one-time codes and request-header values are stored as readable text in the storage directory, which only your account can open. Encrypting them seals them with AES-256-GCM and keeps the key in ${where}, outside the storage directory. It protects a copy or a backup of the storage directory, not a program running under your account. If the key is lost, the secrets have to be entered again.`,
   };
 }

@@ -49,8 +49,9 @@ Tests cover each of these (`engine/tests/test_marker.py`, `test_guardrails.py`, 
 
 - `omniwarrant` opens the local dashboard, starting it in the background when needed.
 - `omniwarrant scan` scans the current directory. Explicit commands and provider shortcuts are supported; maintain command-specific help.
-- Use the shared Base UI controls and existing app styles. Icons come from one module (`web/src/components/icons.tsx` once it exists); the Nucleo icons are commercially licensed and are being replaced by Lucide (ISC). Do not add Nucleo icons and do not add any other icon library.
-- Interface text is English by default and goes through the translation helper once it exists (French is supported); never hard-code new user-facing strings in components after that.
+- Use the shared Base UI controls and existing app styles. Icons come from one module, `web/src/components/icons.tsx`, built on Lucide (ISC). Do not add Nucleo icons (they were removed) and do not add any other icon library.
+- A page, tab or card with no data to show uses the shared `EmptyState` (`web/src/components/EmptyState.tsx`, also exported from `ui.tsx`), never a bare paragraph: an icon of the page's subject, a short title, one sentence saying what to do next, the main action as a button or link and, when a terminal command does the job, `command` (shown with a Copy button, never run). Commands come from `EMPTY_COMMANDS` in `web/src/empty-state.ts`; `emptyCommand` refuses anything but a single `omniwarrant` line and any `pentest` command that starts or resumes a run, which only the consent dialog does. Use `compact` inside a tab or a card. A filter that matches nothing keeps a one-line note. A new page ships with its empty state; `tests/web/empty-state.test.ts` lists the screens that must use it.
+- Interface text is English by default and goes through the translation helper (`t()` in `web/src/i18n`; French is supported); never hard-code new user-facing strings in components. The French parity check (`bun run i18n`) runs inside the tests and fails on a sentence without a translation, but it cannot see an English string written in a component without `t()`.
 - Preserve explicit user models and saved scan configuration when resuming.
 
 ## Validation

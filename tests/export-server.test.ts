@@ -114,13 +114,14 @@ const BEARER = "abcdefghijklmnopqrstuvwxyz012345";
 const SESSION = "deadbeefdeadbeef";
 const LINK_PASSWORD = "pw-in-the-link";
 const QUERY_TOKEN = "tok-in-the-query";
+const PATH_SESSION = "SESSION-IN-THE-PATH-123";
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLWJ5dGVzLWhlcmU";
-const SECRETS = [PASSWORD, HEADER_VALUE, BEARER, SESSION, LINK_PASSWORD, QUERY_TOKEN, "eyJzdWIi", "c2lnbmF0dXJl"];
+const SECRETS = [PASSWORD, HEADER_VALUE, BEARER, SESSION, LINK_PASSWORD, QUERY_TOKEN, PATH_SESSION, "eyJzdWIi", "c2lnbmF0dXJl"];
 const POC_SCRIPT = `#!/bin/sh\ncurl -s -b 'session=${SESSION}' -H "X-Tenant: ${HEADER_VALUE}" "$T/api/invoices/2" # PENTEST-POC-SCRIPT`;
 
 const finding = {
   id: "F001", title: "Any user can read another user's invoices", vulnerability_class: "idor",
-  endpoint: `GET https://tester:${LINK_PASSWORD}@staging.example.com/api/invoices/2?access_token=${QUERY_TOKEN}`,
+  endpoint: `GET https://tester:${LINK_PASSWORD}@staging.example.com/api/invoices/2;jsessionid=${PATH_SESSION}?access_token=${QUERY_TOKEN}`,
   steps: [`Sign in as user A with ${PASSWORD}`], request_evidence: `GET /api/invoices/2 HTTP/1.1\nAuthorization: Bearer ${BEARER}\nCookie: session=${SESSION}`,
   response_evidence: `HTTP/1.1 200 OK\n\n{"token": "${JWT}"}`, impact: "Reads another customer's invoice", confidence: "high", validation: "validated",
   validation_reason: `Replayed with Cookie: session=${SESSION}`, severity: "high", cwe: "CWE-639", validator_evidence: `curl -H 'Authorization: Bearer ${BEARER}'`,
@@ -197,10 +198,15 @@ test("a finished run downloads as a SARIF file of its confirmed findings, read t
   expect(log.runs[0]!.results).toHaveLength(1);
   expect(log.runs[0]!.results[0]).toMatchObject({
     ruleId: "CWE-639", level: "error",
-    locations: [{ physicalLocation: { artifactLocation: { uri: "https://staging.example.com/api/invoices/2" } }, logicalLocations: [{ name: "GET /api/invoices/2", kind: "resource" }] }],
+    locations: [{
+      physicalLocation: { artifactLocation: { uri: "https://staging.example.com/api/invoices/2" } },
+      logicalLocations: [{ name: "GET /api/invoices/2", fullyQualifiedName: "GET https://staging.example.com/api/invoices/2", kind: "resource" }],
+    }],
     properties: { validation: "validated", proofOfConcept: { status: "proven", attackResult: "effect", controlResult: "no-effect" }, proofLevel: "poc-with-control" },
   });
   for (const secret of SECRETS) expect(body.includes(secret), secret).toBe(false);
+  // The session id that travels in the path is in no place the request is written to, not even the endpoint property.
+  expect(log.runs[0]!.results[0]!.properties.endpoint).toBe("GET https://staging.example.com/api/invoices/2");
   for (const forbidden of ["PENTEST-POC-SCRIPT", "curl -s", "HTTP/1.1 200 OK", "Sign in as user A", "Unproven one", "Rejected one"]) expect(body.includes(forbidden), forbidden).toBe(false);
   // The proof of concept was run by the harness, against the target it was authorized for: the file does not call it unrun.
   expect(body).not.toContain('"executed"');

@@ -1,3 +1,4 @@
+import { msg } from "./i18n-mark";
 /**
  * How far a pentest finding's proof went, on a scale of 0 to 4, and whether it counts as verified.
  *
@@ -44,7 +45,7 @@ export function isEvidenceLevel(value: unknown): value is EvidenceLevel {
 }
 
 const LEVEL_NAMES: Record<EvidenceLevel, string> = {
-  0: "Not replayed", 1: "Validator only", 2: "Proof of concept and control", 3: "Proof of concept, control and linked traffic", 4: "Retested",
+  0: msg("Not replayed"), 1: msg("Validator only"), 2: msg("Proof of concept and control"), 3: msg("Proof of concept, control and linked traffic"), 4: msg("Retested"),
 };
 const LEVEL_NOTES: Record<EvidenceLevel, string> = {
   0: "nothing but the tester's own report supports it: no independent replay saw the effect and no proof-of-concept script passed with its control run",
@@ -53,7 +54,7 @@ const LEVEL_NOTES: Record<EvidenceLevel, string> = {
   3: "as level 2, and the requests of both runs are linked to the finding with the SHA-256 of what was stored, and the lines quoted as its request and response were found in what the run's commands sent or printed",
   4: "as level 3, and a later retest reproduced the effect",
 };
-export const UNRECORDED_LEVEL = "Not recorded";
+export const UNRECORDED_LEVEL = msg("Not recorded");
 export const UNRECORDED_LEVEL_HINT = "This run did not record how far the finding was proven, and its record does not say.";
 /** Said under level 3 and 4: the dashboard does not hash the files again, a request opened under Linked traffic is checked. */
 const FILES_NOTE = "The run checked the stored files against their hashes; each request is checked again when it is opened under Linked traffic.";

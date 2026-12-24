@@ -20,6 +20,8 @@ import {
 /** The name of the place a sealed value belongs to; a sealed value only opens in the place it was sealed for. */
 export const aadCredential = (slot: string) => `credentials.${slot}`;
 export const AAD_PASSWORD = "engagement.credentials.password";
+/** The secret behind a test account's one-time codes (src/shared/totp.ts): sealed like the account's password, in a place of its own. */
+export const AAD_TOTP = "engagement.credentials.totpSecret";
 export const AAD_HEADER = "engagement.headers.value";
 export const aadTrace = (name: string) => `trace.${name}`;
 
@@ -46,9 +48,10 @@ export interface Tally { sealed: number; plain: number }
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 /**
- * An engagement document with every secret in it passed through `change`: each test account's password and each request
- * header's value. A shallow copy; a document of a shape it does not know is returned as it is. `change` answers like a
- * visit: `null` removes the account or header (what a lost key leaves behind), `undefined` keeps it as it is.
+ * An engagement document with every secret in it passed through `change`: each test account's password and one-time-code
+ * secret, and each request header's value. A shallow copy; a document of a shape it does not know is returned as it is.
+ * `change` answers like a visit: `null` removes the account or header (what a lost key leaves behind; for a one-time-code
+ * secret, only the secret: the account stays, without it), `undefined` keeps it as it is.
  */
 export function mapEngagementSecrets<T extends object>(document: T, change: (aad: string, value: string) => Decision): T {
   const next: Record<string, unknown> = { ...(document as Record<string, unknown>) };
@@ -62,7 +65,19 @@ export function mapEngagementSecrets<T extends object>(document: T, change: (aad
       return decided === undefined || decided === value ? [entry] : [{ ...entry, [field]: decided }];
     });
   };
-  if ("credentials" in next) next.credentials = each(next.credentials, "password", AAD_PASSWORD);
+  /** A secret that sits beside others in an entry that is worth keeping without it. */
+  const optional = (list: unknown, field: string, aad: string): unknown => {
+    if (!Array.isArray(list)) return list;
+    return list.map(entry => {
+      const value = isRecord(entry) ? entry[field] : undefined;
+      if (!isRecord(entry) || typeof value !== "string" || value === "") return entry;
+      const decided = change(aad, value);
+      if (decided === undefined || decided === value) return entry;
+      if (decided === null) { const { [field]: _forgotten, ...rest } = entry; return rest; }
+      return { ...entry, [field]: decided };
+    });
+  };
+  if ("credentials" in next) next.credentials = optional(each(next.credentials, "password", AAD_PASSWORD), "totpSecret", AAD_TOTP);
   if ("headers" in next) next.headers = each(next.headers, "value", AAD_HEADER);
   return next as T;
 }

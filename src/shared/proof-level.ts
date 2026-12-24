@@ -1,3 +1,4 @@
+import { msg } from "./i18n-mark";
 /**
  * How far a pentest finding's proof went, what was tried without success, and what is missing.
  *
@@ -22,10 +23,10 @@ export function isProofLevel(value: unknown): value is ProofLevel {
 }
 
 const LABELS: Record<ProofLevel, string> = {
-  "not-reproduced": "Not reproduced", replayed: "Replayed", "poc-executed": "Proof of concept executed", "poc-with-control": "Proof of concept and control",
+  "not-reproduced": msg("Not reproduced"), replayed: msg("Replayed"), "poc-executed": msg("Proof of concept executed"), "poc-with-control": msg("Proof of concept and control"),
 };
 const SHORT: Record<ProofLevel, string> = {
-  "not-reproduced": "Not reproduced", replayed: "Replayed", "poc-executed": "PoC run", "poc-with-control": "PoC and control",
+  "not-reproduced": msg("Not reproduced"), replayed: msg("Replayed"), "poc-executed": msg("PoC run"), "poc-with-control": msg("PoC and control"),
 };
 const HINTS: Record<ProofLevel, string> = {
   "not-reproduced": "Not reproduced: no independent replay saw the effect and no proof-of-concept script passed. Only the tester's own report supports it.",
@@ -36,9 +37,9 @@ const HINTS: Record<ProofLevel, string> = {
 export const UNRECORDED_LEVEL_HINT = "This run did not record how far the finding was proven.";
 
 /** The words for a level; a finding whose run did not record one says so. */
-export const proofLevelLabel = (level: ProofLevel | undefined): string => (level ? LABELS[level] : "Not recorded");
+export const proofLevelLabel = (level: ProofLevel | undefined): string => (level ? LABELS[level] : msg("Not recorded"));
 /** A shorter name for a crowded list row. */
-export const proofLevelShort = (level: ProofLevel | undefined): string => (level ? SHORT[level] : "Not recorded");
+export const proofLevelShort = (level: ProofLevel | undefined): string => (level ? SHORT[level] : msg("Not recorded"));
 export const proofLevelHint = (level: ProofLevel | undefined): string => (level ? HINTS[level] : UNRECORDED_LEVEL_HINT);
 /** Position on the ladder, 0 for the weakest; -1 for a finding with no level. */
 export const proofLevelRank = (level: ProofLevel | undefined): number => (level ? proofLevels.indexOf(level) : -1);

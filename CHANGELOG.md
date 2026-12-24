@@ -15,6 +15,9 @@ How to keep it up to date:
 
 ### Added
 
+- A README rewritten for OmniWarrant: where it comes from, the pentest safeguards, what can leave the machine, the real commands, backups and exports. `tests/readme.test.ts` fails when it shows a command, provider or variable the program does not have, drops a safeguard, or calls a sandbox tool pinned when it is not.
+- A French interface (Settings → Workspace → Language) for the consent dialog, the pentest assistant, findings and the menu, with a parity check (`bun run i18n`) that runs inside the tests. Every icon now comes from Lucide through `web/src/components/icons.tsx`; the Nucleo files are gone. Empty screens share one `EmptyState` that can offer a command to copy and never one that starts a pentest.
+
 - `SECURITY.md`, `CONTRIBUTING.md`, this changelog, a pull request template and a `docs/` folder (architecture, pentest safeguards, sandbox, testing). `tests/docs.test.ts` fails when a file, test or name they cite no longer exists.
 - Two links in the dashboard sidebar, "Release notes" and "Report a vulnerability", that show this changelog and `SECURITY.md` without leaving the app.
 - `NOTICE.md` and `ORIGINE.md`, which record where the code comes from and what remains to be done before publication.

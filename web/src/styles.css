@@ -42,6 +42,9 @@
   --danger-line: #ffd1d1;
   --success: #1a7f37;
   --amber: #b25e00;
+  /* The brand accent: the Assistant's mark (and the favicon, web/public/favicon.svg, which repeats these two values).
+     At least 4.5:1 on every surface; tests/web/brand-mark.test.ts checks it. */
+  --accent: #5b3fd1;
   --critical: #ff4d4f;
   --high: #ff990a;
   --medium: #ffd60a;
@@ -49,11 +52,18 @@
   --critical-bg: #ffe8e8;
   --critical-fg: #d70000;
   --high-bg: #fff1e0;
-  --high-fg: #b25e00;
+  --high-fg: #9a5200;
   --medium-bg: #fff8d6;
   --medium-fg: #8a6a00;
   --low-bg: #e8f1ff;
   --low-fg: #0062d1;
+  /* The words and the fill of the badges that are not severities (StatusBadge); each reaches 4.5:1, as tests/web/status-badge.test.ts checks. */
+  --success-fg: #17702f;
+  --success-bg: #e3f4e8;
+  --warn-fg: #9a5200;
+  --warn-bg: #fff3d6;
+  --danger-fg: #c40000;
+  --danger-bg: #fde6e6;
   --scrim: rgb(0 0 0 / 32%);
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 8%), 0 2px 6px rgb(0 0 0 / 4%);
   --sidebar-border: transparent;
@@ -87,6 +97,7 @@
   --danger-line: #451418;
   --success: #3fb950;
   --amber: #ff990a;
+  --accent: #a595ff;
   --critical-bg: #451418;
   --critical-fg: #ff6166;
   --high-bg: #3d2300;
@@ -95,6 +106,12 @@
   --medium-fg: #ffd60a;
   --low-bg: #0d2a4d;
   --low-fg: #52a8ff;
+  --success-fg: #3fb950;
+  --success-bg: #0f2e17;
+  --warn-fg: #ff990a;
+  --warn-bg: #3a2a00;
+  --danger-fg: #ff4d4f;
+  --danger-bg: #431418;
   --scrim: rgb(0 0 0 / 72%);
   --shadow-menu: 0 24px 64px #00000099;
   color-scheme: dark;
@@ -266,14 +283,17 @@ code {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Logo: black on light, white on dark. */
-.brand .omniwarrant-logo {
+/* The mark takes the text color: dark on light, light on dark. */
+.omniwarrant-mark {
   flex-shrink: 0;
-  margin: 0 2px;
-  color: #000;
 }
-:root[data-theme="dark"] .brand .omniwarrant-logo {
-  color: #fff;
+.brand .omniwarrant-mark {
+  margin: 0 1px;
+  color: var(--fg-strong);
+}
+/* The Assistant's mark: the accent color, whatever color the surrounding link gives its icons. */
+.omniwarrant-mark-accent {
+  fill: var(--accent);
 }
 .collapse-toggle {
   width: 28px;
@@ -864,6 +884,28 @@ button.sidebar-link {
 .severity-square.high { background: var(--high); }
 .severity-square.medium { background: var(--medium); }
 .severity-square.low { background: var(--low); }
+/* C, H, M and L with a count each (SeverityCounters): in a table all four show, in a list header only those that have findings. */
+.severity-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.severity-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg-2);
+}
+.severity-counter > span:first-of-type {
+  color: var(--fg-3);
+}
+.severity-counter[data-empty="true"] {
+  opacity: 0.45;
+}
 .toolbar .bar-filter {
   height: 30px;
   min-height: 30px;
@@ -904,61 +946,6 @@ button.sidebar-link {
 }
 .scans-table th:last-child {
   text-align: right;
-}
-.status {
-  display: inline-flex;
-  align-items: center;
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--fg);
-}
-.status-cancelled,
-.status-dismissed,
-.status-false_positive,
-.status-duplicate {
-  color: var(--fg-3);
-}
-.status-failed {
-  color: var(--danger);
-}
-.status-partial,
-.status-paused,
-.status-risk_accepted {
-  color: var(--amber);
-}
-.status-resolved,
-.status-fixed {
-  color: var(--success);
-}
-.status-running {
-  color: var(--amber);
-  background: linear-gradient(
-      90deg,
-      var(--amber) 0%,
-      var(--amber) 35%,
-      color-mix(in srgb, var(--amber) 35%, var(--bg)) 50%,
-      var(--amber) 65%,
-      var(--amber) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 2.2s linear infinite;
-}
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .status-running {
-    -webkit-text-fill-color: currentColor;
-    background: none;
-  }
 }
 .severity-counts {
   display: flex;
@@ -1084,35 +1071,6 @@ button.sidebar-link {
 }
 .finding-title small span {
   color: var(--fg-3);
-}
-/* Severity chip (components/v2/severity): h20, radius 5, 12px/500, tinted fill. */
-.severity {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  font-size: 12px;
-  font-weight: 500;
-  border-radius: 5px;
-  line-height: 16px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.severity-critical {
-  background: var(--critical-bg);
-  color: var(--critical-fg);
-}
-.severity-high {
-  background: var(--high-bg);
-  color: var(--high-fg);
-}
-.severity-medium {
-  background: var(--medium-bg);
-  color: var(--medium-fg);
-}
-.severity-low {
-  background: var(--low-bg);
-  color: var(--low-fg);
 }
 .validation {
   color: var(--fg-3);
@@ -2048,9 +2006,6 @@ button.sidebar-link {
   white-space: nowrap;
   overflow: hidden;
 }
-.scan-bar-meta .status {
-  font-size: 13px;
-}
 .scan-bar-meta code {
   font-size: 12px;
   color: var(--fg-2);
@@ -2382,15 +2337,10 @@ button.sidebar-link {
 .project-scan {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 4px;
   font-size: 13px;
   color: var(--fg);
-}
-.project-scan .status {
-  font-size: 12px;
-}
-.project-scan .status-complete {
-  color: var(--fg-4);
 }
 .project-actions {
   display: flex;

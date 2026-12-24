@@ -334,7 +334,7 @@ async function buildZip(source: ExportSource, findings: readonly ExportableFindi
  * The SARIF log of the findings: P2's converter (src/core/sarif.ts), the one `omniwarrant findings --format sarif` and the dashboard's SARIF
  * downloads use, so that the two cannot disagree about what a result is. A scan's findings and a pentest's make runs of their own; with more
  * than one run, each is named, or a reader that takes runs of one tool for one cannot tell them apart. Only the findings the review confirmed
- * are results, and the file never holds source code, a request, a script or a note.
+ * are results, and the file never holds quoted code, a request, a script or a note (and masks the credentials it can recognise: src/core/sarif-redaction.ts).
  */
 function buildSarif(findings: readonly ExportableFinding[], context: ExportContext, name: string): ExportResult {
   const code = findings.filter((finding): finding is FindingRecord => !isPentestRecord(finding)), pentest = findings.filter(isPentestRecord);

@@ -3,7 +3,7 @@ import { COMPARISON_NOTE, type ExchangeComparison } from "../../../src/shared/ex
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { errorMessage, request } from "../api";
 import { comparablePairs, comparisonFacts, type ComparePair } from "../pages/pentests/run-traffic";
-import { ChevronRight } from "./nucleo-icons";
+import { ChevronRight } from "./icons";
 import { Loading } from "./ui";
 import "./exchange-viewer.css";
 

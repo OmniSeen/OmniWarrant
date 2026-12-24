@@ -140,6 +140,10 @@ export async function scan(options: { report: Report; store: Store; client: Agen
   const { report, store, client, signal, onChange } = options;
   const execution = initializeExecution(report, options), control = options.control ?? new ScanControl();
   const limits = options.limits ?? {};
+  // The spend limit this run works under, for the page's gauge. Each run has its own allowance, so it starts at nothing spent; with no
+  // price known there is nothing to measure and no limit that could stop the scan, so there is nothing to show.
+  if (limits.spendUsd && limits.prices) report.budget = { spendUsd: limits.spendUsd, spentUsd: 0 };
+  else delete report.budget;
   // Agents at once: the user's ceiling, lowered while the provider rate-limits and raised again as tasks succeed.
   const ceiling = Math.max(1, Math.min(execution.workers, limits.maxConcurrent ?? execution.workers));
   let slots = ceiling, calm = 0, resumeAt = 0, spent = 0, spendStop = false;
@@ -158,6 +162,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     if (costKnown) report.usage.costUsd = (report.usage.costUsd ?? 0) + cost;
     if (!limits.spendUsd) return;
     spent += cost;
+    report.budget = { spendUsd: limits.spendUsd, spentUsd: spent };
     if (!spendStop && spent >= limits.spendUsd) {
       spendStop = true;
       event("coordinator", `Paused at this scan's $${limits.spendUsd} spend limit. Agents stop before their next request; Resume continues where they left off.`, "warning");

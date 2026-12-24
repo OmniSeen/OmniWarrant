@@ -3,6 +3,7 @@ import {
   TOP_LEVEL, assessEvidence, evidenceLevelHint, evidenceLevelName, evidenceLevelShort, evidenceLevels, needsList, verificationHint,
   verificationLabel, verificationShort, type EvidenceLevel, type Verification,
 } from "../../../src/shared/verification";
+import { t } from "../i18n";
 
 /**
  * A proof of concept that passed with its control run (level 2 and above) is the harness's own proof (green); a replay alone is
@@ -14,7 +15,7 @@ const STATE_TONE: Record<Verification, "good" | "warn" | "muted"> = { verified: 
 /** The five notches, 0 to 4: the ones below the level are filled, the level's own is marked, the ones above are empty. */
 export function EvidenceScale({ level }: { level: EvidenceLevel | undefined }) {
   return (
-    <span className="fd-scale" role="img" aria-label={level === undefined ? "Proof level not recorded" : `Proof level ${level} of ${TOP_LEVEL}: ${evidenceLevelName(level)}`}>
+    <span className="fd-scale" role="img" aria-label={level === undefined ? t("Proof level not recorded") : t("Proof level {level} of {top}: {name}", { level, top: TOP_LEVEL, name: t(evidenceLevelName(level)) })}>
       {evidenceLevels.map(step => (
         <span
           key={step}
@@ -53,17 +54,17 @@ export function EvidenceLevelSection({ finding }: { finding: PentestReportFindin
   const found = assessEvidence(finding);
   const needs = needsList(found);
   return (
-    <section className="fd-section fd-level" aria-label="Proof level">
-      <h3>Proof level</h3>
+    <section className="fd-section fd-level" aria-label={t("Proof level")}>
+      <h3>{t("Proof level")}</h3>
       <div className="fd-level-head">
         <EvidenceScale level={found?.level} />
-        <span className="fd-level-name">{found ? `Level ${found.level} of ${TOP_LEVEL} · ${evidenceLevelName(found.level)}` : evidenceLevelName(undefined)}</span>
+        <span className="fd-level-name">{found ? t("Level {level} of {top} · {name}", { level: found.level, top: TOP_LEVEL, name: t(evidenceLevelName(found.level)) }) : t(evidenceLevelName(undefined))}</span>
         <VerificationBadge state={found?.verification} />
       </div>
       <p className="fd-level-note">{evidenceLevelHint(found?.level)}</p>
       {needs.length > 0 && (
         <>
-          <p className="fd-notes-label">{found && found.missing.includes("rejected") ? "Why it stays here" : `What level ${(found?.level ?? 0) + 1} needs`}</p>
+          <p className="fd-notes-label">{found && found.missing.includes("rejected") ? t("Why it stays here") : t("What level {level} needs", { level: (found?.level ?? 0) + 1 })}</p>
           <ul className="fd-notes">{needs.map(need => <li key={need}>{need}</li>)}</ul>
         </>
       )}

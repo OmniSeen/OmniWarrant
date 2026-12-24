@@ -21,6 +21,7 @@
   },
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "dev:demo": "bun scripts/dev.ts --demo",
     "start": "bun src/cli/index.ts",
     "dashboard": "bun src/cli/index.ts dashboard",
     "build": "bun scripts/build.ts",
@@ -33,6 +34,7 @@
     "test:standalone": "bun scripts/test-standalone.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test --timeout 30000",
+    "i18n": "bun scripts/i18n-check.ts",
     "check": "bun run typecheck && bun run test && bun run build",
     "lint": "biome ci .",
     "lint:staged": "biome check --staged --no-errors-on-unmatched",
@@ -47,6 +49,7 @@
     "highlight.js": "11.11.2",
     "ignore": "^7.0.16",
     "lowlight": "^3.3.0",
+    "lucide-react": "1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

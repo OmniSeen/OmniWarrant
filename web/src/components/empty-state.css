@@ -1,0 +1,36 @@
+/* The shared empty screen (EmptyState.tsx). The base layout is `.empty-state` in styles.css; this adds the command to copy and the compact size. */
+.empty-command {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 5px;
+}
+.empty-state .empty-command .button {
+  margin-top: 0;
+}
+.empty-command code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  user-select: all;
+  font-size: 12px;
+  color: var(--fg-2);
+  background: var(--chip);
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  border-radius: 6px;
+}
+/* Inside a tab or a card: the same layout with less air around it, and no frame of its own beyond what the tab draws. */
+.empty-state.compact {
+  padding: 28px 20px;
+  gap: 8px;
+}
+.empty-state.compact > svg {
+  margin-bottom: 2px;
+}
+.empty-state.compact .empty-copy {
+  max-width: 560px;
+}

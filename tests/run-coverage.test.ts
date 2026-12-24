@@ -10,7 +10,7 @@ import { CoverageView } from "../web/src/pages/pentests/RunCoverage";
 import { RUN_TABS, pentestHash } from "../web/src/pages/pentests/routes";
 import {
   IDENTITY_OPTIONS, MATRIX_FOOTNOTE, NEXT_STEP, NO_FILTER, ROW_STEP, STATES, STATE_LABEL, STATE_MEANING,
-  classLabel, classTitle, columnsOf, emptyCoverageText, familyLabel, matrixNotes, matrixStats, matrixView, nextToTest, rowOptions, routesSummary, secondUserBanner, testedAs,
+  classLabel, classTitle, columnsOf, emptyCoverageText, familyLabel, matrixNotes, matrixStats, matrixView, nextToTest, nothingNextText, rowOptions, routesSummary, secondUserBanner, testedAs,
 } from "../web/src/pages/pentests/run-coverage";
 
 /*
@@ -447,4 +447,111 @@ test("the figures in the tab are the same as the ones the run's overview shows",
 test("the identities are the engine's, with a word for each", () => {
   const who: CoverageIdentity[] = ["anonymous", "user", "second_user", "privileged"];
   expect(IDENTITY_OPTIONS.slice(1).map(option => option.value)).toEqual(who);
+});
+
+// --- a family the owner left out ---------------------------------------------------------------------------------------------------
+
+/** The example record as the engine writes it when the owner left families out: the mark on the family, and the summary's list. */
+const leftOut = (...names: string[]): PentestCoverageMatrix => readCoverageRecord({
+  ...example.record,
+  families: example.record.families.map(family => (names.includes(family.name) ? { ...family, skipped: true } : family)),
+  summary: { ...example.record.summary, families_skipped: names },
+})!;
+
+test("a family the owner left out keeps its columns, marked as left out, and its classes are not 'not examined'", () => {
+  const groups = columnsOf(leftOut("injection"));
+  expect(groups.map(group => [group.family, group.skipped])).toEqual([
+    ["access control", false], ["injection", true], ["authentication and sessions", false], ["server-side requests and files", false], ["client-side", false], ["business logic", false],
+  ]);
+  expect(groups[1]!.classes.every(item => item.skipped)).toBe(true);
+  expect(groups.flatMap(group => group.classes).filter(item => item.skipped)).toHaveLength(5);
+  expect(columnsOf(matrix()).flatMap(group => group.classes).some(item => item.skipped)).toBe(false);
+});
+
+test("the cells of a family the owner left out say so, and are not drawn as not tested", () => {
+  const view = matrixView(leftOut("injection"));
+  const row = view.rows.find(item => item.path === "/api/orders")!;
+  const cells = Object.fromEntries(row.cells.map(cell => [cell.name, cell]));
+  // Nothing in injection was attacked on this route, and the owner left the family out: not a gap.
+  expect(cells.command_execution).toMatchObject({ state: "not_tested", skipped: true, text: "Command execution: left out by the owner, not a gap" });
+  expect(cells.injection).toMatchObject({ skipped: true });
+  // The other families are what they were.
+  expect(cells.access_control).toMatchObject({ skipped: false });
+  expect(cells.cross_site_scripting).toMatchObject({ state: "not_tested", skipped: false, text: "XSS: not tested" });
+  // An attack seen in a family the owner left out anyway is shown as an attack, and a finding as a finding.
+  const orders = view.rows.find(item => item.path === "/api/orders/{id}")!;
+  expect(orders.cells.find(cell => cell.name === "injection")).toMatchObject({ state: "tested", skipped: false });
+  // With an identity chosen the same holds: a left-out family is not "not tested as" someone.
+  const second = matrixView(leftOut("injection"), { ...NO_FILTER, identity: "second_user" });
+  expect(second.rows.find(item => item.path === "/api/orders")!.cells.find(cell => cell.name === "command_execution")).toMatchObject({ skipped: true, text: "Command execution: left out by the owner, not a gap" });
+  // A waiver stays a waiver.
+  const waived = custom({ attacks: {}, cells: { injection: "not_applicable" } }, { families: example.record.families.map(family => (family.name === "injection" ? { ...family, skipped: true } : family)) });
+  expect(matrixView(waived).rows[0]!.cells.find(cell => cell.name === "injection")).toMatchObject({ state: "not_applicable", skipped: false });
+});
+
+test("a family the owner left out is never missing from a route, and 'to test next' does not ask for it", () => {
+  const plain = matrixView(matrix()).rows.find(row => row.path === "/api/orders")!;
+  const kept = matrixView(leftOut("injection", "client-side")).rows.find(row => row.path === "/api/orders")!;
+  expect(plain.missing).toContain("injection");
+  expect(kept.missing).not.toContain("injection");
+  expect(kept.missing).not.toContain("client-side");
+  expect(kept.missing).toEqual(plain.missing.filter(family => family !== "injection" && family !== "client-side"));
+  const lines = nextToTest(leftOut("injection")).map(item => item.why);
+  expect(lines.some(line => /injection/i.test(line))).toBe(false);
+  // 6 families, 1 left out: the line speaks of the 5 the run was asked to test (the bug said "4 of 6").
+  expect(lines.find(line => line.startsWith("Not tried"))).toMatch(/\(\d of 5 families\)$/);
+  expect(nextToTest(matrix()).map(item => item.why).find(line => line.startsWith("Not tried"))).toMatch(/\(\d of 6 families\)$/);
+  // A route attacked in every family the run was asked to test has nothing left, though its left-out family was not attacked.
+  const asked = ["access control", "authentication and sessions", "server-side requests and files", "client-side", "business logic"];
+  const complete = custom(
+    { attacks: { access_control: ["user"], authentication_and_session: ["user"], path_traversal: ["user"], open_redirect: ["user"], race_condition: ["user"] }, identities: ["user"], cells: Object.fromEntries(asked.map(family => [family, "tested"])) },
+    { families: example.record.families.map(family => (family.name === "injection" ? { ...family, skipped: true } : family)) },
+  );
+  expect(nextToTest(complete)).toEqual([]);
+  expect(matrixView(complete).rows[0]).toMatchObject({ covered: asked, missing: [] });
+  expect(nothingNextText(complete)).toBe("Every route in the record has an attack of every family that was not left out. That says what was attacked, not that it is safe.");
+  expect(nothingNextText(matrix())).toBe("Every route in the record has an attack of every family. That says what was attacked, not that it is safe.");
+});
+
+test("with every family left out nothing is waiting on a test, and the tab says why", () => {
+  const all = leftOut(...example.record.families.map(family => family.name));
+  expect(nextToTest(all)).toEqual([]);
+  expect(matrixView(all).rows.every(row => row.missing.length === 0)).toBe(true);
+  expect(nothingNextText(all)).toContain("The owner left out every family this matrix measures");
+  expect(text(render({ state: "ready", matrix: all }))).toContain("The owner left out every family this matrix measures");
+});
+
+test("the notes name the families the owner left out, and none appears when nothing was left out", () => {
+  expect(matrixNotes(leftOut("injection"), { live: false })).toEqual([
+    "Left out by the owner: injection. Nothing was assigned to it, so its cells are not gaps and the coverage figure does not count it. No finding there does not mean no weakness.",
+  ]);
+  const two = matrixNotes(leftOut("injection", "business logic"), { live: false });
+  expect(two).toEqual([
+    "Left out by the owner: injection and business logic. Nothing was assigned to them, so their cells are not gaps and the coverage figure does not count them. No finding there does not mean no weakness.",
+  ]);
+  expect(matrixNotes(matrix(), { live: false }).some(note => note.includes("Left out by the owner"))).toBe(false);
+});
+
+test("the tab draws a family the owner left out as left out, in its columns, its cells, its legend and its notes", () => {
+  const html = render({ state: "ready", matrix: leftOut("injection") });
+  const body = text(html);
+  // 5 routes and 16 classes, as ever; the 5 columns of the family are left out and the others are not.
+  expect(html.match(/class="rcov-cell"/g)).toHaveLength(5 * 16);
+  expect(html.match(/class="rcov-cell" data-state="left_out"/g)).toHaveLength(5 * 5 - 1);
+  expect(html.match(/rcov-class is-left-out/g)).toHaveLength(5);
+  // Their headings are not marked as "not examined": 12 classes were not examined, 5 of them in the family left out.
+  expect(html.match(/rcov-class is-unexamined/g)).toHaveLength(12 - 4);
+  expect(html).toContain("rcov-family is-left-out");
+  expect(body).toContain("Left out by the owner");
+  expect(html).toContain("Command execution: left out by the owner, not a gap");
+  expect(html).toContain("Injection: left out by the owner, not a gap");
+  expect(html).toContain("Left out by the owner: injection. Nothing was assigned to it");
+  expect(body).not.toContain("Not tried: injection");
+  expect(body).not.toMatch(/Not tried[^.]*injection/);
+  // The coverage figure says it too (the engine's own words).
+  expect(body).toContain("1 family left out by the owner");
+  // A run that left nothing out shows none of it.
+  const plain = render({ state: "ready", matrix: matrix() });
+  expect(plain).not.toContain("left_out");
+  expect(text(plain)).not.toContain("Left out by the owner");
 });

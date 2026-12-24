@@ -1,3 +1,5 @@
+import { noteDemo } from "./demo-mode";
+
 /** A non-2xx dashboard API response; `status` is the HTTP status. */
 export class ApiError extends Error {
   constructor(
@@ -26,6 +28,7 @@ export async function request<T>(
     },
     cache: "no-store",
   });
+  noteDemo(response.headers);
   const payload: unknown = await response.json().catch((error: unknown) => {
     if (error instanceof SyntaxError) return null;
     throw error;
@@ -59,6 +62,7 @@ async function refusal(response: Response): Promise<ApiError> {
 export async function requestText(path: string, { timeoutMs = 60_000, signal }: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<string> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(`/api${path}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, headers: { "X-OmniWarrant-Client": "dashboard" }, cache: "no-store" });
+  noteDemo(response.headers);
   if (!response.ok) throw await refusal(response);
   return response.text();
 }
@@ -72,6 +76,7 @@ export async function requestFile(path: string, body: unknown, { timeoutMs = 120
     method: "POST", body: JSON.stringify(body), signal: signal ? AbortSignal.any([signal, timeout]) : timeout, cache: "no-store",
     headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" },
   });
+  noteDemo(response.headers);
   if (!response.ok) throw await refusal(response);
   return {
     blob: await response.blob(), disposition: response.headers.get("content-disposition"),

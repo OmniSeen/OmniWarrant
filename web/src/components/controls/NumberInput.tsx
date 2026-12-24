@@ -1,5 +1,5 @@
 import { NumberField } from "@base-ui/react/number-field";
-import { Minus, Plus } from "../nucleo-icons";
+import { Minus, Plus } from "../icons";
 export interface NumberInputProps {
   value: number;
   onValueChange: (value: number) => void;

@@ -5,7 +5,7 @@ import { errorMessage, request } from "../api";
 import { identityText } from "../../../src/shared/exchange-compare";
 import { ROLE_LABEL, cardState, linkLine, roleMeaning, shortHash } from "../pages/pentests/run-traffic";
 import { ExchangeViewer } from "./ExchangeViewer";
-import { ChevronRight } from "./nucleo-icons";
+import { ChevronRight } from "./icons";
 import { Loading } from "./ui";
 import "./exchange-viewer.css";
 
