@@ -78,6 +78,16 @@ Code written for OmniWarrant that follows ARTEX (AGPL-3.0, the license of this p
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The 21 address ranges that ARTEX's sandbox exit does not open by default (private networks, loopback, the shared range 100.64.0.0/10, multicast, reserved, IPv6 documentation, 6to4, Teredo), the addresses that no scope opens there (the link-local range 169.254.0.0/16 and the Azure and Alibaba Cloud metadata addresses, `fd00:ec2::254` and `fd20:ce::254`, `0.0.0.0` and `::`), and the rule that an IPv4-mapped, NAT64 or 6to4 address is judged as the IPv4 address it carries. It is a list of facts about address space, rewritten in Python in this project's own structure; no Go code was copied. Added here: `192.0.0.192`, and the sorting into addresses that are never opened and addresses that only a host the engagement names itself may reach. |
 
+### The parameter and API word lists of the mapping (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/assets/wordlists/params.txt` and `api.txt` |
+| Taken from | ARTEX, `wordlists/params.txt` and `wordlists/api.txt`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well. ARTEX's `wordlists/README.md` says they are curated in-house and are not redistributed third-party files. |
+| What was taken | The two lists as ARTEX ships them: 949 parameter names and 964 API path segments, every line unchanged and in the same order (`params.txt` is 9,641 bytes and `api.txt` 10,121 bytes, the sizes ARTEX gives). OmniWarrant only wrote the line ends as LF. The other lists ARTEX ships (`common.txt`, `subdomains.txt`) were not taken. |
+| How they are used | The harness copies them beside the mapping probe in the sandbox (`ph4/parameters.py`). They complement the SecLists files of the sandbox image, which are listed in `docker/wordlists.json` and keep their own MIT license: the probe asks routes about the names of `params.txt` before the image's `parameter-names.txt`, and adds the segments of `api.txt` after the image's API lists. The code that does the asking (`ph4/assets/recon_probe.py`) was written for OmniWarrant; no code of ARTEX was copied. |
+
 ### The release workflow, the Dependabot entries and the changelog extractor (ARTEX)
 
 | | |
