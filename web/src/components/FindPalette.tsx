@@ -2,11 +2,14 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FindingRecord, Report } from "../../../src/shared/contracts";
 import type { ChatSummary, ChatsResponse } from "../../../src/shared/chat";
+import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { request } from "../api";
 import { routeHash, type Page } from "../App";
+import { actionEntries, findMatcher, loadFindIndex, pentestEntries, pentestFindingEntries, runEntries, type FindEntry, type FindIndex } from "../find-pentests";
 import { projectOptions } from "../project-options";
+import { showShortcuts } from "./Shortcuts";
 import type { ThemeChoice } from "./SidebarMenu";
-import { Clock, File, GitHub, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Search, Sun, Target } from "./nucleo-icons";
+import { Clock, CommandKey, File, GitHub, Globe, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./nucleo-icons";
 import { OmniWarrantAccentMark } from "./OmniWarrantMark";
 import { Severity, relative } from "./ui";
 
@@ -47,24 +50,39 @@ const THEMES: { value: ThemeChoice; label: string; icon: ReactNode }[] = [
   { value: "system", label: "Use system theme", icon: <Monitor size={16} /> },
 ];
 const LIMIT = 8;
+const NO_PENTESTS: FindIndex = { pentests: [], runs: [] };
+/** The drawing of each pentest-related row (find-pentests.ts decides which rows there are). */
+const ENTRY_ICONS: Record<FindEntry["icon"], ReactNode> = {
+  pentest: <Globe size={16} />,
+  run: <IconNavPentests size={16} />,
+  finding: <IconNavShield size={16} />,
+  add: <Plus size={16} />,
+  shortcuts: <CommandKey size={16} />,
+};
+/** The shortcuts window opens once Find has closed, so that the two windows do not fight over the focus. */
+const SHORTCUTS_DELAY_MS = 60;
 
 /**
  * Find (company/app command palette): one search over pages, projects, scans,
- * findings and Home chats. Opens with ⌘K or the sidebar Find button.
+ * findings, pentests, their runs and findings, and Home chats, plus a few actions
+ * that open an assistant. A row only ever goes to a page (or opens the shortcuts list):
+ * it never starts a run, which only the consent dialog does. Opens with ⌘K or the sidebar Find button.
  */
 export function FindPalette({
-  open, onOpenChange, scans, findings, theme, onTheme,
+  open, onOpenChange, scans, findings, pentestFindings, theme, onTheme,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scans: Report[];
   findings: FindingRecord[];
+  pentestFindings: PentestFindingRecord[];
   theme: ThemeChoice;
   onTheme: (theme: ThemeChoice) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [pentests, setPentests] = useState<FindIndex>(NO_PENTESTS);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -72,16 +90,29 @@ export function FindPalette({
     if (!open) return;
     setQuery("");
     setActive(0);
+    let current = true;
     void request<ChatsResponse>("/chats").then((result) => setChats(result.chats)).catch(() => {});
+    // Pentests and their runs are read (GET only) each time Find opens; an install without the pentest engine simply has none.
+    void loadFindIndex((path) => request(path)).then((index) => { if (current) setPentests(index); }).catch(() => { if (current) setPentests(NO_PENTESTS); });
+    return () => { current = false; };
   }, [open]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const match = (...values: (string | undefined)[]) => !needle || values.some((value) => value?.toLowerCase().includes(needle));
+    const match = findMatcher(query);
     const numbers = new Map([...scans].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id)).map((scan, index) => [scan.id, index + 1]));
     const out: Result[] = [];
     const add = (items: Result[]) => out.push(...items.slice(0, needle ? LIMIT : 4));
     add(PAGES.filter((item) => match(item.label)).map((item) => ({ key: `page:${item.page}`, group: "Pages", label: item.label, href: routeHash(item.page), icon: item.icon })));
+    const pentestRow = (entry: FindEntry): Result => ({
+      key: entry.key, group: entry.group, label: entry.label, detail: entry.detail, href: entry.href, icon: ENTRY_ICONS[entry.icon],
+      ...(entry.show === "shortcuts" ? { run: () => { window.setTimeout(showShortcuts, SHORTCUTS_DELAY_MS); } } : {}),
+      ...(entry.severity ? { trailing: <Severity value={entry.severity} /> } : {}),
+    });
+    add(actionEntries(match).map(pentestRow));
+    add(pentestEntries(pentests.pentests, match).map(pentestRow));
+    add(runEntries(pentests.runs, match, relative).map(pentestRow));
+    add(pentestFindingEntries(pentestFindings, match).map(pentestRow));
     add(SETTINGS.filter((item) => match(item.label, item.keywords)).map((item) => ({
       key: `settings:${item.href}`, group: "Settings", label: item.label, href: item.href, icon: item.icon,
     })));
@@ -104,7 +135,7 @@ export function FindPalette({
       key: `chat:${chat.id}`, group: "Chats", label: chat.title, detail: relative(chat.updatedAt), href: routeHash("home", chat.id), icon: <Clock size={16} />,
     })));
     return out;
-  }, [query, scans, findings, chats, theme, onTheme]);
+  }, [query, scans, findings, pentestFindings, pentests, chats, theme, onTheme]);
 
   const current = Math.min(active, Math.max(0, results.length - 1));
   useEffect(() => {
@@ -135,8 +166,8 @@ export function FindPalette({
                 aria-expanded="true"
                 aria-controls="find-results"
                 aria-activedescendant={results[current] ? `find-${current}` : undefined}
-                aria-label="Find pages, settings, projects, scans, findings and chats"
-                placeholder="Find pages, settings, projects, scans, findings and chats"
+                aria-label="Find pages, settings, projects, scans, pentests, findings and chats"
+                placeholder="Find pages, settings, projects, scans, pentests, findings and chats"
                 value={query}
                 onChange={(event) => { setQuery(event.target.value); setActive(0); }}
                 onKeyDown={(event) => {

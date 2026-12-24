@@ -275,7 +275,7 @@ export function App() {
   return (
     <div className={`app-shell ${rail ? "sidebar-collapsed" : ""}`}>
       <GlobalShortcuts onFind={openFind} />
-      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} theme={theme} onTheme={setTheme} />
+      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} pentestFindings={pentestFindings} theme={theme} onTheme={setTheme} />
       <a
         href="#main-content"
         className="skip-link"

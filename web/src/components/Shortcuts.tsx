@@ -18,6 +18,13 @@ const HOLD_MS = 1000;
 export const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl";
 
+/** Sent by Find's "Keyboard shortcuts" row; GlobalShortcuts opens its list when it hears it. */
+const SHOW_SHORTCUTS_EVENT = "omniwarrant:show-shortcuts";
+/** Opens the list of keyboard shortcuts from anywhere (the same list the ? key opens). */
+export function showShortcuts() {
+  window.dispatchEvent(new Event(SHOW_SHORTCUTS_EVENT));
+}
+
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
@@ -34,6 +41,12 @@ export function isInsideOverlay(target: EventTarget | null): boolean {
  */
 export function GlobalShortcuts({ onFind }: { onFind: () => void }) {
   const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    const show = () => setHelpOpen(true);
+    window.addEventListener(SHOW_SHORTCUTS_EVENT, show);
+    return () => window.removeEventListener(SHOW_SHORTCUTS_EVENT, show);
+  }, []);
 
   useEffect(() => {
     let pendingSince = 0;
