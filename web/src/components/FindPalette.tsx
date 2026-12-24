@@ -6,7 +6,7 @@ import { request } from "../api";
 import { routeHash, type Page } from "../App";
 import { projectOptions } from "../project-options";
 import type { ThemeChoice } from "./SidebarMenu";
-import { Clock, File, GitHub, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Search, Sun } from "./nucleo-icons";
+import { Clock, File, GitHub, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Search, Sun, Target } from "./nucleo-icons";
 import { GoldGroundMark, Severity, relative } from "./ui";
 
 interface Result {
@@ -26,6 +26,7 @@ const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
   { page: "scans", label: "Scans", icon: <IconNavScans size={16} /> },
   { page: "findings", label: "Findings", icon: <IconNavShield size={16} /> },
   { page: "pentests", label: "Pentests", icon: <IconNavPentests size={16} /> },
+  { page: "scope", label: "Scope", icon: <Target size={16} /> },
   { page: "projects", label: "Projects", icon: <IconNavProjects size={16} /> },
   { page: "settings", label: "Settings", icon: <IconNavSettings size={16} /> },
 ];

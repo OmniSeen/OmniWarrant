@@ -86,6 +86,8 @@ export function reviewBlock(finding: ExportableFinding, options: { notes: boolea
   lines.push(isPentestRecord(finding)
     ? `- **Found in:** ${finding.engagementName}, against ${finding.targetUrl}${finding.foundAt ? `, ${utcStamp(finding.foundAt)}` : ""}`
     : `- **Found in:** ${finding.project}${foundAtOf(finding) ? `, scan of ${utcStamp(foundAtOf(finding))}` : ""}`);
+  // The client a pentest was set up for (src/shared/scope-library.ts), so that a report handed to a client says whose it is.
+  if (isPentestRecord(finding) && finding.clientName) lines.push(`- **Client:** ${oneLine(finding.clientName)}`);
   lines.push(`- **Reference:** \`${finding.key}\``);
   const notes = options.notes && finding.note.trim() ? `\n\n**Notes**\n\n${finding.note.trim().split("\n").map(line => `> ${line}`).join("\n")}` : "";
   return `### Review and triage\n\n${lines.join("\n")}${notes}`;

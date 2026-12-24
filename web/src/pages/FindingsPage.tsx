@@ -34,8 +34,12 @@ export function FindingsPage({
   const pentests = [...new Map(findings.filter(isPentestFinding).map((finding) => [finding.engagementId, finding.engagementName])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]));
   const projects = projectOptions(code as { root: string; project: string }[]);
+  // The saved clients (src/shared/scope-library.ts) whose pentests have findings: one more way to narrow the list, and the export.
+  const clients = [...new Map(findings.filter(isPentestFinding).flatMap((finding) => (finding.clientId ? [[finding.clientId, finding.clientName ?? finding.clientId] as const] : []))).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
   const inScope = (finding: InboxFinding) => {
     if (project === "all") return true;
+    if (project.startsWith("client:")) return isPentestFinding(finding) && finding.clientId === project.slice("client:".length);
     if (isPentestFinding(finding)) return project === "pentests" || project === `pentest:${finding.engagementId}`;
     return project === "code" || finding.root === project;
   };
@@ -95,6 +99,7 @@ export function FindingsPage({
           : []),
         ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> })),
         ...pentests.map(([id, name]) => ({ value: `pentest:${id}`, label: name, icon: <Globe size={14} /> })),
+        ...clients.map(([id, name]) => ({ value: `client:${id}`, label: `Client: ${name}`, icon: <Globe size={14} /> })),
       ]}
     />
   );

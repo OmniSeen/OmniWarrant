@@ -37,6 +37,7 @@ import type { Updater } from "../core/updates";
 import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
+import { libraryRoute, type DashboardLibrary } from "./scope-library";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -47,6 +48,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
+  /** The library of saved clients and scopes (src/server/scope-library.ts). */
+  scopes?: DashboardLibrary;
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] }
@@ -252,6 +255,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         // The Export window (POST /api/findings/export) and a code scan's report (GET /api/scans/<id>/report): src/server/exports.ts.
         const exported = await exportRoute({ path, method, request, headers, workspace, version, body, json });
         if (exported) return exported;
+        // The library of saved clients and scopes: records kept on this machine, never an approval (src/server/scope-library.ts).
+        if (path === "/api/scopes" || path === "/api/clients" || path.startsWith("/api/scopes/") || path.startsWith("/api/clients/")) {
+          if (!workspace.scopes) throw new HttpError(404, "Saved scopes are not available in this install.");
+          const saved = await libraryRoute({ path, method, request, library: workspace.scopes, body, json });
+          if (saved) return saved;
+        }
         const scanFindingsRoute = path.match(/^\/api\/scans\/([^/]+)\/findings$/);
         if (scanFindingsRoute) {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");

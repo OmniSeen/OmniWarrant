@@ -24,6 +24,7 @@ import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
+import { ScopeLibrary } from "./scope-library";
 import { DataBackups, type BackupOptions } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
@@ -95,6 +96,8 @@ export class LocalWorkspace {
   readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
+  /** Saved clients and scopes, kept on this machine (src/core/scope-library.ts). Nothing in it is consent. */
+  readonly scopes: ScopeLibrary;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -103,8 +106,11 @@ export class LocalWorkspace {
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
+    // Written only while no backup or restore works on the data folder, like everything else that writes to it.
+    this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
       home: this.home,
+      library: this.scopes,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.

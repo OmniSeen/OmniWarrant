@@ -9,7 +9,7 @@ import { atomicJson, atomicText, isMissing, processLock, readRegular, regularDir
 /**
  * Versioned data files.
  *
- * Settings, chats, scan reports, pentest engagements and pentest run records carry a `schemaVersion`. A file without
+ * Settings, chats, scan reports, pentest engagements, pentest run records and the library's saved clients and scopes carry a `schemaVersion`. A file without
  * one was written before versions existed (OmniWarrant's first builds and the 2.1.1 release it comes from): it is
  * version 0. When OmniWarrant starts, `migrateData` brings every such file up to `DATA_VERSION` by applying the steps
  * below in order, keeps a copy of each file it rewrites beside it (`name.json.v0.bak`, named after the version the
@@ -23,7 +23,7 @@ import { atomicJson, atomicText, isMissing, processLock, readRegular, regularDir
  * versioned and is never rewritten here.
  */
 
-export type DataKind = "settings" | "chat" | "scan" | "engagement" | "run";
+export type DataKind = "settings" | "chat" | "scan" | "engagement" | "run" | "client" | "scope";
 export type DataDocument = Record<string, unknown>;
 
 export interface MigrationStep {
@@ -133,7 +133,7 @@ export function migrateDocument(kind: DataKind, document: DataDocument, steps: r
 const MARKER = "data-version.json";
 const LOCK = "data-migration.lock";
 /** The same size limits the readers of each kind apply, so a file is converted only if it can be read back. */
-const LIMIT: Record<DataKind, number> = { settings: 64 * 1024, chat: 16 * 1024 * 1024, scan: 128 * 1024 * 1024, engagement: 64 * 1024 * 1024, run: 64 * 1024 * 1024 };
+const LIMIT: Record<DataKind, number> = { settings: 64 * 1024, chat: 16 * 1024 * 1024, scan: 128 * 1024 * 1024, engagement: 64 * 1024 * 1024, run: 64 * 1024 * 1024, client: 256 * 1024, scope: 256 * 1024 };
 
 /** What the folder is known to be at: written last, after every file is current, so a crash leaves it behind and the next start checks again. */
 const markerSchema = z.object({
@@ -195,6 +195,9 @@ async function locate(home: string): Promise<{ files: DataFile[]; problems: stri
     files.push({ kind: "engagement", path: join(home, "pentests", pentest, "engagement.json") });
     for (const name of await names(join(home, "pentests", pentest, "runs"), /^[a-f0-9-]{36}\.json$/, problems)) files.push({ kind: "run", path: join(home, "pentests", pentest, "runs", name) });
   }
+  // The library of saved clients and scopes (src/core/scope-library.ts).
+  for (const name of await names(join(home, "library", "clients"), /^[a-f0-9-]{36}\.json$/, problems)) files.push({ kind: "client", path: join(home, "library", "clients", name) });
+  for (const name of await names(join(home, "library", "scopes"), /^[a-f0-9-]{36}\.json$/, problems)) files.push({ kind: "scope", path: join(home, "library", "scopes", name) });
   return { files, problems };
 }
 
