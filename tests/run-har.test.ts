@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { HAR_MAX_BYTES, HAR_MAX_ENTRIES, harPath } from "../src/shared/har";
 import type { PentestTraffic } from "../src/shared/pentest";
 import {
-  CREDENTIALS_LABEL, HAR_BUTTON, HAR_INTRO, LIMITS_NOTE, MARKER_NOTE, SECRET_NOTE, credentialsHint, harExportView,
+  BINARY_NOTE, CREDENTIALS_LABEL, HAR_BUTTON, HAR_INTRO, LIMITS_NOTE, MARKER_NOTE, SECRET_NOTE, credentialsHint, harExportView,
 } from "../web/src/pages/pentests/run-har";
 
 /**
@@ -56,6 +56,12 @@ test("the box says what it does, and says that it cannot bring a secret back", (
   // Whatever the box says, the screen says the same two things: no secret value is in the file, and the traffic marker is.
   expect(SECRET_NOTE).toContain("no session or password is meant to be in the file");
   expect(SECRET_NOTE).toContain("Check it before you share it");
+  // The proxy hides credentials in the text of an exchange only: the screen does not say it hides them in every body, and says what becomes of a binary one.
+  expect(SECRET_NOTE).toContain("in the text of an exchange");
+  expect(BINARY_NOTE).toContain("binary body");
+  expect(BINARY_NOTE).toContain("left out of the file");
+  expect(BINARY_NOTE).toContain("Ticking the box");
+  expect(BINARY_NOTE).toContain("looks like a credential");
   expect(MARKER_NOTE).toContain("X-OmniWarrant-Engagement");
   expect(HAR_INTRO).toContain("Burp, Caido, ZAP");
   expect(HAR_INTRO).toContain("-1");
@@ -73,6 +79,7 @@ test("the dialog starts with the box unticked each time it opens, and the button
   expect(dialog).toContain("useState(false)");
   expect(dialog).toContain("if (open) setCredentials(false)");
   expect(dialog).toContain("harPath(engagementId, runId, credentials)");
+  expect(dialog).toContain("{BINARY_NOTE}");
   const page = readFileSync(resolve(import.meta.dir, "../web/src/pages/pentests/PentestRunPage.tsx"), "utf8");
   expect(page).toContain("<HarExportDialog open={harOpen && har.ready}");
   expect(page).toContain("disabled={!har.ready}");
