@@ -103,12 +103,13 @@ export function coverageLines(observed: Observed, options: { withTested?: boolea
 
 /**
  * The lines about coverage under a work item that has ended, by how it ended. One that found nothing already says who it
- * tested as in its headline ("No findings · tested as anonymous only"); one that found something, or stopped, says it here.
- * One still waiting or running has nothing to say yet.
+ * tested as in its headline ("No findings · tested as anonymous only"); one that found something, or stopped, says it here, and so
+ * does one the owner cancelled (it ended at their word, so what it had covered is all it says). One still waiting or running has
+ * nothing to say yet.
  */
 export function itemCoverageLines(status: string, observed: Observed): string[] {
   if (status === "clean") return coverageLines(observed);
-  if (status === "found" || status === "blocked") return coverageLines(observed, { withTested: true });
+  if (status === "found" || status === "blocked" || status === "cancelled") return coverageLines(observed, { withTested: true });
   return [];
 }
 

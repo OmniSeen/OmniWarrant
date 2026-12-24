@@ -11,6 +11,7 @@ import { isOutboundRefusal } from "../shared/outbound";
 import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
+import { AssignmentControlError, cancelRequestSchema, noteRequestSchema, pauseRequestSchema, type AssignmentControlRequest, type AssignmentControlResponse } from "../shared/assignment-control";
 import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
 import { RetestRefused } from "../harnesses/pentest/retests";
@@ -56,7 +57,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -129,6 +130,7 @@ function errorStatus(error: Error): number {
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
+  if (error instanceof AssignmentControlError) return error.status;
   // A limit that cannot be raised that way: the reason is the message, and the person can change the request.
   if (error instanceof ExtensionRefused) return 400;
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
@@ -484,6 +486,31 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = ""] = coverageMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return json({ coverage: await pentests.runCoverage(id, runId) });
+          }
+          // The owner's hand on one assignment of a run that is working: pause, resume, cancel with a reason, or a note for its tester (src/shared/assignment-control.ts).
+          // None of them can name a target or touch a rule. A resume is a way of letting a run go on, so it carries the consent dialog's answer like the run's own resume.
+          const intentMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/intents\/([^/]+)\/(pause|resume|cancel|note)$/);
+          if (intentMatch) {
+            const [, id = "", runId = "", rawIntent = "", action = ""] = intentMatch;
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.controlAssignment) throw new HttpError(404, "Steering an assignment is not available in this install.");
+            // An id that is not valid percent-encoding is no assignment's: refused before anything is read.
+            const intent = (() => { try { return decodeURIComponent(rawIntent); } catch { throw new HttpError(400, "Invalid assignment ID."); } })();
+            const input = await body(request);
+            let asked: AssignmentControlRequest;
+            if (action === "resume") {
+              const { consent } = pentestInput(runRequestSchema, input);
+              const { pentest } = await pentests.get(id);
+              const checked = dashboardApproval(consent, "resume-assignment", pentest, Date.now(), await pentests.consentProviders?.(id));
+              if (!checked.ok) throw new HttpError(409, checked.message);
+              asked = { action: "resume", approval: checked.approval };
+            } else if (action === "cancel") asked = { action: "cancel", ...pentestInput(cancelRequestSchema, input) };
+            else if (action === "note") asked = { action: "note", ...pentestInput(noteRequestSchema, input) };
+            else {
+              pentestInput(pauseRequestSchema, input);
+              asked = { action: "pause" };
+            }
+            return json({ assignment: await pentests.controlAssignment(id, runId, intent, asked) } satisfies AssignmentControlResponse, 202);
           }
           // Retesting one issue: its saved proof of concept is replayed with its control run, with no model. It sends real traffic to the targets,
           // so it starts only with the consent dialog's answer, as a run does (src/core/run-consent.ts). GET reads an issue's history.
