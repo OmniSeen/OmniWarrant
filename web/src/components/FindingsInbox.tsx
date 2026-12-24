@@ -27,7 +27,7 @@ import { proofBasisOf } from "../../../src/shared/proof";
 import {
   inboxEvidenceLevel, inboxVerification, levelFilterOptions, matchesLevel, matchesVerification, verificationFilterOptions,
 } from "../../../src/shared/verification";
-import { DISCLOSURE_LABEL, statusLabel } from "../../../src/shared/triage";
+import { DISCLOSURE_LABEL } from "../../../src/shared/triage";
 import {
   GROUP_LABEL, groupChoices, groupFindings, groupTitle, hostFilterOptions, hostOfFinding, isPentestFinding, matchesHost, matchesType, resolveFilter,
   resolveGroupBy, typeFilterOptions, type FindingGroup, type GroupBy, type InboxFinding,
@@ -49,7 +49,9 @@ import { Globe, GitHub } from "./nucleo-icons";
 import { replaceRoute } from "../App";
 import { useUrlState } from "../url-state";
 import { errorMessage, request } from "../api";
-import { EmptyState, ErrorBanner, Loading, Severity, dateTime } from "./ui";
+import { validationBadge } from "../status-badge";
+import { StatusBadge } from "./StatusBadge";
+import { EmptyState, ErrorBanner, Loading, Severity, Status, dateTime } from "./ui";
 import { CopyForAgent } from "./CopyForAgent";
 import { FindingMarkdown, CodeSnippet, ValidationReason } from "./FindingContent";
 import { IssuePills } from "./IssuePills";
@@ -683,12 +685,8 @@ function FindingRow({
             {locationOf(finding)} · {finding.cwe}
           </span>
           {showSeverity && <Severity value={finding.severity} />}
-          {finding.validation === "rejected" && (
-            <span className="validation">Rejected</span>
-          )}
-          {isClosed(finding) && (
-            <span className={`status status-${finding.status}`}>{statusLabel(finding.status)}</span>
-          )}
+          {finding.validation === "rejected" && <StatusBadge {...validationBadge("rejected")} />}
+          {isClosed(finding) && <Status value={finding.status} />}
           {disclosureOf(finding) !== "none" && (
             <span className="row-disclosure">{DISCLOSURE_LABEL[disclosureOf(finding)]}</span>
           )}
@@ -767,9 +765,7 @@ export function FindingDetail({
           </div>
           <div className="fd-meta-item">
             <span className="fd-meta-label">Validation</span>
-            <span className={`validation validation-${finding.validation}`}>
-              {finding.validation}
-            </span>
+            <StatusBadge {...validationBadge(finding.validation)} />
           </div>
           <div className="fd-meta-item">
             <span className="fd-meta-label">Proof basis</span>

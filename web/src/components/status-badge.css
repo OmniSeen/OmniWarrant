@@ -1,0 +1,81 @@
+/*
+ * The badge of a severity or a status (StatusBadge.tsx): h20, radius 5, 12px/500, a tinted fill, a marker and the words.
+ * Each tone sets three things and the badge reads them: the words' colour, the fill and the marker. They are the theme tokens of
+ * styles.css, so the badge follows the theme; tests/web/status-badge.test.ts checks that every tone is defined here and that its
+ * words reach 4.5:1 on its fill, in the light theme and in the dark one.
+ */
+.sb {
+  --sb-fg: var(--fg-2);
+  --sb-bg: var(--chip);
+  --sb-mark: var(--fg-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--sb-fg);
+  background: var(--sb-bg);
+}
+.sb-mark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sb-mark);
+  flex-shrink: 0;
+}
+/* Severities keep the square they have in the counts (the severity squares), so that a severity is not read as a state. */
+.sb-square .sb-mark {
+  border-radius: 1.5px;
+}
+
+.sb-critical { --sb-fg: var(--critical-fg); --sb-bg: var(--critical-bg); --sb-mark: var(--critical); }
+.sb-high { --sb-fg: var(--high-fg); --sb-bg: var(--high-bg); --sb-mark: var(--high); }
+.sb-medium { --sb-fg: var(--medium-fg); --sb-bg: var(--medium-bg); --sb-mark: var(--medium); }
+.sb-low { --sb-fg: var(--low-fg); --sb-bg: var(--low-bg); --sb-mark: var(--low); }
+.sb-success { --sb-fg: var(--success-fg); --sb-bg: var(--success-bg); --sb-mark: var(--success); }
+.sb-warn,
+.sb-active { --sb-fg: var(--warn-fg); --sb-bg: var(--warn-bg); --sb-mark: var(--amber); }
+.sb-danger { --sb-fg: var(--danger-fg); --sb-bg: var(--danger-bg); --sb-mark: var(--danger); }
+.sb-muted { --sb-fg: var(--fg-3); --sb-bg: var(--chip); --sb-mark: var(--fg-4); }
+.sb-neutral { --sb-fg: var(--fg-2); --sb-bg: var(--chip); --sb-mark: var(--fg-3); }
+
+/* Something happening now: the marker breathes and the words shimmer, as a running scan always did. */
+.sb-active .sb-mark {
+  animation: sb-pulse 1.6s ease-in-out infinite;
+}
+.sb-active .sb-label {
+  background: linear-gradient(
+      90deg,
+      var(--warn-fg) 0%,
+      var(--warn-fg) 35%,
+      color-mix(in srgb, var(--warn-fg) 35%, var(--warn-bg)) 50%,
+      var(--warn-fg) 65%,
+      var(--warn-fg) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: sb-shimmer 2.2s linear infinite;
+}
+@keyframes sb-pulse {
+  50% { opacity: 0.35; }
+}
+@keyframes sb-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-active .sb-mark { animation: none; }
+  .sb-active .sb-label {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
