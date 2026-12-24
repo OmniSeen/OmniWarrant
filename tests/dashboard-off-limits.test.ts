@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_CONTROL_PORTS, controlPorts, runtimePorts } from "../src/core/dashboard-ports";
+import { MAX_CONTROL_PORTS, controlPorts, noteServingPort, runtimePorts, servingPorts } from "../src/core/dashboard-ports";
 import { LocalWorkspace } from "../src/core/workspace";
 import { Docker } from "../src/harnesses/pentest/docker";
 import { buildSafeguards } from "../src/harnesses/pentest/safeguards";
@@ -11,8 +11,9 @@ import { startDashboard } from "../src/server";
 import { ENGAGEMENT_MARKER, localRequestError } from "../src/server/security";
 
 /**
- * The dashboard cannot tell a request the pentest's sandbox makes from a person's click, and a target on this machine (http://localhost/)
- * gives the sandbox the whole loopback when its scope names no port. So the egress proxy keeps the dashboard's own port off limits (the
+ * The dashboard is the test's own control plane, and a target on this machine (http://localhost/) gives the sandbox the whole loopback when
+ * its scope names no port. The dashboard's API asks for the owner's token (tests/dashboard-session.test.ts), but not a dashboard that asks
+ * for nothing, and the sandbox should not be able to knock on its door at all. So the egress proxy keeps the dashboard's own port off limits (the
  * engine's CONTROL_PORTS, tested beside the proxy), the run names the ports to the engine, and the dashboard itself refuses any request that
  * carries the marker the proxy puts on a pentest's traffic.
  */
@@ -124,14 +125,23 @@ describe("a run names the dashboard's ports to the engine", () => {
     expect((app.launched[0]!.engagement as { control_ports?: number[] }).control_ports).toEqual(expect.arrayContaining([7001, app.port, 6969]));
   });
 
-  test("the dashboard says its port to the workspace that serves it, a port picked by the system included", async () => {
+  test("the dashboard says the port it listens on, a port picked by the system included, and asks nothing of its workspace to do it", async () => {
     const app = await fixture();
     expect(app.port).toBeGreaterThan(0);
-    const seen: number[] = [];
-    const workspace = Object.assign(Object.create(app.workspace) as LocalWorkspace, { noteDashboardPort: (port: number) => { seen.push(port); } });
+    expect(servingPorts()).toContain(app.port);
+    // Nothing of the workspace is called: a workspace that answers to every call and throws still starts a dashboard.
+    const asked: string[] = [];
+    const workspace = new Proxy({}, { get: (_target, name) => () => { asked.push(String(name)); throw new Error("no answer"); } }) as unknown as LocalWorkspace;
     const second = startDashboard({ workspace, port: 0 });
     servers.push(second);
-    expect(seen).toEqual([second.port!]);
+    expect(asked).toEqual([]);
+    expect(servingPorts()).toContain(second.port!);
+  });
+
+  test("a port that is not one is not noted", () => {
+    const before = servingPorts();
+    for (const port of [undefined, 0, -1, 1.5, 65536, Number.NaN]) noteServingPort(port as number);
+    expect(servingPorts()).toEqual(before);
   });
 });
 

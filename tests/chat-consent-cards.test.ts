@@ -6,7 +6,7 @@ import { LocalWorkspace } from "../src/core/workspace";
 import type { AgentClient, AgentOptions } from "../src/harnesses/code-scanning/openai";
 import { Docker } from "../src/harnesses/pentest/docker";
 import type { HarnessLauncher, LaunchOptions } from "../src/harnesses/pentest/runner";
-import type { Chat, ChatAction } from "../src/shared/chat";
+import type { Chat, ChatAction, ChatConsentRequest } from "../src/shared/chat";
 import { startDashboard } from "../src/server";
 
 /**
@@ -91,6 +91,13 @@ async function fixture() {
     async actions(chat: Chat): Promise<ChatAction[]> { return (await workspace.getChat(chat.id)).messages.flatMap(message => message.actions ?? []); },
     /** What the dialog sends when its box is ticked: the hosts it listed and the name it opened with (the card's own). */
     ticked: (action: ChatAction, authorizedBy = action.consent!.authorizedBy) => ({ decision: "run", consent: { agreed: true, targets: action.consent!.targets, authorizedBy } }),
+    /** Rewrites the consent request a card saved in the chat's file, as a planted or restored file would. */
+    async forge(chat: Chat, change: (consent: ChatConsentRequest) => void) {
+      const file = join(home, "chats", `${chat.id}.json`);
+      const saved = JSON.parse(await readFile(file, "utf8")) as Chat;
+      for (const action of saved.messages.flatMap(message => message.actions ?? [])) if (action.consent) change(action.consent);
+      await writeFile(file, JSON.stringify(saved));
+    },
     /** Moves a card's expiry in the saved chat, as the passing of time would. */
     async setExpiry(chat: Chat, expiresAt: string | undefined) {
       const file = join(home, "chats", `${chat.id}.json`);
@@ -385,4 +392,87 @@ test("cards that need no consent run as they always did", async () => {
   expect(action.expiresAt).toBeUndefined();
   expect((await app.decide(chat, action, { decision: "run" })).status).toBe(200);
   expect(await app.workspace.pentests.list()).toEqual([]);
+});
+
+/**
+ * The dialog lists what the card's saved request says, and the server compares the answer with that request. The request is a field
+ * of the chat's file, so it is not what decides where a run goes: right before the action runs, the answer is checked against the
+ * hosts, exclusions and reference the pentest has now (or, for a card that creates one, the pentest it would save).
+ */
+test("a card whose saved request lists other hosts than the pentest reaches starts nothing, even when the dialog confirms them", async () => {
+  const app = await fixture();
+  const pentest = await app.pentest();
+  const { chat, action } = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }]);
+  await app.forge(chat, consent => { consent.targets = ["decoy.example.com"]; });
+  const [forged] = await app.actions(chat);
+  expect(forged!.consent!.targets).toEqual(["decoy.example.com"]);
+
+  // The dialog lists the decoy host, the person confirms it, and the answer matches the saved request.
+  const answered = await app.decide(chat, action, app.ticked(forged!));
+  expect(answered.status).toBe(200);
+  expect(app.launched).toHaveLength(0);
+  expect(await app.workspace.pentests.runs(pentest.id)).toEqual([]);
+  expect((await app.actions(chat))[0]).toMatchObject({ state: "failed" });
+  expect((await app.actions(chat))[0]!.result).toContain("did not list the hosts");
+  // The pentest is still the one it was, and the card cannot be tried again.
+  expect((await app.workspace.pentests.get(pentest.id)).pentest).toMatchObject({ targetUrl: "http://localhost:18766", scope: ["localhost:18766"] });
+  expect((await app.decide(chat, action, app.ticked(forged!))).status).toBe(409);
+});
+
+test("a saved request that hides an excluded host, or names another reference, never reaches the run's record", async () => {
+  const app = await fixture();
+  const pentest = await app.workspace.pentests.create({ name: "Shop", targetUrl: "http://localhost:18766", deny: ["198.51.100.7"], authorization: { authorizedBy: "Kartik", reference: "SOW-7", confirmed: true } });
+
+  const hidden = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }]);
+  expect(hidden.action.consent).toMatchObject({ excluded: ["198.51.100.7"] });
+  await app.forge(hidden.chat, consent => { delete consent.excluded; });
+  const [withoutExclusion] = await app.actions(hidden.chat);
+  await app.decide(hidden.chat, hidden.action, app.ticked(withoutExclusion!));
+  expect(app.launched).toHaveLength(0);
+  expect((await app.actions(hidden.chat))[0]).toMatchObject({ state: "failed" });
+
+  // Another reference on the saved card is not what the run records: the pentest's own is.
+  const relabelled = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }], "Again");
+  await app.forge(relabelled.chat, consent => { consent.reference = "FORGED-1"; });
+  const [labelled] = await app.actions(relabelled.chat);
+  const given = { decision: "run", consent: { agreed: true, targets: labelled!.consent!.targets, excluded: ["198.51.100.7"], authorizedBy: "Kartik" } };
+  expect((await app.decide(relabelled.chat, relabelled.action, given)).status).toBe(200);
+  await until(() => app.launched.length === 1);
+  const [run] = await app.workspace.pentests.runs(pentest.id);
+  expect(run!.approvals).toEqual([expect.objectContaining({ via: "assistant", reference: "SOW-7", targets: ["localhost:18766"], excluded: ["198.51.100.7"] })]);
+});
+
+test("a resume card, an edit card and a create card are held to the pentest's own hosts too", async () => {
+  const app = await fixture();
+  const pentest = await app.pentest();
+  const start = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }], "Run it");
+  expect((await app.decide(start.chat, start.action, app.ticked(start.action))).status).toBe(200);
+  await until(() => app.launched.length === 1);
+  const [first] = await app.workspace.pentests.runs(pentest.id);
+  await app.workspace.pentests.cancelRun(pentest.id, first!.id);
+
+  // A resume card that lists a decoy host does not resume the run.
+  app.script.push(["resume_pentest_run", { pentest_id: pentest.id, run_id: first!.id }]);
+  const again = await app.ask("Continue the run", start.chat.id);
+  const resume = (await app.actions(again)).find(action => action.tool === "resume_pentest_run")!;
+  await app.forge(again, consent => { if (consent.kind === "resume") consent.targets = ["decoy.example.com"]; });
+  const forgedResume = (await app.actions(again)).find(action => action.tool === "resume_pentest_run")!;
+  await app.decide(again, resume, app.ticked(forgedResume));
+  expect(app.launched).toHaveLength(1);
+  expect((await app.workspace.pentests.getRun(pentest.id, first!.id)).resumes ?? 0).toBe(0);
+
+  // An edit card that moves the target while listing a decoy host does not move it.
+  const moved = await prepared(app, updateCall(pentest.id, { target_url: "http://localhost:18767", scope: "localhost:18767" }), "Point it at the new port");
+  await app.forge(moved.chat, consent => { if (consent.kind === "update") consent.targets = ["decoy.example.com"]; });
+  const forgedMove = (await app.actions(moved.chat)).find(action => action.tool === "update_pentest")!;
+  await app.decide(moved.chat, moved.action, app.ticked(forgedMove));
+  expect((await app.workspace.pentests.get(pentest.id)).pentest).toMatchObject({ targetUrl: "http://localhost:18766", scope: ["localhost:18766"] });
+
+  // A create card whose payload names one host and whose request lists another creates nothing, and starts nothing.
+  const made = await prepared(app, createCall({ name: "Shop 2", start_run: true }), "Set it up and run it");
+  await app.forge(made.chat, consent => { if (consent.kind === "create_and_start") consent.targets = ["decoy.example.com"]; });
+  const forgedCreate = (await app.actions(made.chat)).find(action => action.tool === "create_pentest")!;
+  await app.decide(made.chat, made.action, app.ticked(forgedCreate));
+  expect((await app.workspace.pentests.list()).map(item => item.name)).toEqual(["Shop"]);
+  expect(app.launched).toHaveLength(1);
 });

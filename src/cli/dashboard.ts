@@ -6,8 +6,9 @@ import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { LocalWorkspace } from "../core/workspace";
-import { atomicJson, isMissing, privateDirectory, processAlive, processLock, readRegular, regularDirectory } from "../core/files";
+import { atomicJson, atomicText, isMissing, privateDirectory, processAlive, processLock, readRegular, regularDirectory } from "../core/files";
 import { startDashboard } from "../server";
+import { SIGN_IN_PARAMETER, TOKEN_HEADER } from "../server/session";
 import { standalone } from "../server/embedded";
 import { openBrowser } from "./browser";
 import { safe } from "./display";
@@ -30,6 +31,7 @@ export interface DashboardStatus {
 
 function checkedPort(port: number): number { return z.number().int().min(1).max(65535).parse(port); }
 function runtimePath(home: string, port: number): string { return join(home, `dashboard-${port}.json`); }
+function sessionKeyPath(home: string, port: number): string { return join(home, `dashboard-${port}.session-key`); }
 function dashboardUrl(port: number): string { return `http://127.0.0.1:${checkedPort(port)}`; }
 async function readRuntime(home: string, port: number): Promise<Runtime | undefined> {
   try {
@@ -37,6 +39,21 @@ async function readRuntime(home: string, port: number): Promise<Runtime | undefi
     const parsed = runtimeSchema.safeParse(JSON.parse(await readRegular(runtimePath(home, port), 4096)));
     return parsed.success && parsed.data.home === home && parsed.data.port === port ? parsed.data : undefined;
   } catch { return undefined; }
+}
+/**
+ * The key that signs the browsers this dashboard signs in, kept beside its state file (owner-only) so that a dashboard that restarts, after an
+ * update for one, still knows them. Made once. When it cannot be kept the dashboard still starts, with a key of its own, and its browsers have
+ * to be signed in again after a restart.
+ */
+async function loadSessionKey(home: string, port: number): Promise<string> {
+  const path = sessionKeyPath(home, port);
+  try {
+    const kept = (await readRegular(path, 256)).trim();
+    if (/^[a-f0-9]{64}$/.test(kept)) return kept;
+  } catch { /* none yet, or one that cannot be read: a new one is made */ }
+  const key = randomBytes(32).toString("hex");
+  try { await atomicText(path, `${key}\n`); } catch { /* kept in memory only */ }
+  return key;
 }
 async function withRuntimeLock<T>(home: string, port: number, action: () => Promise<T>): Promise<T> {
   const deadline = Date.now() + 4000;
@@ -103,12 +120,43 @@ export async function portOccupant(workspace: Pick<LocalWorkspace, "home">, port
   return status.state === "stopped" ? "free" : status.state === "occupied" ? "other" : "this dashboard";
 }
 
+/**
+ * A link that signs a browser in to the running dashboard of this data folder: it works once, for two minutes. The dashboard gives the code to
+ * whoever shows it the token of `dashboard-<port>.json`, which only the owner of the folder can read, and only from this machine. Nothing is
+ * returned for a dashboard that has no such record (one started without lifecycle controls) or that does not answer.
+ */
+export async function signInLink(home: string, port: number): Promise<string | undefined> {
+  const runtime = await readRuntime(home, port);
+  if (!runtime) return undefined;
+  try {
+    const response = await fetch(`${dashboardUrl(port)}/api/session`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard", [TOKEN_HEADER]: runtime.token },
+      body: "{}", signal: AbortSignal.timeout(5000), redirect: "error",
+    });
+    if (!response.ok) { await response.body?.cancel(); return undefined; }
+    const answer = z.object({ code: z.string().regex(/^[a-f0-9]{48}$/) }).safeParse(await response.json());
+    return answer.success ? `${dashboardUrl(port)}/?${SIGN_IN_PARAMETER}=${answer.data.code}` : undefined;
+  } catch { return undefined; }
+}
+
+/** The line that gives a person who asked for no browser a way in: the sign-in link, when the dashboard can give one. */
+export async function signInNote(home: string, port: number): Promise<string | undefined> {
+  const link = await signInLink(home, port);
+  return link ? `Sign in (this link works once, for two minutes): ${link}` : undefined;
+}
+
+/** Opens the dashboard in the browser, signed in when it can be (a link with a one-time code), and says where it is when no browser opens. */
+async function openSignedIn(home: string, port: number, url: string, managed: boolean): Promise<void> {
+  const target = (managed ? await signInLink(home, port) : undefined) ?? url;
+  // A machine with no way to open a browser (a server, a minimal Linux) still has a running dashboard.
+  await openBrowser(target).catch(() => console.error(`Open ${target} in your browser.`));
+}
+
 /** Opens only an identified OmniWarrant dashboard belonging to this data directory. */
 export async function openDashboard(workspace: Pick<LocalWorkspace, "home">, port: number): Promise<DashboardStatus> {
   const status = await getDashboardStatus(workspace, port);
   if (status.state !== "running" && status.state !== "unmanaged") throw new Error(status.detail ?? "The dashboard is not running.");
-  // A machine with no way to open a browser (a server, a minimal Linux) still has a running dashboard.
-  await openBrowser(status.url).catch(() => console.error(`Open ${status.url} in your browser.`));
+  await openSignedIn(workspace.home, port, status.url, status.state === "running");
   return status;
 }
 
@@ -184,7 +232,8 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
         refreshProviders: options.refresh, sandbox: workspace.pentests.sandboxState,
         port: { occupant: async checked => checked === port ? "this dashboard" : portOccupant(workspace, checked), runningPort: port },
       });
-      server = startDashboard({ workspace, port, updater, diagnose, lifecycle: { home: workspace.home, instanceId: runtime.instanceId, token: runtime.token, activeScans: () => workspace.activeScanCount, shutdown: stop } });
+      const sessionKey = await loadSessionKey(workspace.home, port);
+      server = startDashboard({ workspace, port, updater, diagnose, lifecycle: { home: workspace.home, instanceId: runtime.instanceId, token: runtime.token, activeScans: () => workspace.activeScanCount, shutdown: stop, sessionKey } });
       try { await atomicJson(runtimePath(workspace.home, port), runtime); }
       catch (error) {
         try { await workspace.shutdown(); } finally { await server.stop(true); }
@@ -196,13 +245,16 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
     const existing = await getDashboardStatus(workspace, port);
     if (existing.state !== "running" && existing.state !== "unmanaged") throw error;
     console.log(`OmniWarrant is already running at ${url}`);
-    if (!noOpen) await openBrowser(url).catch(() => console.error(`Open ${url} in your browser.`));
+    if (!noOpen) await openSignedIn(workspace.home, port, url, existing.state === "running");
     return undefined;
   }
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   console.log(`OmniWarrant dashboard: ${url}\nData: ${safe(workspace.home)}\nPress Ctrl+C to stop.`);
-  if (!noOpen) await openBrowser(url).catch(() => console.error(`Open ${url} in your browser.`));
+  if (!noOpen) await openSignedIn(workspace.home, port, url, true);
+  // Started by a person in a terminal who asked for no browser: the way in is a link they open themselves. A dashboard that was started in the
+  // background has no terminal, and its log is not the place for it.
+  else if (process.stdout.isTTY) { const note = await signInNote(workspace.home, port); if (note) console.log(note); }
   return server;
 }
 
@@ -306,17 +358,21 @@ const PENTEST_STOP = /^\/api\/pentests\/[a-f0-9-]{36}\/runs\/[a-f0-9-]{36}\/canc
  * Asks one of three routes of this machine's own dashboard (`url` is the one `ownDashboard` found: 127.0.0.1 and a port, nothing else), the
  * way the dashboard's own pages do: the list of pentests, one pentest with its runs, and the Stop of one run. Nothing else can be asked
  * with it, so it cannot start or resume a run, change a setting or stop the dashboard. A POST carries the same header the pages send and an
- * empty JSON object. Returns the answer's text; a refusal is thrown with the dashboard's own sentence.
+ * empty JSON object. The dashboard answers only its owner, so every request also carries the token of this data folder's record for that
+ * port (`home`), which the owner alone can read. Returns the answer's text; a refusal is thrown with the dashboard's own sentence.
  */
-export async function pentestRoute(url: string, path: string, method: "GET" | "POST" = "GET"): Promise<string> {
+export async function pentestRoute(url: string, path: string, method: "GET" | "POST" = "GET", home?: string): Promise<string> {
   if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) throw new Error("Only this machine's own dashboard can be asked.");
   if (!(method === "POST" ? PENTEST_STOP : PENTEST_READS).test(path)) throw new Error("Only the pentest routes that list, read and stop can be asked.");
+  // The dashboard answers its owner only: the token of this data folder's own record for this port (`home`), sent to this address and no other.
+  const token = home === undefined ? undefined : (await readRuntime(home, Number(new URL(url).port)))?.token;
+  const headers: Record<string, string> = { ...(method === "POST" ? { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" } : {}), ...(token ? { [TOKEN_HEADER]: token } : {}) };
   let response: Response;
   try {
     response = await fetch(`${url}${path}`, {
       // Stopping a run waits for its sandbox to stop, as the dashboard's own Stop button does.
-      method, redirect: "error", signal: AbortSignal.timeout(method === "POST" ? 120_000 : 60_000),
-      ...(method === "POST" ? { headers: { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" }, body: "{}" } : {}),
+      method, redirect: "error", signal: AbortSignal.timeout(method === "POST" ? 120_000 : 60_000), headers,
+      ...(method === "POST" ? { body: "{}" } : {}),
     });
   } catch (error) {
     throw new Error(error instanceof Error && error.name === "TimeoutError" ? "The dashboard did not answer in time." : "The dashboard did not answer. Check it with omniwarrant dashboard status.");

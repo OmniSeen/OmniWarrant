@@ -41,11 +41,18 @@ try {
   assert((await cli("scans", "--json")).trim() === "[]", "Unexpected scan data.");
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   port = probe.port!; await probe.stop(true);
-  await cli("--no-open", "--port", String(port));
+  const started = await cli("--no-open", "--port", String(port));
   const status = JSON.parse(await cli("dashboard", "status", "--port", String(port), "--json"));
   assert(status.state === "running", "Background dashboard did not start.");
   const url = `http://127.0.0.1:${port}`;
-  const response = await fetch(url); const html = await response.text();
+  // The dashboard answers its owner only: `omniwarrant --no-open` prints a link that signs a browser in, once, and the page is refused without it.
+  const link = /Sign in \(this link works once, for two minutes\): (\S+)/.exec(started)?.[1];
+  assert(link, "The dashboard gave no sign-in link.");
+  const signedIn = await fetch(link, { redirect: "manual" });
+  assert(signedIn.status === 303, "The sign-in link did not sign a browser in.");
+  const cookie = { Cookie: signedIn.headers.get("set-cookie")!.split(";")[0]! };
+  assert((await fetch(url)).status === 401, "The page is served to a browser that is not signed in.");
+  const response = await fetch(url, { headers: cookie }); const html = await response.text();
   assert(response.ok && html.includes("OmniWarrant"), "Packaged dashboard not served.");
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)].map(match => match[1]!);
   assert(assets.length >= 2, "Missing dashboard JS/CSS.");

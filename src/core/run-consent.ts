@@ -1,4 +1,5 @@
-import { consentTargets, sameTargets, type DashboardRunApproval, type RunConsent } from "../shared/pentest-consent";
+import { isNamedAuthorizer } from "../shared/authorizer";
+import { AUTHORIZER_REQUIRED, consentTargets, sameTargets, type DashboardRunApproval, type RunConsent } from "../shared/pentest-consent";
 import { namesFallback } from "../shared/fallback";
 import { checkedTable } from "../shared/pentest-addresses";
 import type { PentestEngagement } from "../shared/pentest";
@@ -44,6 +45,8 @@ export function dashboardApproval(
   nowMs: number,
   providers?: readonly string[],
 ): RunConsentCheck {
+  // The route's schema already refuses an answer that names nobody; a caller inside the process is held to the same rule.
+  if (!isNamedAuthorizer(consent.authorizedBy)) return { ok: false, message: AUTHORIZER_REQUIRED };
   if (!sameTargets(consent.targets, consentTargets(pentest.targetUrl, pentest.scope))) return { ok: false, message: CONSENT_STALE };
   const at = new Date(nowMs).toISOString();
   // The dialog must also have shown what the owner excluded: the person confirms what the test may and may not reach.

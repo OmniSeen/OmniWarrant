@@ -12,6 +12,7 @@ import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AssignmentControlError, cancelRequestSchema, noteRequestSchema, pauseRequestSchema, type AssignmentControlRequest, type AssignmentControlResponse } from "../shared/assignment-control";
+import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
 import { RetestRefused } from "../harnesses/pentest/retests";
@@ -30,10 +31,12 @@ import { chatAskSchema } from "../shared/chat";
 import { dashboardFile } from "./static";
 import { standalone } from "./embedded";
 import { localRequestError, mutationRequestError, securityHeaders } from "./security";
+import { noteServingPort } from "../core/dashboard-ports";
+import { DashboardAccess, SIGN_IN_NEEDED, SIGN_IN_PARAMETER, signInPage } from "./session";
 import { DirectoryListingError, directoryListSchema, listDirectories } from "./directories";
 import { FolderPickerError, pickNativeFolder, type FolderPicker } from "./folder-picker";
 import { openFindingSource, sourceEditors } from "./editors";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { version } from "../../package.json";
 import type { Updater } from "../core/updates";
 import { BackupError } from "../core/backup";
@@ -51,8 +54,6 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
-  /** Told the port this dashboard really listens on, so that no pentest the workspace starts can reach it (LocalWorkspace.noteDashboardPort). */
-  noteDashboardPort?: LocalWorkspace["noteDashboardPort"];
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
   scopes?: DashboardLibrary;
 }
@@ -91,7 +92,7 @@ function requireNamedAuthorizer(raw: unknown, { optional }: { optional: boolean 
   const authorization = raw && typeof raw === "object" ? (raw as { authorization?: unknown }).authorization : undefined;
   if (authorization === undefined && optional) return;
   const name = authorization && typeof authorization === "object" ? (authorization as { authorizedBy?: unknown }).authorizedBy : undefined;
-  if (typeof name !== "string" || !name.trim()) throw new HttpError(400, `authorization.authorizedBy: ${AUTHORIZER_REQUIRED}`);
+  if (!isNamedAuthorizer(name)) throw new HttpError(400, `authorization.authorizedBy: ${AUTHORIZER_REQUIRED}`);
 }
 
 export interface DashboardOptions {
@@ -102,7 +103,13 @@ export interface DashboardOptions {
   devOrigins?: readonly string[];
   /** Opens the native folder chooser; tests inject a fake. Defaults to the operating system dialog. */
   pickDirectory?: FolderPicker;
-  lifecycle?: { home: string; instanceId: string; token: string; activeScans: () => number; shutdown: () => Promise<void> };
+  /**
+   * What a dashboard that `omniwarrant` started has: its identity, the token only the owner can read (`dashboard-<port>.json`) and how to stop it.
+   * With it the whole API asks for that token or for a browser session that `omniwarrant` signed in (src/server/session.ts); `sessionKey` signs
+   * the sessions, and a dashboard that restarts with the same key keeps its browsers signed in. A dashboard without it (a test, or the development
+   * server of `bun scripts/dev.ts`, whose page is on another origin) has no owner to ask and answers every local request, as before.
+   */
+  lifecycle?: { home: string; instanceId: string; token: string; activeScans: () => number; shutdown: () => Promise<void>; sessionKey?: string };
   /** Checks for and installs new versions; absent where the dashboard is embedded in a test. */
   updater?: Pick<Updater, "view" | "install" | "busy">;
   /** The installation check behind GET /api/doctor (what `omniwarrant doctor` prints). It looks at this machine only. */
@@ -203,6 +210,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
   };
   const port = options.port ?? 6969;
   let shutdownRequested = false;
+  const access = options.lifecycle ? new DashboardAccess(options.lifecycle.token, options.lifecycle.sessionKey ?? randomBytes(32).toString("hex")) : undefined;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid dashboard port.");
 
   const server = Bun.serve<void>({
@@ -238,6 +246,18 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const home = options.lifecycle?.home ?? (await workspace.getSettings()).home;
           return json({ app: "omniwarrant", version, home, ...(options.demo ? { demo: true } : {}), ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
         }
+        // How `omniwarrant` signs a browser in: with the instance token it gets a one-time code, and opens the page with it (`/?session=<code>`).
+        // A cookie does not do here, so that a signed-in browser cannot hand out more sign-ins.
+        if (path === "/api/session") {
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          if (!access) throw new HttpError(404, "API route not found.");
+          if (!access.holdsToken(request)) throw new HttpError(403, "Only the local owner of this dashboard can sign in a browser.");
+          z.object({}).strict().parse(await body(request));
+          return json({ code: access.mintCode() }, 201);
+        }
+        // Every other route of the API is for the owner: `omniwarrant` (the token) or a browser it signed in (the cookie). Only the question of who
+        // answers on this port, above, is open to any program on this machine.
+        if (access && (path === "/api" || path.startsWith("/api/")) && !access.allows(request, server.port!)) throw new HttpError(401, SIGN_IN_NEEDED);
         // Whether a pentest can start: the answer of pentests.setup(), with status 200 when it can and 503 when it cannot, so that
         // `curl --fail` works as a check. `/api/health` says only that the dashboard is up.
         if (path === "/api/ready") {
@@ -259,9 +279,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
           const input = z.object({ instanceId: z.string() }).strict().parse(await body(request));
           const lifecycle = options.lifecycle;
-          const supplied = Buffer.from(request.headers.get("x-omniwarrant-token") ?? "");
-          const expected = Buffer.from(lifecycle?.token ?? "");
-          if (!lifecycle || input.instanceId !== lifecycle.instanceId || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+          if (!lifecycle || !access || input.instanceId !== lifecycle.instanceId || !access.holdsToken(request)) {
             throw new HttpError(403, "This dashboard can only be stopped by its local owner.");
           }
           if (!shutdownRequested) {
@@ -786,6 +804,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         }
         if (path === "/api" || path.startsWith("/api/")) throw new HttpError(404, "API route not found.");
         if (method !== "GET" && method !== "HEAD") throw new HttpError(405, "Method not allowed.");
+        // The sign-in link `omniwarrant` opens: the code is spent, the browser gets its cookie and is sent to the page without the code in its address.
+        if (access && method === "GET" && path === "/" && url.searchParams.has(SIGN_IN_PARAMETER)) {
+          if (!access.redeemCode(url.searchParams.get(SIGN_IN_PARAMETER) ?? "")) return signInPage(headers, method, "This sign-in link has expired or was already used.");
+          headers.set("Set-Cookie", access.newCookie(server.port!));
+          headers.set("Location", "/");
+          return new Response(null, { status: 303, headers });
+        }
         const file = await dashboardFile(webDir, path, standalone && options.webDir === undefined);
         if (!file) {
           if (path === "/" && !existsSync(resolve(webDir, "index.html"))) {
@@ -793,6 +818,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           }
           throw new HttpError(404, "File not found.");
         }
+        // The page itself is only for a signed-in browser (scripts, styles and images hold nothing of the dashboard's data and stay open).
+        if (access && extname(file) === ".html" && !access.hasSession(request, server.port!)) return signInPage(headers, method);
         const asset = Bun.file(file);
         headers.set("Content-Type", asset.type || "application/octet-stream");
         if (extname(file) !== ".html" && path.startsWith("/assets/")) headers.set("Cache-Control", "public, max-age=31536000, immutable");
@@ -809,7 +836,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
       }
     },
   });
-  // The port it listens on (a port of 0 is one the system picked): the egress proxy of every pentest this workspace starts refuses it.
-  options.workspace.noteDashboardPort?.(server.port!);
+  // The port it listens on (a port of 0 is one the system picked): the egress proxy of every pentest this process starts refuses it.
+  noteServingPort(server.port);
   return server;
 }

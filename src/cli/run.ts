@@ -2,7 +2,7 @@ import { z } from "zod";
 import { providerStatuses } from "../providers";
 import { providerDefinitions } from "../shared/providers";
 import { LocalWorkspace } from "../core/workspace";
-import { runDashboard, startDashboardBackground, getDashboardStatus, stopDashboard } from "./dashboard";
+import { runDashboard, startDashboardBackground, getDashboardStatus, stopDashboard, signInNote } from "./dashboard";
 import { readCredentials } from "../core/credentials";
 import { rank, severities } from "../harnesses/code-scanning/types";
 import { settingsPatchSchema } from "../shared/contracts";
@@ -60,6 +60,9 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     const port = z.coerce.number().int().min(1).max(65535).parse(values.port ?? settings.port);
     const dashboard = await startDashboardBackground(workspace, port, {open: !values["no-open"]});
     console.log(`OmniWarrant dashboard: ${dashboard.url}`);
+    // With no browser opened, the way in is a sign-in link.
+    const note = values["no-open"] && dashboard.state === "running" ? await signInNote(workspace.home, port) : undefined;
+    if (note) console.log(note);
     return;
   }
   if (command === "dashboard") {
@@ -68,7 +71,9 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
     const action = positionals[1];
     if (action === "start") {
       const dashboard = await startDashboardBackground(workspace, port, {open: !values["no-open"]});
-      return console.log(`OmniWarrant dashboard: ${dashboard.url}`);
+      console.log(`OmniWarrant dashboard: ${dashboard.url}`);
+      const note = values["no-open"] && dashboard.state === "running" ? await signInNote(workspace.home, port) : undefined;
+      return note ? console.log(note) : undefined;
     }
     if (action === "status" || action === "stop") {
       const status = await (action === "stop" ? stopDashboard(workspace, port) : getDashboardStatus(workspace, port));

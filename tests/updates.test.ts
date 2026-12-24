@@ -172,8 +172,10 @@ test("the dashboard reports, checks and starts an update, and refuses while work
   const server = startDashboard({ workspace: {} as DashboardWorkspace, port: 0, updater, lifecycle: { home: "/fixture", instanceId: "i", token: "t", activeScans: () => active, shutdown: async () => {} } });
   servers.push(server);
   const url = `http://127.0.0.1:${server.port}/api/update`;
-  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
-  expect(await fetch(url).then(response => response.json())).toEqual({ update: view });
+  // This dashboard has an owner (its lifecycle token "t"): the API answers the owner only (tests/dashboard-session.test.ts).
+  const owner = { "X-OmniWarrant-Token": "t" };
+  const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard", ...owner };
+  expect(await fetch(url, { headers: owner }).then(response => response.json())).toEqual({ update: view });
   expect((await fetch(`${url}/check`, { method: "POST", headers, body: "{}" })).status).toBe(200);
   const refused = await fetch(`${url}/install`, { method: "POST", headers, body: "{}" });
   expect(refused.status).toBe(409);
@@ -183,7 +185,7 @@ test("the dashboard reports, checks and starts an update, and refuses while work
   expect((await fetch(`${url}/install`, { method: "POST", headers, body: "{}" })).status).toBe(202);
   expect(calls).toContain("install");
   // Like every other change, it is refused without the dashboard's own header.
-  expect((await fetch(`${url}/install`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(403);
+  expect((await fetch(`${url}/install`, { method: "POST", headers: { "Content-Type": "application/json", ...owner }, body: "{}" })).status).toBe(403);
   const bare = startDashboard({ workspace: {} as DashboardWorkspace, port: 0 });
   servers.push(bare);
   expect((await fetch(`http://127.0.0.1:${bare.port}/api/update`)).status).toBe(404);

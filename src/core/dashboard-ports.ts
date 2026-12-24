@@ -27,14 +27,31 @@ async function maybeServing(home: string, port: number): Promise<boolean> {
   } catch { return true; }
 }
 
+const serving = new Set<number>();
+
+/**
+ * Said by the dashboard this process serves (src/server/index.ts), with the port it really listens on (one the system picked, when it was asked for
+ * 0): every pentest this process starts keeps it off limits. It is a list of this process, not a call to the workspace, so that a dashboard asks
+ * nothing of the workspace before a request comes.
+ */
+export function noteServingPort(port: number | undefined): void {
+  if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) serving.add(port);
+}
+
+/** The ports the dashboards of this process listen on. */
+export function servingPorts(): number[] {
+  return [...serving];
+}
+
 /** The most dashboard ports a run is handed: the engine takes 32 and always adds the default one itself (engine/src/ph4/engagement.py). */
 export const MAX_CONTROL_PORTS = 31;
 
 /**
  * The ports of OmniWarrant's own dashboard on this machine, for a pentest that is about to run: the port this process serves, the port
  * saved in Settings, and the ports of the dashboards of this data folder whose state file does not say that its process is gone. The egress proxy never connects to any of them
- * through localhost, 127.0.0.1, ::1 or host.docker.internal, whatever the scope says: the dashboard cannot tell a request the sandbox makes
- * from a person's click, so the sandbox must never reach it. This only ever adds ports to what the engine keeps off limits.
+ * through localhost, 127.0.0.1, ::1 or host.docker.internal, whatever the scope says: the dashboard is the test's own control plane, its API asks
+ * for the owner's token or a signed-in browser (src/server/session.ts) and a dashboard that asks for nothing (a test, the development server) would
+ * take the sandbox for a person, so the sandbox never reaches it at all. This only ever adds ports to what the engine keeps off limits.
  *
  * The ones that matter most come first, so that a data folder with many old state files cannot push the running dashboard's port out.
  */
