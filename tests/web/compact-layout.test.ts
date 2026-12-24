@@ -93,6 +93,8 @@ describe("the compact stylesheet", () => {
     expect(at('import "./compact-layout.css"')).toBeGreaterThan(at('import { App } from "./App"'));
     expect(at('import "./compact-layout.css"')).toBeGreaterThan(at('import "./styles.css"'));
     expect(at('import "./compact-layout.css"')).toBeGreaterThan(at('import "./components/controls/controls.css"'));
+    // The phone layout comes after it, so that on a phone it wins over this one.
+    expect(at('import "./mobile.css"')).toBeGreaterThan(at('import "./compact-layout.css"'));
   });
 
   test("depends on window width alone: no rule under another condition, and none sets display on what the narrow-screen rules hide", () => {
@@ -159,8 +161,15 @@ describe("the scans table", () => {
   });
 
   test("still scrolls as a whole, not column by column, in a window too narrow for it", () => {
-    expect(px(valueAt(all, 700, ".scans-table", "min-width"))).toBeGreaterThan(tableRoom(700));
-    expect(valueAt(base, 700, ".table-scroll", "overflow")).toBe("auto");
+    expect(px(valueAt(all, 800, ".scans-table", "min-width"))).toBeGreaterThan(tableRoom(800));
+    expect(valueAt(base, 800, ".table-scroll", "overflow")).toBe("auto");
+  });
+
+  test("leaves the phone layout alone, where each row is a card", () => {
+    for (const width of [375, 720]) {
+      const applying = rulesAt(compact, width).flatMap((rule) => rule.selectors);
+      expect(applying.filter((selector) => selector.includes("scans-table")), `${width}px`).toEqual([]);
+    }
   });
 
   test("folds what does not fit a column into a second line: the state and its time, and the severities", () => {

@@ -5,9 +5,10 @@
  * What a page has to work with: the window, less the 240px sidebar, the 8px frame and the page's own 32px sides. In a
  * 1024px window that is about 710px; a vertical scrollbar of a scrolling table takes another 15px or so.
  *
- * This file is loaded after styles.css and the page stylesheets (main.tsx), so at equal weight it wins. It never sets
- * `display` on anything the narrow-screen rules of styles.css hide, so those still apply. tests/web/compact-layout.test.ts
- * checks the figures below against the space a 1024px window leaves.
+ * This file is loaded after styles.css and the page stylesheets and before the phone layout (main.tsx), so at equal weight
+ * it wins over the first and loses to the second. It never sets `display` on anything the narrow-screen rules of
+ * styles.css hide, so those still apply. tests/web/compact-layout.test.ts checks the figures below against the space a
+ * 1024px window leaves.
  */
 
 /* ------------------------------------------------------------------ */
@@ -47,7 +48,8 @@
 /* Scans table: the table fits a 1024px window, and scrolls below that */
 /* ------------------------------------------------------------------ */
 
-@media (max-width: 1320px) {
+/* Not below 721px: there the phone layout (mobile.css) turns each row into a card. */
+@media (min-width: 721px) and (max-width: 1320px) {
   .scans-table {
     min-width: 660px;
   }
