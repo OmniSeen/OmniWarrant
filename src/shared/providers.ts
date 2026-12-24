@@ -65,6 +65,17 @@ export const customRefId = (ref: string): string => ref.slice("custom:".length);
 /** The credential slot for an endpoint's key: `custom:<id>`. */
 export const customKeyName = (id: string): string => `custom:${id}`;
 
+/**
+ * Where a custom endpoint is, for anything that is shown or sent beyond the Settings form: its address without any user name, password,
+ * query or fragment, which a gateway may use to carry a key. The form itself keeps the full address, since the endpoint is called with it.
+ */
+export function endpointAddress(baseUrl: string): string {
+  try {
+    const url = new URL(baseUrl);
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch { return "an address that is not valid"; }
+}
+
 /** A display label for a provider ref. Custom endpoints need the endpoint list to resolve their name. */
 export function providerLabel(ref: string, customEndpoints: readonly { id: string; name: string }[] = []): string {
   if (isCustomRef(ref)) return customEndpoints.find(e => e.id === customRefId(ref))?.name ?? "Custom endpoint";

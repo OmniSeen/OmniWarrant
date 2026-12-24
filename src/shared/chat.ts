@@ -72,6 +72,12 @@ export const chatMessageSchema = z.object({
   root: z.string().nullable().optional(),
   /** Risky actions waiting for, or after, the person's Run / Cancel decision. */
   actions: z.array(chatActionSchema).optional(),
+  /**
+   * Assistant answers: what the answer's tools read that someone outside OmniWarrant may have written ("findings", "project files", ...). Answers
+   * after it start marked with it, since the conversation the model reads again may quote that text (src/core/chat-approvals.ts). A value that
+   * cannot be read counts as a read, never as none.
+   */
+  outsideReads: z.array(z.string().max(60)).max(16).optional().catch(["an earlier read"]),
   /** Assistant answers: what the answer's model requests used, as the provider reported it (src/shared/chat-usage.ts). A value that cannot be read is dropped, never the chat. */
   usage: chatUsageSchema.optional().catch(undefined),
 });
