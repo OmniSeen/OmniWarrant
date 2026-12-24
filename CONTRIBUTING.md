@@ -20,7 +20,7 @@ OmniWarrant is a local tool that tests only what its user is authorized to test.
 - **No secrets in the repository.** Never commit credentials, keys, tokens, local scan data, build output or `node_modules`, and never log a credential value.
 - **Actions are pinned.** Every `uses:` in `.github/workflows/` names a full commit, with its release in a comment (`# v4.4.0`), and no workflow that a pull request starts can write. `tests/release-workflow.test.ts` fails otherwise, and Dependabot proposes the updates. `docs/RELEASING.md` says how to pin one.
 - **Tests use fakes.** An automated test must not call a real network service, a paid model API or a container engine.
-- **Interface.** Use the shared Base UI controls and the existing styles. Icons come from one module; the Nucleo icons are being replaced by Lucide, so add no Nucleo icon and no other icon library. Interface text is English, and goes through the translation helper once it exists.
+- **Interface.** Use the shared Base UI controls and the existing styles. Icons come from one module (`web/src/components/icons.tsx`, built on Lucide), so add no Nucleo icon and no other icon library. Interface text is English, and goes through the translation helper (`t()`).
 - **License and provenance.** OmniWarrant is AGPL-3.0-only. Code or text taken from another project is listed in `NOTICE.md` with its origin, version and license, in the same commit that adds it.
 - **Language.** Code, comments, tests, documentation and commit messages are in English.
 

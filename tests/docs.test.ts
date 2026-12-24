@@ -50,6 +50,9 @@ function globMatches(pattern: string): boolean {
 
 /* ── Finding what a document cites ── */
 
+/** `dist/` is what `bun run build` writes (git ignores it): whether it exists must not change what a document may say. */
+const isBuildOutput = (token: string) => /^(?:\.\/)?dist(?:\/|$)/.test(token);
+
 const PATH_SHAPE = /^[A-Za-z0-9_.@*-]+(?:\/[A-Za-z0-9_.@*-]+)*\/?$/;
 const KNOWN_EXTENSION = /\.(?:ts|tsx|js|mjs|cjs|py|md|json|ya?ml|toml|sh|css|html|txt|lock|plist|Dockerfile)$/;
 
@@ -81,7 +84,7 @@ function references(markdown: string, from: string): Reference[] {
       if (PATH_SHAPE.test(path)) found.push({ token, path, name });
       continue;
     }
-    if (!PATH_SHAPE.test(token) || token.startsWith(".omniwarrant")) continue;
+    if (!PATH_SHAPE.test(token) || token.startsWith(".omniwarrant") || isBuildOutput(token)) continue;
     const segments = token.replace(/\/$/, "").split("/");
     const last = segments[segments.length - 1]!;
     if (KNOWN_EXTENSION.test(last) || token.endsWith("/") || listing("").includes(segments[0]!)) found.push({ token, path: token.replace(/^\.\//, "") });
@@ -200,6 +203,12 @@ describe("what the documents cite exists", () => {
   test("every file, folder, `path::name` and link in them resolves", () => {
     const problems = CHECKED().flatMap(path => referenceProblems(read(path), path));
     expect(problems).toEqual([]);
+  });
+
+  test("a build output under dist/ is never checked, so a built or a clean checkout gives the same answer", () => {
+    expect(referenceProblems("It writes `dist/omniwarrant`, `dist/omniwarrant.exe` and `dist/releases`.", "README.md")).toEqual([]);
+    // A folder that merely starts with the letters is a path like any other.
+    expect(referenceProblems("See `distance/notes.md`.", "README.md")).toHaveLength(1);
   });
 
   test("the checker finds repository paths and ignores everything else", () => {

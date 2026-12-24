@@ -53,6 +53,11 @@ describe("the commands an empty screen offers", () => {
       `omniwarrant pentest get ${ID} --start`,
       `omniwarrant pentest`,
       `omniwarrant pentest delete ${ID}`,
+      // The word anywhere but second is a form the command line does not read, so it is not offered either.
+      `omniwarrant --json pentest start ${ID}`,
+      `omniwarrant --json pentest list`,
+      `omniwarrant scan pentest`,
+      `omniwarrant PENTEST start ${ID}`,
     ];
     for (const command of refused) expect(emptyCommand(command), command).toBeUndefined();
   });

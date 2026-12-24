@@ -31,6 +31,9 @@ export function emptyCommand(command: string | undefined): string | undefined {
   if (!text || text.length > LONGEST || SHELL_SYNTAX.test(text)) return undefined;
   const words = text.split(/\s+/);
   if (words[0] !== "omniwarrant") return undefined;
+  // `pentest` anywhere but as the command word (after an option, say) is not a form the command line reads: refuse it.
+  if (words.slice(2).some((word) => word.toLowerCase() === "pentest")) return undefined;
+  if (words[1]?.toLowerCase() === "pentest" && words[1] !== "pentest") return undefined;
   if (words[1] === "pentest") {
     // A start word anywhere in it, as a word or as a flag, is refused; so is an action the command line does not have.
     if (words.some((word) => isStartWord(word.replace(/^-+/, "")))) return undefined;
