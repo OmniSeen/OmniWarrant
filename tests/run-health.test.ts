@@ -276,8 +276,18 @@ describe("a run that still works", () => {
     expect(figure.value).toBe("10 min ago");
     const calm = health(run({ state: "running", report: undefined, events }), live(60)).figures.find(item => item.id === "activity")!;
     expect(calm.attention).toBe(false);
-    const held = health(run({ state: "running", report: undefined, events: [...events, node("a", "one", { status: "claimed", hold: "paused" })] }), live(5 + QUIET_AFTER_MS / 1000 + 1));
-    expect(held.figures.find(item => item.id === "activity")!.attention).toBe(false);
+    // The assignment is written at the same old time as the last event, so that only the hold can keep the card calm. Without the hold, the
+    // same journal is quiet: the control below fails if the node's time were recent, which would hide whether the hold guard still works.
+    const worked = (data: Record<string, unknown>): PentestEvent => ({ ...node("a", "one", { status: "claimed", ...data }), at: iso(5) });
+    const afterQuiet = live(5 + QUIET_AFTER_MS / 1000 + 1);
+    const running = health(run({ state: "running", report: undefined, events: [...events, worked({})] }), afterQuiet).figures.find(item => item.id === "activity")!;
+    expect(running.attention).toBe(true);
+    expect(running.note).toContain("Quiet since");
+    for (const hold of ["pausing", "paused", "cancelling"]) {
+      const held = health(run({ state: "running", report: undefined, events: [...events, worked({ hold })] }), afterQuiet).figures.find(item => item.id === "activity")!;
+      expect(held.attention).toBe(false);
+      expect(held.note).not.toContain("Quiet since");
+    }
   });
 
   test("an ended run is never called quiet", () => {
