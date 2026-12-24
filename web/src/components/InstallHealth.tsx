@@ -3,7 +3,7 @@ import { CHECK_GROUPS, STATUS_LABEL, checksOf, headline, originLabel, renderRepo
 import { errorMessage, request } from "../api";
 import { Button } from "./controls/Button";
 import { CopyForAgent } from "./CopyForAgent";
-import { CheckCircle2, CircleAlert, Circle, RefreshCw, XCircle } from "./nucleo-icons";
+import { CheckCircle2, CircleAlert, Circle, RefreshCw, XCircle } from "./icons";
 import { ErrorBanner, Loading, Spinner } from "./ui";
 
 const ICON: Record<CheckStatus, typeof Circle> = { ok: CheckCircle2, info: Circle, warn: CircleAlert, fail: XCircle };

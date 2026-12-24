@@ -1,12 +1,14 @@
 import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
-import { ArrowRight, Play, RefreshCw } from "../components/nucleo-icons";
+import { ArrowRight, IconNavOverview, Play, RefreshCw } from "../components/icons";
+import { EMPTY_COMMANDS } from "../empty-state";
 import { ProviderIcon } from "../components/provider-icons";
 import type { ProviderRef } from "../../../src/shared/providers";
 import { openNewScan } from "./NewScanPage";
 import type { FindingRecord, Report } from "../../../src/shared/contracts";
 import { navigate, routeHash } from "../App";
 import {
+  EmptyState,
   Loading,
   Severity,
   Status,
@@ -157,6 +159,22 @@ export function DashboardPage({
       </div>
       {loading ? (
         <Loading />
+      ) : scans.length === 0 ? (
+        <div className="dash-scroll dash-content">
+          <EmptyState
+            title="Nothing to show yet"
+            icon={IconNavOverview}
+            command={EMPTY_COMMANDS.scan}
+            action={
+              <Button className="button primary" onClick={() => openNewScan()}>
+                <Play size={12} />
+                Run your first scan
+              </Button>
+            }
+          >
+            The dashboard adds up your projects, their open findings and your latest scans. It fills in after the first scan.
+          </EmptyState>
+        </div>
       ) : (
         <div className="dash-scroll dash-content">
           <section className="posture" aria-label="Security posture">

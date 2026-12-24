@@ -6,7 +6,7 @@ import { customRefId, isCustomRef, providerLabel, type ProviderModel, type Provi
 import { ApiError, errorMessage, request } from "../api";
 import { Button, Input, Select } from "../components/controls";
 import { FolderPicker } from "../components/FolderPicker";
-import { ArrowLeft, Folder, Play } from "../components/nucleo-icons";
+import { ArrowLeft, Folder, Play } from "../components/icons";
 import { BrandMark, ProviderIcon } from "../components/provider-icons";
 import { ErrorBanner, relative } from "../components/ui";
 import { projectOptions } from "../project-options";

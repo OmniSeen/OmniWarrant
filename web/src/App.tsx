@@ -1,11 +1,12 @@
 import { Button } from "./components/controls/Button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, Search } from "./components/nucleo-icons";
+import { PanelLeftClose, PanelLeftOpen, Search, Target } from "./components/icons";
 import { GlobalShortcuts, MOD, NAV_SHORTCUT_LETTERS, ShortcutHint, isMac } from "./components/Shortcuts";
 import { FindPalette } from "./components/FindPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NotFoundPage } from "./components/StatusPage";
 import { SidebarLinks, type ThemeChoice } from "./components/SidebarMenu";
+import { MobileBar, NavDrawer, useMobileNav } from "./components/MobileNav";
 import { DARK_QUERY, THEME_STORAGE_KEY, resolveTheme, savedThemeChoice } from "./theme";
 import type {
   FindingRecord,
@@ -16,7 +17,8 @@ import type {
 } from "../../src/shared/contracts";
 import type { PentestFindingRecord, PentestFindingsResponse } from "../../src/shared/pentest";
 import { request, errorMessage } from "./api";
-import { GoldGroundMark, ErrorBanner, OmniWarrantLogo } from "./components/ui";
+import { ErrorBanner } from "./components/ui";
+import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
   IconNavPentests,
@@ -31,14 +33,16 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { ScopePage } from "./pages/ScopePage";
 import { PentestsPage } from "./pages/pentests/PentestsPage";
 import { projectOptions } from "./project-options";
 import { Onboarding } from "./components/Onboarding";
 import { useRequestGate } from "./use-request-gate";
 import { hashParts, replaceRoute } from "./url-state";
+import { msg, t } from "./i18n";
 
-export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "projects" | "settings";
-const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "projects", "settings"];
+export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "scope" | "projects" | "settings";
+const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "scope", "projects", "settings"];
 function decode(value?: string) {
   if (!value) return undefined;
   try {
@@ -73,12 +77,13 @@ export function navigate(page: Page, id?: string, sub?: string) {
 export { replaceRoute };
 
 const NAV_ITEMS = [
-  { page: "home", label: "OmniWarrant Assistant", Icon: GoldGroundMark },
-  { page: "dashboard", label: "Dashboard", Icon: IconNavOverview },
-  { page: "scans", label: "Scans", Icon: IconNavScans },
-  { page: "findings", label: "Findings", Icon: IconNavShield },
-  { page: "pentests", label: "Pentests", Icon: IconNavPentests },
-  { page: "projects", label: "Projects", Icon: IconNavProjects },
+  { page: "home", label: msg("OmniWarrant Assistant"), Icon: OmniWarrantAccentMark },
+  { page: "dashboard", label: msg("Dashboard"), Icon: IconNavOverview },
+  { page: "scans", label: msg("Scans"), Icon: IconNavScans },
+  { page: "findings", label: msg("Findings"), Icon: IconNavShield },
+  { page: "pentests", label: msg("Pentests"), Icon: IconNavPentests },
+  { page: "scope", label: msg("Scope"), Icon: Target },
+  { page: "projects", label: msg("Projects"), Icon: IconNavProjects },
 ] as const;
 
 /** The saved theme choice; "system" follows the OS (company/app account menu). public/theme-boot.js reads it first, before the page is drawn. */
@@ -102,7 +107,7 @@ function useResolvedTheme(choice: ThemeChoice) {
   return resolveTheme(choice, systemDark);
 }
 
-/** Below this width the sidebar is always the 56px rail (company/app v2 shell). */
+/** Below this width the sidebar is always the 56px rail (company/app v2 shell), until the window is a phone's: there it is a drawer (mobile-nav.ts). */
 const RAIL_QUERY = "(max-width: 760px)";
 function useRailForced() {
   const [forced, setForced] = useState(() => window.matchMedia(RAIL_QUERY).matches);
@@ -124,10 +129,15 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  // On a phone the sidebar is a drawer with every label, opened from a top bar (components/MobileNav.tsx).
+  const mobile = useMobileNav();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [findOpen, setFindOpen] = useState(false);
-  const openFind = useCallback(() => setFindOpen(true), []);
+  // Find takes the screen over, so the drawer closes first.
+  const openFind = useCallback(() => { setDrawerOpen(false); setFindOpen(true); }, []);
   const railForced = useRailForced();
-  const rail = collapsed || railForced;
+  const rail = !mobile && (collapsed || railForced);
   // The council can still reject a running scan's candidates; show settled results only.
   const runningIds = useMemo(
     () => new Set(scans.filter((scan) => scan.state === "running").map((scan) => scan.id)),
@@ -225,6 +235,9 @@ export function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  // The drawer closes when the page changes (a keyboard shortcut can change it), and when the window
+  // grows wide enough to show the sidebar in place, so that narrowing it again does not reopen it.
+  useEffect(() => { setDrawerOpen(false); }, [route, mobile]);
   useEffect(() => {
     // ⌘B / Ctrl+B toggles the sidebar, as in company/app.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -272,7 +285,7 @@ export function App() {
   return (
     <div className={`app-shell ${rail ? "sidebar-collapsed" : ""}`}>
       <GlobalShortcuts onFind={openFind} />
-      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} theme={theme} onTheme={setTheme} />
+      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} pentestFindings={pentestFindings} theme={theme} onTheme={setTheme} />
       <a
         href="#main-content"
         className="skip-link"
@@ -281,21 +294,23 @@ export function App() {
           document.getElementById("main-content")?.focus();
         }}
       >
-        Skip to content
+        {t("Skip to content")}
       </a>
-      <aside className="sidebar" aria-label="Sidebar">
+      {mobile && <MobileBar menuRef={menuButton} open={drawerOpen} onMenu={() => setDrawerOpen(true)} onFind={openFind} />}
+      <NavDrawer enabled={mobile} open={drawerOpen} onOpenChange={setDrawerOpen} returnFocus={menuButton}>
+      <aside className="sidebar" aria-label={t("Sidebar")}>
         <div className="sidebar-header">
-          <a href="#/" className="brand" aria-label="OmniWarrant home">
-            <OmniWarrantLogo size={15} />
+          <a href="#/" className="brand" aria-label={t("OmniWarrant home")}>
+            <OmniWarrantMark size={18} />
             <span className="brand-name">OmniWarrant</span>
           </a>
           {!railForced && (
             <Button
               className="icon-button collapse-toggle"
               onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
               aria-expanded={!collapsed}
-              title={`${collapsed ? "Expand" : "Collapse"} sidebar (⌘B)`}
+              title={t("{action} sidebar (⌘B)", { action: collapsed ? t("Expand") : t("Collapse") })}
             >
               {collapsed ? (
                 <PanelLeftOpen size={16} />
@@ -310,26 +325,26 @@ export function App() {
             type="button"
             className="find-button"
             onClick={openFind}
-            aria-label="Find"
+            aria-label={t("Find")}
             aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-            title={rail ? `Find (${MOD}K)` : undefined}
+            title={rail ? t("Find ({shortcut})", { shortcut: `${MOD}K` }) : undefined}
           >
             <Search size={16} />
-            <span>Find</span>
+            <span>{t("Find")}</span>
             <kbd>{MOD} K</kbd>
           </button>
         </div>
-        <nav aria-label="Main navigation">
+        <nav aria-label={t("Main navigation")}>
           {NAV_ITEMS.map(({ page, label, Icon }) => (
             <a
               key={page}
               href={routeHash(page)}
-              aria-label={label}
-              title={rail ? label : undefined}
+              aria-label={t(label)}
+              title={rail ? t(label) : undefined}
               aria-current={route.page === page ? "page" : undefined}
             >
               <Icon size={16} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <ShortcutHint keys={["G", NAV_SHORTCUT_LETTERS[page]!]} />
             </a>
           ))}
@@ -344,6 +359,7 @@ export function App() {
           />
         </div>
       </aside>
+      </NavDrawer>
       <div className="main-frame">
       <main id="main-content" className="main" tabIndex={-1}>
         <ErrorBanner message={error} />
@@ -392,6 +408,7 @@ export function App() {
           {route.page === "pentests" && (
             <PentestsPage id={route.id} sub={route.sub} extra={route.extra} more={route.more} refreshFindings={refresh} projects={pentestProjects} />
           )}
+          {route.page === "scope" && <ScopePage />}
           {route.page === "projects" && (
             <ProjectsPage scans={scans} findings={settledFindings} loading={loading} refresh={refresh} />
           )}

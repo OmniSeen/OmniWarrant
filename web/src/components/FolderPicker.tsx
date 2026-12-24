@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Folder,
   X,
-} from "./nucleo-icons";
+} from "./icons";
 import {
   Button,
   Checkbox,

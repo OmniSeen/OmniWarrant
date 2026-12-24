@@ -24,7 +24,7 @@ import { ProviderCredentials } from "./ProviderCredentials";
 import { ProviderTest, ProviderTestBadge } from "./ProviderTest";
 import { CustomEndpointDialog } from "./CustomEndpointSettings";
 import { BrandMark, ProviderIcon } from "./provider-icons";
-import { ChevronDown, Plus } from "./nucleo-icons";
+import { ChevronDown, Plus } from "./icons";
 import { Input } from "./controls/Input";
 import { ErrorBanner } from "./ui";
 import { errorMessage, request } from "../api";

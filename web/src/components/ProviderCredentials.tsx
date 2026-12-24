@@ -16,7 +16,7 @@ import {
   DialogTitle,
   Input,
 } from "./controls";
-import { Save, X } from "./nucleo-icons";
+import { Save, X } from "./icons";
 import { ErrorBanner } from "./ui";
 import { useRequestGate } from "../use-request-gate";
 

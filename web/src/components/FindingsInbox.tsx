@@ -21,14 +21,17 @@ import {
   CircleAlert,
   CircleSlash,
   Search,
-} from "./nucleo-icons";
+} from "./icons";
 import type { FindingRecord } from "../../../src/shared/contracts";
-import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { proofBasisOf } from "../../../src/shared/proof";
 import {
   inboxEvidenceLevel, inboxVerification, levelFilterOptions, matchesLevel, matchesVerification, verificationFilterOptions,
 } from "../../../src/shared/verification";
-import { DISCLOSURE_LABEL, statusLabel } from "../../../src/shared/triage";
+import { DISCLOSURE_LABEL } from "../../../src/shared/triage";
+import {
+  GROUP_LABEL, groupChoices, groupFindings, groupTitle, hostFilterOptions, hostOfFinding, isPentestFinding, matchesHost, matchesType, resolveFilter,
+  resolveGroupBy, typeFilterOptions, type FindingGroup, type GroupBy, type InboxFinding,
+} from "../findings-view";
 import { useTriageForm } from "../use-triage-form";
 import {
   checkState, disclosureFilterOptions, disclosureOf, isClosed, matchesDisclosure, selectedAmong, toggleAll, toggleKey,
@@ -37,47 +40,34 @@ import { BulkTriage } from "./BulkTriage";
 import { DisclosureField, SeverityField, StatusField, TriageNotes } from "./TriageFields";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { MeasuredImpact, ProofBadge } from "./ProofBadge";
+import { LiveBadge, LiveNote } from "./LiveBadge";
 import { EvidenceLevelChip } from "./EvidenceLevel";
 import { SourceLocation } from "./SourceLocation";
 import { CweChip } from "./CweChip";
-import { Globe, GitHub } from "./nucleo-icons";
+import { SeverityCounters } from "./SeverityCounters";
+import { Globe, GitHub } from "./icons";
 import { replaceRoute } from "../App";
 import { useUrlState } from "../url-state";
 import { errorMessage, request } from "../api";
-import { EmptyState, ErrorBanner, Loading, Severity, dateTime } from "./ui";
+import { validationBadge } from "../status-badge";
+import { StatusBadge } from "./StatusBadge";
+import { EmptyState, ErrorBanner, Loading, Severity, Status, dateTime } from "./ui";
 import { CopyForAgent } from "./CopyForAgent";
 import { FindingMarkdown, CodeSnippet, ValidationReason } from "./FindingContent";
 import { IssuePills } from "./IssuePills";
 import { OccurrencePill, SweepSection } from "./SweepBlock";
 import { findingMarkdown } from "../agent-markdown";
 import "../pages/findings.css";
+import { t } from "../i18n";
 /** A file name per proof-of-concept language, so the snippet is highlighted as that language. */
 const POC_FILE: Record<string, string> = { bash: "poc.sh", python: "poc.py", javascript: "poc.js", http: "poc.http" };
 
-const SEVERITY_RANK: Record<string, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-const rank = (severity: string) => SEVERITY_RANK[severity] ?? 4;
 export type OpenClosed = "open" | "closed" | "all";
-/** The inbox lists code findings and pentest findings side by side. */
-export type InboxFinding = FindingRecord | PentestFindingRecord;
-export const isPentestFinding = (finding: InboxFinding): finding is PentestFindingRecord =>
-  "source" in finding && finding.source === "pentest";
-interface Group {
-  key: string;
-  label: string;
-  /** Folder path for a project, target URL for a pentest. */
-  root: string;
-  pentest: boolean;
-  rows: InboxFinding[];
-}
+export { isPentestFinding, type GroupBy, type InboxFinding };
 /** A flattened list entry: a group header, or a finding row under it. */
 type InboxItem =
-  | { type: "header"; group: Group; closed: boolean }
-  | { type: "row"; finding: InboxFinding; group: Group };
+  | { type: "header"; group: FindingGroup; closed: boolean }
+  | { type: "row"; finding: InboxFinding; group: FindingGroup };
 /** Where a finding was found: its file and line, or the endpoint the pentest exercised. */
 const locationOf = (finding: InboxFinding) =>
   isPentestFinding(finding) ? finding.endpoint : `${finding.file}:${finding.line}`;
@@ -105,8 +95,6 @@ function foundAt(finding: InboxFinding): string | undefined {
     ? dateTime(new Date(stamp).toISOString())
     : undefined;
 }
-
-export type GroupBy = "project" | "severity";
 
 /**
  * Two-pane findings inbox (company/app vulnerabilities inbox): searchable,
@@ -171,6 +159,17 @@ export function FindingsInbox({
   const hasPentest = useMemo(() => findings.some(isPentestFinding), [findings]);
   const level = hasPentest ? levelParam : "all";
   const verification = hasPentest ? verificationParam : "all";
+  // The kind of weakness (its CWE) and the host a finding was found on: each offers what the list holds, and a link made for another list filters nothing here.
+  const [typeParam, setType] = useUrlState("type", "all");
+  const [hostParam, setHost] = useUrlState("host", "all");
+  const typeOptions = useMemo(() => typeFilterOptions(findings), [findings]);
+  const hostOptions = useMemo(() => hostFilterOptions(findings), [findings]);
+  const type = resolveFilter(typeOptions, typeParam);
+  const host = resolveFilter(hostOptions, hostParam);
+  // How the list is grouped: the page's own grouping unless the URL asks for another one the list offers.
+  const [groupParam, setGroup] = useUrlState("group", groupBy);
+  const groupChoicesList = useMemo(() => groupChoices(findings, groupBy), [findings, groupBy]);
+  const activeGroup = resolveGroupBy(groupParam, groupChoicesList, groupBy);
   // The findings ticked for a change of status; only ones the list shows now stay ticked.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -208,55 +207,25 @@ export function FindingsInbox({
   const selected =
     fromList || (historical?.key === selectedId ? historical : undefined);
 
-  const groups = useMemo<Group[]>(() => {
+  const groups = useMemo<FindingGroup[]>(() => {
     const needle = query.trim().toLowerCase();
-    const byKey = new Map<string, Group>();
-    for (const finding of findings) {
-      if (severity !== "all" && finding.severity !== severity) continue;
-      if (validatedOnly && finding.validation !== "validated") continue;
-      if (!matchesDisclosure(finding, disclosure)) continue;
-      if (!matchesLevel(inboxEvidenceLevel(finding), level)) continue;
-      if (!matchesVerification(inboxVerification(finding), verification)) continue;
+    const kept = findings.filter((finding) => {
+      if (severity !== "all" && finding.severity !== severity) return false;
+      if (validatedOnly && finding.validation !== "validated") return false;
+      if (!matchesDisclosure(finding, disclosure)) return false;
+      if (!matchesLevel(inboxEvidenceLevel(finding), level)) return false;
+      if (!matchesVerification(inboxVerification(finding), verification)) return false;
+      if (!matchesType(finding, type)) return false;
+      if (!matchesHost(finding, host)) return false;
       const closed = isClosed(finding);
-      if (openClosed === "open" && closed) continue;
-      if (openClosed === "closed" && !closed) continue;
-      const pentest = isPentestFinding(finding);
-      const place = pentest ? finding.engagementName : finding.project;
-      if (
-        needle &&
-        !`${finding.title} ${locationOf(finding)} ${place} ${finding.cwe}`
-          .toLowerCase()
-          .includes(needle)
-      )
-        continue;
-      const key =
-        groupBy === "project"
-          ? pentest ? `pentest:${finding.engagementId}` : finding.root
-          : finding.severity;
-      const group = byKey.get(key) ?? {
-        key,
-        label:
-          groupBy === "project"
-            ? place
-            : finding.severity.charAt(0).toUpperCase() +
-              finding.severity.slice(1),
-        root: pentest ? finding.targetUrl : finding.root,
-        pentest,
-        rows: [],
-      };
-      group.rows.push(finding);
-      byKey.set(key, group);
-    }
-    const list = [...byKey.values()];
-    for (const group of list)
-      group.rows.sort((a, b) => rank(a.severity) - rank(b.severity));
-    return list.sort(
-      (a, b) =>
-        rank(a.rows[0]!.severity) - rank(b.rows[0]!.severity) ||
-        b.rows.length - a.rows.length ||
-        a.label.localeCompare(b.label),
-    );
-  }, [findings, severity, validatedOnly, disclosure, level, verification, openClosed, query, groupBy]);
+      if (openClosed === "open" && closed) return false;
+      if (openClosed === "closed" && !closed) return false;
+      if (!needle) return true;
+      const place = isPentestFinding(finding) ? finding.engagementName : finding.project;
+      return `${finding.title} ${locationOf(finding)} ${place} ${finding.cwe} ${hostOfFinding(finding)}`.toLowerCase().includes(needle);
+    });
+    return groupFindings(kept, activeGroup);
+  }, [findings, severity, validatedOnly, disclosure, level, verification, type, host, openClosed, query, activeGroup]);
   // Every finding the filters keep, also in a group that is folded: what "select all" means.
   const listedKeys = useMemo(() => groups.flatMap((group) => group.rows.map((row) => row.key)), [groups]);
   useEffect(() => {
@@ -268,7 +237,7 @@ export function FindingsInbox({
   const chosen = selectedAmong(ticked, listedKeys);
 
   const collapsedSig = JSON.stringify(collapsed);
-  const isCollapsed = (group: Group) =>
+  const isCollapsed = (group: FindingGroup) =>
     !!collapsed[group.key] && !group.rows.some((row) => row.key === selectedId);
   const visibleRows = useMemo(
     () => groups.flatMap((group) => (isCollapsed(group) ? [] : group.rows)),
@@ -381,8 +350,8 @@ export function FindingsInbox({
     detail = (
       <div className="inbox-detail-empty">
         <ErrorBanner message={detailError} />
-        <EmptyState title="Finding not found">
-          <a href={listHref}>Back to the list.</a>
+        <EmptyState title={t("Finding not found")}>
+          <a href={listHref}>{t("Back to the list.")}</a>
         </EmptyState>
       </div>
     );
@@ -390,8 +359,8 @@ export function FindingsInbox({
   else
     detail = (
       <div className="inbox-detail-empty">
-        <EmptyState title="No finding selected">
-          Pick a finding from the list to see its details.
+        <EmptyState title={t("No finding selected")}>
+          {t("Pick a finding from the list to see its details.")}
         </EmptyState>
       </div>
     );
@@ -401,7 +370,7 @@ export function FindingsInbox({
       className="findings-inbox"
       data-selected={selectedId ? "true" : "false"}
     >
-      <aside className="inbox-list" aria-label="Findings">
+      <aside className="inbox-list" aria-label={t("Findings")}>
         {narrow && detailHeader}
         {listHeader}
         <label className="inbox-search">
@@ -422,7 +391,7 @@ export function FindingsInbox({
           {!query && <kbd aria-hidden="true">/</kbd>}
         </label>
         <div className="inbox-filters">
-          <div className="inbox-tabs" role="group" aria-label="Status">
+          <div className="inbox-tabs" role="group" aria-label={t("Status")}>
             {(["open", "closed", "all"] as const).map((value) => (
               <button
                 key={value}
@@ -431,10 +400,10 @@ export function FindingsInbox({
                 onClick={() => setOpenClosed(value)}
               >
                 {value === "open"
-                  ? "Open"
+                  ? t("Open")
                   : value === "closed"
-                    ? "Closed"
-                    : "All"}
+                    ? t("Closed")
+                    : t("All")}
               </button>
             ))}
           </div>
@@ -443,21 +412,21 @@ export function FindingsInbox({
               <Checkbox
                 checked={validatedOnly}
                 onCheckedChange={(checked) => setValidatedParam(checked ? "1" : "")}
-                aria-label="Show only validated findings"
+                aria-label={t("Show only validated findings")}
               />
-              Validated
+              {t("Validated")}
             </label>
             <Select
               className="inbox-severity"
-              aria-label="Filter severity"
+              aria-label={t("Filter severity")}
               value={severity}
               onValueChange={setSeverity}
               options={[
-                { value: "all", label: "Severity" },
-                { value: "critical", label: "Critical" },
-                { value: "high", label: "High" },
-                { value: "medium", label: "Medium" },
-                { value: "low", label: "Low" },
+                { value: "all", label: t("Severity") },
+                { value: "critical", label: t("Critical") },
+                { value: "high", label: t("High") },
+                { value: "medium", label: t("Medium") },
+                { value: "low", label: t("Low") },
               ]}
             />
           </div>
@@ -469,13 +438,13 @@ export function FindingsInbox({
               indeterminate={checkState(ticked, listedKeys) === "some"}
               disabled={!listedKeys.length}
               onCheckedChange={(on) => setTicked((current) => toggleAll(current, listedKeys, on))}
-              aria-label="Select every finding in the list"
+              aria-label={t("Select every finding in the list")}
             />
-            Select all
+            {t("Select all")}
           </label>
           <Select
             className="inbox-severity"
-            aria-label="Filter disclosure"
+            aria-label={t("Filter disclosure")}
             prefix="Disclosure"
             value={disclosure}
             onValueChange={setDisclosure}
@@ -486,7 +455,7 @@ export function FindingsInbox({
           <div className="inbox-filters inbox-proof-row">
             <Select
               className="inbox-severity"
-              aria-label="Filter proof level"
+              aria-label={t("Filter proof level")}
               prefix="Level"
               value={level}
               onValueChange={setLevel}
@@ -494,7 +463,7 @@ export function FindingsInbox({
             />
             <Select
               className="inbox-severity"
-              aria-label="Filter verification"
+              aria-label={t("Filter verification")}
               prefix="Verification"
               value={verification}
               onValueChange={setVerification}
@@ -502,20 +471,54 @@ export function FindingsInbox({
             />
           </div>
         )}
+        {(typeOptions.length > 2 || hostOptions.length > 2 || groupChoicesList.length > 1) && (
+          <div className="inbox-filters inbox-proof-row">
+            {typeOptions.length > 2 && (
+              <Select
+                className="inbox-severity inbox-type"
+                aria-label={t("Filter weakness type")}
+                prefix="Type"
+                value={type}
+                onValueChange={setType}
+                options={typeOptions}
+              />
+            )}
+            {hostOptions.length > 2 && (
+              <Select
+                className="inbox-severity inbox-type"
+                aria-label={t("Filter host")}
+                prefix="Host"
+                value={host}
+                onValueChange={setHost}
+                options={hostOptions}
+              />
+            )}
+            {groupChoicesList.length > 1 && (
+              <Select
+                className="inbox-severity"
+                aria-label={t("Group findings by")}
+                prefix="Group by"
+                value={activeGroup}
+                onValueChange={setGroup}
+                options={groupChoicesList.map((value) => ({ value, label: t(GROUP_LABEL[value]) }))}
+              />
+            )}
+          </div>
+        )}
         {chosen.length > 0 && (
-          <div className="inbox-bulk" role="region" aria-label="Selected findings">
-            <span>{chosen.length} selected</span>
+          <div className="inbox-bulk" role="region" aria-label={t("Selected findings")}>
+            <span>{t("{length} selected", { length: chosen.length })}</span>
             <span className="inbox-bulk-actions">
               <Button className="button" onClick={() => setBulkOpen(true)}>
-                Change status…
+                {t("Change status…")}
               </Button>
               {onExport && (
                 <Button className="button" onClick={() => onExport(chosen)}>
-                  Export…
+                  {t("Export…")}
                 </Button>
               )}
               <Button className="button" onClick={() => setTicked(new Set())}>
-                Clear
+                {t("Clear")}
               </Button>
             </span>
           </div>
@@ -535,14 +538,16 @@ export function FindingsInbox({
           {findings.length === 0 && emptyListText ? (
             <p className="inbox-empty-text">{emptyListText}</p>
           ) : groups.length === 0 ? (
-            <EmptyState title="No matching findings">
-              {level !== "all"
-                ? "No finding has this proof level. Code scan findings have none: a scan reads source and runs nothing."
+            <EmptyState title={t("No matching findings")}>
+              {type !== "all" || host !== "all"
+                ? t("No finding has this type or host together with the other filters. Set the type and host to Any, or change a filter.")
+                : level !== "all"
+                ? t("No finding has this proof level. Code scan findings have none: a scan reads source and runs nothing.")
                 : validatedOnly && !query && severity === "all"
-                ? "No validated findings here. Turn off Validated to see uncertain ones."
+                ? t("No validated findings here. Turn off Validated to see uncertain ones.")
                 : openClosed === "open" && !query && severity === "all"
-                ? "Nothing is open. Findings you triaged are under Closed."
-                : "Try another search or filter."}
+                ? t("Nothing is open. Findings you triaged are under Closed.")
+                : t("Try another search or filter.")}
             </EmptyState>
           ) : (
             <div className="inbox-virtual" style={{ height: rowVirtualizer.getTotalSize() }}>
@@ -561,7 +566,7 @@ export function FindingsInbox({
                         type="button"
                         className="inbox-group-header"
                         aria-expanded={!item.closed}
-                        aria-label={item.group.label}
+                        aria-label={groupTitle(item.group, activeGroup, dateTime)}
                         onClick={() =>
                           setCollapsed((prev) => ({
                             ...prev,
@@ -571,18 +576,21 @@ export function FindingsInbox({
                       >
                         <span className="inbox-group-label">
                           {item.closed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                          {groupBy === "severity" ? (
+                          {activeGroup === "severity" ? (
                             <Severity value={item.group.key} />
                           ) : (
                             <Tooltip content={item.group.root || item.group.label}>
                               <span className="inbox-project-chip">
                                 {item.group.pentest ? <Globe size={12} /> : <GitHub size={12} />}
-                                <span className="truncate">{item.group.label}</span>
+                                <span className="truncate">{groupTitle(item.group, activeGroup, dateTime)}</span>
                               </span>
                             </Tooltip>
                           )}
                         </span>
-                        <span className="inbox-count">{item.group.rows.length}</span>
+                        <span className="inbox-group-end">
+                          {activeGroup !== "severity" && <SeverityCounters counts={item.group.counts} compact />}
+                          <span className="inbox-count">{item.group.rows.length}</span>
+                        </span>
                       </button>
                     ) : (
                       <div className="inbox-row-wrap">
@@ -590,13 +598,13 @@ export function FindingsInbox({
                           <Checkbox
                             checked={ticked.has(item.finding.key)}
                             onCheckedChange={(on) => setTicked((current) => toggleKey(current, item.finding.key, on))}
-                            aria-label={`Select ${item.finding.title}`}
+                            aria-label={t("Select {title}", { title: item.finding.title })}
                           />
                         </span>
                         <FindingRow
                           finding={item.finding}
                           href={hrefFor(item.finding.key)}
-                          showSeverity={groupBy !== "severity"}
+                          showSeverity={activeGroup !== "severity"}
                           selected={item.finding.key === selectedId}
                         />
                       </div>
@@ -611,10 +619,10 @@ export function FindingsInbox({
           <span className="inbox-keys">
             <kbd>↑</kbd>
             <kbd>↓</kbd>
-            to navigate
+            {t("to navigate")}
           </span>
           <span>
-            {visibleCount} · Grouped by {groupBy}
+            {t("{visibleCount} · Grouped by", { visibleCount })} {t(GROUP_LABEL[activeGroup]).toLowerCase()}
           </span>
         </footer>
       </aside>
@@ -624,7 +632,7 @@ export function FindingsInbox({
           <div className="inbox-back">
             <a
               className="icon-button"
-              aria-label={`Back to ${backLabel}`}
+              aria-label={t("Back to {place}", { place: backLabel })}
               href={listHref}
             >
               <ArrowLeft size={15} />
@@ -678,17 +686,14 @@ function FindingRow({
             {locationOf(finding)} · {finding.cwe}
           </span>
           {showSeverity && <Severity value={finding.severity} />}
-          {finding.validation === "rejected" && (
-            <span className="validation">Rejected</span>
-          )}
-          {isClosed(finding) && (
-            <span className={`status status-${finding.status}`}>{statusLabel(finding.status)}</span>
-          )}
+          {finding.validation === "rejected" && <StatusBadge {...validationBadge("rejected")} />}
+          {isClosed(finding) && <Status value={finding.status} />}
           {disclosureOf(finding) !== "none" && (
-            <span className="row-disclosure">{DISCLOSURE_LABEL[disclosureOf(finding)]}</span>
+            <span className="row-disclosure">{t(DISCLOSURE_LABEL[disclosureOf(finding)])}</span>
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
           <EvidenceLevelChip level={inboxEvidenceLevel(finding)} />
+          {!isPentestFinding(finding) && finding.live && <LiveBadge check={finding.live} short />}
           {isPentestFinding(finding) && <IssuePills finding={finding} />}
           {!isPentestFinding(finding) && finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </span>
@@ -720,7 +725,7 @@ export function FindingDetail({
           <div className="fd-actions">
             {form.changed && (
               <Button className="button primary" type="submit" disabled={form.busy}>
-                {form.busy ? "Saving…" : "Save changes"}
+                {form.busy ? t("Saving…") : t("Save changes")}
               </Button>
             )}
             <CopyForAgent
@@ -731,7 +736,7 @@ export function FindingDetail({
                 href={`#/scans/${encodeURIComponent(finding.scanId)}`}
                 className="button"
               >
-                View scan
+                {t("View scan")}
                 <ArrowUpRight size={13} />
               </a>
             )}
@@ -745,8 +750,8 @@ export function FindingDetail({
         </div>
         {finding.sweepOf && (
           <p className="fd-sweep-origin">
-            Found by the sweep of another confirmed finding, which has the same root cause.
-            {hrefFor && <> <a href={hrefFor(`${finding.scanId}:${finding.sweepOf}`)}>Open that finding</a></>}
+            {t("Found by the sweep of another confirmed finding, which has the same root cause.")}
+            {hrefFor && <> <a href={hrefFor(`${finding.scanId}:${finding.sweepOf}`)}>{t("Open that finding")}</a></>}
           </p>
         )}
         <div className="fd-meta">
@@ -754,36 +759,41 @@ export function FindingDetail({
           <DisclosureField form={form} />
           <SeverityField form={form} />
           <div className="fd-meta-item">
-            <span className="fd-meta-label">Project</span>
+            <span className="fd-meta-label">{t("Project")}</span>
             <Tooltip content={finding.root || finding.project}>
               <span className="fd-meta-value truncate">{finding.project}</span>
             </Tooltip>
           </div>
           <div className="fd-meta-item">
-            <span className="fd-meta-label">Validation</span>
-            <span className={`validation validation-${finding.validation}`}>
-              {finding.validation}
-            </span>
+            <span className="fd-meta-label">{t("Validation")}</span>
+            <StatusBadge {...validationBadge(finding.validation)} />
           </div>
           <div className="fd-meta-item">
-            <span className="fd-meta-label">Proof basis</span>
+            <span className="fd-meta-label">{t("Proof basis")}</span>
             <ProofBadge basis={proofBasisOf(finding)} />
           </div>
-          {found && <span className="fd-found">Found {found}</span>}
+          {finding.live && (
+            <div className="fd-meta-item">
+              <span className="fd-meta-label">{t("On the target")}</span>
+              <LiveBadge check={finding.live} />
+            </div>
+          )}
+          {found && <span className="fd-found">{t("Found {found}", { found })}</span>}
         </div>
+        {finding.live && <LiveNote check={finding.live} />}
         <section className="fd-section">
-          <h3>Description</h3>
+          <h3>{t("Description")}</h3>
           <FindingMarkdown file={finding.file}>{finding.summary}</FindingMarkdown>
         </section>
         <section className="fd-section">
-          <h3>Impact</h3>
+          <h3>{t("Impact")}</h3>
           <FindingMarkdown file={finding.file}>{finding.impact}</FindingMarkdown>
-          <MeasuredImpact text={undefined} emptyText="Not measured: a scan reads the code and runs nothing." />
+          <MeasuredImpact text={undefined} emptyText={t("Not measured: a scan reads the code and runs nothing.")} />
         </section>
         <section className="fd-section">
-          <h3>Evidence</h3>
+          <h3>{t("Evidence")}</h3>
           <CodeSnippet
-            title="Vulnerable code"
+            title={t("Vulnerable code")}
             location={location}
             language={finding.file}
             source={finding.evidence}
@@ -796,33 +806,33 @@ export function FindingDetail({
           />
         </section>
         <section className="fd-section">
-          <h3>Data flow</h3>
+          <h3>{t("Data flow")}</h3>
           <FindingMarkdown file={finding.file}>{finding.dataFlow}</FindingMarkdown>
         </section>
         {finding.poc && (
           <section className="fd-section">
-            <h3>Proof of concept</h3>
+            <h3>{t("Proof of concept")}</h3>
             {finding.poc.status === "written" && finding.poc.script ? (
               <>
-                <FindingMarkdown file={finding.file}>{`Written by the model from this code. Read it before you run it.${finding.poc.warnings?.length ? `\n\n**Check first:**\n${finding.poc.warnings.map(warning => `- ${warning}`).join("\n")}` : ""}`}</FindingMarkdown>
-                {finding.poc.prerequisites && <FindingMarkdown file={finding.file}>{`**Before you run it:** ${finding.poc.prerequisites}`}</FindingMarkdown>}
+                <FindingMarkdown file={finding.file}>{`${t("Written by the model from this code. Read it before you run it.")}${finding.poc.warnings?.length ? `\n\n**${t("Check first:")}**\n${finding.poc.warnings.map(warning => `- ${warning}`).join("\n")}` : ""}`}</FindingMarkdown>
+                {finding.poc.prerequisites && <FindingMarkdown file={finding.file}>{`**${t("Before you run it:")}** ${finding.poc.prerequisites}`}</FindingMarkdown>}
                 <CodeSnippet source={finding.poc.script} language={POC_FILE[finding.poc.language ?? "bash"]} />
-                {finding.poc.expected && <FindingMarkdown file={finding.file}>{`**Expected result:** ${finding.poc.expected}`}</FindingMarkdown>}
+                {finding.poc.expected && <FindingMarkdown file={finding.file}>{`**${t("Expected result:")}** ${finding.poc.expected}`}</FindingMarkdown>}
               </>
             ) : (
-              <FindingMarkdown file={finding.file}>{`None was written: ${finding.poc.reason ?? "the model did not return one."}`}</FindingMarkdown>
+              <FindingMarkdown file={finding.file}>{`${t("None was written:")} ${finding.poc.reason ?? t("the model did not return one.")}`}</FindingMarkdown>
             )}
           </section>
         )}
         <section className="fd-section">
-          <h3>Recommended fix</h3>
+          <h3>{t("Recommended fix")}</h3>
           <FindingMarkdown file={finding.file}>{finding.remediation}</FindingMarkdown>
         </section>
         <SweepSection finding={finding} hrefFor={hrefFor} />
         <section className="fd-section">
           <ValidationReason reason={finding.validationReason} file={finding.file} verdicts={finding.verdicts} />
         </section>
-        <TriageNotes form={form} helper="Status, reason, disclosure and notes apply to matching findings in future scans. A status is your own assessment: OmniWarrant does not check it." />
+        <TriageNotes form={form} helper={t("Status, reason, disclosure and notes apply to matching findings in future scans. A status is your own assessment: OmniWarrant does not check it.")} />
       </div>
     </form>
   );

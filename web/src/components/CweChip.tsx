@@ -1,7 +1,7 @@
 import type { CweInfo } from "../../../src/shared/knowledge";
 import { cweChipView } from "../cwe-chip";
 import { Tooltip } from "./controls/Tooltip";
-import { ArrowUpRight } from "./nucleo-icons";
+import { ArrowUpRight } from "./icons";
 
 /** A finding's CWE with its name, linked to MITRE's page when the catalogue knows the number. */
 export function CweChip({ cwe, info }: { cwe: string; info?: CweInfo }) {

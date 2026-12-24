@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CostLine, SummarySeparator } from "../chat-notes";
-import { ChevronRight } from "./nucleo-icons";
+import { ChevronRight } from "./icons";
 
 /**
  * Where the Assistant stops reading the conversation word for word: everything above this line reaches it as a short digest

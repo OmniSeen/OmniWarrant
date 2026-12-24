@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 
 /**
  * A pentest's fallback model endpoint: a second provider that answers when the first cannot, so that a run that lasts for hours
@@ -200,8 +201,8 @@ export const namesFallback = (providers: readonly string[] | undefined): boolean
 /** The sentence under the providers in the consent dialog. */
 export function consentProvidersNote(providers: readonly string[]): string {
   return namesFallback(providers)
-    ? "These providers receive what the tester sends and reads: requests, responses and command output from the target. The fallback receives it only when the first provider cannot answer (a refused key, no credit, an outage), never after a refusal."
-    : "This provider receives what the tester sends and reads: requests, responses and command output from the target.";
+    ? msg("These providers receive what the tester sends and reads: requests, responses and command output from the target. The fallback receives it only when the first provider cannot answer (a refused key, no credit, an outage), never after a refusal.")
+    : msg("This provider receives what the tester sends and reads: requests, responses and command output from the target.");
 }
 
 /** "OpenAI API · gpt-5-mini, then Morph · glm-5 if it cannot answer": the chain a run will use, for the Model step. */

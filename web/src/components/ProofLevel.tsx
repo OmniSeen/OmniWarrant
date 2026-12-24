@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { PentestReportFinding } from "../../../src/shared/pentest";
 import { proofChangeText, proofLevelHint, proofLevelLabel, proofLevelShort, type ProofLevel } from "../../../src/shared/proof-level";
 
@@ -12,7 +13,7 @@ export function ProofLevelBadge({ level, short = false }: { level: ProofLevel | 
   if (!level && short) return null;
   return (
     <span className={`fd-badge fd-badge-${level ? TONE[level] : "muted"}`} title={proofLevelHint(level)}>
-      {short ? proofLevelShort(level) : proofLevelLabel(level)}
+      {t(short ? proofLevelShort(level) : proofLevelLabel(level))}
     </span>
   );
 }

@@ -1,0 +1,39 @@
+/* The permanent banner of a demonstration. Its colors are the same in both themes (dark text on yellow, about 13:1), so it never blends in. */
+.demo-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Above every dialog and menu: nothing may cover it. */
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: var(--demo-banner-height, 28px);
+  padding: 0 12px;
+  background: #ffd60a;
+  color: #191919;
+  border-bottom: 1px solid #191919;
+  font-size: 12px;
+  line-height: 16px;
+}
+.demo-banner strong {
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.demo-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The page is moved down by the banner's height, so nothing is hidden behind it. */
+:root[data-demo] {
+  --demo-banner-height: 28px;
+}
+:root[data-demo] .app-shell {
+  height: calc(100dvh - var(--demo-banner-height));
+  margin-top: var(--demo-banner-height);
+}

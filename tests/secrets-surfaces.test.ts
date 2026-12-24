@@ -40,7 +40,7 @@ test("secrets status says it is off, where the key will be made and what is read
   expect(out).toContain("Encryption of saved secrets: off");
   expect(out).toContain(keyFile);
   expect(out).toContain("Saved API keys: 0 sealed, 2 readable");
-  expect(out).toContain("Test-account passwords and header values: 0 sealed, 4 readable");
+  expect(out).toContain("Test-account passwords, one-time-code secrets and header values: 0 sealed, 4 readable");
   expect(out).toContain("omniwarrant secrets enable");
   expect(leaks(out)).toEqual([]);
   expect(await everything(home)).toBe(before);
@@ -56,7 +56,7 @@ test("secrets enable seals what is saved, says where the key is and that it is o
   const { out, error } = await cli(home, "secrets", "enable");
   expect(error).toBeUndefined();
   expect(out).toContain("Encryption of saved secrets is on.");
-  expect(out).toContain("Sealed 2 saved keys, 4 test-account passwords and header values and 2 raw traces.");
+  expect(out).toContain("Sealed 2 saved keys, 4 test-account passwords, one-time-code secrets and header values and 2 raw traces.");
   expect(out).toContain(keyFile);
   expect(out).toContain("outside the data folder");
   expect(out).toContain("Keep a copy of it");

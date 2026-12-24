@@ -1,0 +1,160 @@
+/* Scope: the saved scopes and clients, and the picker in the new pentest's Targets step. */
+.scope-note {
+  max-width: 78ch;
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fg-3);
+}
+.scope-table .truncate {
+  max-width: 28ch;
+}
+.scope-hosts {
+  display: block;
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+.scope-validity[data-expired="true"],
+.scope-picker-row .np-hint[data-expired="true"] {
+  color: var(--danger);
+}
+.scope-clients {
+  margin-top: 28px;
+}
+.scope-clients h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.scope-clients ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 560px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.scope-clients li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+.scope-clients li + li {
+  border-top: 1px solid var(--line);
+}
+.scope-client-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.scope-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+.scope-dialog-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fg-3);
+}
+.scope-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .scope-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.scope-dialog-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.scope-spacer {
+  flex: 1;
+}
+.scope-dialog .button.danger {
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+
+/* The picker in the Targets step. */
+.scope-picker {
+  gap: 10px;
+}
+.scope-picker-empty a {
+  color: inherit;
+  text-decoration: underline;
+}
+.scope-picker-use {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--fg-2, var(--fg));
+}
+.scope-picker-use > svg {
+  margin-top: 2px;
+}
+.scope-picker-use > div {
+  flex: 1;
+  min-width: 0;
+}
+.scope-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.scope-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.scope-picker-row + .scope-picker-row {
+  border-top: 1px solid var(--line);
+}
+.scope-picker-row[data-on="true"] .scope-picker-name {
+  font-weight: 600;
+}
+.scope-picker-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.scope-picker-main .np-hint {
+  overflow-wrap: anywhere;
+}
+.scope-picker-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.scope-chip {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--fg-3);
+}
+.np-saved-note {
+  margin: 0;
+}

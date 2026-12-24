@@ -11,12 +11,19 @@ import { isOutboundRefusal } from "../shared/outbound";
 import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
-import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { AssignmentControlError, cancelRequestSchema, noteRequestSchema, pauseRequestSchema, type AssignmentControlRequest, type AssignmentControlResponse } from "../shared/assignment-control";
+import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
+import { RetestRefused } from "../harnesses/pentest/retests";
+import { ExtensionRefused } from "../shared/run-budget";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
+import { scanImportCheckSchema, scanImportSchema } from "../shared/scan-import";
+import { ScanFileError } from "../harnesses/pentest/scan-streams";
 import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
 import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
+import type { SkillResponse, SkillsResponse } from "../shared/skills";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey } from "../shared/triage";
 import { chatAskSchema } from "../shared/chat";
@@ -32,6 +39,8 @@ import type { Updater } from "../core/updates";
 import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
+import { libraryRoute, type DashboardLibrary } from "./scope-library";
+import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -42,6 +51,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
+  /** The library of saved clients and scopes (src/server/scope-library.ts). */
+  scopes?: DashboardLibrary;
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] }
@@ -51,8 +62,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
-  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders">>;
+  "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage" | "runAccessMatrix"
+> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory" | "checkScanImport" | "importScan" | "scanImports" | "removeScanImport">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -61,6 +72,12 @@ function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const issue = parsed.error.issues[0];
   const field = issue?.path.join(".");
   throw new HttpError(400, issue ? `${field ? `${field}: ` : ""}${issue.message}` : "Invalid pentest data.");
+}
+
+/** A scan file the person pointed at that cannot be read is a mistake of theirs to fix: its message says what, and never quotes the file. */
+async function readingScan<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work(); }
+  catch (error) { throw error instanceof ScanFileError ? new HttpError(400, error.message) : error; }
 }
 
 /**
@@ -88,6 +105,11 @@ export interface DashboardOptions {
   updater?: Pick<Updater, "view" | "install" | "busy">;
   /** The installation check behind GET /api/doctor (what `omniwarrant doctor` prints). It looks at this machine only. */
   diagnose?: (options: { refresh: boolean }) => Promise<DoctorReport>;
+  /**
+   * Serves a demonstration (src/demo/): every response says so in a header, and only plain reads are answered, so nothing can be changed, started
+   * or sent. Only `bun scripts/dev.ts --demo` passes it; the dashboard `omniwarrant` starts never does.
+   */
+  demo?: boolean;
 }
 
 class HttpError extends Error {
@@ -122,9 +144,14 @@ function routeId(value: string): string {
 
 function errorStatus(error: Error): number {
   if (error instanceof HttpError) return error.status;
+  if (error instanceof DemoUnavailable) return 404;
+  if (error instanceof DemoRefusal) return 403;
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
+  if (error instanceof AssignmentControlError) return error.status;
+  // A limit that cannot be raised that way: the reason is the message, and the person can change the request.
+  if (error instanceof ExtensionRefused) return 400;
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
   if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
@@ -185,6 +212,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
       const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
       const requestError = localRequestError(request, server.port!, devOrigins);
       if (requestError) return json({ error: requestError }, 403);
+      // A demonstration marks every answer, and refuses what is not a plain read before anything is looked at (src/shared/demo.ts).
+      if (options.demo) {
+        headers.set(DEMO_HEADER, DEMO_HEADER_VALUE);
+        const refused = request.method === "OPTIONS" ? undefined : demoRequestError(request.method, new URL(request.url).pathname);
+        if (refused) return json({ error: refused }, 403);
+      }
       const origin = request.headers.get("origin");
       if (origin && devOrigins.includes(origin)) {
         headers.set("Access-Control-Allow-Origin", origin);
@@ -201,7 +234,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const method = request.method;
         if (path === "/api/health" && method === "GET") {
           const home = options.lifecycle?.home ?? (await workspace.getSettings()).home;
-          return json({ app: "omniwarrant", version, home, ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
+          return json({ app: "omniwarrant", version, home, ...(options.demo ? { demo: true } : {}), ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
         }
         // Whether a pentest can start: the answer of pentests.setup(), with status 200 when it can and 503 when it cannot, so that
         // `curl --fail` works as a check. `/api/health` says only that the dashboard is up.
@@ -244,6 +277,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         // The Export window (POST /api/findings/export) and a code scan's report (GET /api/scans/<id>/report): src/server/exports.ts.
         const exported = await exportRoute({ path, method, request, headers, workspace, version, body, json });
         if (exported) return exported;
+        // The library of saved clients and scopes: records kept on this machine, never an approval (src/server/scope-library.ts).
+        if (path === "/api/scopes" || path === "/api/clients" || path.startsWith("/api/scopes/") || path.startsWith("/api/clients/")) {
+          if (!workspace.scopes) throw new HttpError(404, "Saved scopes are not available in this install.");
+          const saved = await libraryRoute({ path, method, request, library: workspace.scopes, body, json });
+          if (saved) return saved;
+        }
         const scanFindingsRoute = path.match(/^\/api\/scans\/([^/]+)\/findings$/);
         if (scanFindingsRoute) {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
@@ -345,6 +384,18 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
           return json({ usage: await workspace.pentests.usageOverview(usageDays(url.searchParams.get("days"))) });
         }
+        // The pentest skills Settings lists, whether each is on, and how often the testers asked for each (counted from the runs' own files on this
+        // machine). Read only: the switches are the `skillsOff` setting, saved through PATCH /api/settings.
+        if (path === "/api/skills" || path.startsWith("/api/skills/")) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          const pentests = workspace.pentests;
+          if (!pentests?.skills || !pentests.skill) throw new HttpError(404, "Pentesting is not available in this install.");
+          if (path === "/api/skills") return json({ skills: await pentests.skills() } satisfies SkillsResponse);
+          // The names are the ones the list shows: plain characters, and a question mark where a folder's name held anything else.
+          const named = path.match(/^\/api\/skills\/([A-Za-z0-9._?-]{1,64})$/);
+          if (!named) throw new HttpError(400, "Invalid skill name.");
+          return json({ skill: await pentests.skill(named[1]!) } satisfies SkillResponse);
+        }
         if (path === "/api/pentests" || path.startsWith("/api/pentests/")) {
           const pentests = workspace.pentests;
           if (!pentests) throw new HttpError(404, "Pentesting is not available in this install.");
@@ -381,6 +432,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             void pentests.prepare().catch(() => {});
             return json({ setup: await pentests.setup() }, 202);
           }
+          // The scan whose findings a pentest on this folder could use as leads (src/shared/scan-leads.ts): which scan, and how many findings.
+          // It reads this machine's saved scans and sends nothing anywhere.
+          if (path === "/api/pentests/scan-leads") {
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.scanLeadsOffer) throw new HttpError(404, "Using the findings of a scan is not available in this install.");
+            const folder = url.searchParams.get("path") ?? "";
+            if (folder.length > 4096) throw new HttpError(400, "The folder's path is too long.");
+            return json(await pentests.scanLeadsOffer(folder));
+          }
           if (path === "/api/pentests/findings") {
             if (method === "GET") return json({ findings: await pentests.findings() });
             throw new HttpError(405, "Method not allowed.");
@@ -391,6 +451,34 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (!PENTEST_FINDING_KEY.test(key)) throw new HttpError(400, "Invalid finding key.");
             if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
             return json({ finding: await pentests.updateFinding(key, pentestInput(pentestTriagePatchSchema, await body(request))) });
+          }
+          // A scan file the person already has (nmap, httpx, ffuf or nuclei output), read by code on this machine as leads for the pentest. The check
+          // reads it against the scope being built and stores nothing; an import is stored with the pentest. A file of up to 256 MiB takes a while.
+          if (path === "/api/pentests/scan-check") {
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.checkScanImport) throw new HttpError(404, "Importing a scan is not available in this install.");
+            const check = pentests.checkScanImport.bind(pentests);
+            const input = pentestInput(scanImportCheckSchema, await body(request));
+            server.timeout(request, 0);
+            return json({ summary: await readingScan(() => check(input)) });
+          }
+          const importsMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/imports(?:\/([0-9a-f]{8}))?$/);
+          if (importsMatch) {
+            const [, id = "", importId] = importsMatch;
+            if (!pentests.importScan || !pentests.scanImports || !pentests.removeScanImport) throw new HttpError(404, "Importing a scan is not available in this install.");
+            if (!importId && method === "GET") return json(await pentests.scanImports(id));
+            if (!importId && method === "POST") {
+              const input = pentestInput(scanImportSchema, await body(request));
+              server.timeout(request, 0);
+              const importScan = pentests.importScan.bind(pentests);
+              return json(await readingScan(() => importScan(id, input)), 201);
+            }
+            if (importId && method === "DELETE") {
+              if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Removing an import expects an empty JSON object.");
+              await pentests.removeScanImport(id, importId);
+              return json({ deleted: true });
+            }
+            throw new HttpError(405, "Method not allowed.");
           }
           const runFileMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/(activity|report|findings|usage|record|bundle|sarif|har)$/);
           if (runFileMatch) {
@@ -437,6 +525,13 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
               },
             });
           }
+          // The requests of the test accounts replayed as the other identities, with what each got back: read only, a suspicion and no verdict.
+          const accessMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/access-matrix$/);
+          if (accessMatch) {
+            const [, id = "", runId = ""] = accessMatch;
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ matrix: await pentests.runAccessMatrix(id, runId) });
+          }
           // Two of those exchanges set side by side: calculated from what the engine stored, read only, no verdict.
           const compareMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/traffic\/compare$/);
           if (compareMatch) {
@@ -458,6 +553,51 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return json({ coverage: await pentests.runCoverage(id, runId) });
           }
+          // The owner's hand on one assignment of a run that is working: pause, resume, cancel with a reason, or a note for its tester (src/shared/assignment-control.ts).
+          // None of them can name a target or touch a rule. A resume is a way of letting a run go on, so it carries the consent dialog's answer like the run's own resume.
+          const intentMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/intents\/([^/]+)\/(pause|resume|cancel|note)$/);
+          if (intentMatch) {
+            const [, id = "", runId = "", rawIntent = "", action = ""] = intentMatch;
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.controlAssignment) throw new HttpError(404, "Steering an assignment is not available in this install.");
+            // An id that is not valid percent-encoding is no assignment's: refused before anything is read.
+            const intent = (() => { try { return decodeURIComponent(rawIntent); } catch { throw new HttpError(400, "Invalid assignment ID."); } })();
+            const input = await body(request);
+            let asked: AssignmentControlRequest;
+            if (action === "resume") {
+              const { consent } = pentestInput(runRequestSchema, input);
+              const { pentest } = await pentests.get(id);
+              const checked = dashboardApproval(consent, "resume-assignment", pentest, Date.now(), await pentests.consentProviders?.(id));
+              if (!checked.ok) throw new HttpError(409, checked.message);
+              asked = { action: "resume", approval: checked.approval };
+            } else if (action === "cancel") asked = { action: "cancel", ...pentestInput(cancelRequestSchema, input) };
+            else if (action === "note") asked = { action: "note", ...pentestInput(noteRequestSchema, input) };
+            else {
+              pentestInput(pauseRequestSchema, input);
+              asked = { action: "pause" };
+            }
+            return json({ assignment: await pentests.controlAssignment(id, runId, intent, asked) } satisfies AssignmentControlResponse, 202);
+          }
+          // Retesting one issue: its saved proof of concept is replayed with its control run, with no model. It sends real traffic to the targets,
+          // so it starts only with the consent dialog's answer, as a run does (src/core/run-consent.ts). GET reads an issue's history.
+          const retestMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/retests$/);
+          if (retestMatch) {
+            const id = retestMatch[1]!;
+            if (!pentests.retestIssue || !pentests.retestHistory) throw new HttpError(404, "API route not found.");
+            if (method === "GET") {
+              const issue = url.searchParams.get("issue") ?? "";
+              if (!issue || issue.length > 100) throw new HttpError(400, "Name the issue whose retests to read.");
+              return json({ history: await pentests.retestHistory(id, issue) } satisfies RetestHistoryResponse);
+            }
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            const { issue, consent } = pentestInput(retestRequestSchema, await body(request));
+            const { pentest } = await pentests.get(id);
+            // A retest asks no model, so the dialog names no provider and none is checked; the hosts and exclusions it listed must be the pentest's own.
+            const checked = dashboardApproval(consent, "start", pentest, Date.now());
+            if (!checked.ok) throw new HttpError(409, checked.message);
+            try { return json({ run: await pentests.retestIssue(id, issue, checked.approval) }, 202); }
+            catch (failure) { throw failure instanceof RetestRefused ? new HttpError(409, failure.message) : failure; }
+          }
           const runMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs(?:\/([a-f0-9-]{36})(?:\/(cancel|resume))?)?$/);
           if (runMatch) {
             const id = runMatch[1]!, runId = runMatch[2], action = runMatch[3];
@@ -477,8 +617,9 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             }
             if (runId && !action && method === "GET") return json({ run: await pentests.getRun(id, runId) });
             if (runId && action === "resume" && method === "POST") {
-              const { consent } = pentestInput(runRequestSchema, await body(request));
-              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent)) }, 202);
+              // The consent is the same as for any resume; `extend` may raise the limit that paused the run, for this continuation only.
+              const { consent, extend } = pentestInput(resumeRequestSchema, await body(request));
+              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent), extend) }, 202);
             }
             if (runId && action === "cancel" && method === "POST") {
               if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Stopping a pentest expects an empty JSON object.");

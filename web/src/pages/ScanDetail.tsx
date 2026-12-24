@@ -12,9 +12,12 @@ import {
   ShieldCheck,
   Square,
   CircleAlert,
-} from "../components/nucleo-icons";
+} from "../components/icons";
 import { ProviderIcon } from "../components/provider-icons";
 import { CopyForAgent } from "../components/CopyForAgent";
+import { BudgetGauges } from "../components/BudgetGauges";
+import { scanGauges } from "../../../src/shared/run-budget";
+import { gaugeNotes, gaugeRows } from "./pentests/run-gauges";
 import { openNewScan } from "./NewScanPage";
 import { findingsMarkdown } from "../agent-markdown";
 import { FindingsInbox } from "../components/FindingsInbox";
@@ -449,6 +452,10 @@ export function ScanDetail({
     ["complete", "limited", "failed"].includes(task.state),
   ).length;
   const provider = (scan.provider ?? "openai") as ProviderRef;
+  // What the scan has used against its spend limit, as the scan's own record says; read only, like the rest of the page.
+  const gauges = scanGauges({
+    live: running, usage: scan.usage, budget: scan.budget, paused: scan.paused, elapsedSeconds: scan.execution?.elapsed, cachedTokens: cacheReads(scan)?.tokens,
+  });
   return (
     <>
       <header className="pagebar scan-bar">
@@ -476,6 +483,7 @@ export function ScanDetail({
               <span tabIndex={0}>{relative(scan.startedAt)}</span>
             </Tooltip>
           </span>
+          <BudgetGauges rows={gaugeRows(gauges, { labels: { turns: "Requests" } })} notes={gaugeNotes(gauges, "scan")} />
         </div>
         <div className="actions">
           {scan.state === "running" ? (
@@ -643,7 +651,7 @@ export function ScanDetail({
           emptyDetail={
             <div className="scan-empty">
               <div className="scan-empty-icon">
-                <ShieldCheck size={20} strokeWidth={1.4} />
+                <ShieldCheck size={20} strokeWidth={1.85} />
               </div>
               <h2>
                 {records === undefined

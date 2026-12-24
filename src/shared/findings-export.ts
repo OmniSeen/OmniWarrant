@@ -62,7 +62,7 @@ const UUID = /^[a-f0-9-]{36}$/;
  * set narrows the export. Candidates the review rejected are left out unless `rejected` asks for them.
  */
 export const exportFilterSchema = z.object({
-  /** "all", "code", "pentests", "pentest:<id>" or a project's folder, as the Findings page's project filter says. */
+  /** "all", "code", "pentests", "pentest:<id>", "client:<id>" (the pentests of one saved client) or a project's folder, as the Findings page's project filter says. */
   project: z.string().max(4096).optional(),
   severity: z.enum(["all", ...severityLevels]).optional(),
   /** "open", "closed", "all", or one status. */
@@ -130,7 +130,7 @@ export function exportSearchText(finding: ExportableFinding): string {
 
 function matchesProject(finding: ExportableFinding, project: string | undefined): boolean {
   if (!project || project === "all") return true;
-  if (isPentestRecord(finding)) return project === "pentests" || project === `pentest:${finding.engagementId}`;
+  if (isPentestRecord(finding)) return project === "pentests" || project === `pentest:${finding.engagementId}` || (finding.clientId !== undefined && project === `client:${finding.clientId}`);
   return project === "code" || finding.root === project;
 }
 
