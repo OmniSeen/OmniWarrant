@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { createPublicKey } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { getDashboardStatus, runDashboard, stopDashboard } from "../src/cli/dashboard";
@@ -175,10 +175,13 @@ test("starting the dashboard and using it makes no request to anything outside t
     stopping.push({ workspace, port });
     expect((await getDashboardStatus(workspace, port)).state).toBe("running");
     const base = `http://127.0.0.1:${port}/api`;
-    for (const path of ["/health", "/settings", "/update", "/scans", "/findings", "/pentests"]) expect((await fetch(base + path)).status).toBe(200);
+    // The dashboard answers its owner: the way `omniwarrant` asks is the token of the state file (src/server/session.ts).
+    const { token } = JSON.parse(await readFile(join(home, `dashboard-${port}.json`), "utf8")) as { token: string };
+    const owner = { headers: { "X-OmniWarrant-Token": token } };
+    for (const path of ["/health", "/settings", "/update", "/scans", "/findings", "/pentests"]) expect((await fetch(base + path, owner)).status).toBe(200);
     // Nothing of OpenHack's, or of any hosted account, is served any more.
-    for (const path of ["/account", "/account/sign-in", "/telemetry", "/mailbox"]) expect((await fetch(base + path)).status).toBe(404);
-    const update = (await (await fetch(`${base}/update`)).json() as { update: UpdateView }).update;
+    for (const path of ["/account", "/account/sign-in", "/telemetry", "/mailbox"]) expect((await fetch(base + path, owner)).status).toBe(404);
+    const update = (await (await fetch(`${base}/update`, owner)).json() as { update: UpdateView }).update;
     expect(update.automatic).toBe(false);
     expect(update.available).toBe(false);
   } finally {

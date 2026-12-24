@@ -25,9 +25,19 @@ test("default command starts and reuses the dashboard without a terminal menu",a
     const first=await run(["--no-open","--port",String(port)],home);
     expect(first.code).toBe(0);expect(first.out).toContain(`OmniWarrant dashboard: http://127.0.0.1:${port}`);
     expect(first.out).not.toContain("What would you like");expect(first.err).toBe("");
+    // With no browser opened, the way in is a sign-in link that works once; the dashboard answers its owner only.
+    const link=/Sign in \(this link works once, for two minutes\): (\S+)/.exec(first.out)?.[1];
+    expect(link).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/\\?session=[a-f0-9]{48}$`));
+    expect((await fetch(`http://127.0.0.1:${port}/api/scans`,{headers:{"X-OmniWarrant-Client":"dashboard"}})).status).toBe(401);
+    const signedIn=await fetch(link!,{redirect:"manual"});expect(signedIn.status).toBe(303);
+    const cookie=signedIn.headers.get("set-cookie")!.split(";")[0]!;
+    expect((await fetch(`http://127.0.0.1:${port}/api/scans`,{headers:{"X-OmniWarrant-Client":"dashboard",Cookie:cookie}})).status).toBe(200);
+    expect((await fetch(link!,{redirect:"manual"})).status).toBe(401);
     const initial=await fetch(`http://127.0.0.1:${port}/api/health`).then(r=>r.json());
     const second=await run(["--no-open","--port",String(port)],home);
-    expect(second.code).toBe(0);expect(second.out).toBe(first.out);
+    expect(second.code).toBe(0);expect(second.out.split("\n")[0]).toBe(first.out.split("\n")[0]);
+    // Each run asks for a link of its own: a code is never given twice.
+    expect(/Sign in \(this link works once, for two minutes\): (\S+)/.exec(second.out)?.[1]).not.toBe(link);
     const reused=await fetch(`http://127.0.0.1:${port}/api/health`).then(r=>r.json());
     expect(reused.instanceId).toBe(initial.instanceId);
   } finally { await stopDashboard(workspace,port); }

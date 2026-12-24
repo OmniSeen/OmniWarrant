@@ -51,7 +51,7 @@ OmniWarrant opens the dashboard at **http://127.0.0.1:6969**. The inline setup s
 2. **Choose a project.** Browse with the native folder chooser or enter a directory path. On systems without a native chooser, use the built-in folder browser.
 3. **Start the scan.** Review the settings and follow the scan's progress.
 
-The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser, or `omniwarrant --port 6970` to choose another port. It listens on `127.0.0.1` only.
+The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser (it prints a sign-in link that works once, for two minutes), or `omniwarrant --port 6970` to choose another port. It listens on `127.0.0.1` only, and only its owner may use it: `omniwarrant` opens the browser already signed in, so a page opened by typing the address says to run `omniwarrant` instead, and another program on the machine, which cannot read your data folder, is refused.
 
 ## Providers
 
@@ -222,6 +222,7 @@ chats/                    # the Assistant's conversations
 library/                  # saved scopes and clients
 backups/                  # archives made by omniwarrant backup
 dashboard-<port>.json
+dashboard-<port>.session-key   # signs the browsers the dashboard signed in (never shown)
 dashboard-<port>.log
 projects/<project-hash>/
   project.json
