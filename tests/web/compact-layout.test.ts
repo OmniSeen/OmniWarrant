@@ -130,9 +130,43 @@ describe("the header of a scan, a pentest or a run", () => {
     // Before: one line, clipped at the edge, which is how "Demo provider" read "Dem…".
     expect(valueAt(base, 1024, ".scan-bar-meta", "overflow")).toBe("hidden");
     expect(valueAt(base, 1024, ".scan-bar-meta", "flex-wrap")).toBeUndefined();
-    // An item longer than the line is cut with an ellipsis rather than pushing the others out.
+  });
+
+  /** The rules, in either stylesheet, that name an item of the details line or something inside one (the model's provider and name in a scan's). */
+  const insideMeta = (rule: CssRule) => rule.selectors.some((selector) => /^\.scan-bar-meta\s|^\.fact-provider\b/.test(selector));
+
+  test("an item longer than the line wraps inside its own box, since nothing clips it any more", () => {
+    // styles.css keeps the line on one line, and every item inherits that. With the clipping gone, such an item (a retest's finding
+    // title of a hundred characters, a long model name) would run over the buttons or out of the page.
+    expect(valueAt(base, 1024, ".scan-bar-meta", "white-space")).toBe("nowrap");
+    expect(valueAt(compact, 1024, ".scan-bar-meta", "white-space")).toBe("normal");
+    expect(valueAt(compact, 1024, ".scan-bar-meta", "overflow-wrap")).toBe("anywhere");
+    // An item is no wider than the line and may be narrower than its text.
     expect(valueAt(compact, 1024, ".scan-bar-meta > *", "max-width")).toBe("100%");
-    expect(valueAt(compact, 1024, ".scan-bar-meta > code", "text-overflow")).toBe("ellipsis");
+    expect(valueAt(compact, 1024, ".scan-bar-meta > *", "min-width")).toBe("0");
+    // Nothing in the line puts the single line back: no rule for an item or for what is inside one sets `nowrap`, or clips, in the compact window.
+    for (const rule of rulesAt(all, 1024).filter(insideMeta)) {
+      expect(rule.declarations["white-space"] ?? "normal", rule.selectors.join(", ")).not.toMatch(/nowrap|pre/);
+      expect(rule.declarations["text-overflow"], rule.selectors.join(", ")).toBeUndefined();
+      expect(rule.declarations.overflow ?? "visible", rule.selectors.join(", ")).toBe("visible");
+    }
+  });
+
+  test("lets the model's name inside a scan's provider cell shrink and wrap, and keeps the provider's mark whole", () => {
+    // The name is a `code` inside `.fact-provider`, not a child of the line, so the rule for the line's children never reaches it.
+    expect(valueAt(compact, 1024, ".scan-bar-meta .fact-provider code", "min-width")).toBe("0");
+    expect(valueAt(compact, 1024, ".scan-bar-meta .fact-provider > svg", "flex-shrink")).toBe("0");
+    const detail = read("pages/ScanDetail.tsx");
+    const meta = detail.slice(detail.indexOf('<span className="scan-bar-meta">'));
+    const provider = meta.slice(meta.indexOf('<span className="fact-provider">'));
+    expect(provider.slice(0, provider.indexOf("</span>"))).toContain("<code>{scan.model}</code>");
+  });
+
+  test("the retest's title and a run's model are items of the line itself, which the rule for its children reaches", () => {
+    const page = read("pages/pentests/PentestRunPage.tsx");
+    const meta = page.slice(page.indexOf('<span className="scan-bar-meta">'));
+    expect(meta.slice(0, meta.indexOf("</span>\n          <BudgetGauges"))).toMatch(/<span title="[^"]*">Retest: \{run\.retest\.title\}<\/span>/);
+    expect(meta).toContain("<code>{run.model}</code>");
   });
 });
 
@@ -158,6 +192,42 @@ describe("the scans table", () => {
     const fixed = columns(1024).reduce((sum, value) => sum + value, 0);
     expect(columns(1024).every((value) => value > 0)).toBe(true);
     expect(fixed + PROJECT_MINIMUM).toBeLessThanOrEqual(minimum);
+  });
+
+  /**
+   * The least each column may be, its 12px left padding included, for what it holds. A column that folds its content into a second
+   * line still needs the widest thing that cannot be folded; the figures use 7px for a character of the table's 13px text and 6.6px for
+   * its 12px text (badges, dates).
+   */
+  const FLOORS: { name: string; index: number; floor: number }[] = [
+    // "#9999".
+    { name: "Scan", index: 1, floor: 50 },
+    // The provider's mark (14px), its gap (10px) and a name such as "Claude Code"; the model's name under it is cut with an ellipsis.
+    { name: "Provider", index: 3, floor: 120 },
+    // One badge, "Completed": its padding, marker, gap and nine characters of 12px text. The time it took folds under it.
+    { name: "Status", index: 4, floor: 112 },
+    // One severity with its count, "999 Critical": the square (8px), its gap (6px) and twelve characters. The others fold under it.
+    { name: "Findings", index: 5, floor: 120 },
+    // "29d ago" on one line; a date such as "Sep 30, 2026" is two words a line.
+    { name: "Started", index: 6, floor: 80 },
+  ];
+
+  test("gives each column the least its content needs, in every window the compact table is used", () => {
+    // The widest of the compact range, the narrowest above the phone layout, and 1024px between them.
+    for (const width of [721, 1024, 1320]) {
+      for (const { name, index, floor } of FLOORS) {
+        const column = px(figure(width, "width", `.scans-table th:nth-child(${index})`, `.scans-table th:nth-child(${index})`));
+        expect(column, `${name} at ${width}px`).toBeGreaterThanOrEqual(floor);
+      }
+    }
+  });
+
+  test("the floors are sums of what the columns hold and still leave the table room to give Project its minimum", () => {
+    const floors = FLOORS.reduce((sum, column) => sum + column.floor, 0);
+    expect(floors + PROJECT_MINIMUM).toBeLessThanOrEqual(px(valueAt(all, 1024, ".scans-table", "min-width")));
+    expect(floors + PROJECT_MINIMUM).toBeLessThanOrEqual(tableRoom(1024));
+    // Every column of the table has a floor, but Project, which takes what is left.
+    expect(FLOORS.map((column) => column.index).sort()).toEqual([1, 3, 4, 5, 6]);
   });
 
   test("still scrolls as a whole, not column by column, in a window too narrow for it", () => {
