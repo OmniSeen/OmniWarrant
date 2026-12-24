@@ -20,7 +20,7 @@ appears in English and never breaks a screen.
 
 1. Write the English sentence in `t()` or `msg()`.
 2. Add its French in `locales/fr.json` (keys are kept in order: `bun scripts/i18n-check.ts --sort`).
-3. Run `bun run i18n` (it is part of `bun run check`). It fails when a sentence has no French, when a French sentence is no longer used,
+3. Run `bun run i18n` (`bun run check` runs the same check through `tests/i18n-parity.test.ts`). It fails when a sentence has no French, when a French sentence is no longer used,
    when a translation drops or renames a placeholder, when the file is out of order, or when a sentence is built by joining.
 
 A new language is a new `locales/<code>.json`, registered in `Locale`, `LOCALES` (`translate.ts`) and `DICTIONARIES` (`index.ts`), and

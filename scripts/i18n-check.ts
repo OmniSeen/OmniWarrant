@@ -1,5 +1,5 @@
 /**
- * The translation parity check, run by `bun run check` (and by tests/i18n-parity.test.ts): every sentence the interface passes to
+ * The translation parity check (`bun run i18n`). `bun run check` runs it through tests/i18n-parity.test.ts, which calls the same functions: every sentence the interface passes to
  * `t("...")` or marks with `msg("...")` has a French sentence, every French sentence is still used, and each one keeps its
  * placeholders. English is the key, so there is no English file to compare.
  *

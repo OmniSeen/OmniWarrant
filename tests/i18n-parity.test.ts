@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { checkParity, extractKeys, readFrench, readSources, sortedDictionary } from "../scripts/i18n-check";
 
 /**
- * The parity check that `bun run check` runs: every sentence the interface passes to t() or marks with msg() has a French sentence, and
+ * The parity check, which `bun run check` runs through `bun run test` (and `bun run i18n` runs alone, for a quick answer): every sentence the interface passes to t() or marks with msg() has a French sentence, and
  * every French sentence is used. These tests run it on the real code, and on small files that hold what it must catch.
  */
 
