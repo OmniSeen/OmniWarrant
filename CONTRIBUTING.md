@@ -33,6 +33,8 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
+To see and photograph the screens without a model provider, a scan or a target, run `bun run dev:demo` instead. It serves made-up data from `src/demo/` with a permanent "Demonstration" banner, reads nothing from your data folder, and refuses every change, start and download. The flag `--demo` on `scripts/dev.ts` is the only way to turn it on: no setting or environment variable does, and the dashboard `omniwarrant` starts never can.
+
 Pentests need Docker. The engine's own tests need Python 3.11 or later:
 
 ```sh

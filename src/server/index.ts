@@ -40,6 +40,7 @@ import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
+import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -104,6 +105,11 @@ export interface DashboardOptions {
   updater?: Pick<Updater, "view" | "install" | "busy">;
   /** The installation check behind GET /api/doctor (what `omniwarrant doctor` prints). It looks at this machine only. */
   diagnose?: (options: { refresh: boolean }) => Promise<DoctorReport>;
+  /**
+   * Serves a demonstration (src/demo/): every response says so in a header, and only plain reads are answered, so nothing can be changed, started
+   * or sent. Only `bun scripts/dev.ts --demo` passes it; the dashboard `omniwarrant` starts never does.
+   */
+  demo?: boolean;
 }
 
 class HttpError extends Error {
@@ -138,6 +144,8 @@ function routeId(value: string): string {
 
 function errorStatus(error: Error): number {
   if (error instanceof HttpError) return error.status;
+  if (error instanceof DemoUnavailable) return 404;
+  if (error instanceof DemoRefusal) return 403;
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
@@ -204,6 +212,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
       const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
       const requestError = localRequestError(request, server.port!, devOrigins);
       if (requestError) return json({ error: requestError }, 403);
+      // A demonstration marks every answer, and refuses what is not a plain read before anything is looked at (src/shared/demo.ts).
+      if (options.demo) {
+        headers.set(DEMO_HEADER, DEMO_HEADER_VALUE);
+        const refused = request.method === "OPTIONS" ? undefined : demoRequestError(request.method, new URL(request.url).pathname);
+        if (refused) return json({ error: refused }, 403);
+      }
       const origin = request.headers.get("origin");
       if (origin && devOrigins.includes(origin)) {
         headers.set("Access-Control-Allow-Origin", origin);
@@ -220,7 +234,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         const method = request.method;
         if (path === "/api/health" && method === "GET") {
           const home = options.lifecycle?.home ?? (await workspace.getSettings()).home;
-          return json({ app: "omniwarrant", version, home, ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
+          return json({ app: "omniwarrant", version, home, ...(options.demo ? { demo: true } : {}), ...(options.lifecycle ? {instanceId: options.lifecycle.instanceId, activeScans: options.lifecycle.activeScans()} : {}) });
         }
         // Whether a pentest can start: the answer of pentests.setup(), with status 200 when it can and 503 when it cannot, so that
         // `curl --fail` works as a check. `/api/health` says only that the dashboard is up.

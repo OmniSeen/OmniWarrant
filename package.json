@@ -21,6 +21,7 @@
   },
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "dev:demo": "bun scripts/dev.ts --demo",
     "start": "bun src/cli/index.ts",
     "dashboard": "bun src/cli/index.ts dashboard",
     "build": "bun scripts/build.ts",
