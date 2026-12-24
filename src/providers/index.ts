@@ -2,7 +2,7 @@ import { credentialVariables, effectiveCredentials, type ApiCredentials } from "
 import type { Outbound } from "../core/outbound";
 import { OpenAIClient, type AgentClient } from "../harnesses/code-scanning/openai";
 import type { Settings } from "../shared/contracts";
-import { MORPH_BASE_URL, customKeyName, customRef, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
+import { MORPH_BASE_URL, customKeyName, customRef, endpointAddress, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { AnthropicClient } from "./anthropic";
 import { ChatCompletionsClient, endpointRequest } from "./chat-completions";
 import { runCli } from "./cli-process";
@@ -46,14 +46,14 @@ export function createClient(settings: Settings, saved: ApiCredentials = {}, out
   }
 }
 
-/** One status row per saved custom endpoint. */
-function customStatuses(endpoints: CustomEndpoint[], saved: ApiCredentials): ProviderStatus[] {
+/** One status row per saved custom endpoint. The row names the endpoint's address without a user name, password or query: it reaches the Assistant's model and the doctor's report. */
+export function customStatuses(endpoints: CustomEndpoint[], saved: ApiCredentials): ProviderStatus[] {
   return endpoints.map(endpoint => {
     const slot = customKeyName(endpoint.id);
     const ready = endpoint.auth === "none" || !!saved[slot];
     return {
       id: customRef(endpoint.id), ready, savedKeyConfigured: !!saved[slot], ...(saved[slot] ? { credentialSource: "saved" as const } : {}),
-      detail: ready ? `${endpoint.name} at ${endpoint.baseUrl}` : `Add the API key for ${endpoint.name}.`,
+      detail: ready ? `${endpoint.name} at ${endpointAddress(endpoint.baseUrl)}` : `Add the API key for ${endpoint.name}.`,
     };
   });
 }

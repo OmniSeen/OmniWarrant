@@ -15,8 +15,8 @@ import { consentTargets } from "../shared/pentest-consent";
 import { MAX_NOTE_CHARS, assignmentViews } from "../shared/assignment-control";
 import { budgetText } from "../shared/pentest-limits";
 import { STOP_EXPLANATIONS } from "../shared/stop-cause";
-import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
-import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
+import { endpointAddress, isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
+import { CARD_PROVIDERS_CHANGED, CONSENT_REQUIRED, boundConsent, needsConsent, runApproval, sameCardProviders, type CardConsent } from "./chat-consent";
 import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
@@ -26,8 +26,9 @@ import { lookupKnowledge } from "./knowledge";
  * calls any provider can make. Reads and routine actions run immediately;
  * the risky ones (creating, editing or deleting a pentest, starting or
  * resuming a pentest run, changing settings, starting a scan) become a Run /
- * Cancel card the person confirms, and triage or starting Docker do the same
- * once the answer has read text from outside OmniWarrant (chat-approvals.ts).
+ * Cancel card the person confirms, and triage, starting Docker, resuming or
+ * stopping a scan, stopping a pentest run and preparing the sandbox do the same
+ * once the chat has read text from outside OmniWarrant (chat-approvals.ts).
  * A card that creates a pentest, starts or resumes a run, or moves a pentest's
  * target also goes through the consent dialog the dashboard uses
  * (src/core/chat-consent.ts). API keys never pass through chat.
@@ -48,8 +49,8 @@ export interface ChatActions {
   refreshProviders(): Promise<ProviderStatus[]>;
   listModels(provider: ProviderRef): Promise<ProviderModel[]>;
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
-    // What names the model providers on a card that starts or resumes a run. A caller without it names none.
-    & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment">>;
+    // What names the model providers on a card that starts or resumes a run (or creates a pentest and starts it). A caller without it names none.
+    & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment">>;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -82,9 +83,9 @@ const specs = [
   }) },
   // Acting immediately (start_scan and update_settings are the exception: they are confirmed on a card, like the pentest ones below)
   { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. Shown to the user as a Run / Cancel card.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
-  { name: "cancel_scan", description: "Stop a running scan. It can be resumed later.", args: z.object({ scan_id: id }) },
-  { name: "resume_scan", description: "Resume a stopped or interrupted scan from its checkpoint.", args: z.object({ scan_id: id }) },
-  { name: "update_finding", description: "Triage a finding: set its status, the reason for it, its severity, where a report of it stands (disclosure) and/or replace its note. Statuses: open, fixed, false_positive, risk_accepted (needs a reason), duplicate; resolved and dismissed are older names. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({
+  { name: "cancel_scan", description: "Stop a running scan. It can be resumed later. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({ scan_id: id }) },
+  { name: "resume_scan", description: "Resume a stopped or interrupted scan from its checkpoint. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({ scan_id: id }) },
+  { name: "update_finding", description: "Triage a finding: set its status, the reason for it, its severity, where a report of it stands (disclosure) and/or replace its note. Statuses: open, fixed, false_positive, risk_accepted (needs a reason), duplicate; resolved and dismissed are older names. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({
     key: id.max(400), status: z.enum(["unchanged", ...triageStatuses]), note: text(10000), set_note: z.boolean().describe("true to replace the note with `note`"),
     reason: text(2000).optional().describe("Why the status was chosen; required with risk_accepted. Empty leaves it as it is; a new status drops the earlier reason"),
     disclosure: z.enum(["unchanged", ...disclosureStates]).optional().describe("none, submitted, accepted, rejected or duplicate; unchanged leaves it as it is"),
@@ -97,9 +98,9 @@ const specs = [
     port: z.number().int().min(0).max(65535), instructions: text(12000), set_instructions: z.boolean().describe("true to replace the custom instructions"),
   }) },
   { name: "refresh_providers", description: "Re-check which providers are signed in or have keys.", args: z.object({}) },
-  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OmniWarrant never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/. Shown as a Run / Cancel card once this answer has read findings, scan or pentest results, project files or folder names.", args: z.object({}) },
-  { name: "prepare_pentest_sandbox", description: "Download or build the pentest sandbox images in the background.", args: z.object({}) },
-  { name: "cancel_pentest_run", description: "Stop a running pentest run.", args: z.object({ pentest_id: id, run_id: id }) },
+  { name: "start_docker", description: "Start Docker when it is installed but not running, so pentests can run. OmniWarrant never installs Docker: when it is missing, point the person to https://docs.docker.com/get-started/get-docker/. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({}) },
+  { name: "prepare_pentest_sandbox", description: "Download or build the pentest sandbox images in the background. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({}) },
+  { name: "cancel_pentest_run", description: "Stop a running pentest run. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({ pentest_id: id, run_id: id }) },
   // Confirmed by the person on a card
   { name: "create_pentest", description: "Set up a pentest of a running web app the user is authorized to test; optionally start a run. Shown to the user as a card; running it opens the consent dialog where the user confirms they are authorized. 0 means the default from Settings. budget_minutes is the whole run (mapping, testing and checking).", args: z.object({
     name: text(120).min(1), target_url: text(2048).min(1), scope: text(4000).describe("Comma-separated hosts the test may reach; empty for the target's host"),
@@ -122,9 +123,10 @@ const specs = [
 
 export type ChatToolName = typeof specs[number]["name"];
 /**
- * Tools that always wait for the person's Run / Cancel decision. update_finding
- * and start_docker wait too, but only once the answer has read text from outside
- * OmniWarrant (confirmedAfterUntrustedRead in chat-approvals.ts).
+ * Tools that always wait for the person's Run / Cancel decision. update_finding,
+ * start_docker, resume_scan, cancel_scan, cancel_pentest_run and prepare_pentest_sandbox
+ * wait too, but only once the chat has read text from outside OmniWarrant
+ * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
 export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
@@ -326,7 +328,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       return {
         result: {
           provider: settings.provider, model: settings.model, models: settings.models, workers: settings.workers, steps: settings.steps, reasoning: settings.reasoning ?? "default", port: settings.port, instructions: settings.context,
-          customEndpoints: (settings.customEndpoints ?? []).map(endpoint => ({ ref: `custom:${endpoint.id}`, name: endpoint.name, baseUrl: endpoint.baseUrl, api: endpoint.api })),
+          customEndpoints: (settings.customEndpoints ?? []).map(endpoint => ({ ref: `custom:${endpoint.id}`, name: endpoint.name, baseUrl: endpointAddress(endpoint.baseUrl), api: endpoint.api })),
           providers: settings.providers.map(item => ({ id: item.id, label: providerLabel(item.id, settings.customEndpoints), ready: item.ready, detail: item.detail })),
           link: "#/settings",
         },
@@ -400,6 +402,10 @@ function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: 
     authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim(),
   };
 }
+/** What the dialog must name for a run of this pentest as it stands now, with the providers that would see its data now. */
+function consentNow(kind: "start" | "resume", pentest: { targetUrl: string; scope: readonly string[]; deny: readonly string[]; authorization: { authorizedBy?: string; reference?: string } }, providers: readonly string[] | undefined): ChatConsentRequest {
+  return consentFor(kind, pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers);
+}
 /** The line a card shows for the model providers that will see the target's data; none when the pentest's model is not set up yet. */
 const providersLine = (providers: readonly string[] | undefined): string[] => (providers?.length ? [`Model providers that receive the target's data: ${providers.join(", ")}`] : []);
 /** The line a card shows for the hosts the owner excluded; none when nothing is excluded. */
@@ -444,16 +450,20 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
   if (scope) throw pentestsOutside(scope);
   if (name === "create_pentest") {
     const input = engagementFromArgs(a, (await actions.getSettings().catch(() => undefined))?.pentestDefaults);
+    // A new pentest has no model of its own, so a run started with it goes to the default model's provider: named here as it is for any other run.
+    const providers = a.start_run ? await actions.pentests.defaultConsentProviders?.() : undefined;
     return {
       tool: name, title: a.start_run ? `Create and start a pentest of ${input.targetUrl}` : `Create a pentest of ${input.targetUrl}`,
       detail: [
         `Name: ${input.name}`, `Scope: ${input.scope?.length ? input.scope.join(", ") : "the target's host"}`, ...excludedLine(input.deny ?? []), `Authorized by: ${input.authorization.authorizedBy}${input.authorization.reference ? ` (${input.authorization.reference})` : ""}`,
+        ...providersLine(providers),
         `Budget: ${input.budget?.minutes} min, $${input.budget?.usd} · ${input.rules?.maxRequestsPerSecond} requests/s · ${input.rules?.destructive ? "destructive tests allowed" : "non-destructive"}`,
         CONSENT_LINE,
       ],
-      payload: { input, startRun: Boolean(a.start_run) },
+      // The providers go on the card's record, so that a run only starts on the provider the card named.
+      payload: { input, startRun: Boolean(a.start_run), ...(a.start_run ? { providers: [...(providers ?? [])] } : {}) },
       // The authorizer above is the Assistant's wording of what the person said: the dialog shows it for the person to check.
-      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny),
+      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny, providers),
     };
   }
   if (name === "update_pentest") {
@@ -494,7 +504,8 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       tool: name, title: `Start a pentest run against ${pentest.targetUrl}`,
       detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), `Budget: ${budgetText(pentest.budget)}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
       // The card approves this exact version of the pentest (target, scope, rules, limits).
-      payload: { id: pentest.id, revision: pentest.updatedAt },
+      // The providers go on the card's record too: a run starts only while they are still the ones that would see the data.
+      payload: { id: pentest.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
       consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
     };
   }
@@ -507,7 +518,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     return {
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
       detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh allowance: ${budgetText(pentest.budget)}.`, CONSENT_LINE],
-      payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt },
+      payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
       consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
     };
   }
@@ -524,16 +535,24 @@ function confirmedAuthorizer<T extends { authorization?: { authorizedBy?: string
 /**
  * Runs a confirmed action. Returns the outcome text and where to see it. An action that needs the consent
  * dialog (src/core/chat-consent.ts) is refused here without the person's `consent`, whatever called this;
- * a run it starts or resumes keeps that consent on its record.
+ * a run it starts or resumes keeps that consent on its record. The consent must also list the hosts, exclusions
+ * and providers of the pentest this action would act on, worked out here from the pentest itself and not read
+ * from the card, which is a field of the chat's file (boundConsent).
  */
 export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
   const p = action.payload;
   if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
   if (action.tool === "create_pentest") {
-    const pentest = await actions.pentests.create(confirmedAuthorizer(p.input as EngagementInput, consent));
+    const input = p.input as EngagementInput;
+    // A card that starts a run too named the provider the new pentest would send its data to (the default model's): it is still that one now, or nothing is created.
+    const providers = p.startRun ? await actions.pentests.defaultConsentProviders?.() : undefined;
+    if (p.startRun && !sameCardProviders(p.providers, providers)) throw new Error(CARD_PROVIDERS_CHANGED);
+    // What the dialog must have listed is what this card would save, checked before anything is created.
+    const bound = consent && boundConsent(consent, consentFor("create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny, providers));
+    const pentest = await actions.pentests.create(confirmedAuthorizer(input, bound));
     if (!p.startRun) return { result: `Created pentest ${pentest.name}.`, link: pentestLink(pentest.id) };
     try {
-      const run = await actions.pentests.startRun(pentest.id, consent && runApproval(consent, "start"));
+      const run = await actions.pentests.startRun(pentest.id, bound && runApproval(bound, "start"));
       return { result: `Created pentest ${pentest.name} and started a run.`, link: pentestLink(pentest.id, "runs", run.id) };
     } catch (error) {
       return { result: `Created pentest ${pentest.name}, but the run didn't start: ${error instanceof Error ? error.message : "unknown error"}`, link: pentestLink(pentest.id) };
@@ -542,7 +561,10 @@ export async function performAction(actions: ChatActions, action: { tool: string
   if (action.tool === "update_pentest") {
     const { pentest: current } = await actions.pentests.get(String(p.id));
     if (p.revision !== undefined && current.updatedAt !== p.revision) throw changedSinceCard(current.name);
-    const pentest = await actions.pentests.update(String(p.id), confirmedAuthorizer(p.patch as EngagementPatch, consent));
+    const patch = p.patch as EngagementPatch;
+    // The dialog named where the pentest would point after this edit.
+    const bound = consent && boundConsent(consent, consentFor("update", patch.targetUrl ?? current.targetUrl, patch.scope ?? current.scope, patch.authorization ?? current.authorization, patch.deny ?? current.deny));
+    const pentest = await actions.pentests.update(String(p.id), confirmedAuthorizer(patch, bound));
     return { result: `Saved changes to ${pentest.name}.`, link: pentestLink(pentest.id, "settings") };
   }
   if (action.tool === "delete_pentest") {
@@ -556,14 +578,21 @@ export async function performAction(actions: ChatActions, action: { tool: string
     const { pentest } = await actions.pentests.get(String(p.id));
     // The dialog named this version of the pentest: a card that records none can't start a run.
     if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.startRun(String(p.id), consent && runApproval(consent, "start"));
+    // The provider the card named must still be the one that would see the data, whatever the dialog sent.
+    const providers = await actions.pentests.consentProviders?.(pentest.id);
+    if (!sameCardProviders(p.providers, providers)) throw new Error(CARD_PROVIDERS_CHANGED);
+    const bound = consent && boundConsent(consent, consentNow("start", pentest, providers));
+    const run = await actions.pentests.startRun(String(p.id), bound && runApproval(bound, "start"));
     return { result: "Started the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   if (action.tool === "add_pentest_note") return performOwnerNote(actions, p);
   if (action.tool === "resume_pentest_run") {
     const { pentest } = await actions.pentests.get(String(p.id));
     if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId), consent && runApproval(consent, "resume"));
+    const providers = await actions.pentests.consentProviders?.(pentest.id);
+    if (!sameCardProviders(p.providers, providers)) throw new Error(CARD_PROVIDERS_CHANGED);
+    const bound = consent && boundConsent(consent, consentNow("resume", pentest, providers));
+    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId), bound && runApproval(bound, "resume"));
     return { result: "Resumed the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   throw new Error(`Unknown action ${action.tool}.`);

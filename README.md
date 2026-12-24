@@ -16,7 +16,7 @@ The services OpenHack ran for its own product are not part of OmniWarrant: its u
 
 - **Source scans** read a project's code and report weaknesses. A scan maps the codebase, assigns focused reviews, challenges the candidate findings and judges the evidence. The code is read, never run. The proof of concept written for a confirmed finding is text for you to run yourself, against a system you own or may test; OmniWarrant does not run it.
 - **Pentests** test a running web app from the outside, inside a Docker sandbox whose only exit is a proxy that allows the hosts in scope. See [Pentests](#pentests).
-- **The Assistant** is a chat that can read the dashboard's data and a project's source with read-only tools. A risky action (starting a scan, changing settings, creating, editing or deleting a pentest, starting or resuming a run) is only proposed as a card, and happens when you approve it. Starting or resuming a pentest from a card goes through the same consent dialog as everywhere else.
+- **The Assistant** is a chat that can read the dashboard's data and a project's source with read-only tools. A risky action (starting a scan, changing settings, creating, editing or deleting a pentest, starting or resuming a run) is only proposed as a card, and happens when you approve it. Starting or resuming a pentest from a card goes through the same consent dialog as everywhere else. Once a chat has read text someone else wrote (findings, source files, folder and project names), triage, starting Docker, resuming or stopping a scan, stopping a pentest run and preparing the sandbox become cards too.
 - **A findings inbox** keeps code and pentest findings together, with their evidence, your triage (status, reason, severity, disclosure state, notes) and exports to Markdown, ZIP, CSV, JSON and SARIF.
 
 Scan history, findings, notes and configuration stay in your local workspace. The AI provider you chose processes the excerpts and data each job needs.
@@ -51,7 +51,7 @@ OmniWarrant opens the dashboard at **http://127.0.0.1:6969**. The inline setup s
 2. **Choose a project.** Browse with the native folder chooser or enter a directory path. On systems without a native chooser, use the built-in folder browser.
 3. **Start the scan.** Review the settings and follow the scan's progress.
 
-The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser, or `omniwarrant --port 6970` to choose another port. It listens on `127.0.0.1` only.
+The dashboard runs in the background. Closing the browser leaves it running; running `omniwarrant` again reopens it. Use `omniwarrant --no-open` to start it without opening a browser (it prints a sign-in link that works once, for two minutes), or `omniwarrant --port 6970` to choose another port. It listens on `127.0.0.1` only, and only its owner may use it: `omniwarrant` opens the browser already signed in, so a page opened by typing the address says to run `omniwarrant` instead, and another program on the machine, which cannot read your data folder, is refused.
 
 ## Providers
 
@@ -222,6 +222,7 @@ chats/                    # the Assistant's conversations
 library/                  # saved scopes and clients
 backups/                  # archives made by omniwarrant backup
 dashboard-<port>.json
+dashboard-<port>.session-key   # signs the browsers the dashboard signed in (never shown)
 dashboard-<port>.log
 projects/<project-hash>/
   project.json

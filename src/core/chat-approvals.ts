@@ -5,7 +5,7 @@ import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
-import { customRef, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
+import { customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
@@ -27,8 +27,13 @@ import {
 
 /* ── What the answer has read ───────────────────────────────────────────── */
 
-/** Tools that run at once, unless the answer has read text from outside OmniWarrant (see UntrustedReads). */
-export const confirmedAfterUntrustedRead: ReadonlySet<string> = new Set(["update_finding", "start_docker"]);
+/**
+ * Tools that run at once, unless the answer has read text from outside OmniWarrant (see UntrustedReads). Triage and Docker change what
+ * the person sees or runs; resuming a scan spends money and sends source to its provider again; stopping a scan or a pentest run throws
+ * away work in progress; preparing the sandbox downloads or builds images. A sentence in a finding, a file or a page can make a model
+ * call any of them, so after an outside read each one waits for the person's click like the rest.
+ */
+export const confirmedAfterUntrustedRead: ReadonlySet<string> = new Set(["update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox"]);
 
 /**
  * Tools whose results hold only what OmniWarrant produced or the person typed: counts, states, settings, local
@@ -36,7 +41,10 @@ export const confirmedAfterUntrustedRead: ReadonlySet<string> = new Set(["update
  * outside OmniWarrant may have written: source, findings, scan and pentest results, folder names, model lists.
  */
 export const ownDataTools: ReadonlySet<string> = new Set([
-  "get_overview", "list_projects", "list_scans", "get_settings", "get_pentest_setup", "refresh_providers",
+  // The overview and the project and scan lists are not here: a project's name is the name of its folder, which the project's author chose,
+  // and a scan's error text can quote what the provider said (they read as "project names").
+  "get_settings", "get_pentest_setup", "refresh_providers",
+  // What these return is a state and a link; the card that stands in front of them once the answer has read outside text is what the person decides on.
   "cancel_scan", "resume_scan", "cancel_pentest_run", "prepare_pentest_sandbox",
   // The CWE and testing guide catalogues are embedded in OmniWarrant: nothing in them was written by a project or a target.
   "knowledge_lookup",
@@ -47,6 +55,7 @@ export const ownDataTools: ReadonlySet<string> = new Set([
 
 /** What each reading tool returns, in the words of the card's warning. Anything not listed is "other content". */
 const READ_KINDS: Readonly<Record<string, string>> = {
+  get_overview: "project names", list_projects: "project names", list_scans: "project names",
   read_file: "project files", search: "project files", list_files: "project files", graph_neighbors: "project files",
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
@@ -55,21 +64,34 @@ const READ_KINDS: Readonly<Record<string, string>> = {
 
 /**
  * What one answer has read so far that someone outside OmniWarrant may have written. The model's later calls in the
- * same answer may have been steered by it, so from the first such read on, triage and starting Docker need a card.
- * Each answer starts clean; what a person types is never counted.
+ * same answer may have been steered by it, so from the first such read on, the tools of confirmedAfterUntrustedRead need a card.
+ * What a person types is never counted. An answer does not start clean either: the prompt itself carries the project names (and a
+ * selected project's file names), and the conversation carries what earlier answers read, since they may have quoted it and the model
+ * reads them again (`earlier`, kept on each answer in the chat's file).
  */
 export class UntrustedReads {
   private readonly seen = new Set<string>();
-  /** `already`: what the prompt itself carries, such as the selected project's file names. */
-  constructor(already: readonly string[] = []) {
+  private readonly viaTools = new Set<string>();
+  private readonly before = new Set<string>();
+  /** `already`: what the prompt itself carries, such as the project names. `earlier`: what earlier answers of this chat read. */
+  constructor(already: readonly string[] = [], earlier: readonly string[] = []) {
     for (const kind of already) this.seen.add(kind);
+    for (const kind of earlier) this.before.add(kind);
   }
   /** Call as a tool starts, before its result can reach the model. */
   note(tool: string): void {
-    if (!ownDataTools.has(tool)) this.seen.add(READ_KINDS[tool] ?? "other content");
+    if (ownDataTools.has(tool)) return;
+    const kind = READ_KINDS[tool] ?? "other content";
+    this.seen.add(kind);
+    this.viaTools.add(kind);
   }
-  get any(): boolean { return this.seen.size > 0; }
+  get any(): boolean { return this.seen.size > 0 || this.before.size > 0; }
+  /** What this answer read, or has in its prompt. */
   get kinds(): string[] { return [...this.seen]; }
+  /** What earlier answers of the chat read and this one did not. */
+  get earlier(): string[] { return [...this.before].filter(kind => !this.seen.has(kind)); }
+  /** What the tools of this answer read: kept on the answer, so that the answers after it start marked. */
+  get read(): string[] { return [...this.viaTools]; }
 }
 
 /** Whether a tool call waits for the person's Run: always for confirmedTools, and for triage and Docker after an untrusted read. */
@@ -81,12 +103,15 @@ const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0
 
 /** The line every card gets when its answer read outside text: what was read, and what to check before Run. */
 export function untrustedWarning(reads: UntrustedReads): string {
-  return `This answer read ${listed(reads.kinds)}, which can hold text written by someone else. Run this only if it is what you asked for.`;
+  const own = reads.kinds, earlier = reads.earlier;
+  const said = own.length && earlier.length ? `This answer read ${listed(own)}, and earlier answers in this chat read ${listed(earlier)}`
+    : earlier.length ? `Earlier answers in this chat read ${listed(earlier)}` : `This answer read ${listed(own)}`;
+  return `${said}, which can hold text written by someone else. Run this only if it is what you asked for.`;
 }
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox"]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -105,6 +130,10 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "start_scan": return prepareScan(actions, a, scope);
     case "update_finding": return prepareTriage(actions, a, scope);
     case "start_docker": return prepareDocker(actions, scope);
+    case "resume_scan": return prepareResumeScan(actions, a, scope);
+    case "cancel_scan": return prepareCancelScan(actions, a, scope);
+    case "cancel_pentest_run": return prepareCancelRun(actions, a, scope);
+    case "prepare_pentest_sandbox": return prepareSandbox(actions, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
@@ -115,6 +144,10 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "start_scan": return performScan(actions, action.payload);
     case "update_finding": return performTriage(actions, action.payload);
     case "start_docker": return performDocker(actions);
+    case "resume_scan": return performResumeScan(actions, action.payload);
+    case "cancel_scan": return performCancelScan(actions, action.payload);
+    case "cancel_pentest_run": return performCancelRun(actions, action.payload);
+    case "prepare_pentest_sandbox": return performSandbox(actions);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }
@@ -157,14 +190,6 @@ const settingsPayloadSchema = z.object({ changes: settingsChangeSchema, before: 
 function settingsPatch(changes: SettingsChange, current: SettingsView): z.infer<typeof settingsPatchSchema> {
   const { provider, pentestDefaults, ...rest } = changes;
   return { ...rest, ...(provider ? { provider: asProvider(provider) } : {}), ...(pentestDefaults ? { pentestDefaults: { ...current.pentestDefaults, ...pentestDefaults } } : {}) };
-}
-
-/** Where a custom endpoint is, for a card: its address without any user name, password, query or fragment, which could hold a key. */
-function endpointAddress(baseUrl: string): string {
-  try {
-    const url = new URL(baseUrl);
-    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-  } catch { return "an address that is not valid"; }
 }
 
 /** The ref of a provider the model named, which must be one OmniWarrant has: a built-in, or a saved custom endpoint. */
@@ -421,4 +446,82 @@ async function performDocker(actions: ChatActions): Promise<{ result: string }> 
   const { docker } = await actions.pentests.startDocker();
   if (docker.state !== "ready") throw new Error(docker.detail);
   return { result: "Docker is running." };
+}
+
+/* ── Resuming and stopping scans and runs, preparing the sandbox ─────────── */
+
+const scanIdPayloadSchema = z.object({ scanId: z.string().min(1) }).strict();
+const runPayloadSchema = z.object({ pentestId: z.string().min(1), runId: z.string().min(1) }).strict();
+
+async function prepareResumeScan(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  const scan = await actions.getScan(String(a.scan_id));
+  if (!inScope(scope, scan.root)) throw outsideScope(scope!);
+  if (scan.state === "running") throw new Error("This scan is already running.");
+  if (scan.state === "complete") throw new Error("This scan is already complete. Start a new scan to review changes.");
+  const settings = await actions.getSettings();
+  // The scan resumes with the provider and model it started with (workspace.resumeScan), not with today's default.
+  const label = providerLabel(scan.provider ?? "openai", settings.customEndpoints);
+  return {
+    tool: "resume_scan", title: `Resume the scan of ${oneLine(scan.project, 100)}`,
+    detail: [`Folder: ${oneLine(scan.root, 300)}`, `Provider and model: ${label} · ${oneLine(scan.model, 100)}`, `Source excerpts are sent to ${label} again. The code is read, never run.`, `State: ${scan.state}${scan.phase ? ` · ${oneLine(scan.phase, 100)}` : ""}`],
+    payload: { scanId: scan.id },
+  };
+}
+
+async function performResumeScan(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { scanId } = scanIdPayloadSchema.parse(payload);
+  const scan = await actions.resumeScan(scanId);
+  return { result: `Resumed the scan of ${scan.project}.`, link: scanLink(scan.id) };
+}
+
+async function prepareCancelScan(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  const scan = await actions.getScan(String(a.scan_id));
+  if (!inScope(scope, scan.root)) throw outsideScope(scope!);
+  if (scan.state !== "running") throw new Error("This scan is not running.");
+  return {
+    tool: "cancel_scan", title: `Stop the scan of ${oneLine(scan.project, 100)}`,
+    detail: [`Folder: ${oneLine(scan.root, 300)}`, `Phase: ${oneLine(scan.phase, 100)}`, "The scan keeps its progress and can be resumed later."],
+    payload: { scanId: scan.id },
+  };
+}
+
+async function performCancelScan(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { scanId } = scanIdPayloadSchema.parse(payload);
+  const scan = await actions.cancelScan(scanId);
+  return { result: `Stopped the scan of ${scan.project}.`, link: scanLink(scan.id) };
+}
+
+async function prepareCancelRun(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  const { pentest } = await actions.pentests.get(String(a.pentest_id));
+  const run = await actions.pentests.getRun(pentest.id, String(a.run_id));
+  if (run.state !== "running") throw new Error("This pentest run is not running.");
+  return {
+    tool: "cancel_pentest_run", title: `Stop the pentest run against ${oneLine(pentest.targetUrl, 200)}`,
+    detail: [`Pentest: ${oneLine(pentest.name, 120)}`, `Run started: ${run.startedAt}`, `Phase: ${oneLine(run.phase, 100)}`, "Stopping ends the testing now. The run can be resumed from a new card, which asks for your confirmation again."],
+    payload: { pentestId: pentest.id, runId: run.id },
+  };
+}
+
+async function performCancelRun(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { pentestId, runId } = runPayloadSchema.parse(payload);
+  const run = await actions.pentests.cancelRun(pentestId, runId);
+  return { result: "Stopped the pentest run.", link: `#/pentests/${encodeURIComponent(run.engagementId)}/runs/${encodeURIComponent(run.id)}` };
+}
+
+async function prepareSandbox(actions: ChatActions, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  const { sandbox } = await actions.pentests.setup();
+  if (sandbox.state === "ready") throw new Error("The pentest sandbox images are ready.");
+  if (sandbox.state === "preparing") throw new Error("The pentest sandbox images are already being prepared.");
+  return {
+    tool: "prepare_pentest_sandbox", title: "Prepare the pentest sandbox",
+    detail: [oneLine(sandbox.detail, 300), "Downloads or builds the images the sandbox runs in, in the background. It may download base images and packages, and it contacts no target.", ...(sandbox.state === "failed" ? ["The last attempt failed."] : [])].filter(Boolean),
+    payload: {},
+  };
+}
+
+async function performSandbox(actions: ChatActions): Promise<{ result: string; link: string }> {
+  void actions.pentests.prepare().catch(() => {});
+  return { result: "Started preparing the pentest sandbox. Its progress shows in the pentest setup.", link: "#/pentests" };
 }

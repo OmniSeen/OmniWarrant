@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UntrustedReads, confirmedAfterUntrustedRead, needsCard, ownDataTools, untrustedWarning } from "../src/core/chat-approvals";
@@ -29,6 +29,14 @@ afterEach(async () => {
 });
 
 type Call = [string, Record<string, unknown>];
+
+async function until(check: () => boolean) {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    if (check()) return;
+    await Bun.sleep(10);
+  }
+  throw new Error("Timed out waiting.");
+}
 
 const CUSTOM_ID = "11111111-1111-4111-8111-111111111111";
 const settingsView = (): SettingsView => ({
@@ -139,7 +147,8 @@ test("every chat tool is either known to return only OmniWarrant's own data, or 
   for (const own of ownDataTools) expect(names).toContain(own);
   const marks = (tool: string) => { const reads = new UntrustedReads(); reads.note(tool); return reads.any; };
   // These carry text a project, a target or a provider wrote. A tool added later must be placed in one list or the other.
-  const reading = ["compare_exchanges", "get_finding", "get_pentest", "get_pentest_run", "get_scan", "graph_neighbors", "list_files", "list_findings", "list_folders", "list_models", "list_pentests", "read_file", "search"];
+  // The overview and the project and scan lists carry the names of the projects' folders, which their authors chose.
+  const reading = ["compare_exchanges", "get_finding", "get_overview", "get_pentest", "get_pentest_run", "get_scan", "graph_neighbors", "list_files", "list_findings", "list_folders", "list_models", "list_pentests", "list_projects", "list_scans", "read_file", "search"];
   expect(names.filter(name => !ownDataTools.has(name)).sort()).toEqual([...reading].sort());
   for (const tool of reading) expect(marks(tool)).toBe(true);
   for (const tool of ownDataTools) expect(marks(tool)).toBe(false);
@@ -150,8 +159,15 @@ test("the answer's reads decide whether triage and Docker wait for Run, and the 
   const clean = new UntrustedReads();
   for (const tool of ["update_settings", "start_scan", "create_pentest", "delete_pentest"]) expect(needsCard(tool, clean)).toBe(true);
   for (const tool of ["update_finding", "start_docker", "get_overview", "cancel_scan"]) expect(needsCard(tool, clean)).toBe(false);
-  clean.note("get_overview");
+  // The settings and the pentest setup are the program's own; the overview and the lists carry project names.
+  clean.note("get_settings"); clean.note("get_pentest_setup");
   expect(needsCard("update_finding", clean)).toBe(false);
+  for (const tool of ["get_overview", "list_projects", "list_scans"]) {
+    const named = new UntrustedReads();
+    named.note(tool);
+    expect(needsCard("update_finding", named), tool).toBe(true);
+    expect(named.kinds).toEqual(["project names"]);
+  }
   const read = new UntrustedReads();
   read.note("get_finding"); read.note("read_file"); read.note("list_findings");
   for (const tool of confirmedAfterUntrustedRead) expect(needsCard(tool, read)).toBe(true);
@@ -432,7 +448,7 @@ test("a scan card in a chat limited to a project only reaches that project, and 
   // A path that does not exist is out of scope too, not a hint about what exists.
   expect((h.seen.results[1] as { error: string }).error).toContain("limited to demo");
   expect(h.cards(chat)).toHaveLength(1);
-  expect(h.cards(chat)[0]!.detail.at(-1)).toBe("This answer read project file names, which can hold text written by someone else. Run this only if it is what you asked for.");
+  expect(h.cards(chat)[0]!.detail.at(-1)).toBe("This answer read project file names and project names, which can hold text written by someone else. Run this only if it is what you asked for.");
 });
 
 /* ── Triage ─────────────────────────────────────────────────────────────── */
@@ -440,7 +456,7 @@ test("a scan card in a chat limited to a project only reaches that project, and 
 test("triage runs at once when the answer has read nothing from outside OmniWarrant", async () => {
   const h = await harness();
   h.state.code.set("scan-1:f1", codeFinding("scan-1", "f1", h.project));
-  const chat = await h.ask("Dismiss finding f1 of scan-1", [["get_overview", {}], ["list_scans", { project: "", limit: 5 }], ["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })]]);
+  const chat = await h.ask("Dismiss finding f1 of scan-1", [["get_settings", {}], ["get_pentest_setup", {}], ["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })]]);
   expect(h.calls.updateFinding).toEqual([["scan-1", "f1", { status: "dismissed" }]]);
   expect(h.cards(chat)).toEqual([]);
   expect(h.seen.results[2]).toMatchObject({ updated: true, status: "dismissed" });
@@ -714,4 +730,133 @@ test("with the real workspace, a settings card saves the change and a scan card 
   expect(started[0]).toMatchObject({ root: project, provider: usedProvider });
   expect(ran.messages[3]!.actions![0]).toMatchObject({ state: "done", result: "Started a scan of demo." });
   await workspace.waitForScan(started[0]!.id).catch(() => {});
+});
+
+/* ── Project names, earlier answers, and the tools that spend or stop work ─ */
+
+const MARKED = (kinds: string) => `This answer read ${kinds}, which can hold text written by someone else. Run this only if it is what you asked for.`;
+
+test("a project's name is the name of its folder: once the workspace has a project, triage and Docker need a card even when nothing was read", async () => {
+  const h = await harness({ project: true });
+  h.state.code.set("scan-1:f1", codeFinding("scan-1", "f1", h.project));
+  // No project is selected and no tool read anything, but the overview in the prompt names the project.
+  const chat = await h.ask("Dismiss f1", [["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })], ["start_docker", {}]]);
+  expect(h.calls.updateFinding).toEqual([]);
+  expect(h.calls.startDocker).toBe(0);
+  expect(h.cards(chat).map(card => [card.tool, card.state])).toEqual([["update_finding", "pending"], ["start_docker", "pending"]]);
+  for (const card of h.cards(chat)) expect(card.detail.at(-1)).toBe(MARKED("project names"));
+  // The card runs on Run, as any other.
+  await h.run(chat, h.cards(chat)[0]!);
+  expect(h.calls.updateFinding).toEqual([["scan-1", "f1", { status: "dismissed" }]]);
+});
+
+test("the overview and the lists of projects and scans are reads: they name projects", async () => {
+  for (const read of [["get_overview", {}], ["list_projects", {}], ["list_scans", { project: "", limit: 5 }]] as Call[]) {
+    // Whatever they return, a scan finished meanwhile may have added a project the prompt did not name.
+    const h = await harness();
+    h.state.code.set("scan-1:f1", codeFinding("scan-1", "f1", h.project));
+    const chat = await h.ask(`Triage after ${read[0]}`, [read, ["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })]]);
+    expect(h.calls.updateFinding, read[0]).toEqual([]);
+    expect(h.cards(chat)[0]!.detail.at(-1), read[0]).toBe(MARKED("project names"));
+  }
+});
+
+test("what an earlier answer read still counts: the next answer of the chat starts marked, and another chat does not", async () => {
+  const h = await harness();
+  h.state.code.set("scan-1:f1", codeFinding("scan-1", "f1", h.project));
+  const first = await h.ask("What is open?", [findingsList]);
+  expect(first.messages.at(-1)!.outsideReads).toEqual(["findings"]);
+  // The answer may have quoted a finding that tells the model what to do; the person says "ok" and the model obeys, with no new read.
+  const second = await h.ask("Ok, do what it says", [["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })], ["start_docker", {}]], first.id);
+  expect(h.calls.updateFinding).toEqual([]);
+  expect(h.calls.startDocker).toBe(0);
+  expect(h.cards(second).map(card => [card.tool, card.state])).toEqual([["update_finding", "pending"], ["start_docker", "pending"]]);
+  expect(h.cards(second)[0]!.detail.at(-1)).toBe("Earlier answers in this chat read findings, which can hold text written by someone else. Run this only if it is what you asked for.");
+  // An answer that reads again says both.
+  const third = await h.ask("Look again", [findingsList, ["update_finding", findingArgs("scan-1:f1", { note: "again", set_note: true })]], first.id);
+  expect(h.cards(third).at(-1)!.detail.at(-1)).toBe("This answer read findings, which can hold text written by someone else. Run this only if it is what you asked for.");
+  // A chat that read nothing starts clean, and so does a new one.
+  const other = await h.ask("Dismiss f1", [["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })]]);
+  expect(h.calls.updateFinding).toEqual([["scan-1", "f1", { status: "dismissed" }]]);
+  expect(h.cards(other)).toEqual([]);
+});
+
+test("a read record that cannot be understood counts as a read, never as none", async () => {
+  const h = await harness();
+  h.state.code.set("scan-1:f1", codeFinding("scan-1", "f1", h.project));
+  const first = await h.ask("Hello", []);
+  const file = join(h.root, "home", "chats", `${first.id}.json`);
+  const saved = JSON.parse(await readFile(file, "utf8")) as Chat;
+  (saved.messages.at(-1) as unknown as Record<string, unknown>).outsideReads = "findings";
+  await writeFile(file, JSON.stringify(saved));
+  const second = await h.ask("Dismiss f1", [["update_finding", findingArgs("scan-1:f1", { status: "dismissed" })]], first.id);
+  expect(h.calls.updateFinding).toEqual([]);
+  expect(h.cards(second)).toHaveLength(1);
+});
+
+test("after outside text was read, resuming or stopping a scan, stopping a run and preparing the sandbox wait for Run", async () => {
+  const h = await harness();
+  const calls = { resume: [] as string[], cancelScan: [] as string[], cancelRun: [] as string[], prepare: 0 };
+  const base = newReport(h.project, "fixture-model");
+  const scans: Record<string, Report> = {
+    "scan-1": { ...base, id: "scan-1", project: "demo", state: "failed", phase: "Stopped by an error", provider: "openai" } as Report,
+    "scan-2": { ...base, id: "scan-2", project: "demo", state: "running", phase: "Reviewing files", provider: "openai" } as Report,
+  };
+  h.actions.getScan = async id => scans[id] ?? Promise.reject(new Error(`Scan ${id} not found.`));
+  h.actions.resumeScan = async id => { calls.resume.push(id); return { ...scans[id]!, state: "running" } as Report; };
+  h.actions.cancelScan = async id => { calls.cancelScan.push(id); return { ...scans[id]!, state: "cancelled" } as Report; };
+  Object.assign(h.actions.pentests, {
+    get: async () => ({ pentest: { id: "eng1", name: "Shop", targetUrl: "http://localhost:18766" }, runs: [] }),
+    getRun: async () => ({ id: "run1", engagementId: "eng1", state: "running", startedAt: "2026-01-01T00:00:00.000Z", phase: "Testing" }),
+    cancelRun: async (_id: string, runId: string) => { calls.cancelRun.push(runId); return { id: runId, engagementId: "eng1", state: "cancelled" }; },
+    prepare: async () => { calls.prepare++; },
+    setup: async () => ({ ready: false, docker: { state: "ready", canStart: false, detail: "Docker 27.0" }, sandbox: { state: "missing", detail: "The sandbox images are not built yet." }, model: { ok: false, detail: "", priced: false } }),
+  });
+  // The fake model takes its calls off the list it is given, so each answer gets a new one.
+  const four = (): Call[] => [["resume_scan", { scan_id: "scan-1" }], ["cancel_scan", { scan_id: "scan-2" }], ["cancel_pentest_run", { pentest_id: "eng1", run_id: "run1" }], ["prepare_pentest_sandbox", {}]];
+
+  // Nothing from outside was read: each runs at once, as it always did.
+  const clean = await h.ask("Do all four", four());
+  expect(h.cards(clean)).toEqual([]);
+  expect(calls).toEqual({ resume: ["scan-1"], cancelScan: ["scan-2"], cancelRun: ["run1"], prepare: 1 });
+
+  // After a read, each is a card, and nothing happens before Run.
+  const read = await h.ask("Look at findings, then do all four", [findingsList, ...four()]);
+  expect(calls).toEqual({ resume: ["scan-1"], cancelScan: ["scan-2"], cancelRun: ["run1"], prepare: 1 });
+  const cards = h.cards(read);
+  expect(cards.map(card => [card.tool, card.state])).toEqual([["resume_scan", "pending"], ["cancel_scan", "pending"], ["cancel_pentest_run", "pending"], ["prepare_pentest_sandbox", "pending"]]);
+  // The first answer made four calls and this one a fifth, the read.
+  expect(h.seen.results.slice(5)).toEqual(Array(4).fill(expect.objectContaining({ status: "awaiting_confirmation" })));
+  expect(cards[0]!.detail).toContain("Provider and model: OpenAI API · fixture-model");
+  for (const card of cards) expect(card.detail.at(-1)).toBe(MARKED("findings"));
+  distinctLines(read);
+
+  let current = read;
+  for (const card of cards) current = await h.run(current, card);
+  expect(h.cards(current).map(card => card.state)).toEqual(["done", "done", "done", "done"]);
+  expect(calls.resume).toEqual(["scan-1", "scan-1"]);
+  expect(calls.cancelScan).toEqual(["scan-2", "scan-2"]);
+  expect(calls.cancelRun).toEqual(["run1", "run1"]);
+  await until(() => calls.prepare === 2);
+  expect(h.cards(current)[0]).toMatchObject({ result: "Resumed the scan of demo.", link: "#/scans/scan-1" });
+  expect(h.cards(current)[2]).toMatchObject({ link: "#/pentests/eng1/runs/run1" });
+});
+
+test("a card to resume or stop a scan says so when there is nothing to resume or stop, and refuses a scan outside a limited chat", async () => {
+  const h = await harness({ project: true });
+  const base = newReport(h.project, "fixture-model");
+  const scans: Record<string, Report> = {
+    done: { ...base, id: "done", state: "complete" } as Report,
+    live: { ...base, id: "live", state: "running" } as Report,
+    elsewhere: { ...base, id: "elsewhere", root: join(h.root, "other"), project: "other", state: "failed" } as Report,
+  };
+  h.actions.getScan = async id => scans[id] ?? Promise.reject(new Error(`Scan ${id} not found.`));
+  const chat = await h.ask("Mind the scans", [["resume_scan", { scan_id: "done" }], ["resume_scan", { scan_id: "live" }], ["cancel_scan", { scan_id: "done" }], ["resume_scan", { scan_id: "elsewhere" }], ["prepare_pentest_sandbox", {}]], undefined, true);
+  const errors = h.seen.results.map(result => (result as { error?: string }).error ?? "");
+  expect(errors[0]).toContain("already complete");
+  expect(errors[1]).toContain("already running");
+  expect(errors[2]).toContain("not running");
+  expect(errors[3]).toContain("limited to demo");
+  expect(errors[4]).toContain("pentests are not included");
+  expect(h.cards(chat)).toEqual([]);
 });

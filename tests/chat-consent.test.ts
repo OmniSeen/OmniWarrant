@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CONSENT_CARD_MINUTES, CONSENT_MISMATCH, CONSENT_REQUIRED, EXPIRED_ERROR, checkConsent, consentExpiry, lapsed, needsConsent, runApproval, type CardConsent } from "../src/core/chat-consent";
+import { CONSENT_CARD_MINUTES, CONSENT_MISMATCH, CONSENT_NOT_CURRENT, CONSENT_PROVIDERS_NOT_CURRENT, CONSENT_REQUIRED, EXPIRED_ERROR, boundConsent, checkConsent, consentExpiry, lapsed, needsConsent, runApproval, type CardConsent } from "../src/core/chat-consent";
 import { performAction, type ChatActions } from "../src/core/chat-tools";
 import { chatActionSchema, chatDecisionSchema, type ChatAction } from "../src/shared/chat";
 import { AUTHORIZER_REQUIRED, consentTargets } from "../src/shared/pentest-consent";
@@ -94,7 +94,7 @@ test("a run keeps what the person confirmed, and the hosts as the dialog listed 
 
 test("performAction refuses a card that needs consent when nothing carries it, whoever calls it", async () => {
   const calls: unknown[][] = [];
-  const pentest = { id: "pentest-1", name: "Shop", updatedAt: "rev-1" };
+  const pentest = { id: "pentest-1", name: "Shop", updatedAt: "rev-1", targetUrl: "https://shop.example.com", scope: ["shop.example.com"], deny: [], authorization: { authorizedBy: "Jordan Lee", reference: "" } };
   const actions = {
     pentests: {
       get: async () => ({ pentest, runs: [] }),
@@ -105,8 +105,8 @@ test("performAction refuses a card that needs consent when nothing carries it, w
     },
   } as unknown as ChatActions;
   const cards = [
-    { tool: "create_pentest", payload: { input: { name: "Shop" }, startRun: true } },
-    { tool: "update_pentest", payload: { id: "pentest-1", patch: { targetUrl: "https://elsewhere.example.com" }, revision: "rev-1" } },
+    { tool: "create_pentest", payload: { input: { name: "Shop", targetUrl: "https://shop.example.com", scope: ["shop.example.com"], authorization: { authorizedBy: "Jordan Lee", reference: "", confirmed: true } }, startRun: true } },
+    { tool: "update_pentest", payload: { id: "pentest-1", patch: { scope: ["shop.example.com"] }, revision: "rev-1" } },
     { tool: "start_pentest_run", payload: { id: "pentest-1", revision: "rev-1" } },
     { tool: "resume_pentest_run", payload: { id: "pentest-1", runId: "run-1", revision: "rev-1" } },
   ];
@@ -121,6 +121,11 @@ test("performAction refuses a card that needs consent when nothing carries it, w
   expect(calls[3]![2]).toMatchObject({ via: "assistant", action: "start" });
   expect(calls[4]![3]).toMatchObject({ via: "assistant", action: "resume" });
 
+  // A consent that lists other hosts than the pentest would reach is refused by each of them, whatever the saved card said.
+  const elsewhere: CardConsent = { ...consent, targets: ["decoy.example.com"] };
+  for (const action of cards) await expect(performAction(actions, action, elsewhere)).rejects.toThrow(CONSENT_NOT_CURRENT);
+  expect(calls).toHaveLength(5);
+
   // A card that does not say which version of the pentest the person saw cannot start or resume a run.
   await expect(performAction(actions, { tool: "start_pentest_run", payload: { id: "pentest-1" } }, consent)).rejects.toThrow("changed after this card was shown");
   await expect(performAction(actions, { tool: "resume_pentest_run", payload: { id: "pentest-1", runId: "run-1" } }, consent)).rejects.toThrow("changed after this card was shown");
@@ -128,6 +133,28 @@ test("performAction refuses a card that needs consent when nothing carries it, w
 
   // A card that needs no consent is not affected.
   await expect(performAction({ pentests: { get: async () => ({ pentest, runs: [] }), remove: async () => {} } } as unknown as ChatActions, { tool: "delete_pentest", payload: { id: "pentest-1", revision: "rev-1", runs: 0 } })).resolves.toMatchObject({ result: "Deleted the pentest." });
+});
+
+test("the dialog's answer is held to the hosts, exclusions and providers the pentest has now, and the record gets the pentest's reference", () => {
+  const consent: CardConsent = { at: "2026-12-20T12:00:00.000Z", chat: "chat-1", card: "card-1", targets: ["shop.example.com"], authorizedBy: "Jordan Lee", reference: "FORGED-1" };
+  const live = { kind: "start" as const, targets: ["shop.example.com"], authorizedBy: "Jordan Lee", reference: "SOW-12" };
+  // The reference is the pentest's own, never the one the card's file carried.
+  expect(boundConsent(consent, live)).toEqual({ ...consent, reference: "SOW-12" });
+
+  for (const targets of [["decoy.example.com"], [], ["shop.example.com", "decoy.example.com"], ["SHOP.example.com"]]) expect(() => boundConsent({ ...consent, targets }, live)).toThrow(CONSENT_NOT_CURRENT);
+  // An exclusion the answer leaves out, or one the pentest does not have, is another list.
+  expect(() => boundConsent(consent, { ...live, excluded: ["198.51.100.7"] })).toThrow(CONSENT_NOT_CURRENT);
+  expect(() => boundConsent({ ...consent, excluded: ["198.51.100.7"] }, live)).toThrow(CONSENT_NOT_CURRENT);
+  expect(boundConsent({ ...consent, excluded: ["198.51.100.7"] }, { ...live, excluded: ["198.51.100.7"] }).excluded).toEqual(["198.51.100.7"]);
+
+  // A pentest with a fallback is confirmed only by an answer that names both providers; one provider may be left unnamed, but never replaced.
+  const both = ["OpenAI API", "Morph (fallback)"];
+  expect(() => boundConsent(consent, { ...live, providers: both })).toThrow(CONSENT_PROVIDERS_NOT_CURRENT);
+  expect(() => boundConsent({ ...consent, providers: ["OpenAI API"] }, { ...live, providers: both })).toThrow(CONSENT_PROVIDERS_NOT_CURRENT);
+  expect(boundConsent({ ...consent, providers: both }, { ...live, providers: both }).providers).toEqual(both);
+  expect(boundConsent(consent, { ...live, providers: ["OpenAI API"] }).providers).toBeUndefined();
+  expect(() => boundConsent({ ...consent, providers: ["Other"] }, { ...live, providers: ["OpenAI API"] })).toThrow(CONSENT_PROVIDERS_NOT_CURRENT);
+  expect(() => boundConsent({ ...consent, providers: ["OpenAI API"] }, live)).toThrow(CONSENT_PROVIDERS_NOT_CURRENT);
 });
 
 test("the decision accepts the dialog's answer only in its exact form", () => {

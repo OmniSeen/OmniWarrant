@@ -9,6 +9,8 @@ const workspace = demo ? createDemoWorkspace() : new LocalWorkspace();
 const port = Number(process.env.OMNIWARRANT_DEV_API_PORT ?? (demo ? DEMO_API_PORT : 6969));
 // The page's development server (vite.config.ts) proxies /api to this port.
 process.env.OMNIWARRANT_DEV_API_PORT = String(port);
+// No `lifecycle`: this development server has no owner's token to ask for (its page is on another origin), so it answers every local request.
+// Run it on a machine you alone use. The dashboard `omniwarrant` starts never does this (src/server/session.ts).
 const api = startDashboard({
   workspace,
   port,

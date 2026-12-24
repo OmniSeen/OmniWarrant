@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "./providers";
+import { isNamedAuthorizer } from "./authorizer";
 import { AUTHORIZER_REQUIRED } from "./pentest-consent";
 import { addressTableSchema } from "./pentest-addresses";
 import { chatUsageSchema, chatUsageTotalsSchema } from "./chat-usage";
@@ -71,6 +72,12 @@ export const chatMessageSchema = z.object({
   root: z.string().nullable().optional(),
   /** Risky actions waiting for, or after, the person's Run / Cancel decision. */
   actions: z.array(chatActionSchema).optional(),
+  /**
+   * Assistant answers: what the answer's tools read that someone outside OmniWarrant may have written ("findings", "project files", ...). Answers
+   * after it start marked with it, since the conversation the model reads again may quote that text (src/core/chat-approvals.ts). A value that
+   * cannot be read counts as a read, never as none.
+   */
+  outsideReads: z.array(z.string().max(60)).max(16).optional().catch(["an earlier read"]),
   /** Assistant answers: what the answer's model requests used, as the provider reported it (src/shared/chat-usage.ts). A value that cannot be read is dropped, never the chat. */
   usage: chatUsageSchema.optional().catch(undefined),
 });
@@ -137,7 +144,7 @@ export const chatConsentGivenSchema = z.object({
   /** The model providers the dialog named as receiving the target's data. */
   providers: z.array(z.string().max(120)).max(4).optional(),
   /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
-  authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().min(1, AUTHORIZER_REQUIRED).max(200),
+  authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().max(200).refine(isNamedAuthorizer, AUTHORIZER_REQUIRED),
   /** The table the dialog showed, when the person asked it to look the hosts up (src/shared/pentest-addresses.ts). */
   addresses: addressTableSchema.optional(),
 }).strict();
