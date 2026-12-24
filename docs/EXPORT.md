@@ -8,8 +8,11 @@ OmniWarrant gives a project's findings in four forms: the listing the terminal s
 | The SARIF file of the findings a project already has | `omniwarrant findings --format sarif > results.sarif`, or `omniwarrant findings --sarif results.sarif` |
 | Every finding as JSON | `omniwarrant findings --json`, the same as `omniwarrant findings --format json` |
 | The confirmed findings as a task for a coding agent | `omniwarrant findings --format markdown` |
-| The SARIF file of a pentest run | the dashboard's download, `GET /api/pentests/<pentest id>/runs/<run id>/sarif` |
-| The SARIF file of a finished scan | the dashboard's download, `GET /api/scans/<scan id>/sarif` |
+| The SARIF file of a scan, from the dashboard | the scan's page, **Export...**, format SARIF (the Findings page does the same for the findings of every project) |
+| The SARIF file of a pentest run, from the dashboard | the run's **Report** tab, **Export...**, format SARIF |
+| The SARIF file of a pentest run, from a terminal | not available: `omniwarrant pentest` has no SARIF output (it prints a run's findings as text or `--json`, and its report as Markdown) |
+
+The two routes `GET /api/scans/<scan id>/sarif` and `GET /api/pentests/<pentest id>/runs/<run id>/sarif` of the running dashboard (on 127.0.0.1) give the same file, for a script that asks for it. No button calls them: the Export window asks `POST /api/findings/export` (`docs/REPORTS.md`), which builds its SARIF file with the same converter.
 
 ## The commands
 
@@ -28,7 +31,7 @@ A scan with nothing confirmed still gives a valid file, with one run and no resu
 
 ## What the SARIF file holds
 
-The file follows SARIF 2.1.0 (`version`, one run for each scan or pentest run, `tool.driver.rules`, `results`). The converter is `src/core/sarif.ts`; it only converts, reading and running nothing, and the command line and the dashboard's downloads use the same one. `tests/sarif.test.ts` checks the files it makes against a strict description of the format's shape, and `tests/sarif-redaction.test.ts` checks the masking that every string of them goes through.
+The file follows SARIF 2.1.0 (`version`, one run for each scan or pentest run, `tool.driver.rules`, `results`). The converter is `src/core/sarif.ts`; it only converts, reading and running nothing, and the command line, the dashboard's Export window and its SARIF routes use the same one. `tests/sarif.test.ts` checks the files it makes against a strict description of the format's shape, and `tests/sarif-redaction.test.ts` checks the masking that every string of them goes through.
 
 - **Rule.** One for each CWE, with the CWE's name and its page on MITRE's site (`helpUri`) from the catalogue built into the program, never from the finding's own words, and the tags `security` and `external/cwe/cwe-NNN`. A finding with no usable CWE is filed under its class of weakness when it has one (a pentest's), and under `unclassified` otherwise; a number that is not a CWE is kept as `cweClaimed` in the result's properties.
 - **Level.** `critical` and `high` are `error`, `medium` is `warning`, `low` is `note`. The result's properties hold the finding's own rating (`severity`, the owner's when they re-rated it, with the model's as `originalSeverity`) and `security-severity` on GitHub's scale: 9.5, 8.0, 5.5 and 2.0. A rule is a CWE and holds findings of every rating, so the scale is written on each result and not on the rule.

@@ -347,6 +347,18 @@ describe("what the words of a finding cannot bring into the file", () => {
     expect(message({ cwe: "CWE-521", title: "Weak password policy", summary: "Passwords of four characters are accepted." })).toBe("Weak password policy. Passwords of four characters are accepted.");
   });
 
+  test("a hard-coded key written into the title and the summary of a finding is in none of the file's texts (CWE-798)", () => {
+    const KEY = "AKIAIOSFODNN7EXAMPLE", ANTHROPIC = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123";
+    const log = expectValid(codeFindingsSarif([code({
+      cwe: "CWE-798", title: `Hard-coded key ${KEY}`, summary: `key is ${ANTHROPIC}`,
+      impact: `Whoever reads the repository has ${KEY}`, remediation: `Rotate ${ANTHROPIC} and ${KEY}`, status: "false_positive", reason: `The key ${KEY} is a documented example`,
+    })]));
+    const file = sarifText(log);
+    for (const secret of [KEY, ANTHROPIC]) expect(file.includes(secret), secret).toBe(false);
+    // The title is what the file keeps of a finding about a secret, with the key masked; the summary is dropped.
+    expect(resultsOf(log)[0]!.message.text).toBe("Hard-coded key [redacted].");
+  });
+
   test("a finding about a secret loses every literal its evidence holds, from the texts that stay", () => {
     const [result] = resultsOf(expectValid(codeFindingsSarif([code({
       cwe: "CWE-798", title: "Hard-coded signing key", evidence: 'const signer = new Signer("zz-literal-value-xyz", "second literal");',
@@ -493,6 +505,16 @@ describe("the log of a pentest run", () => {
       });
       expect(result.properties.endpoint).toBe("POST /login");
       for (const forbidden of [ID, "jsessionid"]) expect(file.includes(forbidden), forbidden).toBe(false);
+    });
+
+    test("is left out whatever the parameter is called: a servlet's jsessionid and a name nobody knows are in no member of the file", () => {
+      for (const [endpoint, value] of [["GET /app;jsessionid=0123456789ABCDEF0123/x", "0123456789ABCDEF0123"], ["GET /a;foo=barbazquux1234567/x", "barbazquux1234567"]] as const) {
+        const { result, file, location } = place(endpoint);
+        expect(file.includes(value), endpoint).toBe(false);
+        expect(location.logicalLocations![0]!.name, endpoint).not.toContain(";");
+        expect(location.logicalLocations![0]!.fullyQualifiedName, endpoint).not.toContain(";");
+        expect(String(result.properties.endpoint), endpoint).not.toContain(";");
+      }
     });
 
     test("is left out of an address that is complete, of a path with parameters in the middle, of one that is written with an escaped semicolon, and of one with a query", () => {

@@ -92,7 +92,7 @@ const KNOWN_KEYS = new RegExp([
   "xox[abeoprs]-[A-Za-z0-9-]{8,}", "xapp-[A-Za-z0-9-]{8,}", "AIza[0-9A-Za-z_-]{30,}", String.raw`ya29\.[0-9A-Za-z_-]{20,}`,
   "dop_v1_[a-f0-9]{16,}", "shp(?:at|ss|ca|pa)_[a-f0-9]{16,}",
   // The address of a webhook is a secret: whoever has it can post. Found by the shape of its path, whatever the host in front of it.
-  String.raw`(?:https?://[A-Za-z0-9.-]{1,253})?/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{16,}`, String.raw`(?:https?://[A-Za-z0-9.-]{1,253})?/api/webhooks/\d{15,22}/[A-Za-z0-9_-]{30,}`,
+  "(?:https?://[A-Za-z0-9.-]{1,253})?/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{16,}", String.raw`(?:https?://[A-Za-z0-9.-]{1,253})?/api/webhooks/\d{15,22}/[A-Za-z0-9_-]{30,}`,
   // These prefixes are letters that words end in (risk-, task_live_, MSG., hf_): a letter or a digit in front of them is a word, not a key.
   String.raw`(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{8,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,})`,
 ].join("|"), "g");
