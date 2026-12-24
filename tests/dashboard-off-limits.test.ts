@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_CONTROL_PORTS, controlPorts, noteServingPort, runtimePorts, servingPorts } from "../src/core/dashboard-ports";
+import { MAX_CONTROL_PORTS, MAX_SERVING_PORTS, controlPorts, noteServingPort, runtimePorts, servingPorts } from "../src/core/dashboard-ports";
 import { LocalWorkspace } from "../src/core/workspace";
 import { Docker } from "../src/harnesses/pentest/docker";
 import { buildSafeguards } from "../src/harnesses/pentest/safeguards";
@@ -144,9 +144,13 @@ describe("a run names the dashboard's ports to the engine", () => {
     for (let port = 20_000; port < 20_100; port++) noteServingPort(port);
     noteServingPort(21_000);
     expect(servingPorts()[0]).toBe(21_000);
+    expect(servingPorts()).toHaveLength(MAX_SERVING_PORTS);
+    for (let port = 7000; port < 7100; port++) await writeFile(join(home, `dashboard-${port}.json`), "{}");
     const ports = await controlPorts({ home, saved: 6969, running: servingPorts() });
     expect(ports).toHaveLength(MAX_CONTROL_PORTS);
+    // The one this process serves and the saved one stay, however many were started before and however many old state files there are.
     expect(ports).toContain(21_000);
+    expect(ports).toContain(6969);
   });
 
   test("a port that is not one is not noted", () => {

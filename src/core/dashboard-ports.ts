@@ -38,9 +38,12 @@ export function noteServingPort(port: number | undefined): void {
   if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) serving.add(port);
 }
 
-/** The ports the dashboards of this process listen on, the newest first: a process that started many (a test run) keeps the latest when the list is cut. */
+/** The most dashboard ports of this process that are named: a process serves one, and one that started many (a test run) keeps the newest. */
+export const MAX_SERVING_PORTS = 8;
+
+/** The ports the dashboards of this process listen on, the newest first, at most MAX_SERVING_PORTS of them. */
 export function servingPorts(): number[] {
-  return [...serving].reverse();
+  return [...serving].reverse().slice(0, MAX_SERVING_PORTS);
 }
 
 /** The most dashboard ports a run is handed: the engine takes 32 and always adds the default one itself (engine/src/ph4/engagement.py). */
