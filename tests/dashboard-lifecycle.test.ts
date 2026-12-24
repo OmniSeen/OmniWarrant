@@ -39,7 +39,8 @@ test("managed foreground status and authenticated shutdown keep the token privat
   expect(health.instanceId).toBe(runtime.instanceId);
   expect(health.token).toBeUndefined();
   const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };
-  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(403);
+  // Without the token the dashboard does not answer at all (401); with it, a wrong instance or another website's request is still refused (403).
+  expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(401);
   expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, "X-OmniWarrant-Token": runtime.token }, body: JSON.stringify({ instanceId: crypto.randomUUID() }) })).status).toBe(403);
   expect((await fetch(`${app.url}/api/shutdown`, { method: "POST", headers: { ...headers, Origin: "https://untrusted.example", "X-OmniWarrant-Token": runtime.token }, body: JSON.stringify({ instanceId: runtime.instanceId }) })).status).toBe(403);
   expect((await getDashboardStatus(app.workspace, app.port)).state).toBe("running");

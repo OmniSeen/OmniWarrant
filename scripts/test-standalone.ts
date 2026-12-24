@@ -38,21 +38,28 @@ try {
   assert((await cli("scans", "--json")).trim() === "[]", "Unexpected scan data.");
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   port = probe.port!; await probe.stop(true);
-  await cli("--no-open", "--port", String(port));
+  const started = await cli("--no-open", "--port", String(port));
   const status = JSON.parse(await cli("dashboard", "status", "--port", String(port), "--json"));
   assert(status.state === "running", "Standalone dashboard did not start.");
   const url = `http://127.0.0.1:${port}`;
+  // The dashboard answers its owner only: `omniwarrant --no-open` prints a link that signs a browser in, once, and the page is refused without it.
+  const link = /Sign in \(this link works once, for two minutes\): (\S+)/.exec(started)?.[1];
+  assert(link, "The dashboard gave no sign-in link.");
+  const signedIn = await fetch(link, { redirect: "manual" });
+  assert(signedIn.status === 303, "The sign-in link did not sign a browser in.");
+  const cookie = { Cookie: signedIn.headers.get("set-cookie")!.split(";")[0]! };
+  assert((await fetch(url)).status === 401, "The page is served to a browser that is not signed in.");
   const webDir = join(repo, "dist/web");
   for (const file of new Bun.Glob("**/*").scanSync({ cwd: webDir, onlyFiles: true })) {
-    const response = await fetch(`${url}/${file.replaceAll("\\", "/")}`);
+    const response = await fetch(`${url}/${file.replaceAll("\\", "/")}`, { headers: cookie });
     assert(response.ok, `Missing embedded asset: ${file}`);
     const actual = Buffer.from(await response.arrayBuffer());
     const expected = Buffer.from(await Bun.file(join(webDir, file)).arrayBuffer());
     assert(actual.equals(expected), `Incorrect embedded asset: ${file}`);
   }
   const html = await Bun.file(join(webDir, "index.html")).text();
-  assert(await fetch(url).then(response => response.text()) === html, "Missing dashboard index.");
-  assert(await fetch(`${url}/scans/example`).then(response => response.text()) === html, "Missing SPA fallback.");
+  assert(await fetch(url, { headers: cookie }).then(response => response.text()) === html, "Missing dashboard index.");
+  assert(await fetch(`${url}/scans/example`, { headers: cookie }).then(response => response.text()) === html, "Missing SPA fallback.");
   assert((await fetch(`${url}/assets/missing.js`)).status === 404, "Missing asset should return 404.");
   assert((await fetch(`${url}/%2ehidden`)).status === 404, "Hidden paths should return 404.");
   const first = await fetch(`${url}/api/health`).then(response => response.json());
