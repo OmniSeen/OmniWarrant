@@ -138,6 +138,17 @@ describe("a run names the dashboard's ports to the engine", () => {
     expect(servingPorts()).toContain(second.port!);
   });
 
+  test("the newest dashboard's port is the one that stays when many were started and the list is cut", async () => {
+    const home = await mkdtemp(join(tmpdir(), "omniwarrant-ports-"));
+    directories.push(home);
+    for (let port = 20_000; port < 20_100; port++) noteServingPort(port);
+    noteServingPort(21_000);
+    expect(servingPorts()[0]).toBe(21_000);
+    const ports = await controlPorts({ home, saved: 6969, running: servingPorts() });
+    expect(ports).toHaveLength(MAX_CONTROL_PORTS);
+    expect(ports).toContain(21_000);
+  });
+
   test("a port that is not one is not noted", () => {
     const before = servingPorts();
     for (const port of [undefined, 0, -1, 1.5, 65536, Number.NaN]) noteServingPort(port as number);
