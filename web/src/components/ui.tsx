@@ -2,49 +2,7 @@ import { Input } from "./controls/Input";
 import { severityBadge, statusBadge } from "../status-badge";
 import { Search, ShieldCheck } from "./nucleo-icons";
 import { StatusBadge } from "./StatusBadge";
-import { useId, type ReactNode } from "react";
-
-/** Official OmniWarrant mark (company/app components/v2/icons.tsx#IconOmniWarrantMark). */
-export function GroundMark({ size = 14 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="-14 -6.5 193 193"
-      width={size}
-      height={size}
-      fill="currentColor"
-      aria-hidden="true"
-      className="ground-mark"
-    >
-      <path d="M1 108V90.25H73.75V0.999988H91.5V90.25H164.25V108H1ZM46 179.25V161.5H119.25V179.25H46ZM23.5 143.5V125.75H141.75V143.5H23.5Z" />
-    </svg>
-  );
-}
-
-/** The OmniWarrant mark in gold, for OmniWarrant Assistant. */
-export function GoldGroundMark({ size = 14 }: { size?: number }) {
-  const gradient = useId();
-  return (
-    <svg viewBox="-14 -6.5 193 193" width={size} height={size} aria-hidden="true" className="ground-mark">
-      <defs>
-        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#ffe29a" />
-          <stop offset="50%" stopColor="#e8b04a" />
-          <stop offset="100%" stopColor="#b9801f" />
-        </linearGradient>
-      </defs>
-      <path fill={`url(#${gradient})`} d="M1 108V90.25H73.75V0.999988H91.5V90.25H164.25V108H1ZM46 179.25V161.5H119.25V179.25H46ZM23.5 143.5V125.75H141.75V143.5H23.5Z" />
-    </svg>
-  );
-}
-
-/** OmniWarrant logo (brand asset "OmniWarrant logo - dark svg"), cropped to the mark, in currentColor. */
-export function OmniWarrantLogo({ size = 18 }: { size?: number }) {
-  return (
-    <svg viewBox="198 198 800 800" width={size} height={size} fill="currentColor" aria-hidden="true" className="omniwarrant-logo">
-      <path d="M234.458 678.512V599.386H558.765V201.524H637.892V599.386H962.199V678.512H234.458ZM435.06 996.133V917.006H761.597V996.133H435.06ZM334.759 836.765V757.639H861.898V836.765H334.759Z" />
-    </svg>
-  );
-}
+import type { ReactNode } from "react";
 
 /** The one loading spinner (company/app components/ui/button-label.tsx): a faint ring with a turning arc. */
 export function Spinner({ size = 14, className = "" }: { size?: number; className?: string }) {
