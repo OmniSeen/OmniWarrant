@@ -7,8 +7,9 @@ import { retestVerdicts, type Retest, type RetestVerdict } from "./verification"
  * the dashboard and its tests say the same thing. What a retest is: the engine replays the proof-of-concept script of one issue on record,
  * and then its control run, with no model (src/harnesses/pentest/engine/src/ph4/retest_run.py). Each attempt is kept (src/harnesses/pentest/retests.ts).
  *
- * A verdict is a statement about a script on one day. "Not reproduced" is not "fixed": a route that moved, a session that expired or a request
- * the proxy refused read the same way. So nothing here ever sets a status. The card may offer to mark a finding fixed after an attempt that did
+ * A verdict is a statement about a script on one day. "Not reproduced" is not "fixed": the engine says it only for a script that ended with
+ * exit code 1 and printed no network, proxy or script error, and even that script may have met a route that moved or a session that expired.
+ * Any other end is inconclusive. So nothing here ever sets a status. The card may offer to mark a finding fixed after an attempt that did
  * not reproduce it, and only the owner's own save makes it so; an attempt that could not conclude never offers it.
  */
 
@@ -49,8 +50,8 @@ export const RETEST_VERDICT_LABEL: Readonly<Record<RetestVerdict, string>> = {
 /** What each verdict does and does not say. */
 export const RETEST_VERDICT_HINT: Readonly<Record<RetestVerdict, string>> = {
   reproduced: "The script showed the effect again and its control run did not: the flaw is still there.",
-  not_reproduced: "The script ran and no longer showed the effect. That can mean the flaw is fixed, or that the route moved, the session expired or the request was refused: read the output before deciding.",
-  inconclusive: "The script could not reach a verdict: it did not finish in time, its control run passed too, or it could not be used. Nothing is decided by this attempt.",
+  not_reproduced: "The script ran to its end with exit code 1, the one it gives when the effect is absent, and printed no network, proxy or script error. That can mean the flaw is fixed, or that the route moved, the session expired or the request was refused: read the output before deciding.",
+  inconclusive: "The script could not reach a verdict: it did not finish in time, its control run passed too, it ended with another exit code than 1 or printed a network, proxy or script error (the target down, a refused request, a crash), or it could not be used. Nothing is decided by this attempt.",
 };
 
 export const isRetestVerdict = (value: unknown): value is RetestVerdict => (retestVerdicts as readonly unknown[]).includes(value);
@@ -100,6 +101,8 @@ export interface FixProposal {
   at: string;
   /** What the card says, with what the owner has to have checked. */
   text: string;
+  /** The engine's reason for that attempt, which names the script's exit code: the card shows it beside the offer. Absent when the attempt carries none. */
+  reason?: string;
 }
 
 export const FIX_PROPOSAL_TEXT = "The latest retest did not reproduce this finding. If you read its output and are satisfied that the flaw is fixed, you can mark the finding fixed. That is your own assessment: it is not recorded until you save it, and OmniWarrant never does it for you.";
@@ -110,10 +113,12 @@ export const FIX_PROPOSAL_TEXT = "The latest retest did not reproduce this findi
  * earlier attempt that a later one has taken the place of, nor one made before the run that found the flaw again (`foundAt`, when the finding
  * was made). It only offers: the status changes when the owner saves it.
  */
-export function fixProposal(attempts: readonly Pick<RetestAttemptView, "run" | "at" | "verdict">[], status: string, foundAt?: string): FixProposal | undefined {
+export function fixProposal(attempts: readonly (Pick<RetestAttemptView, "run" | "at" | "verdict"> & { reason?: string })[], status: string, foundAt?: string): FixProposal | undefined {
   if (status !== "open") return undefined;
   const latest = latestRetest(retestsSince(attempts, foundAt));
-  return latest?.verdict === "not_reproduced" ? { run: latest.run, at: latest.at, text: FIX_PROPOSAL_TEXT } : undefined;
+  return latest?.verdict === "not_reproduced"
+    ? { run: latest.run, at: latest.at, text: FIX_PROPOSAL_TEXT, ...(latest.reason ? { reason: latest.reason } : {}) }
+    : undefined;
 }
 
 /** What the history says when a finding is marked fixed and its latest retest still reproduced the flaw. */
