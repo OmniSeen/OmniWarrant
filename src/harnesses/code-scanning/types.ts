@@ -226,6 +226,12 @@ export const reportSchema = z.object({
   state: z.enum(["running", "complete", "cancelled", "failed", "partial"]), phase: z.string(), error: z.string().optional(),
   /** Set while the scan is paused at a limit; Resume clears it and continues. */
   paused: z.object({ reason: z.literal("spend"), limitUsd: z.number() }).optional(),
+  /**
+   * The spend limit this run of the scan works under and what it has spent of it so far, for the page's gauge. The limit counts each run
+   * apart (Resume starts a fresh allowance), so this is not `usage.costUsd`, which adds every run. Absent where no limit can apply (the
+   * model's price is not known, so its spend cannot be measured) and on scans saved before it was kept.
+   */
+  budget: z.object({ spendUsd: z.number().positive(), spentUsd: z.number().nonnegative() }).optional(),
   inventory: z.object({ files: z.number(), bytes: z.number(), skipped: z.number(), limited: z.boolean(), omissions: z.array(z.object({path:z.string(),reason:z.string()})).optional() }),
   readFiles: z.array(z.string()), recon: reconSchema.optional(), findings: z.array(findingSchema),
   /**

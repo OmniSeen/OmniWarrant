@@ -2,6 +2,7 @@ import { z } from "zod";
 import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type ProviderStatus } from "./providers";
 import { providerContextsSchema } from "./context";
 import { modelPricesSchema } from "./prices";
+import { skillsOffSchema } from "./skills";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import type { Finding, Report, Severity, Status } from "../harnesses/code-scanning/types";
 import type { CweInfo } from "./knowledge";
@@ -61,6 +62,12 @@ export const settingsSchema = z.object({
    */
   contextSizes: z.boolean().optional(),
   /**
+   * The pentest skills turned off, by name (Settings > Skills; src/shared/skills.ts). A skill turned off is not offered to the tester in the
+   * runs started or resumed from then on. Unset or empty means every skill is on. It takes written guidance away and changes no rule of a
+   * pentest: the scope, the traffic marker, the pace, the consent and the command guard have no part in it.
+   */
+  skillsOff: skillsOffSchema.optional(),
+  /**
    * First-run setup, kept with the workspace so it resumes after a reload and
    * shows only once. `done` is set when the first scan starts or setup is skipped.
    */
@@ -81,7 +88,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true, skillsOff: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export { bulkTriagePatchSchema, triagePatchSchema } from "./triage";
 export type { BulkTriagePatch, DisclosureState, TriagePatch, TriageStatus } from "./triage";

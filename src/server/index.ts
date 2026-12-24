@@ -11,14 +11,16 @@ import { isOutboundRefusal } from "../shared/outbound";
 import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
-import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
 import { RetestRefused } from "../harnesses/pentest/retests";
+import { ExtensionRefused } from "../shared/run-budget";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
 import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
+import type { SkillResponse, SkillsResponse } from "../shared/skills";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey } from "../shared/triage";
 import { chatAskSchema } from "../shared/chat";
@@ -54,7 +56,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders" | "retestIssue" | "retestHistory">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -127,6 +129,8 @@ function errorStatus(error: Error): number {
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
+  // A limit that cannot be raised that way: the reason is the message, and the person can change the request.
+  if (error instanceof ExtensionRefused) return 400;
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
   if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
@@ -347,6 +351,18 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
           return json({ usage: await workspace.pentests.usageOverview(usageDays(url.searchParams.get("days"))) });
         }
+        // The pentest skills Settings lists, whether each is on, and how often the testers asked for each (counted from the runs' own files on this
+        // machine). Read only: the switches are the `skillsOff` setting, saved through PATCH /api/settings.
+        if (path === "/api/skills" || path.startsWith("/api/skills/")) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          const pentests = workspace.pentests;
+          if (!pentests?.skills || !pentests.skill) throw new HttpError(404, "Pentesting is not available in this install.");
+          if (path === "/api/skills") return json({ skills: await pentests.skills() } satisfies SkillsResponse);
+          // The names are the ones the list shows: plain characters, and a question mark where a folder's name held anything else.
+          const named = path.match(/^\/api\/skills\/([A-Za-z0-9._?-]{1,64})$/);
+          if (!named) throw new HttpError(400, "Invalid skill name.");
+          return json({ skill: await pentests.skill(named[1]!) } satisfies SkillResponse);
+        }
         if (path === "/api/pentests" || path.startsWith("/api/pentests/")) {
           const pentests = workspace.pentests;
           if (!pentests) throw new HttpError(404, "Pentesting is not available in this install.");
@@ -499,8 +515,9 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             }
             if (runId && !action && method === "GET") return json({ run: await pentests.getRun(id, runId) });
             if (runId && action === "resume" && method === "POST") {
-              const { consent } = pentestInput(runRequestSchema, await body(request));
-              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent)) }, 202);
+              // The consent is the same as for any resume; `extend` may raise the limit that paused the run, for this continuation only.
+              const { consent, extend } = pentestInput(resumeRequestSchema, await body(request));
+              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent), extend) }, 202);
             }
             if (runId && action === "cancel" && method === "POST") {
               if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Stopping a pentest expects an empty JSON object.");
