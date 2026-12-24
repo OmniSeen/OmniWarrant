@@ -324,4 +324,65 @@ describe("THIRD_PARTY_NOTICES.md", () => {
     for (const tool of ["sqlmap", "jwt_tool", "ffuf", "playwright", "SecLists"]) expect(dockerfile.toLowerCase(), tool).toContain(tool.toLowerCase());
     expect(text).toContain("Lucide");
   });
+
+  describe("what it says about the pinning of the sandbox images", () => {
+    const dockerfile = () => read("src/harnesses/pentest/engine/docker/agent.Dockerfile");
+    /** The paragraph about the sandbox images, cut into sentences. */
+    function sentences(): string[] {
+      const paragraph = read("THIRD_PARTY_NOTICES.md").split("\n\n").find(part => part.startsWith("The pentest sandbox images"));
+      expect(paragraph).toBeDefined();
+      return paragraph!.split(/(?<=\.) (?=[A-Z`\[])/);
+    }
+    /** The packages the agent image installs with pip on its own line, with whether each one is held to a version range. */
+    function pipPackages(): { name: string; range: boolean }[] {
+      const line = dockerfile().match(/pip install --no-cache-dir ((?:[\w.-]+==[\w.*]+ ?)+)/)?.[1];
+      expect(line).toBeDefined();
+      return line!.trim().split(/\s+/).map(spec => {
+        const [name, version] = spec.split("==");
+        return { name: name!, range: version!.includes("*") };
+      });
+    }
+    /** The name a notice gives to a package: Playwright is written with a capital, the others as they are installed. */
+    const written = (name: string) => (name === "playwright" ? "Playwright" : name);
+
+    test("the Dockerfile still holds the ranges the notice has to admit to", () => {
+      // If these become exact versions, the notice may say they are pinned; until then it must not.
+      expect(pipPackages().filter(entry => entry.range).map(entry => entry.name)).toEqual(["requests", "pyjwt", "playwright"]);
+      expect(dockerfile()).toContain("playwright install");
+    });
+
+    test("does not call a package pinned when the Dockerfile installs it from a version range", () => {
+      const ranged = pipPackages().filter(entry => entry.range).map(entry => written(entry.name));
+      // Chromium comes with Playwright, at whatever build that version of Playwright downloads.
+      const names = [...ranged, ...(ranged.includes("Playwright") ? ["Chromium"] : [])];
+      const all = sentences();
+      const admits = all.filter(sentence => /version range/i.test(sentence));
+      expect(admits.length).toBeGreaterThan(0);
+      for (const name of names) expect(admits.some(sentence => sentence.includes(name)), `${name} is said to be installed from a version range`).toBe(true);
+      // A sentence that claims a pin may name only what is pinned.
+      const claims = all.filter(sentence => /pinned|checksum|digest/i.test(sentence) && !/version range|not pinned/i.test(sentence));
+      expect(claims.length).toBeGreaterThan(0);
+      for (const sentence of claims) for (const name of names) expect(sentence, `a pin is claimed for ${name}`).not.toContain(name);
+    });
+
+    test("claims a pin only for what the Dockerfiles and the wordlist manifest pin", () => {
+      const claimed = sentences().filter(sentence => /pinned|checksum|digest/i.test(sentence) && !/version range|not pinned/i.test(sentence)).join(" ");
+      const docker = dockerfile();
+      expect(claimed).toContain("digest");
+      expect(docker).toMatch(/^FROM \S+@sha256:[0-9a-f]{64}$/m);
+      expect(claimed).toMatch(/sqlmap/);
+      expect(docker).toMatch(/ARG SQLMAP_COMMIT=[0-9a-f]{40}/);
+      expect(claimed).toMatch(/jwt_tool/);
+      expect(docker).toMatch(/ARG JWT_TOOL_COMMIT=[0-9a-f]{40}/);
+      expect(claimed).toMatch(/ffuf/);
+      expect(docker).toMatch(/ARG FFUF_SHA256_AMD64=[0-9a-f]{64}/);
+      expect(claimed).toMatch(/SecLists|wordlist/);
+      expect(JSON.parse(read("src/harnesses/pentest/engine/docker/wordlists.json")).commit).toMatch(/^[0-9a-f]{40}$/);
+    });
+
+    test("points to the place that says what is and is not pinned", () => {
+      expect(read("THIRD_PARTY_NOTICES.md")).toContain("docs/SANDBOX.md");
+      expect(read("docs/SANDBOX.md")).toContain("Not covered: the Debian and Python packages the agent image installs, and the browser Playwright downloads");
+    });
+  });
 });
