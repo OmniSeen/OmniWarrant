@@ -31,6 +31,7 @@ import { chatAskSchema } from "../shared/chat";
 import { dashboardFile } from "./static";
 import { standalone } from "./embedded";
 import { localRequestError, mutationRequestError, securityHeaders } from "./security";
+import { noteServingPort } from "../core/dashboard-ports";
 import { DashboardAccess, SIGN_IN_NEEDED, SIGN_IN_PARAMETER, signInPage } from "./session";
 import { DirectoryListingError, directoryListSchema, listDirectories } from "./directories";
 import { FolderPickerError, pickNativeFolder, type FolderPicker } from "./folder-picker";
@@ -212,7 +213,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
   const access = options.lifecycle ? new DashboardAccess(options.lifecycle.token, options.lifecycle.sessionKey ?? randomBytes(32).toString("hex")) : undefined;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid dashboard port.");
 
-  return Bun.serve<void>({
+  const server = Bun.serve<void>({
     hostname: "127.0.0.1",
     port,
     maxRequestBodySize: 64 * 1024,
@@ -835,4 +836,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
       }
     },
   });
+  // The port it listens on (a port of 0 is one the system picked): the egress proxy of every pentest this process starts refuses it.
+  noteServingPort(server.port);
+  return server;
 }

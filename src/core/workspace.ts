@@ -39,6 +39,7 @@ import { LocalPentests, type PentestModel, type PentestsOptions } from "../harne
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, readRegular, regularDirectory, whileLocked } from "./files";
+import { controlPorts, servingPorts } from "./dashboard-ports";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
 import { secretsView } from "./secrets";
 import { enableSecrets, type SecretsChange } from "./secrets-files";
@@ -118,6 +119,8 @@ export class LocalWorkspace {
       // The same for the skills turned off in Settings > Skills.
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
       outbound: this.outbound,
+      // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
+      controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: servingPorts() }),
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),

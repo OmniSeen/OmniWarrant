@@ -13,6 +13,7 @@ import { buildSourceGraph } from "./source-graph";
 import { Store } from "./store";
 import type { AgentClient, ReasoningEffort } from "./openai";
 import { vetCwe } from "../../core/knowledge";
+import { pocWarnings } from "./poc-warnings";
 
 export const fingerprint = (f: Candidate) => createHash("sha256").update(`${f.file}\0${f.cwe}\0${f.evidence.replace(/\s+/g, " ").trim()}`).digest("hex").slice(0, 12);
 /** Nested excerpts of the same weakness/location are one candidate, not one per hunter. */
@@ -29,31 +30,13 @@ export function checkEvidence(f: Candidate, project: Project): string | undefine
   if (!lines.slice(f.line - 1, f.endLine).join("\n").includes(f.evidence.trim())) return "The cited evidence does not match the source at this line range.";
 }
 type Verdict = NonNullable<AgentTask["verdict"]>;
+export { pocWarnings };
+
 /**
  * Asks for a proof of concept a developer can run against their own instance.
  * It is written from source and never run here, so it must say what to expect
  * rather than claim a result.
  */
-const LOCAL_HOST = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|(.+\.)?example\.(com|org|net)|.+\.(example|test|invalid|localhost))$/i;
-const RISKY_COMMAND = /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|\b(ba|z)?sh\s+<\(|\beval\b|\bbase64\s+(-d|-D|--decode)\b|\brm\s+-[a-zA-Z]*[rR]|\bsudo\b|\bchmod\s+\+x\b/;
-/**
- * The proof of concept is written by a model that read the scanned code, and that code can
- * carry instructions aimed at it. The prompt's rules are not a guarantee, so the script is
- * checked here: what it found is kept with the proof and shown above it.
- */
-export function pocWarnings(script: string): string[] {
-  const warnings: string[] = [];
-  const hosts = new Set<string>();
-  for (const match of script.matchAll(/\bhttps?:\/\/([^\s\/"'`$<>{}\\)]+)/gi)) {
-    const host = match[1]!.replace(/^[^@]*@/, "").replace(/:\d+$/, "").toLowerCase();
-    if (host && !LOCAL_HOST.test(host)) hosts.add(host.replace(/[^a-z0-9.\-\[\]:]/g, "").slice(0, 48));
-  }
-  if (hosts.size) warnings.push(`It contacts ${[...hosts].slice(0, 4).join(", ")}${hosts.size > 4 ? " and others" : ""}, named in the script itself rather than taken from BASE_URL.`);
-  if (RISKY_COMMAND.test(script)) warnings.push("It runs downloaded code, or commands that change or delete things on this machine.");
-  // Each is stored with the finding, within the length the report allows.
-  return warnings.map(warning => warning.slice(0, 300));
-}
-
 export const proofPrompt = (candidate: Candidate) => `Write a proof of concept for this confirmed finding: ${JSON.stringify(candidate)}.
 It is for the project's own developers to run against a local or staging instance they control. OmniWarrant does not run it, so do not claim it was run or that it succeeded.
 Rules:
@@ -448,8 +431,10 @@ export async function scan(options: { report: Report; store: Store; client: Agen
             try {
               const proof = await run("Proof of concept", proofPrompt(candidate), proofSchema);
               taskSignal.throwIfAborted();
+              // The notes written beside the script are read too: they are shown with it.
+              const warned = proof.possible && proof.script.trim() ? pocWarnings(proof.script, `${proof.prerequisites}\n${proof.expected}`) : [];
               candidate.poc = proof.possible && proof.script.trim()
-                ? { status: "written", language: proof.language, script: proof.script, prerequisites: proof.prerequisites, expected: proof.expected, ...(pocWarnings(proof.script).length ? { warnings: pocWarnings(proof.script) } : {}) }
+                ? { status: "written", language: proof.language, script: proof.script, prerequisites: proof.prerequisites, expected: proof.expected, ...(warned.length ? { warnings: warned } : {}) }
                 : { status: "unavailable", reason: proof.reason.trim() || "This finding cannot be shown with a short script." };
             } catch (error) {
               if (taskSignal.aborted || isRateLimit(error)) throw error;

