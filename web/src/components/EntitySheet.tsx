@@ -241,7 +241,7 @@ function RunView({ pentestId, runId, findings, onOpen, onClose }: { pentestId: s
     <div className="sheet-view">
       <div className="sheet-view-head"><h2 className="sheet-view-title">Run of {dateTime(run.startedAt)}</h2></div>
       <Facts items={[
-        ["Status", <RunStatus key="s" state={run.state} paused={run.paused} />],
+        ["Status", <RunStatus key="s" state={run.state} paused={run.paused} events={run.events} />],
         ["Phase", run.phase],
         ["Model", run.retest ? `Retest of ${run.retest.title}: no model was asked` : `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
         ["Duration", runDuration(run.startedAt, run.finishedAt)],

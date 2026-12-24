@@ -122,18 +122,43 @@ describe("scan and run badges", () => {
     expect(runBadge("failed").tone).not.toBe(severityBadge("critical").tone);
   });
 
-  test("a run that ended at a limit is paused and says which, and only a run that ended is", () => {
-    expect(runBadge("complete", "spend")).toEqual({ tone: "warn", label: "Paused · spend limit", title: "Paused at the spend limit. Resume continues it." });
-    expect(runBadge("complete", "turn").label).toBe("Paused · turn limit");
+  test("a run that ended at a limit reads Limit reached and says which, and only a run that ended is", () => {
+    expect(runBadge("complete", "spend")).toEqual({ tone: "warn", label: "Spend limit reached", title: "Stopped at the spend limit with work left. Resume continues this run." });
+    expect(runBadge("complete", "time").label).toBe("Time limit reached");
+    expect(runBadge("complete", "token").label).toBe("Token limit reached");
+    expect(runBadge("complete", "turn")).toMatchObject({ label: "Model-turn limit reached", title: "Stopped at the model-turn limit with work left. Resume continues this run." });
     expect(runBadge("running", "time")).toEqual(runBadge("running"));
     expect(runBadge("failed", "token")).toEqual(runBadge("failed"));
+  });
+
+  test("a limit from a newer build is still a limit, in its general words", () => {
+    expect(runBadge("complete", "disk" as never)).toMatchObject({ tone: "warn", label: "Limit reached" });
+  });
+
+  test("the five states a person looks for are five different badges: Running, Paused, Stopped, Completed and Limit reached", () => {
+    const five = [runBadge("running"), runBadge("running", undefined, { held: true }), runBadge("cancelled"), runBadge("complete"), runBadge("complete", "spend")];
+    expect(five.map(badge => badge.label)).toEqual(["Running", "Paused", "Stopped", "Completed", "Spend limit reached"]);
+    expect(five.map(badge => badge.tone)).toEqual(["active", "warn", "muted", "success", "warn"]);
+    expect(new Set(five.map(badge => badge.label)).size).toBe(5);
+  });
+
+  test("Paused is the owner's hold and shows only on a running run: a limit is never called a pause, and a pause never ends a run", () => {
+    expect(runBadge("running", undefined, { held: true })).toMatchObject({ tone: "warn", label: "Paused" });
+    expect(runBadge("running", undefined, { held: false })).toEqual(runBadge("running"));
+    expect(runBadge("running", undefined, {})).toEqual(runBadge("running"));
+    for (const state of runStates.filter(state => state !== "running")) expect(runBadge(state, undefined, { held: true })).toEqual(runBadge(state));
+    for (const pause of ["spend", "time", "token", "turn"] as const) expect(runBadge("complete", pause, { held: true }).label).not.toContain("Paused");
+  });
+
+  test("a stopped run says it was stopped by hand or because OmniWarrant was closed", () => {
+    expect(runBadge("cancelled").title).toBe("Stopped before it finished, by hand or because OmniWarrant was closed.");
   });
 });
 
 describe("the tones of the table", () => {
   const everything: BadgeView[] = [
     ...severityLevels.map(severityBadge), ...triageStatuses.map(triageBadge), ...VALIDATIONS.map(validationBadge), ...retestVerdicts.map(retestBadge),
-    ...SCAN_STATES.map(statusBadge), statusBadge("paused"), ...runStates.map(state => runBadge(state)), runBadge("complete", "spend"),
+    ...SCAN_STATES.map(statusBadge), statusBadge("paused"), ...runStates.map(state => runBadge(state)), runBadge("complete", "spend"), runBadge("running", undefined, { held: true }),
   ];
 
   test("every badge has a tone and words", () => {
@@ -247,7 +272,7 @@ describe("the badge as it is drawn", () => {
     expect(html(createElement(Status, { value: "running" }))).toContain("sb-active");
     expect(html(createElement(RunStatus, { state: "failed" }))).toContain("sb-danger");
     const paused = html(createElement(RunStatus, { state: "complete", paused: "spend" }));
-    expect(paused).toContain("Paused · spend limit");
+    expect(paused).toContain("Spend limit reached");
     expect(paused).toContain("sb-warn");
   });
 

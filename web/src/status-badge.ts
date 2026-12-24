@@ -1,6 +1,7 @@
 import type { RunPause, RunState } from "../../src/shared/pentest";
 import { RETEST_VERDICT_HINT, RETEST_VERDICT_LABEL, isRetestVerdict } from "../../src/shared/retests";
 import { isSeverityLevel } from "../../src/shared/severity";
+import { STOP_LABELS, type StopCause } from "../../src/shared/stop-cause";
 import { STATUS_LABEL, isTriageStatus, type TriageStatus } from "../../src/shared/triage";
 
 /**
@@ -102,17 +103,47 @@ export function statusBadge(value: string): BadgeView {
 /** A scan's badge: a scan stopped at a limit is paused, whatever else it says. */
 export const scanBadge = (scan: { state: string; paused?: boolean }): BadgeView => statusBadge(scan.paused ? "paused" : scan.state);
 
-/** A run's state in the words of a pentest: a run that was stopped by hand is "Stopped", and one still going is "Running". */
+/**
+ * A run's state in the words of a pentest: a run that was stopped by hand is "Stopped", and one still going is "Running". Two more states
+ * are not stored in the run's state and come from what the run says of itself: "Limit reached" (the run's `paused`) and "Paused" (the
+ * owner's hold on every assignment at work, see `runBadge`).
+ */
 const RUN: Record<RunState, BadgeView> = {
   queued: { tone: "neutral", label: "Queued" },
   running: { tone: "active", label: "Running" },
   complete: { tone: "success", label: "Completed" },
   failed: { tone: "danger", label: "Failed" },
-  cancelled: { tone: "muted", label: "Stopped" },
+  cancelled: { tone: "muted", label: "Stopped", title: "Stopped before it finished, by hand or because OmniWarrant was closed." },
 };
 
-/** A run's badge. A run that ended at a limit is paused, not completed: resuming continues it. */
-export function runBadge(state: RunState, paused?: RunPause): BadgeView {
-  if (paused && state === "complete") return { tone: "warn", label: `Paused · ${paused} limit`, title: `Paused at the ${paused} limit. Resume continues it.` };
+/** The words of each limit a run can end at, from the engine's own list of reasons (shared/stop-cause.ts): "Spend limit reached", "Time limit reached"... */
+const LIMIT_CAUSE: Record<RunPause, StopCause> = { spend: "spend_cap", time: "deadline", token: "token_cap", turn: "turn_cap" };
+
+/** What a hover says of a run that ended at a limit: which one, and that resuming continues the same run (behind its consent dialog). */
+function limitBadge(paused: RunPause): BadgeView {
+  const cause = LIMIT_CAUSE[paused];
+  const name = paused === "turn" ? "model-turn" : paused;
+  return { tone: "warn", label: cause ? STOP_LABELS[cause] : "Limit reached", title: `Stopped at the ${name} limit with work left. Resume continues this run.` };
+}
+
+/** What the run says of itself beyond its stored state: today, whether the owner holds every assignment at work (web/src/pages/pentests/run-hold.ts reads it from the events). */
+export interface RunLive {
+  held?: boolean;
+}
+
+/**
+ * A run's badge, one of five states: Running (the marker breathes), Paused, Stopped, Completed and Limit reached; with Queued and Failed
+ * beside them.
+ *
+ * - A run that ended at a limit with work left is "Limit reached", not completed: resuming continues it.
+ * - "Paused" is the owner's word, never the engine's: it shows only for a run that is still running and whose every assignment at work is
+ *   held by the owner (src/shared/assignment-control.ts). A pause holds one assignment, not the run, so one held among others working
+ *   leaves the run "Running". A run that is not running is never "Paused", whatever `held` says.
+ */
+export function runBadge(state: RunState, paused?: RunPause, live: RunLive = {}): BadgeView {
+  if (paused && state === "complete") return limitBadge(paused);
+  if (live.held && state === "running") {
+    return { tone: "warn", label: "Paused", title: "Every assignment at work is paused by you, so the run is waiting. Resume them from the Assignments tab to go on." };
+  }
   return RUN[state] ?? unknown(String(state));
 }
