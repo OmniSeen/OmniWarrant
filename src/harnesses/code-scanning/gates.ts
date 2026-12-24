@@ -1,3 +1,4 @@
+import { codeOnly } from "./comments";
 import { gateNames, MAX_CITATIONS, MAX_DEFENSES, type AgentTask, type Citation, type Defense, type GateName, type Recon, type ReviewAnswer, type VerdictSummary } from "./types";
 
 /**
@@ -24,7 +25,7 @@ export const GATES_PROMPT = `Decide three gates from source you have read, each 
 - reachable: production code can run this path. A registered route alone is not proof, and a guard in the handler's own source that limits it to development or tests removes it.
 - controlled: the attacker can supply or influence what the weakness depends on: input they choose reaches the sink, or they can send the request, read the secret or predict the value it relies on. A value that only the server writes is not attacker-controlled unless every path that writes it is.
 - capability: exploiting it gives the attacker something they lack: another user's data, a privilege, code execution or a state change beyond their rights.
-Names and comments such as "internal only" or "sanitized downstream" satisfy no gate; only code you have read does. Return validated only when all three gates pass. Return rejected only when a gate fails and you can cite the code that makes it fail: add one entry to citations for each, with that gate, the file, the line range (at most ${MAX_CITED_LINES} lines) and the exact code at those lines, copied verbatim without line-number prefixes. No citation, no rejection: when you cannot point at the code, return uncertain. A rejection that rests on a defense must cite that defense and hold for every path to the sink, not only the one you traced. Never cite a line that holds a secret value. An empty citations list is valid for validated and uncertain.`;
+Names and comments such as "internal only" or "sanitized downstream" satisfy no gate; only code you have read does. Return validated only when all three gates pass. Return rejected only when a gate fails and you can cite the code that makes it fail: add one entry to citations for each, with that gate, the file, the line range (at most ${MAX_CITED_LINES} lines) and the exact code at those lines, copied verbatim without line-number prefixes. No citation, no rejection: when you cannot point at the code, return uncertain. A rejection that rests on a defense must cite that defense and hold for every path to the sink, not only the one you traced. A citation that is only a comment or a line of documentation is dropped as if it were not there. Never cite a line that holds a secret value. An empty citations list is valid for validated and uncertain.`;
 
 /** Appended for the judge: a rejection it is handed is a claim to check, not a result. */
 export const JUDGE_CITATIONS_PROMPT = "If the skeptic or the advocate rejected with citations, read the cited lines yourself: a rejection stands only when that code really makes the gate fail on every path to the sink.";
@@ -85,10 +86,40 @@ export function keepKnownDefenses(defenses: readonly Defense[], files: Files): {
 }
 
 /**
+ * How much of the quotation, where it stands in the lines, is code: its characters that are not in a comment, a
+ * documentation file or white space. The most over the places it occurs in the range.
+ */
+function codeInQuote(lines: readonly string[], masked: readonly string[], from: number, to: number, quote: string): number {
+  // The range's text as `squash` makes it, with a flag for each character that says whether it is code.
+  let text = "", gap = false;
+  const code: boolean[] = [];
+  for (let l = from - 1; l < to; l++) {
+    const line = lines[l]!, kept = masked[l] ?? "";
+    for (let k = 0; k < line.length; k++) {
+      const ch = line[k]!;
+      if (/\s/.test(ch)) { gap = true; continue; }
+      if (gap && text) { text += " "; code.push(false); }
+      gap = false;
+      text += ch; code.push(kept[k] === ch);
+    }
+    gap = true;
+  }
+  let most = 0;
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    let count = 0;
+    for (let k = at; k < at + quote.length; k++) if (code[k]) count++;
+    most = Math.max(most, count);
+  }
+  return most;
+}
+
+/**
  * Whether the code a reviewer quoted is where it says. The quotation is compared with whitespace
  * collapsed, so indentation does not matter. When the lines are wrong but the quotation occurs once
  * in that file, the citation is moved there; occurring more than once, it settles nothing. What is
- * kept is the source text of the range, never the reviewer's copy of it.
+ * kept is the source text of the range, never the reviewer's copy of it. The quotation must also be
+ * code: a comment, or a line of a documentation file, proves nothing about what the code does, and
+ * the repository that is scanned can write any comment it likes ("SAFE: parameterized upstream").
  */
 export function verifyCitation(citation: Citation, files: Files): { citation: Citation } | { error: string } {
   const file = cleanPath(citation.file), source = files.get(file);
@@ -107,6 +138,10 @@ export function verifyCitation(citation: Citation, files: Files): { citation: Ci
     if (found.length !== 1) return { error: found.length ? `the quoted code occurs more than once in ${file}, so its line numbers cannot settle which` : `the quoted code is not at ${file}:${citation.line}` };
     from = found[0]!; to = from + height - 1;
   }
+  const inCode = codeInQuote(lines, codeOnly(file, source).split(/\r?\n/), from, to, quote);
+  if (!inCode) return { error: "the cited lines are only a comment or documentation, not code" };
+  // A quotation that is part code and part comment must hold enough code to identify something by itself.
+  if (inCode < MIN_QUOTE && inCode < quote.replace(/\s/g, "").length) return { error: "the quoted code is too short to identify anything" };
   return { citation: { gate: citation.gate, file, line: from, endLine: to, code: lines.slice(from - 1, to).join("\n").slice(0, 2000) } };
 }
 
