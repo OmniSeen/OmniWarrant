@@ -12,6 +12,7 @@ import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
 import { AssignmentControlError, cancelRequestSchema, noteRequestSchema, pauseRequestSchema, type AssignmentControlRequest, type AssignmentControlResponse } from "../shared/assignment-control";
+import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
 import { retestRequestSchema, type RetestHistoryResponse } from "../shared/retests";
 import { RetestRefused } from "../harnesses/pentest/retests";
@@ -89,7 +90,7 @@ function requireNamedAuthorizer(raw: unknown, { optional }: { optional: boolean 
   const authorization = raw && typeof raw === "object" ? (raw as { authorization?: unknown }).authorization : undefined;
   if (authorization === undefined && optional) return;
   const name = authorization && typeof authorization === "object" ? (authorization as { authorizedBy?: unknown }).authorizedBy : undefined;
-  if (typeof name !== "string" || !name.trim()) throw new HttpError(400, `authorization.authorizedBy: ${AUTHORIZER_REQUIRED}`);
+  if (!isNamedAuthorizer(name)) throw new HttpError(400, `authorization.authorizedBy: ${AUTHORIZER_REQUIRED}`);
 }
 
 export interface DashboardOptions {

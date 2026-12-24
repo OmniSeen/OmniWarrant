@@ -16,7 +16,7 @@ import { MAX_NOTE_CHARS, assignmentViews } from "../shared/assignment-control";
 import { budgetText } from "../shared/pentest-limits";
 import { STOP_EXPLANATIONS } from "../shared/stop-cause";
 import { isCustomRef, providerIds, providerLabel, type ProviderModel, type ProviderRef, type ProviderStatus } from "../shared/providers";
-import { CONSENT_REQUIRED, needsConsent, runApproval, type CardConsent } from "./chat-consent";
+import { CONSENT_REQUIRED, boundConsent, needsConsent, runApproval, type CardConsent } from "./chat-consent";
 import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
@@ -400,6 +400,10 @@ function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: 
     authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim(),
   };
 }
+/** What the dialog must name for a run of this pentest as it stands now, with the providers that would see its data now. */
+async function consentNow(kind: "start" | "resume", actions: ChatActions, pentest: { id: string; targetUrl: string; scope: readonly string[]; deny: readonly string[]; authorization: { authorizedBy?: string; reference?: string } }): Promise<ChatConsentRequest> {
+  return consentFor(kind, pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, await actions.pentests.consentProviders?.(pentest.id));
+}
 /** The line a card shows for the model providers that will see the target's data; none when the pentest's model is not set up yet. */
 const providersLine = (providers: readonly string[] | undefined): string[] => (providers?.length ? [`Model providers that receive the target's data: ${providers.join(", ")}`] : []);
 /** The line a card shows for the hosts the owner excluded; none when nothing is excluded. */
@@ -524,16 +528,21 @@ function confirmedAuthorizer<T extends { authorization?: { authorizedBy?: string
 /**
  * Runs a confirmed action. Returns the outcome text and where to see it. An action that needs the consent
  * dialog (src/core/chat-consent.ts) is refused here without the person's `consent`, whatever called this;
- * a run it starts or resumes keeps that consent on its record.
+ * a run it starts or resumes keeps that consent on its record. The consent must also list the hosts, exclusions
+ * and providers of the pentest this action would act on, worked out here from the pentest itself and not read
+ * from the card, which is a field of the chat's file (boundConsent).
  */
 export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
   const p = action.payload;
   if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
   if (action.tool === "create_pentest") {
-    const pentest = await actions.pentests.create(confirmedAuthorizer(p.input as EngagementInput, consent));
+    const input = p.input as EngagementInput;
+    // What the dialog must have listed is what this card would save, checked before anything is created.
+    const bound = consent && boundConsent(consent, consentFor("create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny));
+    const pentest = await actions.pentests.create(confirmedAuthorizer(input, bound));
     if (!p.startRun) return { result: `Created pentest ${pentest.name}.`, link: pentestLink(pentest.id) };
     try {
-      const run = await actions.pentests.startRun(pentest.id, consent && runApproval(consent, "start"));
+      const run = await actions.pentests.startRun(pentest.id, bound && runApproval(bound, "start"));
       return { result: `Created pentest ${pentest.name} and started a run.`, link: pentestLink(pentest.id, "runs", run.id) };
     } catch (error) {
       return { result: `Created pentest ${pentest.name}, but the run didn't start: ${error instanceof Error ? error.message : "unknown error"}`, link: pentestLink(pentest.id) };
@@ -542,7 +551,10 @@ export async function performAction(actions: ChatActions, action: { tool: string
   if (action.tool === "update_pentest") {
     const { pentest: current } = await actions.pentests.get(String(p.id));
     if (p.revision !== undefined && current.updatedAt !== p.revision) throw changedSinceCard(current.name);
-    const pentest = await actions.pentests.update(String(p.id), confirmedAuthorizer(p.patch as EngagementPatch, consent));
+    const patch = p.patch as EngagementPatch;
+    // The dialog named where the pentest would point after this edit.
+    const bound = consent && boundConsent(consent, consentFor("update", patch.targetUrl ?? current.targetUrl, patch.scope ?? current.scope, patch.authorization ?? current.authorization, patch.deny ?? current.deny));
+    const pentest = await actions.pentests.update(String(p.id), confirmedAuthorizer(patch, bound));
     return { result: `Saved changes to ${pentest.name}.`, link: pentestLink(pentest.id, "settings") };
   }
   if (action.tool === "delete_pentest") {
@@ -556,14 +568,16 @@ export async function performAction(actions: ChatActions, action: { tool: string
     const { pentest } = await actions.pentests.get(String(p.id));
     // The dialog named this version of the pentest: a card that records none can't start a run.
     if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.startRun(String(p.id), consent && runApproval(consent, "start"));
+    const bound = consent && boundConsent(consent, await consentNow("start", actions, pentest));
+    const run = await actions.pentests.startRun(String(p.id), bound && runApproval(bound, "start"));
     return { result: "Started the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   if (action.tool === "add_pentest_note") return performOwnerNote(actions, p);
   if (action.tool === "resume_pentest_run") {
     const { pentest } = await actions.pentests.get(String(p.id));
     if (p.revision === undefined || pentest.updatedAt !== p.revision) throw changedSinceCard(pentest.name);
-    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId), consent && runApproval(consent, "resume"));
+    const bound = consent && boundConsent(consent, await consentNow("resume", actions, pentest));
+    const run = await actions.pentests.resumeRun(String(p.id), String(p.runId), bound && runApproval(bound, "resume"));
     return { result: "Resumed the pentest run.", link: pentestLink(String(p.id), "runs", run.id) };
   }
   throw new Error(`Unknown action ${action.tool}.`);
