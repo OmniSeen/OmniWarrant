@@ -139,29 +139,27 @@
   position: relative;
   overflow: visible;
 }
-.setup-mark rect {
+.setup-mark path {
   transform-box: fill-box;
-}
-.setup-mark-stem {
-  transform-origin: top;
-  transform: scaleY(0);
-  animation: setup-stem 420ms cubic-bezier(0.3, 0.7, 0.2, 1) 120ms forwards;
-}
-.setup-mark-bar {
   transform-origin: center;
-  transform: scaleX(0);
-  animation: setup-bar 440ms cubic-bezier(0.2, 0.9, 0.25, 1.15) forwards;
 }
-.setup-mark-bar-1 { animation-delay: 460ms; }
-.setup-mark-bar-2 { animation-delay: 580ms; }
-.setup-mark-bar-3 { animation-delay: 700ms; }
+/* The shield, with its ring cut out, settles first; the dot drops into the ring last. */
+.setup-mark-body {
+  opacity: 0;
+  transform: translateY(8px) scale(0.92);
+  animation: setup-body 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms forwards;
+}
+.setup-mark-dot {
+  transform: scale(0);
+  animation: setup-dot 440ms cubic-bezier(0.2, 0.9, 0.25, 1.4) 560ms forwards;
+}
 .setup-rise {
   opacity: 0;
   transform: translateY(10px);
   animation: setup-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
-@keyframes setup-stem { to { transform: scaleY(1); } }
-@keyframes setup-bar { to { transform: scaleX(1); } }
+@keyframes setup-body { to { opacity: 1; transform: none; } }
+@keyframes setup-dot { to { transform: scale(1); } }
 @keyframes setup-rise { to { opacity: 1; transform: none; } }
 @keyframes setup-halo { to { opacity: 1; } }
 @keyframes setup-breathe {
@@ -171,8 +169,8 @@
 @media (prefers-reduced-motion: reduce) {
   .setup-brand,
   .setup-mark::before,
-  .setup-mark-stem,
-  .setup-mark-bar,
+  .setup-mark-body,
+  .setup-mark-dot,
   .setup-rise {
     animation: none;
     opacity: 1;

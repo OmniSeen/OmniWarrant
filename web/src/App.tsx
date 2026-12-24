@@ -16,7 +16,8 @@ import type {
 } from "../../src/shared/contracts";
 import type { PentestFindingRecord, PentestFindingsResponse } from "../../src/shared/pentest";
 import { request, errorMessage } from "./api";
-import { GoldGroundMark, ErrorBanner, OmniWarrantLogo } from "./components/ui";
+import { ErrorBanner } from "./components/ui";
+import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
   IconNavPentests,
@@ -74,7 +75,7 @@ export function navigate(page: Page, id?: string, sub?: string) {
 export { replaceRoute };
 
 const NAV_ITEMS = [
-  { page: "home", label: "OmniWarrant Assistant", Icon: GoldGroundMark },
+  { page: "home", label: "OmniWarrant Assistant", Icon: OmniWarrantAccentMark },
   { page: "dashboard", label: "Dashboard", Icon: IconNavOverview },
   { page: "scans", label: "Scans", Icon: IconNavScans },
   { page: "findings", label: "Findings", Icon: IconNavShield },
@@ -274,7 +275,7 @@ export function App() {
   return (
     <div className={`app-shell ${rail ? "sidebar-collapsed" : ""}`}>
       <GlobalShortcuts onFind={openFind} />
-      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} theme={theme} onTheme={setTheme} />
+      <FindPalette open={findOpen} onOpenChange={setFindOpen} scans={scans} findings={settledFindings} pentestFindings={pentestFindings} theme={theme} onTheme={setTheme} />
       <a
         href="#main-content"
         className="skip-link"
@@ -288,7 +289,7 @@ export function App() {
       <aside className="sidebar" aria-label="Sidebar">
         <div className="sidebar-header">
           <a href="#/" className="brand" aria-label="OmniWarrant home">
-            <OmniWarrantLogo size={15} />
+            <OmniWarrantMark size={18} />
             <span className="brand-name">OmniWarrant</span>
           </a>
           {!railForced && (
