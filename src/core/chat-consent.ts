@@ -18,6 +18,8 @@ export const EXPIRED_ERROR = "This action is no longer available: its card expir
 export const CONSENT_REQUIRED = "This action requires your confirmation in the consent dialog. Use the card's Review and run button, tick the box and confirm.";
 export const CONSENT_MISMATCH = "Invalid consent: it does not name this card's targets, so nothing ran. Review the card and confirm again.";
 export const CONSENT_PROVIDERS_MISMATCH = "Invalid consent: it does not name this card's model providers, so nothing ran. Review the card and confirm again.";
+/** The model provider the run would use now is not the one the card named (the default model was changed, or the pentest's fallback). A card in this state never runs. */
+export const CARD_PROVIDERS_CHANGED = "Nothing ran: the model provider that would receive the target's data is not the one this card named. Ask the Assistant again for a new card.";
 /** The dialog listed other hosts than the pentest would reach (the card's saved request is not what the pentest has). A card in this state never runs. */
 export const CONSENT_NOT_CURRENT = "Nothing ran: the consent dialog did not list the hosts this pentest would reach. Ask the Assistant again for a new card.";
 export const CONSENT_PROVIDERS_NOT_CURRENT = "Nothing ran: the consent dialog did not name the model providers this pentest would send its data to. Ask the Assistant again for a new card.";
@@ -116,6 +118,18 @@ export function boundConsent(consent: CardConsent, live: ChatConsentRequest): Ca
   const providers = live.providers ?? [];
   if ((namesFallback(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) throw new Error(CONSENT_PROVIDERS_NOT_CURRENT);
   return { ...consent, reference: live.reference };
+}
+
+/**
+ * Whether the providers a run would send the target's data to now are exactly those the card named when it was prepared, in the same order
+ * (the model's own first). The dialog's answer is compared with the card and with the pentest, but a dialog may leave a single provider
+ * out; this is what holds the run to the provider the person was shown, whatever the dialog sent. A card that named none (the model was not
+ * set up then) only runs while none is named now.
+ */
+export function sameCardProviders(named: unknown, live: readonly string[] | undefined): boolean {
+  const card = Array.isArray(named) ? named.filter((item): item is string => typeof item === "string") : [];
+  const now = live ?? [];
+  return card.length === now.length && card.every((name, index) => name === now[index]);
 }
 
 /** What a run keeps of an approval given in the Assistant. */
