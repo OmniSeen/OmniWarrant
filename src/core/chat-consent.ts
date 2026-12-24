@@ -1,4 +1,5 @@
-import type { ChatAction, ChatConsentGiven } from "../shared/chat";
+import type { ChatAction, ChatConsentGiven, ChatConsentRequest } from "../shared/chat";
+import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, sameTargets, type AssistantRunApproval, type PentestRunApproval } from "../shared/pentest-consent";
 import { namesFallback } from "../shared/fallback";
 import { checkedTable, type AddressTable } from "../shared/pentest-addresses";
@@ -17,6 +18,9 @@ export const EXPIRED_ERROR = "This action is no longer available: its card expir
 export const CONSENT_REQUIRED = "This action requires your confirmation in the consent dialog. Use the card's Review and run button, tick the box and confirm.";
 export const CONSENT_MISMATCH = "Invalid consent: it does not name this card's targets, so nothing ran. Review the card and confirm again.";
 export const CONSENT_PROVIDERS_MISMATCH = "Invalid consent: it does not name this card's model providers, so nothing ran. Review the card and confirm again.";
+/** The dialog listed other hosts than the pentest would reach (the card's saved request is not what the pentest has). A card in this state never runs. */
+export const CONSENT_NOT_CURRENT = "Nothing ran: the consent dialog did not list the hosts this pentest would reach. Ask the Assistant again for a new card.";
+export const CONSENT_PROVIDERS_NOT_CURRENT = "Nothing ran: the consent dialog did not name the model providers this pentest would send its data to. Ask the Assistant again for a new card.";
 
 /** The tools whose cards always open the consent dialog: they create a pentest, or start or resume a run. */
 const alwaysAsk = new Set(["create_pentest", "start_pentest_run", "resume_pentest_run"]);
@@ -88,7 +92,7 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   }
   // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
   const authorizedBy = typeof given.authorizedBy === "string" ? given.authorizedBy.trim() : "";
-  if (!authorizedBy) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
+  if (!isNamedAuthorizer(authorizedBy)) return { ok: false, expired: false, message: AUTHORIZER_REQUIRED };
   const at = new Date(nowMs).toISOString();
   return {
     ok: true,
@@ -98,6 +102,20 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
       ...(given.addresses ? { addresses: checkedTable(given.addresses, given.targets, at) } : {}),
     },
   };
+}
+
+/**
+ * The dialog's answer held to what the pentest itself says. `checkConsent` compares the answer with the request saved on the card, and
+ * that request is a field of the chat's file: it is not what a run reaches. Right before the action runs, `live` is built again from the
+ * pentest as it stands now (chat-tools.ts), or from what a creating card would save, and the answer must list those hosts, those
+ * exclusions and, under the rule `checkConsent` applies, those providers. Returns the consent with the reference the pentest records
+ * (never the card's), or throws and nothing runs.
+ */
+export function boundConsent(consent: CardConsent, live: ChatConsentRequest): CardConsent {
+  if (!sameTargets(consent.targets, live.targets) || !sameTargets(consent.excluded ?? [], live.excluded ?? [])) throw new Error(CONSENT_NOT_CURRENT);
+  const providers = live.providers ?? [];
+  if ((namesFallback(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) throw new Error(CONSENT_PROVIDERS_NOT_CURRENT);
+  return { ...consent, reference: live.reference };
 }
 
 /** What a run keeps of an approval given in the Assistant. */

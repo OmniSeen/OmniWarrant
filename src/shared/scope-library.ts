@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isNamedAuthorizer } from "./authorizer";
 import { MAX_DENY_RULES, MAX_DENY_RULE_LENGTH, denyMatch, parseDenyList, type DenyRule } from "./deny";
 import { wildcardScopeError } from "./scope";
 
@@ -70,7 +71,7 @@ export const scopeInputSchema = z.object({
   /** The client the scope belongs to; null for a scope that belongs to none. */
   clientId: z.string().regex(LIBRARY_ID, "That client is not valid.").nullable().default(null),
   /** Who gave permission. Required: a saved scope with nobody behind it is not a record of an authorization. */
-  authorizedBy: z.string().trim().min(1, "Name who authorized this scope.").max(200),
+  authorizedBy: z.string().trim().max(200).refine(isNamedAuthorizer, "Name who authorized this scope."),
   /** The day the permission was given. */
   authorizedOn: dayText("The date of the authorization"),
   /** The last day the permission holds; none for a permission with no end. */
