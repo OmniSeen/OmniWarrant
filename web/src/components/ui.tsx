@@ -1,5 +1,7 @@
 import { Input } from "./controls/Input";
+import { severityBadge, statusBadge } from "../status-badge";
 import { Search, ShieldCheck } from "./nucleo-icons";
+import { StatusBadge } from "./StatusBadge";
 import { useId, type ReactNode } from "react";
 
 /** Official OmniWarrant mark (company/app components/v2/icons.tsx#IconOmniWarrantMark). */
@@ -54,35 +56,18 @@ export function Spinner({ size = 14, className = "" }: { size?: number; classNam
   );
 }
 
-/** Scan/finding state as text only: running shimmers amber, failed is red. */
+/**
+ * A scan's state or a finding's triage status as a badge (running shimmers amber, failed is red). Both come from the one table in
+ * web/src/status-badge.ts, as the severities and the runs' states do, so the same word looks the same on every screen. The `status` class
+ * is only a hook for a list that hides the state when it is narrow; it carries no style.
+ */
 export function Status({ value }: { value: string }) {
-  const label =
-    (
-      {
-        complete: "Completed",
-        running: "Scanning",
-        partial: "Partial",
-        paused: "Paused",
-        open: "Open",
-        cancelled: "Cancelled",
-        failed: "Failed",
-        resolved: "Resolved",
-        dismissed: "Dismissed",
-        fixed: "Fixed",
-        false_positive: "False positive",
-        risk_accepted: "Risk accepted",
-        duplicate: "Duplicate",
-      } as Record<string, string>
-    )[value] || value;
-  return <span className={`status status-${value}`}>{label}</span>;
+  return <StatusBadge {...statusBadge(value)} className="status" />;
 }
 
+/** A severity as a badge: its own tone, a square marker and its name. */
 export function Severity({ value }: { value: string }) {
-  return (
-    <span className={`severity severity-${value}`}>
-      {value.charAt(0).toUpperCase() + value.slice(1)}
-    </span>
-  );
+  return <StatusBadge {...severityBadge(value)} />;
 }
 
 export function SearchField({

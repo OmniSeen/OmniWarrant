@@ -268,17 +268,11 @@
   line-height: 18px;
   color: var(--fg-4);
 }
-.inbox-row-meta .severity,
+.inbox-row-meta .sb,
 .inbox-row-meta .validation,
 .inbox-row-meta .fd-badge,
-.inbox-row-meta .status,
 .inbox-row-meta .row-disclosure {
   flex-shrink: 0;
-}
-/* The status of a triaged finding keeps the colours it has everywhere else; here it is as small as the rest of the row. */
-.inbox-row-meta .status {
-  font-size: 12px;
-  line-height: 18px;
 }
 /* Where a report of the finding stands, once it was set. */
 .row-disclosure {
