@@ -8,6 +8,7 @@ import { DEMO_HOME, createDemoWorkspace } from "../src/demo/workspace";
 import { broadWildcardError } from "../src/shared/scope";
 import { scopeError } from "../src/shared/pentest";
 import { graphFromEvents, layout } from "../web/src/pages/pentests/RunGraph";
+import { missingRecords, postureOf } from "../web/src/pages/pentests/run-safeguards";
 
 /**
  * The made-up data of the demonstration (src/demo/). What matters is not that it looks real but that it can never be taken for real:
@@ -123,6 +124,24 @@ describe("the demonstration's pentests", () => {
     const activity = demoRunActivity(DEMO_RUN)!;
     expect(activity.trace.some(entry => entry.kind === "command")).toBe(false);
     expect(activity.safeguards.refusals).toEqual([]);
+  });
+
+  test("claim no proxy log and no transcript, because no run ever happened: the Safeguards tab shows no count as a real one", () => {
+    const { safeguards } = demoRunActivity(DEMO_RUN)!;
+    expect(safeguards.records).toEqual({ transcript: false, proxyLog: false });
+    // A count of allowed requests is read from the proxy's own log; with no log there is none to show.
+    expect(safeguards.allowedRequests).toBeUndefined();
+    expect(safeguards.counts).toEqual({ scope: 0, command: 0, approval: 0 });
+    // What the screen says about it: the missing records are named, and the proxy is not presented as having counted anything.
+    expect(missingRecords(safeguards.records, false)).toEqual([
+      "This run kept no trace, so blocked commands and refused approvals cannot be listed.",
+      "This run kept no proxy log, so the requests the egress proxy refused cannot be listed.",
+    ]);
+    const posture = postureOf({ engagementId: DEMO_ENGAGEMENT, live: false, safeguards });
+    const proxy = posture.facts.find(fact => fact.key === "proxy")!;
+    expect(proxy.state).toBe("unknown");
+    expect(proxy.text).toBe("No proxy log was kept for this run");
+    expect(proxy.note).toBeUndefined();
   });
 
   test("draw a graph: the target, its routes, and the findings on them", () => {
