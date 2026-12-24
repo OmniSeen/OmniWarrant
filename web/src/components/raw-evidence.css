@@ -1,0 +1,72 @@
+/* The Formatted / Raw switch beside a finding's Request and Response, and the raw text box it opens. */
+.fd-evidence-tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+.fd-view-switch {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.fd-view-switch > button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.fd-view-switch > button:hover {
+  color: var(--fg);
+}
+.fd-view-switch > button[data-on="true"] {
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 500;
+}
+.fd-view-switch > button:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: -2px;
+}
+
+/* Plain text on the same dark ground as the code box, with none of its colours. */
+.fd-raw-text {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 480px;
+  overflow: auto;
+  border: 1px solid #292929;
+  border-radius: 12px;
+  background: #000;
+  color: #d4d4d4;
+  font: 12px/19px ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  scrollbar-width: thin;
+  user-select: text;
+}
+.fd-raw-note {
+  margin: 8px 0 0;
+  color: var(--fg-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 560px) {
+  .fd-evidence-head {
+    flex-wrap: wrap;
+  }
+}

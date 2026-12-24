@@ -14,7 +14,7 @@ import { DATA_VERSION, DataMigrationError, DataTooNewError, migrateData } from "
  * Backing up and restoring the data folder.
  *
  * A backup is one archive (src/core/backup-archive.ts) of what the folder holds that is yours: the settings, the scans and
- * their triage, the pentests with their engagements and every run, and the Assistant's chats. What
+ * their triage, the pentests with their engagements and every run, the library of saved clients and scopes, and the Assistant's chats. What
  * goes in is chosen by name, never by "everything but": `credentials.json`, a key file, an account token, the dashboard's
  * state, locks, logs and the record of outbound connections (which a restore must never rewind) are not in the list, so a file this program does not know about is left out too, and an archive that
  * names one of them is refused when it is restored. In a pentest's engagement the test accounts and the request headers, whose
@@ -41,7 +41,7 @@ export class BackupError extends Error {
 
 /** What an archive holds: these files and folders of the data folder, and nothing else. */
 const FILES = ["settings.json"] as const;
-const FOLDERS = ["chats", "projects", "pentests"] as const;
+const FOLDERS = ["chats", "projects", "pentests", "library"] as const;
 const MARKER = "data-version.json";
 /** What a restore replaces: the above, and the marker that says every file is current, which is rewritten rather than saved. */
 const REPLACED = [...FILES, MARKER, ...FOLDERS] as const;

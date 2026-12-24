@@ -9,8 +9,9 @@ import { Dialog, DialogDescription, DialogTitle } from "./controls/Dialog";
 import { Select } from "./controls/Select";
 import { Textarea } from "./controls/Textarea";
 import type { InboxFinding } from "./FindingsInbox";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { ErrorBanner } from "./ui";
+import { t } from "../i18n";
 
 /**
  * One change of status, reason and disclosure state for every finding ticked in the list. What is left on "Keep" stays as it is on
@@ -46,53 +47,53 @@ export function BulkTriage({ keys, onClose, onDone }: { keys: string[]; onClose:
     <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose(); }} dismissible={!busy}>
       <form noValidate onSubmit={apply}>
         <div className="dialog-header">
-          <DialogTitle>Update {findingsCount(keys.length)}</DialogTitle>
-          <Button className="icon-button" aria-label="Close" disabled={busy} onClick={onClose}>
+          <DialogTitle>{t("Update {what}", { what: findingsCount(keys.length) })}</DialogTitle>
+          <Button className="icon-button" aria-label={t("Close")} disabled={busy} onClick={onClose}>
             <X size={17} />
           </Button>
         </div>
         <div className="dialog-body">
           <DialogDescription>
-            What you leave on Keep stays as it is on each finding. Notes are never changed.
+            {t("What you leave on Keep stays as it is on each finding. Notes are never changed.")}
           </DialogDescription>
           <div className="field">
-            <span>Status</span>
+            <span>{t("Status")}</span>
             <Select
-              aria-label="New status"
+              aria-label={t("New status")}
               value={draft.status}
               disabled={busy}
               onValueChange={(value) => setDraft((current) => ({ ...current, status: value as BulkDraft["status"] }))}
               options={[
-                { value: "keep", label: "Keep each finding's status" },
-                ...currentStatuses.map((value) => ({ value, label: STATUS_LABEL[value] })),
+                { value: "keep", label: t("Keep each finding's status") },
+                ...currentStatuses.map((value) => ({ value, label: t(STATUS_LABEL[value]) })),
               ]}
             />
           </div>
           {bulkReasonShown(draft) && (
             <div className="field">
-              <span>{reasonRequired ? "Why this risk is accepted" : "Reason (optional)"}</span>
+              <span>{reasonRequired ? t("Why this risk is accepted") : t("Reason (optional)")}</span>
               <Textarea
                 value={draft.reason}
                 maxLength={REASON_MAX}
                 rows={3}
-                aria-label="Reason"
+                aria-label={t("Reason")}
                 aria-required={reasonRequired}
                 disabled={busy}
                 onChange={(event) => setDraft((current) => ({ ...current, reason: event.target.value }))}
-                placeholder={reasonRequired ? "Required: who accepts it, and why" : "Why this status?"}
+                placeholder={reasonRequired ? t("Required: who accepts it, and why") : t("Why this status?")}
               />
             </div>
           )}
           <div className="field">
-            <span>Disclosure</span>
+            <span>{t("Disclosure")}</span>
             <Select
-              aria-label="New disclosure state"
+              aria-label={t("New disclosure state")}
               value={draft.disclosure}
               disabled={busy}
               onValueChange={(value) => setDraft((current) => ({ ...current, disclosure: value as BulkDraft["disclosure"] }))}
               options={[
-                { value: "keep", label: "Keep each finding's disclosure state" },
-                ...disclosureStates.map((value) => ({ value, label: DISCLOSURE_LABEL[value] })),
+                { value: "keep", label: t("Keep each finding's disclosure state") },
+                ...disclosureStates.map((value) => ({ value, label: t(DISCLOSURE_LABEL[value]) })),
               ]}
             />
           </div>
@@ -101,10 +102,10 @@ export function BulkTriage({ keys, onClose, onDone }: { keys: string[]; onClose:
         </div>
         <div className="dialog-footer">
           <Button className="button" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button type="submit" className="button primary" disabled={busy || !!problem}>
-            {busy ? "Updating…" : `Update ${findingsCount(keys.length)}`}
+            {busy ? t("Updating…") : t("Update {what}", { what: findingsCount(keys.length) })}
           </Button>
         </div>
       </form>

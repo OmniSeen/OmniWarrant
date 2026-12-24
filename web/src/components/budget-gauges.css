@@ -1,0 +1,109 @@
+/* The gauges of a run or a scan (BudgetGauges.tsx). Bars show what was used of a limit; nothing here is a control. */
+
+.budget-gauges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.budget-gauge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.budget-gauge {
+  --gauge: var(--fg-3);
+  display: flex;
+  flex: 1 1 150px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.budget-gauge[data-level="warn"] {
+  --gauge: var(--amber);
+}
+.budget-gauge[data-level="reached"] {
+  --gauge: var(--danger, var(--critical));
+}
+.budget-gauge-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.budget-gauge-label {
+  color: var(--fg-3);
+}
+.budget-gauge-value {
+  color: var(--fg);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.budget-gauge[data-level="warn"] .budget-gauge-value,
+.budget-gauge[data-level="reached"] .budget-gauge-value {
+  color: var(--gauge);
+}
+.budget-gauge-limit {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.budget-gauge-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--chip);
+}
+.budget-gauge-fill {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: 2px;
+  background: var(--gauge);
+  transition: width 600ms ease;
+}
+/* Where testing stops: a thin mark across the bar. */
+.budget-gauge-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--fg-3);
+}
+/* A gauge with no number or no limit has no bar to fill: a dashed line says so. */
+.budget-gauge-empty {
+  height: 0;
+  border-top: 1px dashed var(--fg-4);
+  background: none;
+}
+.budget-gauge-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+.budget-gauge-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.budget-gauge-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+.budget-gauge-note[data-tone="alert"] {
+  color: var(--amber);
+}

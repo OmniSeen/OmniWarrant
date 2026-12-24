@@ -1,4 +1,5 @@
 import type { PentestFindingRecord } from "./pentest";
+import { latestRetest, retestVerdictLabel, retestsSince } from "./retests";
 
 /**
  * What a screen says about an issue: one flaw followed from run to run (the ledger is src/harnesses/pentest/issues.ts). The numbers
@@ -35,6 +36,26 @@ export function reopenedPill(finding: Pick<PentestFindingRecord, "reopened">): I
     hint: `You marked this ${reopened.from === "fixed" ? "fixed" : "resolved"}${decided ? ` on ${decided}` : ""}. This run found it again, so it is open.`,
     tone: "warn",
   };
+}
+
+/**
+ * What the latest retest of the issue said (the Retest button, src/shared/retests.ts): "Retest: reproduced", "Retest: not reproduced" or
+ * "Retest: inconclusive". Nothing for a finding that was never retested, nor one that a run found again after the last retest. Not reproduced
+ * is not warned about and not praised: it is no proof of a fix.
+ */
+export function retestPill(finding: { retests?: PentestFindingRecord["retests"]; foundAt?: string }): IssuePill | undefined {
+  const latest = latestRetest(retestsSince(finding.retests, finding.foundAt));
+  if (!latest) return undefined;
+  const on = day(latest.at);
+  const when = `The latest retest${on ? ` (${on})` : ""}`;
+  switch (latest.verdict) {
+    case "reproduced":
+      return { text: `Retest: ${retestVerdictLabel("reproduced").toLowerCase()}`, hint: `${when} replayed this finding's proof of concept and it showed the effect again.`, tone: "warn" };
+    case "not_reproduced":
+      return { text: `Retest: ${retestVerdictLabel("not_reproduced").toLowerCase()}`, hint: `${when} replayed this finding's proof of concept and it no longer showed the effect. That is not proof of a fix: open the finding to read the output.`, tone: "muted" };
+    default:
+      return { text: `Retest: ${retestVerdictLabel("inconclusive").toLowerCase()}`, hint: `${when} could not reach a verdict. Open the finding to see why.`, tone: "muted" };
+  }
 }
 
 /** How the engine words the result of replaying an earlier issue's proof of concept (engine/src/ph4/issues.py). */

@@ -1,16 +1,18 @@
-import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
+import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./icons";
 import { DOCS_URL, SOURCE_URL, projectLinks } from "../../../src/shared/identity";
 import { ProjectDocLinks } from "./ProjectDocs";
+import type { ThemeChoice } from "../theme";
+import { msg, t } from "../i18n";
 
 /** The documentation and source links, only when src/shared/identity.ts has them: OmniWarrant has no address of its own yet. */
 const LINKS = projectLinks(DOCS_URL, SOURCE_URL).map(({ kind, label, href }) => ({ href, label, Icon: kind === "docs" ? File : GitHub }));
 
-export type ThemeChoice = "system" | "light" | "dark";
+export type { ThemeChoice };
 
 const THEMES = [
-  { value: "system", label: "System theme", Icon: Monitor },
-  { value: "light", label: "Light theme", Icon: Sun },
-  { value: "dark", label: "Dark theme", Icon: Moon },
+  { value: "system", label: msg("System theme"), Icon: Monitor },
+  { value: "light", label: msg("Light theme"), Icon: Sun },
+  { value: "dark", label: msg("Dark theme"), Icon: Moon },
 ] as const;
 
 /**
@@ -44,31 +46,31 @@ export function SidebarLinks({
         </a>
       ))}
       <ProjectDocLinks rail={rail} />
-      <a className="sidebar-link" href={settingsHref} aria-label="Settings" title={rail ? "Settings" : undefined} aria-current={active ? "page" : undefined}>
+      <a className="sidebar-link" href={settingsHref} aria-label={t("Settings")} title={rail ? t("Settings") : undefined} aria-current={active ? "page" : undefined}>
         <IconNavSettings size={16} />
-        <span>Settings</span>
+        <span>{t("Settings")}</span>
       </a>
       {rail ? (
         <button
           type="button"
           className="sidebar-link sidebar-theme-step"
-          aria-label={`${current.label}. Switch to ${next.label.toLowerCase()}`}
-          title={`${current.label}. Click for ${next.label.toLowerCase()}`}
+          aria-label={t("{current}. Switch to {next}", { current: t(current.label), next: t(next.label).toLowerCase() })}
+          title={t("{current}. Click for {next}", { current: t(current.label), next: t(next.label).toLowerCase() })}
           onClick={() => onThemeChange(next.value)}
         >
           <current.Icon size={16} />
         </button>
       ) : (
         <div className="sidebar-theme">
-          <div className="theme-segments" role="radiogroup" aria-label="Theme">
+          <div className="theme-segments" role="radiogroup" aria-label={t("Theme")}>
             {THEMES.map(({ value, label, Icon }) => (
               <button
                 key={value}
                 type="button"
                 role="radio"
                 aria-checked={theme === value}
-                aria-label={label}
-                title={label}
+                aria-label={t(label)}
+                title={t(label)}
                 className="theme-segment"
                 data-checked={theme === value ? "" : undefined}
                 onClick={() => onThemeChange(value)}

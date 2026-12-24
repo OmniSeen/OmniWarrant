@@ -50,6 +50,10 @@ try {
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)].map(match => match[1]!);
   assert(assets.length >= 2, "Missing dashboard JS/CSS.");
   for (const asset of assets) assert((await fetch(url + asset)).ok, `Missing asset ${asset}`);
+  // The theme is set by a script of its own (web/public/theme-boot.js) before the page is drawn; without it a saved light theme starts dark.
+  assert(html.includes('<script src="/theme-boot.js"></script>'), "The page does not load the theme boot script.");
+  const themeBoot = await fetch(`${url}/theme-boot.js`);
+  assert(themeBoot.ok && (await themeBoot.text()).includes("data-theme"), "Missing theme boot script.");
   const first = await fetch(`${url}/api/health`).then(result => result.json());
   await cli("dashboard", "start", "--no-open", "--port", String(port));
   const second = await fetch(`${url}/api/health`).then(result => result.json());

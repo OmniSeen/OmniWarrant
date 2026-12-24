@@ -10,7 +10,7 @@ import { budgetLine } from "../pages/pentests/run-limits";
 import { priceSettingsHref } from "../model-prices";
 import { FindingDetail, isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { PentestFindingDetail } from "./PentestFindingDetail";
-import { ArrowLeft, ArrowUpRight, X } from "./nucleo-icons";
+import { ArrowLeft, ArrowUpRight, X } from "./icons";
 import { ErrorBanner, Loading, Status, dateTime } from "./ui";
 
 /**
@@ -241,9 +241,9 @@ function RunView({ pentestId, runId, findings, onOpen, onClose }: { pentestId: s
     <div className="sheet-view">
       <div className="sheet-view-head"><h2 className="sheet-view-title">Run of {dateTime(run.startedAt)}</h2></div>
       <Facts items={[
-        ["Status", <RunStatus key="s" state={run.state} paused={run.paused} />],
+        ["Status", <RunStatus key="s" state={run.state} paused={run.paused} events={run.events} />],
         ["Phase", run.phase],
-        ["Model", `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
+        ["Model", run.retest ? `Retest of ${run.retest.title}: no model was asked` : `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
         ["Duration", runDuration(run.startedAt, run.finishedAt)],
         ...(run.costUnknown ? [["Estimated cost", <>Unknown: no price for this model. <a href={priceSettingsHref(run.providerRef, run.model)} onClick={onClose}>Set one</a></>] as [string, ReactNode]]
           : run.estimatedCostUsd !== undefined ? [["Estimated cost", money(run.estimatedCostUsd)] as [string, ReactNode]] : []),

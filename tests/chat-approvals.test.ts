@@ -707,7 +707,11 @@ test("with the real workspace, a settings card saves the change and a scan card 
   const ran = await chats.decide(chat.id, scanCard.id, { decision: "run" });
   const started = await workspace.listScans();
   expect(started).toHaveLength(1);
-  expect(started[0]).toMatchObject({ root: project, provider: before.provider });
+  // With no provider named, the card uses the default when it is connected, else the first connected one (the same rule as
+  // chat-approvals.ts), so what this machine has connected must not decide the test.
+  const { providers } = await workspace.getSettings();
+  const usedProvider = providers.find(item => item.id === before.provider)?.ready ? before.provider : providers.find(item => item.ready)?.id ?? before.provider;
+  expect(started[0]).toMatchObject({ root: project, provider: usedProvider });
   expect(ran.messages[3]!.actions![0]).toMatchObject({ state: "done", result: "Started a scan of demo." });
   await workspace.waitForScan(started[0]!.id).catch(() => {});
 });

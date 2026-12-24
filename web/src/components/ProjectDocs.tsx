@@ -6,7 +6,7 @@ import security from "../../../SECURITY.md?raw";
 import { releaseNotes, withoutTitle } from "../project-docs";
 import { Button } from "./controls/Button";
 import { Dialog, DialogTitle } from "./controls/Dialog";
-import { Notes, ShieldCheck } from "./nucleo-icons";
+import { Notes, ShieldCheck } from "./icons";
 import "./project-docs.css";
 
 /**

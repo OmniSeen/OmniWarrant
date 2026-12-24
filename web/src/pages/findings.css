@@ -268,17 +268,11 @@
   line-height: 18px;
   color: var(--fg-4);
 }
-.inbox-row-meta .severity,
+.inbox-row-meta .sb,
 .inbox-row-meta .validation,
 .inbox-row-meta .fd-badge,
-.inbox-row-meta .status,
 .inbox-row-meta .row-disclosure {
   flex-shrink: 0;
-}
-/* The status of a triaged finding keeps the colours it has everywhere else; here it is as small as the rest of the row. */
-.inbox-row-meta .status {
-  font-size: 12px;
-  line-height: 18px;
 }
 /* Where a report of the finding stands, once it was set. */
 .row-disclosure {
@@ -292,6 +286,14 @@
 }
 .row-accepted {
   color: var(--amber);
+}
+
+/* The proof level and verification filters have a row of their own and wrap when the list is narrow. */
+.inbox-filters.inbox-proof-row {
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 8px;
 }
 
 /* Ticking findings for one change of status: a box before each row, "select all" over the list and a bar for what is ticked. */
@@ -603,6 +605,61 @@
 .fd-code {
   font-size: 12px;
 }
+/* A pentest finding's proof level: five notches (0 to 4), the number and the name beside them, and what the next level needs. */
+.fd-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.fd-scale {
+  display: inline-flex;
+  gap: 4px;
+}
+.fd-scale-notch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--fg-4);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.fd-scale-notch[data-state="reached"] {
+  background: var(--chip);
+  color: var(--fg-2);
+}
+.fd-scale-notch[data-state="current"][data-tone="good"] {
+  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+.fd-scale-notch[data-state="current"][data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
+}
+.fd-scale-notch[data-state="current"][data-tone="muted"] {
+  border-color: var(--line-2);
+  background: color-mix(in srgb, var(--fg-3) 14%, transparent);
+  color: var(--fg-2);
+}
+.fd-level-name {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 20px;
+}
+.fd-level-note {
+  margin: 10px 0 0;
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
 /* What a pentest finding's proof does not show: what is missing, what was tried without success, what a resume changed. */
 .fd-notes-label {
   margin: 10px 0 4px;
@@ -793,6 +850,7 @@
 .fd-cites { margin-top: 8px; }
 /* The sweep: the places it settled, listed on the finding and on the scan's page, and the count that checks the scan. */
 .fd-sweep-origin { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
+.fd-live-note { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
 .fd-sweep-summary { margin: 0 0 6px; font-size: 14px; color: var(--fg-2); }
 .fd-sweep-pattern { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
 .fd-sweep-pattern code { margin-left: 6px; }
@@ -979,3 +1037,22 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
 }
 .source-editor-dialog .editor-default { color: light-dark(#171717, #fff); border-color: transparent; background: transparent; }
+
+/* A group header ends with the severity counters of the group and its total. */
+.inbox-group-end {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 10px;
+}
+/* The weakness and host menus name what the list holds, which can be long: they stop at the width of the list and cut the name. */
+.findings-inbox .select-trigger.inbox-type {
+  max-width: 100%;
+  min-width: 0;
+}
+.findings-inbox .select-trigger.inbox-type .select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

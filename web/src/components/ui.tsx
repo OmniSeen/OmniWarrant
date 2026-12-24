@@ -1,48 +1,8 @@
 import { Input } from "./controls/Input";
-import { Search, ShieldCheck } from "./nucleo-icons";
-import { useId, type ReactNode } from "react";
-
-/** Official OmniWarrant mark (company/app components/v2/icons.tsx#IconOmniWarrantMark). */
-export function GroundMark({ size = 14 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="-14 -6.5 193 193"
-      width={size}
-      height={size}
-      fill="currentColor"
-      aria-hidden="true"
-      className="ground-mark"
-    >
-      <path d="M1 108V90.25H73.75V0.999988H91.5V90.25H164.25V108H1ZM46 179.25V161.5H119.25V179.25H46ZM23.5 143.5V125.75H141.75V143.5H23.5Z" />
-    </svg>
-  );
-}
-
-/** The OmniWarrant mark in gold, for OmniWarrant Assistant. */
-export function GoldGroundMark({ size = 14 }: { size?: number }) {
-  const gradient = useId();
-  return (
-    <svg viewBox="-14 -6.5 193 193" width={size} height={size} aria-hidden="true" className="ground-mark">
-      <defs>
-        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#ffe29a" />
-          <stop offset="50%" stopColor="#e8b04a" />
-          <stop offset="100%" stopColor="#b9801f" />
-        </linearGradient>
-      </defs>
-      <path fill={`url(#${gradient})`} d="M1 108V90.25H73.75V0.999988H91.5V90.25H164.25V108H1ZM46 179.25V161.5H119.25V179.25H46ZM23.5 143.5V125.75H141.75V143.5H23.5Z" />
-    </svg>
-  );
-}
-
-/** OmniWarrant logo (brand asset "OmniWarrant logo - dark svg"), cropped to the mark, in currentColor. */
-export function OmniWarrantLogo({ size = 18 }: { size?: number }) {
-  return (
-    <svg viewBox="198 198 800 800" width={size} height={size} fill="currentColor" aria-hidden="true" className="omniwarrant-logo">
-      <path d="M234.458 678.512V599.386H558.765V201.524H637.892V599.386H962.199V678.512H234.458ZM435.06 996.133V917.006H761.597V996.133H435.06ZM334.759 836.765V757.639H861.898V836.765H334.759Z" />
-    </svg>
-  );
-}
+import { severityBadge, statusBadge } from "../status-badge";
+import { Search } from "./icons";
+import { StatusBadge } from "./StatusBadge";
+import { dateLocale, t } from "../i18n";
 
 /** The one loading spinner (company/app components/ui/button-label.tsx): a faint ring with a turning arc. */
 export function Spinner({ size = 14, className = "" }: { size?: number; className?: string }) {
@@ -54,35 +14,18 @@ export function Spinner({ size = 14, className = "" }: { size?: number; classNam
   );
 }
 
-/** Scan/finding state as text only: running shimmers amber, failed is red. */
+/**
+ * A scan's state or a finding's triage status as a badge (running shimmers amber, failed is red). Both come from the one table in
+ * web/src/status-badge.ts, as the severities and the runs' states do, so the same word looks the same on every screen. The `status` class
+ * is only a hook for a list that hides the state when it is narrow; it carries no style.
+ */
 export function Status({ value }: { value: string }) {
-  const label =
-    (
-      {
-        complete: "Completed",
-        running: "Scanning",
-        partial: "Partial",
-        paused: "Paused",
-        open: "Open",
-        cancelled: "Cancelled",
-        failed: "Failed",
-        resolved: "Resolved",
-        dismissed: "Dismissed",
-        fixed: "Fixed",
-        false_positive: "False positive",
-        risk_accepted: "Risk accepted",
-        duplicate: "Duplicate",
-      } as Record<string, string>
-    )[value] || value;
-  return <span className={`status status-${value}`}>{label}</span>;
+  return <StatusBadge {...statusBadge(value)} className="status" />;
 }
 
+/** A severity as a badge: its own tone, a square marker and its name. */
 export function Severity({ value }: { value: string }) {
-  return (
-    <span className={`severity severity-${value}`}>
-      {value.charAt(0).toUpperCase() + value.slice(1)}
-    </span>
-  );
+  return <StatusBadge {...severityBadge(value)} />;
 }
 
 export function SearchField({
@@ -114,24 +57,8 @@ export function SearchField({
   );
 }
 
-export function EmptyState({
-  title,
-  children,
-  action,
-}: {
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="empty-state">
-      <ShieldCheck size={25} strokeWidth={1.3} />
-      <h2>{title}</h2>
-      <div className="empty-copy">{children}</div>
-      {action}
-    </div>
-  );
-}
+/** The one empty screen lives in EmptyState.tsx (the convention is in AGENTS.md); it is exported here with the other shared pieces. */
+export { EmptyState } from "./EmptyState";
 
 export function ErrorBanner({
   message,
@@ -150,15 +77,15 @@ export function ErrorBanner({
 export function Loading() {
   return (
     <div className="loading" role="status">
-      <Spinner /> Loading…
+      <Spinner /> {t("Loading…")}
     </div>
   );
 }
 
 export function dateTime(value: string): string {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Unknown";
-  return new Intl.DateTimeFormat(undefined, {
+  if (!Number.isFinite(date.getTime())) return t("Unknown");
+  return new Intl.DateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
@@ -172,7 +99,7 @@ export function duration(start: string, end?: string): string {
         1000,
     ),
   );
-  if (!Number.isFinite(seconds)) return "Unknown";
+  if (!Number.isFinite(seconds)) return t("Unknown");
   return seconds < 60
     ? `${seconds}s`
     : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
@@ -180,16 +107,16 @@ export function duration(start: string, end?: string): string {
 
 export function relative(value: string): string {
   const time = new Date(value).getTime();
-  if (!Number.isFinite(time)) return "Unknown";
+  if (!Number.isFinite(time)) return t("Unknown");
   const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return t("just now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t("{minutes}m ago", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("{hours}h ago", { hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+  if (days < 30) return t("{days}d ago", { days });
+  return new Intl.DateTimeFormat(dateLocale, { dateStyle: "medium" }).format(
     time,
   );
 }

@@ -1,0 +1,195 @@
+/*
+ * Layouts that need to give way when the window is not wide (U6). Nothing here changes what a screen says: a column that
+ * does not fit folds into a line, or the line wraps, and a table that still does not fit scrolls sideways as a whole.
+ *
+ * What a page has to work with: the window, less the 240px sidebar, the 8px frame and the page's own 32px sides. In a
+ * 1024px window that is about 710px; a vertical scrollbar of a scrolling table takes another 15px or so.
+ *
+ * This file is loaded after styles.css and the page stylesheets and before the phone layout (main.tsx), so at equal weight
+ * it wins over the first and loses to the second. It never sets `display` on anything the narrow-screen rules of
+ * styles.css hide, so those still apply. tests/web/compact-layout.test.ts checks the figures below against the space a
+ * 1024px window leaves.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Page header of a scan, a pentest or a run                           */
+/* ------------------------------------------------------------------ */
+
+/* The title block and the buttons share a line while they fit and the buttons drop under the title when they do not,
+   rather than squeezing the title block until its details are cut off (a provider name read "Dem…"). */
+.scan-bar {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.scan-bar-main {
+  flex: 1 1 360px;
+}
+.scan-bar > .actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  min-width: 0;
+}
+/* The details line wraps between its items instead of hiding what does not fit. Nothing clips it any more, so an item that is
+   longer than the line (a retest's finding title, a long model name) wraps inside its own box: styles.css keeps the line on one
+   line with `white-space: nowrap`, which every item inherits, and an item cut by nothing would run over the buttons or out of the
+   page. `normal` is inherited too, so it reaches what is nested in an item as well. */
+.scan-bar-meta {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scan-bar-meta > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* A scan's model is a `code` inside the provider's `.fact-provider`, not an item of the line: it needs the same leave to shrink,
+   and the provider's mark keeps its size beside it. */
+.scan-bar-meta .fact-provider code {
+  min-width: 0;
+}
+.scan-bar-meta .fact-provider > svg {
+  flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scans table: the table fits a 1024px window, and scrolls below that */
+/* ------------------------------------------------------------------ */
+
+/* Not below 721px: there the phone layout (mobile.css) turns each row into a card. */
+@media (min-width: 721px) and (max-width: 1320px) {
+  .scans-table {
+    min-width: 660px;
+  }
+  /* Scan, Provider, Status, Findings and Started: 52 + 136 + 140 + 136 + 96 = 560px; Project takes the rest, 100px at the least. */
+  .scans-table th:nth-child(1) {
+    width: 52px;
+  }
+  .scans-table th:nth-child(3) {
+    width: 136px;
+  }
+  .scans-table th:nth-child(4) {
+    width: 140px;
+  }
+  .scans-table th:nth-child(5) {
+    width: 136px;
+  }
+  .scans-table th:nth-child(6) {
+    width: 96px;
+  }
+  .scans-table th,
+  .scans-table td {
+    padding-left: 12px;
+  }
+  .scans-table th:last-child,
+  .scans-table td:last-child {
+    padding-right: 12px;
+  }
+  .scans-table .project-name {
+    padding-right: 12px;
+  }
+  /* The state and how long it took, and the severities, go on a second line when the column is short. */
+  .scans-table .scan-status {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .scans-table .severity-summary {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Run, Assignments: the target folds under the assignment's name      */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1380px) {
+  /* The row's cells keep their columns on the first line: icon 24 + name 140 at least + tool 104 + findings 64 + spend 88
+     + duration 64, with 12px between them and 12px at each side, 568px. The target takes a line of its own under the name. */
+  .run-assignments .run-row {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 8px 12px;
+  }
+  .run-assignments .run-grow {
+    flex: 1 1 140px;
+    min-width: 140px;
+  }
+  .run-assignments .run-col-tool {
+    width: 104px;
+  }
+  .run-assignments .run-col-num {
+    width: 64px;
+  }
+  /* A count of tokens is longer than a dollar figure: it breaks over two lines, whole, rather than overlapping its neighbor. */
+  .run-assignments .run-col-spend {
+    width: 88px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 16px;
+  }
+  .run-assignments .run-col-target {
+    order: 10;
+    flex: 1 1 100%;
+    width: auto;
+    /* Under the name: the icon's 24px and the gap after it. */
+    padding-left: 36px;
+    color: var(--fg-3);
+  }
+  /* The heading of a column that is now a line under the name has nothing to head, and an assignment with no target has no line. */
+  .run-assignments .run-head .run-col-target,
+  .run-assignments .run-col-target.is-empty {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Run, Trace: more room for the steps                                 */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1300px) {
+  .run-trace-main {
+    padding: 16px 20px 32px;
+  }
+  /* A step is two lines: when, what kind, which worker and its figures; then what it did, over the full width. */
+  .run-trace-row {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 8px 12px;
+  }
+  .run-trace-time {
+    width: 62px;
+  }
+  .run-trace-kind {
+    width: 64px;
+  }
+  .run-trace-side {
+    order: 2;
+    margin-left: auto;
+  }
+  .run-trace-title {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  /* A sentence wraps to three lines before it is cut; a command stays on one line. */
+  .run-trace-title > span.truncate:not(.run-meta) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* What a step shows when opened starts at the edge, as the step's second line does. */
+  .run-trace-body {
+    padding: 4px 12px 12px;
+  }
+}
+
+/* The list of agents is narrower. Below 761px the findings stylesheet lays the list over the whole width, which is left alone. */
+@media (min-width: 761px) and (max-width: 1300px) {
+  .run-trace-inbox .inbox-list {
+    width: 272px;
+    padding: 12px 12px 0;
+  }
+}

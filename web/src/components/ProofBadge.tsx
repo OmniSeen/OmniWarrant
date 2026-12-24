@@ -1,4 +1,5 @@
 import { proofBasisHint, proofBasisLabel, proofBasisShort, type ProofBasis } from "../../../src/shared/proof";
+import { t } from "../i18n";
 
 /** Live is the strongest proof (green); a lab run or a reading is weaker and says so (amber, grey). */
 const TONE: Record<ProofBasis, string> = { "executed-live": "good", "executed-lab": "warn", static: "muted" };
@@ -25,7 +26,7 @@ export function MeasuredImpact({ text, recorded = true, emptyText }: { text: str
   const none = emptyText ?? (recorded ? "Not measured: the tester gave no number." : "Not recorded for this run.");
   return (
     <p className="fd-measured">
-      <span className="fd-measured-label">Measured impact</span>
+      <span className="fd-measured-label">{t("Measured impact")}</span>
       {text ? <span className="fd-measured-text">{text}</span> : <span className="muted">{none}</span>}
     </p>
   );

@@ -6,7 +6,7 @@ import { errorMessage, request } from "../api";
 import { EMPTY_PRICE_DRAFT, NO_PRICE_PROTECTION, draftFromEntry, isBlankDraft, ownEntry, parsePriceDraft, sameDraft, withEnteredPrice, type PriceDraft } from "../model-prices";
 import { Button, Dialog, DialogTitle, Input, Select } from "./controls";
 import { PriceFields } from "./ModelPrice";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { ErrorBanner } from "./ui";
 
 type Draft = Omit<CustomEndpoint, "id">;

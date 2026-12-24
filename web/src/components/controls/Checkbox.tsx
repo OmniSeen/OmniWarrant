@@ -1,5 +1,5 @@
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
-import { Check, Minus } from "../nucleo-icons";
+import { Check, Minus } from "../icons";
 export interface CheckboxProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;

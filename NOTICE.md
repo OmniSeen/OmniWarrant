@@ -43,6 +43,15 @@ The permission notice of the MIT License, which reverse-skill is published under
 
 The copyright line of reverse-skill is the one in its own LICENSE file. This repository does not hold a copy of that file, so the line is not reproduced here: add it before publishing.
 
+### The interface translation layer (ARTEX, i18n)
+
+| | |
+|---|---|
+| Files here | `web/src/i18n/translate.ts`, `web/src/i18n/index.ts`, `scripts/i18n-check.ts` |
+| Taken from | ARTEX, `web/src/i18n/index.ts` and `web/scripts/check-i18n.mjs`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The design: the English sentence is the key, a missing entry falls back to the key, `{name}` placeholders, a lookup on the dictionary's own properties only, the language read once when the module loads and changed by saving it and reloading, and a check that every literal `t("...")` has an entry in the dictionary, that placeholders match and that no entry is dead. The code was written again for OmniWarrant: the language is chosen in Settings > Workspace and kept in this browser, there is no detection from the browser's language (English is the default), `msg()` and `tRich()` were added, the check reads the files with its own scanner instead of the TypeScript compiler, and it also checks the order of the file. ARTEX's translation files were not taken: `fr.json` was written for OmniWarrant's own sentences. |
+
 ### The CWE and WSTG catalogues (ARTEX, knowledge pack)
 
 | | |
@@ -67,6 +76,7 @@ Code written for OmniWarrant that follows ARTEX (AGPL-3.0, the license of this p
 | `src/harnesses/pentest/engine/scripts/build_knowledge.py` | ARTEX `scripts/knowledge/build.py` | The two sources, the fields of each entry and the way descriptions are cut. Rewritten: the ATT&CK part and the license downloads are gone, and a mode that reads the sources from a folder instead of the network is added. A maintainer runs it by hand; OmniWarrant never does. |
 | `src/harnesses/pentest/engine/src/ph4/knowledge.py`, `src/core/knowledge.ts` | ARTEX `knowledge/knowledge.go` and `agent/knowledge_tool.go` | The search: an exact id first, then keywords that must all appear, scored by where they match, 5 results by default and 20 at most. Rewritten in Python and TypeScript, with the CWE checks, the common-name aliases and the report fields added. |
 | `src/harnesses/pentest/engine/src/ph4/providers.py` | ARTEX `llmpool/health.go` and `llmpool/pool.go` | The circuit breaker of a model endpoint: the cooling-off ladder of one, five and then thirty minutes; the failures that repeat until a person acts (401, 402, 403, 404) opening it at once and the others after three in a row; the statuses that make a request move on to the next endpoint; the codes a provider gives to a refusal of content; and leaving out an endpoint whose context window cannot hold a request. Rewritten in Python in this project's own structure, no Go code was copied. Changed on purpose: a refusal of content never moves a request to the next endpoint (ARTEX's pool does) and does not count against an endpoint's health; an endpoint that fails right after its pause is set aside again at once, for longer; and what the breaker knows lives for one run only. |
+| `src/harnesses/pentest/engine/src/ph4/traces.py` | ARTEX `agent/tools.go` (`searchAllWorkerTraces`, `getWorkerTrace`) and `agent/tools_insert.go` | The idea: a worker looks, read only, into what the other workers of the same task did, to find a detail that was seen and never written down; a keyword search across the other workers that leaves out the caller's own steps, answers with ids, and a second call that reads chosen steps in full. Rewritten in Python in this project's own structure, no Go code was copied. Changed on purpose: the tools read a copy kept in memory (never a stored record); every word of a search must be in the same step; passwords, tokens, keys and cookies are removed before a step is kept; the answer is a data frame with a random code; and a call is refused after a number of calls or of refusals in a row. |
 
 ### The address lists of the egress proxy (ARTEX)
 
@@ -76,6 +86,16 @@ Code written for OmniWarrant that follows ARTEX (AGPL-3.0, the license of this p
 | Taken from | ARTEX, `sandbox/policy.go` (`defaultDeniedPrefixes`) and `sandbox/never.go` (`neverCIDRs`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The 21 address ranges that ARTEX's sandbox exit does not open by default (private networks, loopback, the shared range 100.64.0.0/10, multicast, reserved, IPv6 documentation, 6to4, Teredo), the addresses that no scope opens there (the link-local range 169.254.0.0/16 and the Azure and Alibaba Cloud metadata addresses, `fd00:ec2::254` and `fd20:ce::254`, `0.0.0.0` and `::`), and the rule that an IPv4-mapped, NAT64 or 6to4 address is judged as the IPv4 address it carries. It is a list of facts about address space, rewritten in Python in this project's own structure; no Go code was copied. Added here: `192.0.0.192`, and the sorting into addresses that are never opened and addresses that only a host the engagement names itself may reach. |
+
+### The parameter and API word lists of the mapping (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/assets/wordlists/params.txt` and `api.txt` |
+| Taken from | ARTEX, `wordlists/params.txt` and `wordlists/api.txt`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well. ARTEX's `wordlists/README.md` says they are curated in-house and are not redistributed third-party files. |
+| What was taken | The two lists as ARTEX ships them: 949 parameter names and 964 API path segments, every line unchanged and in the same order (`params.txt` is 9,641 bytes and `api.txt` 10,121 bytes, the sizes ARTEX gives). OmniWarrant only wrote the line ends as LF. The other lists ARTEX ships (`common.txt`, `subdomains.txt`) were not taken. |
+| How they are used | The harness copies them beside the mapping probe in the sandbox (`ph4/parameters.py`). They complement the SecLists files of the sandbox image, which are listed in `docker/wordlists.json` and keep their own MIT license: the probe asks routes about the names of `params.txt` before the image's `parameter-names.txt`, and adds the segments of `api.txt` after the image's API lists. The code that does the asking (`ph4/assets/recon_probe.py`) was written for OmniWarrant; no code of ARTEX was copied. |
 
 ### The release workflow, the Dependabot entries and the changelog extractor (ARTEX)
 
@@ -161,6 +181,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
+### The Skills screen and its count of calls (ARTEX)
+
+| | |
+|---|---|
+| Files here | `web/src/pages/SkillsTab.tsx`, `web/src/pages/skills-view.ts`, `src/harnesses/pentest/skill-catalog.ts`, `src/harnesses/pentest/skill-usage.ts` and the skills switch of `src/harnesses/pentest/engine/src/ph4/skills.py` |
+| Taken from | ARTEX, `web/src/app/(main)/system/skills/page.tsx` (the overview, the call ranking and the list of skills never called), `db/skill_usage.go` and `server/skill_usage.go` (the ledger of calls), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | Ideas only, no code: a screen that lists the skills with a count of how often each was asked for and when it was last, a list of the names that were asked for and that no skill had, and a ledger that keeps the name, whether a skill had it and where the call happened, and never what the caller wrote in it. Written again for this project: the count is read from the transcripts the runs already keep and held nowhere, there is no database and no ledger of its own, and the switch is a saved setting that takes a skill out of a run's library. Not taken: the editor, the archive upload, the file tree, the creation of skills, the per-agent visibility and the pages for MCP servers and imports. |
+
 ### The Anthropic Messages adapter of the engine (Norma)
 
 | | |
@@ -214,6 +243,24 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | Taken from | ARTEX, `docs/traffic-har.md` and `traffic/har.go` (`ExportHAR`), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The ideas of the export, not its code: a HAR 1.2 document ordered by time, a value that was not measured written as -1 in place of an invented one (the size of the headers, the split of the time into send, wait and receive), the entry and size limits of one file, and the report of a cut in the `log` object itself (`_truncated`, `_truncatedReason`, `_totalMatched`, the names ARTEX gives them). Rewritten in TypeScript on another source: OmniWarrant builds the file from the `exchanges.jsonl` its own egress proxy writes, not from a database, and no Go code was copied. Not taken: the import, the filters, the response headers that count exchanges (OmniWarrant has its own, `X-OmniWarrant-HAR-*`). Added here: the credential headers replaced by `[redacted]` unless the person asks to keep what the proxy recorded of them, the traffic marker that stays in every request, the notes on a body that was cut or is still compressed, and the masking of every string with the pentest's own secrets. |
+
+### Requests replayed as other identities (ARTEX)
+
+| | |
+|---|---|
+| Files here | `src/harnesses/pentest/engine/src/ph4/access_matrix.py`, `src/harnesses/pentest/engine/src/ph4/assets/access_sweep.py`, `src/shared/access-matrix.ts`, `src/harnesses/pentest/access-matrix.ts`, `web/src/pages/pentests/RunAccess.tsx` and `src/harnesses/pentest/engine/tests/access_matrix_example.json` (the file both sides read) |
+| Taken from | ARTEX, `traffic/replay.go` (a recorded request sent again through the recording proxy with other headers) and the authorization phase of `skills/api-security/SKILL.md` (the two-session replay of BOLA and BFLA tests, and the warning that matching responses alone do not prove a flaw), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The idea only, no code and no text: repeat what one session requested as another session and with no session, through the proxy that records and limits everything, and set the answers side by side, knowing that equal answers prove nothing alone. ARTEX does it when an operator or its agent asks for one replay. Written again for OmniWarrant, which does it for every request its run recorded: the platform picks the requests (a test account's, answered with a success, never an action, a payload or a public page), the replay is a script that runs in the sandbox and sends nothing except through the egress proxy, with the traffic marker, only GET, HEAD and OPTIONS unless the engagement allows destructive tests (then POST, PUT and PATCH with the body the account really sent, and never DELETE), the sessions are headers the tester saved in the sandbox and that the engine never reads, and the rows are rated by how suspicious their answers are and handed to the independent validator, which decides. No Go code was copied. |
+
+### The OmniWarrant mark and the tab icon (drawn for this project)
+
+| | |
+|---|---|
+| Files here | `web/src/brand-mark.ts`, `web/src/components/OmniWarrantMark.tsx`, `web/public/favicon.svg`, and the welcome animation in `web/src/components/onboarding.css` |
+| Taken from | Nothing. The mark was drawn for OmniWarrant: a shield whose hem is cut in a "W", with an "O" ring and a dot inside it, built from straight lines and two circles on a 24 x 24 grid. No other project's artwork, icon or font was copied, traced or used as a base. |
+| License | AGPL-3.0-only, like the rest of this repository. |
+| What it replaces | The mark that came with OpenHack v2.1.1 (its two drawings and the gold variant it used for the Assistant) is gone from the dashboard, and a test fails if its outline data, its names or its gold comes back. The page of OpenHack's hosted offer (`ProPage`, its style and `web/public/pro/`) was removed earlier, and a test fails if it comes back. |
 
 ## Trademarks
 

@@ -4,7 +4,7 @@ import { request, errorMessage } from "../api";
 import { readSourceEditor, saveSourceEditor } from "../source-editor";
 import { Dialog, DialogTitle, DialogDescription } from "./controls/Dialog";
 import { Button } from "./controls/Button";
-import { ArrowUpRight, Check, ChevronDown, CommandKey, ReturnKey, X } from "./nucleo-icons";
+import { ArrowUpRight, Check, ChevronDown, CommandKey, ReturnKey, X } from "./icons";
 import { ErrorBanner } from "./ui";
 
 export function SourceLocation({ findingKey, location }: { findingKey: string; location: string }) {

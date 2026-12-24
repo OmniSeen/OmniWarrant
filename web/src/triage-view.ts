@@ -2,6 +2,8 @@ import {
   MAX_BULK_FINDINGS, NOTE_MAX, REASON_MAX, REASON_REQUIRED, STATUS_LABEL, DISCLOSURE_LABEL, currentStatuses, disclosureStates, isClosedStatus, isDisclosureState, legacyStatuses, severityLevels,
   type BulkTriagePatch, type DisclosureState, type SeverityLevel, type TriagePatch, type TriageStatus,
 } from "../../src/shared/triage";
+import { t } from "./i18n";
+import { severityWord } from "./i18n/words";
 
 /**
  * What the findings screens decide about triage, kept apart from the components so that it can be tested: which statuses a menu
@@ -27,10 +29,10 @@ export interface StatusOption { value: TriageStatus; label: string }
  */
 export function statusOptions(current: string): StatusOption[] {
   const legacy = (legacyStatuses as readonly string[]).includes(current) ? [current as TriageStatus] : [];
-  return [...currentStatuses, ...legacy].map(value => ({ value, label: STATUS_LABEL[value] }));
+  return [...currentStatuses, ...legacy].map(value => ({ value, label: t(STATUS_LABEL[value]) }));
 }
 
-export const disclosureOptions = (): { value: DisclosureState; label: string }[] => disclosureStates.map(value => ({ value, label: DISCLOSURE_LABEL[value] }));
+export const disclosureOptions = (): { value: DisclosureState; label: string }[] => disclosureStates.map(value => ({ value, label: t(DISCLOSURE_LABEL[value]) }));
 
 /**
  * What the form holds: the saved triage of a finding, or what its person has changed so far. `modelRated` is what the model rated the
@@ -41,7 +43,7 @@ export const draftOf = (finding: TriagedFinding): TriageDraft => ({
   status: finding.status, note: finding.note, reason: finding.reason ?? "", disclosure: disclosureOf(finding),
   severity: finding.severity, modelRated: finding.originalSeverity ?? finding.severity,
 });
-export const severityOptions = (): { value: SeverityLevel; label: string }[] => severityLevels.map(value => ({ value, label: `${value.charAt(0).toUpperCase()}${value.slice(1)}` }));
+export const severityOptions = (): { value: SeverityLevel; label: string }[] => severityLevels.map(value => ({ value, label: severityWord(value) }));
 
 /** The reason's field is for a decision: an open finding has none to explain. A risk accepted needs one. */
 export const reasonShown = (status: TriageStatus): boolean => status !== "open";
@@ -54,9 +56,9 @@ export function draftChanged(saved: TriageDraft, draft: TriageDraft): boolean {
 
 /** What stops the form from being saved, said as the person would read it. */
 export function draftProblem(draft: TriageDraft): string | undefined {
-  if (draft.note.length > NOTE_MAX) return "Notes must be 10,000 characters or fewer.";
-  if (draft.reason.length > REASON_MAX) return `The reason must be ${REASON_MAX.toLocaleString("en-US")} characters or fewer.`;
-  if (reasonRequired(draft.status) && !draft.reason.trim()) return "Say why this risk is accepted.";
+  if (draft.note.length > NOTE_MAX) return t("Notes must be 10,000 characters or fewer.");
+  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString("en-US") });
+  if (reasonRequired(draft.status) && !draft.reason.trim()) return t("Say why this risk is accepted.");
   return undefined;
 }
 
@@ -84,7 +86,7 @@ export type DisclosureFilter = "all" | DisclosureState;
 export const matchesDisclosure = (finding: { disclosure?: DisclosureState }, filter: string): boolean =>
   !isDisclosureState(filter) || disclosureOf(finding) === filter;
 export const disclosureFilterOptions = (): { value: DisclosureFilter; label: string }[] => [
-  { value: "all", label: "Any" }, ...disclosureOptions(),
+  { value: "all", label: t("Any") }, ...disclosureOptions(),
 ];
 
 /** The selection after a finding is ticked or unticked. */
@@ -119,11 +121,11 @@ export const emptyBulk = (): BulkDraft => ({ status: "keep", reason: "", disclos
 export const bulkReasonShown = (draft: BulkDraft): boolean => draft.status !== "keep" && reasonShown(draft.status);
 
 export function bulkProblem(draft: BulkDraft, count: number): string | undefined {
-  if (count < 1) return "Select at least one finding.";
-  if (count > MAX_BULK_FINDINGS) return `Change at most ${MAX_BULK_FINDINGS} findings at a time: ${count} are selected.`;
-  if (draft.status === "keep" && draft.disclosure === "keep") return "Choose a status, a disclosure state or both.";
-  if (draft.status === "risk_accepted" && !draft.reason.trim()) return REASON_REQUIRED;
-  if (draft.reason.length > REASON_MAX) return `The reason must be ${REASON_MAX.toLocaleString("en-US")} characters or fewer.`;
+  if (count < 1) return t("Select at least one finding.");
+  if (count > MAX_BULK_FINDINGS) return t("Change at most {max} findings at a time: {count} are selected.", { max: MAX_BULK_FINDINGS, count });
+  if (draft.status === "keep" && draft.disclosure === "keep") return t("Choose a status, a disclosure state or both.");
+  if (draft.status === "risk_accepted" && !draft.reason.trim()) return t(REASON_REQUIRED);
+  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString("en-US") });
   return undefined;
 }
 
@@ -137,14 +139,14 @@ export function bulkRequest(keys: readonly string[], draft: BulkDraft): BulkTria
   };
 }
 
-export const findingsCount = (count: number): string => `${count} ${count === 1 ? "finding" : "findings"}`;
+export const findingsCount = (count: number): string => (count === 1 ? t("{count} finding", { count }) : t("{count} findings", { count }));
 /** One sentence that says what the change will do, shown before it is applied. */
 export function bulkSummary(count: number, draft: BulkDraft): string {
-  const these = count === 1 ? "this finding" : `these ${count} findings`;
-  const parts = [
-    ...(draft.status !== "keep" ? [`mark ${these} as ${STATUS_LABEL[draft.status].toLowerCase()}`] : []),
-    ...(draft.disclosure !== "keep" ? [`set the disclosure of ${draft.status !== "keep" ? "each" : these} to ${DISCLOSURE_LABEL[draft.disclosure].toLowerCase()}`] : []),
-  ];
-  const text = parts.join(" and ");
-  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : "Choose what to change.";
+  const these = count === 1 ? t("this finding") : t("these {count} findings", { count });
+  const status = draft.status !== "keep" ? t(STATUS_LABEL[draft.status]).toLowerCase() : "";
+  const disclosure = draft.disclosure !== "keep" ? t(DISCLOSURE_LABEL[draft.disclosure]).toLowerCase() : "";
+  if (status && disclosure) return t("Mark {these} as {status} and set the disclosure of each to {disclosure}.", { these, status, disclosure });
+  if (status) return t("Mark {these} as {status}.", { these, status });
+  if (disclosure) return t("Set the disclosure of {these} to {disclosure}.", { these, disclosure });
+  return t("Choose what to change.");
 }

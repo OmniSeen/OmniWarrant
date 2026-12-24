@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogTitle } from "./controls/Dialog";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { navigate, type Page } from "../App";
 
 /** Second key after G, per sidebar page (company/app components/v2/global/shortcuts.ts). */
@@ -10,12 +10,20 @@ export const NAV_SHORTCUT_LETTERS: Partial<Record<Page, string>> = {
   scans: "S",
   findings: "F",
   pentests: "T",
+  scope: "C",
   projects: "P",
 };
 const SEQUENCE_MS = 1500;
 const HOLD_MS = 1000;
 export const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl";
+
+/** Sent by Find's "Keyboard shortcuts" row; GlobalShortcuts opens its list when it hears it. */
+const SHOW_SHORTCUTS_EVENT = "omniwarrant:show-shortcuts";
+/** Opens the list of keyboard shortcuts from anywhere (the same list the ? key opens). */
+export function showShortcuts() {
+  window.dispatchEvent(new Event(SHOW_SHORTCUTS_EVENT));
+}
 
 export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -33,6 +41,12 @@ export function isInsideOverlay(target: EventTarget | null): boolean {
  */
 export function GlobalShortcuts({ onFind }: { onFind: () => void }) {
   const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    const show = () => setHelpOpen(true);
+    window.addEventListener(SHOW_SHORTCUTS_EVENT, show);
+    return () => window.removeEventListener(SHOW_SHORTCUTS_EVENT, show);
+  }, []);
 
   useEffect(() => {
     let pendingSince = 0;
@@ -145,6 +159,7 @@ const SECTIONS: { title: string; rows: [string, string[]][] }[] = [
       ["Go to Scans", ["G", "S"]],
       ["Go to Findings", ["G", "F"]],
       ["Go to Pentests", ["G", "T"]],
+      ["Go to Scope", ["G", "C"]],
       ["Go to Projects", ["G", "P"]],
       ["Open Settings", [MOD, ","]],
     ],

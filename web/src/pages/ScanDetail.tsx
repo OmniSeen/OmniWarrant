@@ -6,17 +6,23 @@ import type { FindingRecord, Report } from "../../../src/shared/contracts";
 import { cacheReads, cacheReadsNote } from "../../../src/shared/scan-cache";
 import {
   ChevronRight,
+  File,
   Play,
   RefreshCw,
   ShieldCheck,
   Square,
   CircleAlert,
-} from "../components/nucleo-icons";
+} from "../components/icons";
 import { ProviderIcon } from "../components/provider-icons";
 import { CopyForAgent } from "../components/CopyForAgent";
+import { BudgetGauges } from "../components/BudgetGauges";
+import { scanGauges } from "../../../src/shared/run-budget";
+import { gaugeNotes, gaugeRows } from "./pentests/run-gauges";
 import { openNewScan } from "./NewScanPage";
 import { findingsMarkdown } from "../agent-markdown";
 import { FindingsInbox } from "../components/FindingsInbox";
+import { ExportDialog } from "../components/ExportDialog";
+import { ReportPanel } from "../components/ReportView";
 import { CountCheck, SweepBlock } from "../components/SweepBlock";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
@@ -437,13 +443,19 @@ export function ScanDetail({
   const judging = running ? (records ?? []).filter((f) => f.validation === "pending").length : 0;
   const open = listed.filter((f) => f.status === "open");
   const [viewParam, setViewParam] = useUrlState("view", "findings");
-  const view = viewParam === "progress" ? "overview" : "findings";
-  const setView = (next: "findings" | "overview") => setViewParam(next === "overview" ? "progress" : "findings");
+  const view = viewParam === "progress" ? "overview" : viewParam === "report" ? "report" : "findings";
+  const setView = (next: "findings" | "overview" | "report") => setViewParam(next === "overview" ? "progress" : next === "report" ? "report" : "findings");
+  // The Export window: the keys ticked in the list when it was asked for there, none when it was asked for from the page's own button.
+  const [exporting, setExporting] = useState<string[] | null>(null);
   const tasks = scan.execution?.tasks ?? [];
   const done = tasks.filter((task) =>
     ["complete", "limited", "failed"].includes(task.state),
   ).length;
   const provider = (scan.provider ?? "openai") as ProviderRef;
+  // What the scan has used against its spend limit, as the scan's own record says; read only, like the rest of the page.
+  const gauges = scanGauges({
+    live: running, usage: scan.usage, budget: scan.budget, paused: scan.paused, elapsedSeconds: scan.execution?.elapsed, cachedTokens: cacheReads(scan)?.tokens,
+  });
   return (
     <>
       <header className="pagebar scan-bar">
@@ -471,6 +483,7 @@ export function ScanDetail({
               <span tabIndex={0}>{relative(scan.startedAt)}</span>
             </Tooltip>
           </span>
+          <BudgetGauges rows={gaugeRows(gauges, { labels: { turns: "Requests" } })} notes={gaugeNotes(gauges, "scan")} />
         </div>
         <div className="actions">
           {scan.state === "running" ? (
@@ -516,6 +529,15 @@ export function ScanDetail({
             />
           )}
           <Button
+            className="button"
+            disabled={!records?.length}
+            title={records?.length ? undefined : "There is no finding to export."}
+            onClick={() => setExporting([])}
+          >
+            <File size={13} />
+            Export…
+          </Button>
+          <Button
             className="button icon-button"
             aria-label="Refresh scan"
             onClick={() => {
@@ -541,6 +563,13 @@ export function ScanDetail({
           onClick={() => setView("overview")}
         >
           Progress <span>{tasks.length ? `${done}/${tasks.length}` : ""}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "report"}
+          onClick={() => setView("report")}
+        >
+          Report
         </button>
       </nav>
       <ErrorBanner message={error} />
@@ -579,7 +608,20 @@ export function ScanDetail({
           }
         />
       )}
-      {view === "overview" ? (
+      {view === "report" ? (
+        <div className="detail-scroll scan-body">
+          <ReportPanel
+            key={scan.id}
+            source={`/scans/${encodeURIComponent(scan.id)}/report`}
+            version={`${scan.state}|${scan.findings.length}|${scan.findings.map((f) => f.validation).join(",")}|${records?.map((f) => `${f.status}${f.severity}`).join(",") ?? ""}`}
+            emptyText="No report could be made for this scan."
+            findings={records}
+            within={{ scanId: scan.id }}
+            labels={{ filtered: "Findings of this scan in the list", all: "All findings of this scan" }}
+            defaultStatus="all"
+          />
+        </div>
+      ) : view === "overview" ? (
         <Overview scan={scan} />
       ) : findingsError ? (
         <div className="scan-empty">
@@ -595,6 +637,7 @@ export function ScanDetail({
           listHref={`${routeHash("scans", scan.id)}${currentQuery()}`}
           groupBy="severity"
           initialOpenClosed="all"
+          onExport={setExporting}
           searchPlaceholder="Find a finding in this scan…"
           showScanLink={false}
           backLabel={`Scan ${number ? `#${number}` : ""}`.trim()}
@@ -608,7 +651,7 @@ export function ScanDetail({
           emptyDetail={
             <div className="scan-empty">
               <div className="scan-empty-icon">
-                <ShieldCheck size={20} strokeWidth={1.4} />
+                <ShieldCheck size={20} strokeWidth={1.85} />
               </div>
               <h2>
                 {records === undefined
@@ -634,6 +677,16 @@ export function ScanDetail({
             reload();
             await onRefresh();
           }}
+        />
+      )}
+      {exporting && (
+        <ExportDialog
+          findings={records ?? []}
+          selected={exporting}
+          defaultStatus="all"
+          within={{ scanId: scan.id }}
+          labels={{ filtered: "Findings of this scan in the list", all: "All findings of this scan" }}
+          onClose={() => setExporting(null)}
         />
       )}
     </>

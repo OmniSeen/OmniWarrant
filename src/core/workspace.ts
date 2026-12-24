@@ -16,6 +16,7 @@ import { initializeExecution, newReport, scan, ScanControl, type ScanLimits } fr
 /** A scan's spend limit when Settings has none. */
 const DEFAULT_SCAN_USD = 50;
 import { Store, projectStores } from "../harnesses/code-scanning/store";
+import { liveOf, readLiveChecks } from "../harnesses/code-scanning/live-checks";
 import { triageState, type Report, type TriageMap } from "../harnesses/code-scanning/types";
 import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
@@ -23,6 +24,7 @@ import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
+import { ScopeLibrary } from "./scope-library";
 import { DataBackups, type BackupOptions } from "./backup";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
@@ -94,6 +96,8 @@ export class LocalWorkspace {
   readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
+  /** Saved clients and scopes, kept on this machine (src/core/scope-library.ts). Nothing in it is consent. */
+  readonly scopes: ScopeLibrary;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -102,12 +106,17 @@ export class LocalWorkspace {
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
+    // Written only while no backup or restore works on the data folder, like everything else that writes to it.
+    this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
       home: this.home,
+      library: this.scopes,
       model: choice => this.pentestModel(choice),
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
       contextSizes: async () => (await this.getConfiguration()).contextSizes,
+      // The same for the skills turned off in Settings > Skills.
+      skillsOff: async () => (await this.getConfiguration()).skillsOff,
       outbound: this.outbound,
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
@@ -555,30 +564,30 @@ export class LocalWorkspace {
     for (const report of settled) if (!latest.has(report.root) && (report.state === "complete" || report.findings.length > 0)) latest.set(report.root, report);
     for (const report of settled) if (!latest.has(report.root)) latest.set(report.root, report);
     const groups = await Promise.all([...latest.values()].map(async report => {
-      const triage = await new Store(report.root, this.home).triage();
-      return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+      const store = new Store(report.root, this.home), triage = await store.triage(), live = await readLiveChecks(store);
+      return report.findings.map(finding => ({...finding, ...triageState(finding, triage), ...liveOf(live, finding.id), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     }));
     return groups.flat();
   }
   async listScanFindings(scanId: string): Promise<FindingRecord[]> {
     const report = await this.getScan(scanId);
-    const triage = await new Store(report.root, this.home).triage();
-    return report.findings.map(finding => ({...finding, ...triageState(finding, triage), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+    const store = new Store(report.root, this.home), triage = await store.triage(), live = await readLiveChecks(store);
+    return report.findings.map(finding => ({...finding, ...triageState(finding, triage), ...liveOf(live, finding.id), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
   }
   async getFinding(scanId: string, findingId: string): Promise<FindingRecord> {
     const report = await this.getScan(scanId), finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
-    const triage = await new Store(report.root, this.home).triage();
-    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    const store = new Store(report.root, this.home), triage = await store.triage(), live = await readLiveChecks(store);
+    return {...finding, ...triageState(finding, triage), ...liveOf(live, finding.id), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   async updateFinding(scanId: string, findingId: string, patch: TriagePatch): Promise<FindingRecord> {
     const valid = triagePatchSchema.parse(patch), report = await this.getScan(scanId);
     const finding = report.findings.find(item => item.id === findingId)
       ?? report.findings.flatMap(item => item.duplicateReports ?? []).find(item => item.id === findingId);
     if (!finding) throw new Error(`Finding ${findingId} not found.`);
-    const triage = await new Store(report.root, this.home).update([findingId], valid, { [findingId]: finding.severity });
-    return {...finding, ...triageState(finding, triage), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
+    const store = new Store(report.root, this.home), triage = await store.update([findingId], valid, { [findingId]: finding.severity });
+    return {...finding, ...triageState(finding, triage), ...liveOf(await readLiveChecks(store), finding.id), key: `${scanId}:${findingId}`, scanId, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)};
   }
   /**
    * One change of status, reason or disclosure state for many findings, code scans and pentests alike (a key is `scan:finding`
@@ -611,9 +620,13 @@ export class LocalWorkspace {
     return async () => {
       const ids = new Map<string, string[]>();
       for (const { report, finding } of located) ids.set(report.root, [...(ids.get(report.root) ?? []), finding.id]);
-      const triage = new Map<string, TriageMap>();
-      for (const [root, list] of ids) triage.set(root, await new Store(root, this.home).update(list, change));
-      return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
+      const triage = new Map<string, TriageMap>(), live = new Map<string, Awaited<ReturnType<typeof readLiveChecks>>>();
+      for (const [root, list] of ids) {
+        const store = new Store(root, this.home);
+        triage.set(root, await store.update(list, change));
+        live.set(root, await readLiveChecks(store));
+      }
+      return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), ...liveOf(live.get(report.root)!, finding.id), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     };
   }
   async startScan(input: StartScanInput): Promise<Report> {
