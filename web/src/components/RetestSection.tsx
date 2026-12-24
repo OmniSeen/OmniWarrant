@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PentestFindingRecord, PentestResponse, PentestRun } from "../../../src/shared/pentest";
 import {
-  RETEST_CONSENT_NOTE, RETEST_INTRO, RETEST_VERDICT_HINT, RETEST_VERDICT_LABEL, fixDoubt, fixProposal, retestBlock,
+  RETEST_CONSENT_NOTE, RETEST_INTRO, RETEST_VERDICT_HINT, fixDoubt, fixProposal, retestBlock,
   type RetestAttemptView, type RetestHistoryResponse,
 } from "../../../src/shared/retests";
 import { errorMessage, request } from "../api";
@@ -13,19 +13,18 @@ import type { TriageForm } from "../use-triage-form";
 import { Button } from "./controls/Button";
 import { CodeSnippet } from "./FindingContent";
 import { ChevronRight } from "./nucleo-icons";
+import { retestBadge } from "../status-badge";
+import { StatusBadge } from "./StatusBadge";
 import { Spinner, dateTime } from "./ui";
 import "./exchange-viewer.css";
 import "./retests.css";
-
-/** The verdict as a badge: still there is the one worth a warning, and not reproduced is no proof of a fix, so it is not praised. */
-const TONE: Record<RetestAttemptView["verdict"], "warn" | "muted"> = { reproduced: "warn", not_reproduced: "muted", inconclusive: "muted" };
 
 function AttemptRow({ attempt, engagementId }: { attempt: RetestAttemptView; engagementId: string }) {
   return (
     <details className="run-details">
       <summary className="run-row">
         <ChevronRight size={10} className="run-chevron" />
-        <span className={`fd-badge fd-badge-${TONE[attempt.verdict]}`} title={RETEST_VERDICT_HINT[attempt.verdict]}>{RETEST_VERDICT_LABEL[attempt.verdict]}</span>
+        <StatusBadge {...retestBadge(attempt.verdict)} />
         <span className="run-grow truncate" title={attempt.reason}>{attempt.reason}</span>
         <span className="retest-when">{dateTime(attempt.at)}</span>
       </summary>
