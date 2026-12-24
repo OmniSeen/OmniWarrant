@@ -9,6 +9,7 @@ import type { CweInfo } from "./knowledge";
 import type { DataVersionView } from "./data";
 import type { SecretsView } from "./secrets";
 import type { DisclosureState } from "./triage";
+import type { LiveCheck } from "./scan-leads";
 export type { Finding, Report, Severity, StaticRisk, Status } from "../harnesses/code-scanning/types";
 export type { CweInfo } from "./knowledge";
 
@@ -102,6 +103,8 @@ export interface FindingRecord extends Finding {
   originalSeverity?: Severity;
   /** What the embedded catalogue says about this finding's CWE: its name and link (see src/core/knowledge.ts). */
   cweInfo?: CweInfo;
+  /** What the latest pentest run that tried this finding on its target found out: confirmed there, not reproduced, or not tested (src/shared/scan-leads.ts). Absent until a pentest used it. */
+  live?: LiveCheck;
 }
 export interface ScansResponse { scans: Report[] }
 export interface ScanResponse { scan: Report }

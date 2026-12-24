@@ -56,7 +56,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -398,6 +398,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (path === "/api/pentests/docker/start") return json({ setup: await pentests.startDocker() });
             void pentests.prepare().catch(() => {});
             return json({ setup: await pentests.setup() }, 202);
+          }
+          // The scan whose findings a pentest on this folder could use as leads (src/shared/scan-leads.ts): which scan, and how many findings.
+          // It reads this machine's saved scans and sends nothing anywhere.
+          if (path === "/api/pentests/scan-leads") {
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.scanLeadsOffer) throw new HttpError(404, "Using the findings of a scan is not available in this install.");
+            const folder = url.searchParams.get("path") ?? "";
+            if (folder.length > 4096) throw new HttpError(400, "The folder's path is too long.");
+            return json(await pentests.scanLeadsOffer(folder));
           }
           if (path === "/api/pentests/findings") {
             if (method === "GET") return json({ findings: await pentests.findings() });

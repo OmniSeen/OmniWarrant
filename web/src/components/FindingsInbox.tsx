@@ -37,6 +37,7 @@ import { BulkTriage } from "./BulkTriage";
 import { DisclosureField, SeverityField, StatusField, TriageNotes } from "./TriageFields";
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { MeasuredImpact, ProofBadge } from "./ProofBadge";
+import { LiveBadge, LiveNote } from "./LiveBadge";
 import { EvidenceLevelChip } from "./EvidenceLevel";
 import { SourceLocation } from "./SourceLocation";
 import { CweChip } from "./CweChip";
@@ -689,6 +690,7 @@ function FindingRow({
           )}
           <ProofBadge basis={proofBasisOf(finding)} short />
           <EvidenceLevelChip level={inboxEvidenceLevel(finding)} />
+          {!isPentestFinding(finding) && finding.live && <LiveBadge check={finding.live} short />}
           {isPentestFinding(finding) && <IssuePills finding={finding} />}
           {!isPentestFinding(finding) && finding.validation === "validated" && <OccurrencePill sweep={finding.sweep} />}
         </span>
@@ -769,8 +771,15 @@ export function FindingDetail({
             <span className="fd-meta-label">Proof basis</span>
             <ProofBadge basis={proofBasisOf(finding)} />
           </div>
+          {finding.live && (
+            <div className="fd-meta-item">
+              <span className="fd-meta-label">On the target</span>
+              <LiveBadge check={finding.live} />
+            </div>
+          )}
           {found && <span className="fd-found">Found {found}</span>}
         </div>
+        {finding.live && <LiveNote check={finding.live} />}
         <section className="fd-section">
           <h3>Description</h3>
           <FindingMarkdown file={finding.file}>{finding.summary}</FindingMarkdown>

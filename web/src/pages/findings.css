@@ -856,6 +856,7 @@
 .fd-cites { margin-top: 8px; }
 /* The sweep: the places it settled, listed on the finding and on the scan's page, and the count that checks the scan. */
 .fd-sweep-origin { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
+.fd-live-note { margin: 10px 0 0; font-size: 13px; color: var(--fg-3); }
 .fd-sweep-summary { margin: 0 0 6px; font-size: 14px; color: var(--fg-2); }
 .fd-sweep-pattern { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
 .fd-sweep-pattern code { margin-left: 6px; }
