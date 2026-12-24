@@ -130,7 +130,7 @@ export function ProjectsPage({
                           <Status value={project.latest.paused ? "paused" : project.latest.state} />
                         </span>
                       </td>
-                      <td className="muted">{project.scans}</td>
+                      <td className="muted">{project.scans}<span className="scans-word"> {project.scans === 1 ? "scan" : "scans"}</span></td>
                       <td>
                         <span className="project-actions">
                           <ChevronRight size={12} className="project-chevron" />

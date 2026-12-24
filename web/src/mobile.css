@@ -1,0 +1,414 @@
+/*
+ * The dashboard on a phone: a top bar with a menu button, a drawer with every label in place of the
+ * sidebar's icon rail, lists of scans, pentests, projects and scopes as stacked cards, and the run
+ * and finding rows on two lines.
+ *
+ * Loaded last (main.tsx), so that these rules win over the desktop ones of the same weight. Every media
+ * query here is MOBILE_NAV_QUERY (web/src/mobile-nav.ts); tests/web/mobile-nav.test.ts checks that.
+ * Nothing here changes what a page shows, only where it is put.
+ */
+
+/* ---------- The bar and the drawer (drawn only on a phone, by components/MobileNav.tsx) ---------- */
+.mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 52px;
+  padding: 0 6px;
+  background: var(--bg);
+}
+.mobile-bar .brand {
+  flex: 1;
+  min-width: 0;
+}
+.mobile-bar .icon-button.mobile-bar-button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  color: var(--fg-2);
+}
+.dialog-backdrop.nav-drawer-backdrop {
+  /* Below the drawer (39), so that a window opened from the drawer, whose backdrop is 40, covers it. */
+  z-index: 38;
+  transition: opacity 200ms ease;
+}
+.dialog-backdrop.nav-drawer-backdrop[data-starting-style],
+.dialog-backdrop.nav-drawer-backdrop[data-ending-style] {
+  opacity: 0;
+}
+.nav-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 39;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, calc(100vw - 56px));
+  background: var(--bg);
+  color: var(--fg);
+  border-right: 1px solid var(--line-3);
+  box-shadow: var(--shadow-menu);
+  outline: none;
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.nav-drawer[data-starting-style],
+.nav-drawer[data-ending-style] {
+  transform: translateX(-100%);
+}
+/* The sidebar fills the drawer: the pages scroll if they must, Settings and the theme stay at the bottom. */
+.nav-drawer .sidebar {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.nav-drawer .sidebar-header {
+  padding-right: 56px;
+}
+.nav-drawer .icon-button.nav-drawer-close {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  color: var(--fg-2);
+}
+/* Rows a finger can hit. */
+.nav-drawer .sidebar nav a,
+.nav-drawer .sidebar-link {
+  height: 44px;
+}
+.nav-drawer .find-button {
+  height: 40px;
+}
+/* A phone has no keyboard to press the key of. */
+.nav-drawer .find-button kbd {
+  display: none;
+}
+.nav-drawer .sidebar-theme {
+  height: 44px;
+}
+.nav-drawer .theme-segment {
+  width: 40px;
+  height: 30px;
+}
+.nav-drawer .sidebar-footer {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-drawer,
+  .dialog-backdrop.nav-drawer-backdrop {
+    transition: none;
+  }
+}
+
+/* The projects' scan count says "scans" only on a card, where it has no column head over it. */
+.scans-word {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* ---------- Shell: the bar on top, the page under it, no sidebar beside it ---------- */
+  .app-shell {
+    flex-direction: column;
+    min-height: 0;
+  }
+  .app-shell > .main-frame {
+    min-height: 0;
+    padding: 6px;
+  }
+  .app-shell > .mobile-bar ~ .main-frame {
+    padding: 0 6px 6px;
+  }
+  .main > .error-banner {
+    margin: 12px 16px;
+  }
+
+  /* The tabs of a pentest, a run, a scan or Settings scroll sideways instead of running off the screen. */
+  .main .view-tabs {
+    padding: 0 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .main .view-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .main .view-tabs > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* ---------- Lists as stacked cards: a row of the table is a card, a cell a line of it ---------- */
+  .main .table-scroll {
+    overflow-x: hidden;
+    border: 0;
+    border-radius: 0;
+  }
+  .main .table-scroll table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .main .table-scroll thead {
+    display: none;
+  }
+  .main .table-scroll tbody {
+    display: block;
+  }
+  .main .table-scroll tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-bottom: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .main .table-scroll tbody tr td {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  /* The name of the row takes the first line with the date, the arrow or the Edit button at its end;
+     the cell that follows takes a line of its own (a basis of 100% does not fit beside anything). */
+  .main .scans-table tbody td:nth-child(2),
+  .main .pentests-table tbody td:nth-child(1),
+  .main .projects-table tbody td:nth-child(1),
+  .main .scope-table tbody td:nth-child(1) {
+    order: 1;
+    flex: 1 1 0%;
+  }
+  .main .project-name {
+    padding-right: 0;
+  }
+  .main .severity-summary {
+    flex-wrap: wrap;
+    white-space: normal;
+    row-gap: 4px;
+  }
+  .main .scans-word {
+    display: inline;
+  }
+
+  /* Scans: project and start time, then the findings, then the number, the status and the provider. */
+  .main .scans-table tbody td:nth-child(6) {
+    order: 2;
+    flex: 0 0 auto;
+    align-self: flex-start;
+  }
+  .main .scans-table tbody td:nth-child(5) {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .main .scans-table tbody td:nth-child(1) {
+    order: 4;
+  }
+  .main .scans-table tbody td:nth-child(4) {
+    order: 5;
+  }
+  .main .scans-table tbody td:nth-child(3) {
+    order: 6;
+  }
+  /* The "..." menu sits beside the date instead of over it, so that both show on a touch screen as well. */
+  .main .scans-table .row-menu-trigger {
+    position: static;
+    opacity: 1;
+    margin-right: -6px;
+  }
+  .main .scans-table .date-cell-inner {
+    gap: 4px;
+  }
+  .main .scans-table .date-cell-text {
+    visibility: visible !important;
+  }
+
+  /* Pentests: engagement and arrow, then the open findings, then the last run, duration and spend. */
+  .main .pentests-table tbody td:nth-child(6) {
+    order: 2;
+    flex: 0 0 auto;
+  }
+  .main .pentests-table tbody td:nth-child(4) {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .main .pentests-table tbody td:nth-child(2) {
+    order: 4;
+  }
+  .main .pentests-table tbody td:nth-child(3) {
+    order: 5;
+  }
+  .main .pentests-table tbody td:nth-child(5) {
+    order: 6;
+  }
+  .main .pentest-last-run {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  /* The headers that sort stay, as a row of buttons above the cards. */
+  .main .table-scroll .pentests-table thead {
+    display: block;
+    margin-bottom: 10px;
+  }
+  .main .pentests-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .main .pentests-table thead th {
+    display: block;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    position: static;
+    background: transparent;
+  }
+  .main .pentests-table thead th:last-child {
+    display: none;
+  }
+  .main .pentests-table .th-sort {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12px;
+  }
+  .main .pentests-table th[aria-sort="ascending"] .th-sort,
+  .main .pentests-table th[aria-sort="descending"] .th-sort {
+    background: var(--hover);
+  }
+
+  /* Projects: project and arrow, then the open findings, then the last scan and the scan count. */
+  .main .projects-table tbody td:nth-child(5) {
+    order: 2;
+    flex: 0 0 auto;
+  }
+  .main .projects-table tbody td:nth-child(2) {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .main .projects-table tbody td:nth-child(3) {
+    order: 4;
+  }
+  .main .projects-table tbody td:nth-child(4) {
+    order: 5;
+  }
+  .main .project-scan {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Scopes: name and Edit, then the hosts it covers, then how long it is valid, who authorized it and for which client. */
+  .main .scope-table tbody td:nth-child(6) {
+    order: 2;
+    flex: 0 0 auto;
+  }
+  .main .scope-table tbody td:nth-child(5) {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .main .scope-table tbody td:nth-child(4) {
+    order: 4;
+  }
+  .main .scope-table tbody td:nth-child(3) {
+    order: 5;
+  }
+  .main .scope-table tbody td:nth-child(2) {
+    order: 6;
+  }
+  .main .scope-table .scope-hosts {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Runs and findings of a pentest: two lines each ---------- */
+  .main .pentest-run {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 12px 14px;
+  }
+  .main .pentest-run-when {
+    order: -1;
+    flex: 1 1 100%;
+    padding-right: 22px;
+    white-space: normal;
+    overflow: visible;
+  }
+  .main .pentest-run-count,
+  .main .pentest-run-spend {
+    width: auto;
+    text-align: left;
+  }
+  .main .pentest-run > .project-chevron {
+    position: absolute;
+    top: 16px;
+    right: 14px;
+  }
+  .main .pentest-finding {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 12px 14px;
+  }
+  .main .pentest-finding-title {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .main .pentest-finding-endpoint {
+    display: block;
+    flex: 1 1 100%;
+    order: 5;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* ---------- Findings: a title that may take two lines, the badges under it instead of running off the row ---------- */
+  .main .inbox-row-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .main .inbox-row-meta {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .main .inbox-filters {
+    height: auto;
+    min-height: 24px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  /* ---------- A finding: one column, the header bar of the page without the desktop's side room ---------- */
+  .inbox-topbar {
+    padding: 8px 16px;
+  }
+  /* Its linked traffic: the role, who sent it and the hash on one line, the request under them, whole. */
+  .main .linked-traffic-list .run-row {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 10px 14px;
+  }
+  .main .linked-traffic-list .run-grow {
+    order: 1;
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

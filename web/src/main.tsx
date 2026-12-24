@@ -8,6 +8,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { markStale } from "./stale-build";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { DemoBanner } from "./components/DemoBanner";
+// The last import, so that the phone layout wins over the desktop rules of the same weight.
+import "./mobile.css";
 
 // Vite reports a code-split file that failed to load; after an update that means this tab is stale.
 // The failure still reaches the caller's fallback; the notice offers a reload instead of forcing one.
