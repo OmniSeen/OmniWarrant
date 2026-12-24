@@ -42,6 +42,9 @@ describe("the words of a verdict", () => {
     }
     expect(RETEST_VERDICT_HINT.not_reproduced).toContain("can mean the flaw is fixed, or that the route moved");
     expect(RETEST_VERDICT_HINT.inconclusive).toContain("Nothing is decided");
+    // What counts as no effect is the script's own exit code 1 without a network or proxy error: anything else is said to be inconclusive.
+    expect(RETEST_VERDICT_HINT.not_reproduced).toContain("exit code 1");
+    expect(RETEST_VERDICT_HINT.inconclusive).toContain("the target down, a refused request, a crash");
     // A value this build does not know (a file from a newer one) is shown as it is.
     expect(retestVerdictLabel("later_verdict")).toBe("later_verdict");
   });
@@ -75,6 +78,15 @@ describe("the offer to mark a finding fixed", () => {
     // It says whose assessment it is, and that nothing is recorded until it is saved.
     expect(FIX_PROPOSAL_TEXT).toContain("your own assessment");
     expect(FIX_PROPOSAL_TEXT).toContain("not recorded until you save it");
+  });
+
+  test("carries the engine's reason for the attempt, which names the script's exit code, so that the card shows it beside the offer", () => {
+    const reason = "the script ended with exit code 1, as it does when the effect is absent, and its output shows no network, proxy or script error: the effect no longer occurs this way";
+    expect(fixProposal([{ ...attempt("not_reproduced", DAY2), reason }], "open")?.reason).toBe(reason);
+    expect(fixProposal([attempt("not_reproduced", DAY2)], "open")).not.toHaveProperty("reason");
+    // The attempts of a failed run are never offered as a fix, whatever their reason says.
+    const failed = "the script ended with exit code 7 without the effect, not with the 1 it gives when the effect is absent";
+    expect(fixProposal([{ ...attempt("inconclusive", DAY2), reason: failed }], "open")).toBeUndefined();
   });
 
   test("is never made after an attempt that could not conclude, nor after one that reproduced the flaw", () => {

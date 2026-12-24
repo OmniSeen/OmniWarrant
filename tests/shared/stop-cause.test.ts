@@ -74,6 +74,7 @@ describe("a run from before the cause was recorded reads from its words", () => 
       ["the same read gave the same answer 5 times, with a pause between", "stalled_poll"],
       ["refused", "refused"], ["invalid_output", "model_error"], ["failed", "model_error"],
       ["testing stopped early: RuntimeError: the shell went away", "error"],
+      ["cancelled by the owner", "cancelled"],
     ] as const) {
       expect({ words, cause: stopCauseOfReason(words) }).toEqual({ words, cause });
     }

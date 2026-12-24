@@ -83,6 +83,8 @@ export function stopCauseOfReason(reason: unknown): StopCause | undefined {
   if (/^the same command failed the same way \d+ times?$/.test(text)) return "stalled_failure";
   if (/^the same read gave the same answer \d+ times?, with a pause between$/.test(text)) return "stalled_poll";
   if (text === "refused") return "refused";
+  // An assignment the owner cancelled while it worked (engine/src/ph4/control.py): stopped by hand.
+  if (text === "cancelled by the owner") return "cancelled";
   if (text === "invalid_output" || text === "failed") return "model_error";
   if (/^testing stopped early: /.test(text)) return "error";
   if (text === "all intents done" || text === "completed") return "completed";

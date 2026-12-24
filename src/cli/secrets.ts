@@ -23,7 +23,7 @@ export function describeSecrets(report: SecretsReport): string {
     `Encryption of saved secrets: ${state}`,
     keyLine(report),
     `Saved API keys: ${report.apiKeys.sealed} sealed, ${report.apiKeys.plain} readable`,
-    `Test-account passwords and header values: ${report.pentestSecrets.sealed} sealed, ${report.pentestSecrets.plain} readable`,
+    `Test-account passwords, one-time-code secrets and header values: ${report.pentestSecrets.sealed} sealed, ${report.pentestSecrets.plain} readable`,
     `Raw run traces: ${report.traces.sealed} sealed, ${report.traces.plain} readable`,
   ];
   if (view.state === "locked") lines.push(report.unreadable ? `${plural(report.unreadable, "secret")} cannot be opened. Restore the key, or set ${SECRET_KEY_VARIABLE} to it; if it is lost, omniwarrant secrets reset --yes forgets them.` : "Restore the key, or set the variable to it.");
@@ -33,7 +33,7 @@ export function describeSecrets(report: SecretsReport): string {
 }
 
 function counts(change: SecretsChange, verb: string): string {
-  return `${verb} ${plural(change.apiKeys, "saved key")}, ${plural(change.pentestSecrets, "test-account password or header value", "test-account passwords and header values")} and ${plural(change.traces, "raw trace")}.`;
+  return `${verb} ${plural(change.apiKeys, "saved key")}, ${plural(change.pentestSecrets, "test-account password, one-time-code secret or header value", "test-account passwords, one-time-code secrets and header values")} and ${plural(change.traces, "raw trace")}.`;
 }
 
 function failures(change: SecretsChange): string[] {

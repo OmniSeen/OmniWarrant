@@ -128,6 +128,7 @@ export function RetestSection({ finding, form }: { finding: PentestFindingRecord
       )}
       {proposal && (
         <div className="retest-proposal" role="group" aria-label="Mark as fixed">
+          {proposal.reason && <p className="helper">Why this attempt did not reproduce it: {proposal.reason}.</p>}
           <p>{proposal.text}</p>
           {proposed
             ? <p className="helper" role="status">Fixed is selected in the status above. Save the changes to record it.</p>
