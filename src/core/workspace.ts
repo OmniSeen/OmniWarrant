@@ -39,6 +39,7 @@ import { LocalPentests, type PentestModel, type PentestsOptions } from "../harne
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 import type { ChatAsk } from "../shared/chat";
 import { atomicJson, dataHome, isMissing, privateDirectory, processLock, readRegular, regularDirectory } from "./files";
+import { controlPorts } from "./dashboard-ports";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
 import { secretsView } from "./secrets";
 import { enableSecrets, type SecretsChange } from "./secrets-files";
@@ -71,6 +72,10 @@ export class LocalWorkspace {
   private closing = false;
   /** Every connection OmniWarrant itself makes goes through this: recorded, and refused in strict offline mode. */
   readonly outbound: Outbound;
+  /** The ports of the dashboards this process serves (src/server/index.ts says them): a pentest keeps every one of them off limits to its sandbox. */
+  private readonly dashboardPorts = new Set<number>();
+  /** Said by the dashboard this process serves, so that no pentest it starts can reach it through the egress proxy (see controlPorts). */
+  noteDashboardPort(port: number): void { if (Number.isInteger(port) && port >= 1 && port <= 65535) this.dashboardPorts.add(port); }
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
   /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
@@ -118,6 +123,8 @@ export class LocalWorkspace {
       // The same for the skills turned off in Settings > Skills.
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
       outbound: this.outbound,
+      // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
+      controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: this.dashboardPorts }),
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),

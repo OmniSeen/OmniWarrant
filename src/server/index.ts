@@ -51,6 +51,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
+  /** Told the port this dashboard really listens on, so that no pentest the workspace starts can reach it (LocalWorkspace.noteDashboardPort). */
+  noteDashboardPort?: LocalWorkspace["noteDashboardPort"];
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
   scopes?: DashboardLibrary;
 }
@@ -203,7 +205,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
   let shutdownRequested = false;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid dashboard port.");
 
-  return Bun.serve<void>({
+  const server = Bun.serve<void>({
     hostname: "127.0.0.1",
     port,
     maxRequestBodySize: 64 * 1024,
@@ -807,4 +809,7 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
       }
     },
   });
+  // The port it listens on (a port of 0 is one the system picked): the egress proxy of every pentest this workspace starts refuses it.
+  options.workspace.noteDashboardPort?.(server.port!);
+  return server;
 }
