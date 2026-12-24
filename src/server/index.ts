@@ -11,7 +11,8 @@ import { isOutboundRefusal } from "../shared/outbound";
 import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
-import { AUTHORIZER_REQUIRED, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
+import { ExtensionRefused } from "../shared/run-budget";
 import { addressLookupSchema, type AddressLookupResponse } from "../shared/pentest-addresses";
 import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
@@ -125,6 +126,8 @@ function errorStatus(error: Error): number {
   if (error instanceof DirectoryListingError) return error.status;
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
+  // A limit that cannot be raised that way: the reason is the message, and the person can change the request.
+  if (error instanceof ExtensionRefused) return 400;
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
   if (error instanceof SecretsLockedError) return 409;
   if (error instanceof z.ZodError) return 400;
@@ -486,8 +489,9 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             }
             if (runId && !action && method === "GET") return json({ run: await pentests.getRun(id, runId) });
             if (runId && action === "resume" && method === "POST") {
-              const { consent } = pentestInput(runRequestSchema, await body(request));
-              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent)) }, 202);
+              // The consent is the same as for any resume; `extend` may raise the limit that paused the run, for this continuation only.
+              const { consent, extend } = pentestInput(resumeRequestSchema, await body(request));
+              return json({ run: await pentests.resumeRun(id, runId, await consentFor("resume", consent), extend) }, 202);
             }
             if (runId && action === "cancel" && method === "POST") {
               if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Stopping a pentest expects an empty JSON object.");
