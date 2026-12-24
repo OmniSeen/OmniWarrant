@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 import "./components/controls/controls.css";
+// Last of the stylesheets: its narrow-window rules win over the pages' and the shell's at equal weight.
+import "./compact-layout.css";
 import { TooltipProvider } from "./components/controls";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { markStale } from "./stale-build";
