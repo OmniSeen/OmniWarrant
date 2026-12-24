@@ -9,7 +9,7 @@ import { Markdown } from "../components/Markdown";
 import { Button } from "../components/controls/Button";
 import { Switch } from "../components/controls/Switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../components/controls/Tabs";
-import { ChevronDown, ChevronRight, CircleAlert, File, RefreshCw } from "../components/nucleo-icons";
+import { ChevronDown, ChevronRight, CircleAlert, File, RefreshCw } from "../components/icons";
 import { ErrorBanner, Loading, Spinner, dateTime } from "../components/ui";
 import "./skills.css";
 import {

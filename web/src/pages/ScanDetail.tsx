@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Square,
   CircleAlert,
-} from "../components/nucleo-icons";
+} from "../components/icons";
 import { ProviderIcon } from "../components/provider-icons";
 import { CopyForAgent } from "../components/CopyForAgent";
 import { BudgetGauges } from "../components/BudgetGauges";
@@ -651,7 +651,7 @@ export function ScanDetail({
           emptyDetail={
             <div className="scan-empty">
               <div className="scan-empty-icon">
-                <ShieldCheck size={20} strokeWidth={1.4} />
+                <ShieldCheck size={20} strokeWidth={1.85} />
               </div>
               <h2>
                 {records === undefined

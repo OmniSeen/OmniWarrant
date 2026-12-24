@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { emptyCommand } from "../empty-state";
 import { CopyForAgent } from "./CopyForAgent";
-import { ShieldCheck } from "./nucleo-icons";
+import { ShieldCheck } from "./icons";
 import "./empty-state.css";
 
 /** An icon from the shared icon module: it takes a size and a stroke width and nothing else is needed here. */
@@ -37,7 +37,7 @@ export function EmptyState({
   const shown = emptyCommand(command);
   return (
     <div className={compact ? "empty-state compact" : "empty-state"}>
-      <Icon size={25} strokeWidth={1.3} />
+      <Icon size={25} strokeWidth={1.75} />
       <h2>{title}</h2>
       <div className="empty-copy">{children}</div>
       {shown && (

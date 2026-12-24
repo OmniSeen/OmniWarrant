@@ -9,7 +9,7 @@ import { actionEntries, findMatcher, loadFindIndex, pentestEntries, pentestFindi
 import { projectOptions } from "../project-options";
 import { showShortcuts } from "./Shortcuts";
 import type { ThemeChoice } from "./SidebarMenu";
-import { Clock, CommandKey, File, GitHub, Globe, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./nucleo-icons";
+import { Clock, CommandKey, File, GitHub, Globe, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./icons";
 import { OmniWarrantAccentMark } from "./OmniWarrantMark";
 import { Severity, relative } from "./ui";
 

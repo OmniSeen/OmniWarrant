@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BackArrow } from "./icons";
 import { OmniWarrantMark } from "./OmniWarrantMark";
 
 /**
@@ -37,10 +38,7 @@ function BackButton() {
       className="status-button status-button-secondary"
       onClick={() => { if (window.history.length > 1) window.history.back(); else window.location.hash = "#/"; }}
     >
-      <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <line x1="2.75" y1="9" x2="15.25" y2="9" />
-        <polyline points="7 13.25 2.75 9 7 4.75" />
-      </svg>
+      <BackArrow size={14} />
       Go back
     </button>
   );

@@ -6,7 +6,9 @@ Standalone release builds embed the Bun runtime pinned in `.bun-version`. Its up
 
 Inter is distributed under the SIL Open Font License 1.1. Its complete license is included in `web/public/fonts/OFL.txt` and in the built dashboard.
 
-Icon provenance for the app-supplied Nucleo assets is recorded in `web/src/components/nucleo-icons.manifest.json`. Third-party assets retain their applicable licenses.
+The dashboard's icons are from Lucide (`lucide-react`, ISC License, Copyright (c) Lucide Icons and Contributors). They are imported in one place, `web/src/components/icons.tsx`, and no other icon library is used. Some Lucide icons are derived from Feather (MIT License, Copyright (c) 2013-present Cole Bemis); the full license text for both is in the `lucide-react` package (`LICENSE`) and is copied into `DEPENDENCY-LICENSES.txt` of every release archive.
+
+The GitHub mark in `web/src/components/icons.tsx`, shown next to a project that comes from a GitHub repository, is the "mark-github" glyph of GitHub's Octicons (MIT License, Copyright (c) GitHub, Inc.). The mark is a trademark of GitHub, Inc. and identifies GitHub only.
 
 Codex and Claude Code are separately installed applications invoked through their public CLIs. Their executables, credentials, and source code are not included in this repository.
 

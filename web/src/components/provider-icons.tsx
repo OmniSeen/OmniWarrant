@@ -1,6 +1,6 @@
 import { useId, type SVGProps } from "react";
 import { isCustomRef, type ProviderRef } from "../../../src/shared/providers";
-import { Plug } from "./nucleo-icons";
+import { Plug } from "./icons";
 import { brandMarks } from "./provider-brand-marks";
 
 /**

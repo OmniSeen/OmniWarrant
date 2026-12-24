@@ -5,7 +5,7 @@ import { connectionRows, outcomeLabel, type PrivacyResponse, type PrivacyView } 
 import { errorMessage, request } from "../api";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
-import { RefreshCw } from "../components/nucleo-icons";
+import { RefreshCw } from "../components/icons";
 import { EmptyState, ErrorBanner, Loading, Spinner, dateTime } from "../components/ui";
 
 /** How many of the newest connections are listed under the table. */

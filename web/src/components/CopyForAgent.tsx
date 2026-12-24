@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "./controls/Button";
-import { Check, Copy } from "./nucleo-icons";
+import { Check, Copy } from "./icons";
 
 /** "Copy for Agent": copies markdown a coding agent can act on. */
 export function CopyForAgent({

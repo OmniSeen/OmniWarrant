@@ -7,7 +7,7 @@ import { countFrom, fileNameFrom, notesFrom, savedMessage } from "../export-view
 import { Button } from "./controls/Button";
 import { CopyForAgent } from "./CopyForAgent";
 import { ExportDialog } from "./ExportDialog";
-import { File } from "./nucleo-icons";
+import { File } from "./icons";
 import { EmptyState, ErrorBanner, Loading } from "./ui";
 import "./export.css";
 

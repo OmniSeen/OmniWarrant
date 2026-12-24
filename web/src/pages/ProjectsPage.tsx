@@ -3,7 +3,7 @@ import { navigate, routeHash } from "../App";
 import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { openNewScan } from "./NewScanPage";
-import { ChevronRight, Folder, GitHub, Play, Plus } from "../components/nucleo-icons";
+import { ChevronRight, Folder, GitHub, Play, Plus } from "../components/icons";
 import { EMPTY_COMMANDS } from "../empty-state";
 import { dateTime, EmptyState, Loading, relative, SearchField, Status } from "../components/ui";
 import { projectOptions } from "../project-options";

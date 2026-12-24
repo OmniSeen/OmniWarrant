@@ -255,10 +255,10 @@ describe("the page", () => {
   });
 
   test("adds no icon of its own: it uses the icons the dashboard has, and no other icon library", () => {
-    const icons = (/import \{([^}]*)\} from "\.\.\/components\/nucleo-icons"/.exec(source)?.[1] ?? "").split(",").map(name => name.trim()).filter(Boolean);
+    const icons = (/import \{([^}]*)\} from "\.\.\/components\/icons"/.exec(source)?.[1] ?? "").split(",").map(name => name.trim()).filter(Boolean);
     expect(icons.sort()).toEqual(["CircleAlert", "ChevronDown", "ChevronRight", "File", "RefreshCw"].sort());
-    const known = readFileSync(join(ROOT, "web/src/components/nucleo-icons.tsx"), "utf8");
+    const known = readFileSync(join(ROOT, "web/src/components/icons.tsx"), "utf8");
     for (const icon of icons) expect(known, icon).toMatch(new RegExp(`export (?:function|const) ${icon}\\b`));
-    expect(source).not.toMatch(/lucide|nucleo-icons\.manifest|<svg/i);
+    expect(source).not.toMatch(/lucide|<svg/i);
   });
 });

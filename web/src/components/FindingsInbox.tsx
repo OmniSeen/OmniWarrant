@@ -21,7 +21,7 @@ import {
   CircleAlert,
   CircleSlash,
   Search,
-} from "./nucleo-icons";
+} from "./icons";
 import type { FindingRecord } from "../../../src/shared/contracts";
 import { proofBasisOf } from "../../../src/shared/proof";
 import {
@@ -45,7 +45,7 @@ import { EvidenceLevelChip } from "./EvidenceLevel";
 import { SourceLocation } from "./SourceLocation";
 import { CweChip } from "./CweChip";
 import { SeverityCounters } from "./SeverityCounters";
-import { Globe, GitHub } from "./nucleo-icons";
+import { Globe, GitHub } from "./icons";
 import { replaceRoute } from "../App";
 import { useUrlState } from "../url-state";
 import { errorMessage, request } from "../api";

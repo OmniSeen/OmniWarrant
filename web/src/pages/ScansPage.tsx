@@ -4,7 +4,7 @@ import { Select } from "../components/controls/Select";
 import { Tooltip } from "../components/controls/Tooltip";
 import { useEffect, useState } from "react";
 import { useRequestGate } from "../use-request-gate";
-import { ArrowLeft, Code, GitHub, Play, RefreshCw, Search } from "../components/nucleo-icons";
+import { ArrowLeft, Code, GitHub, Play, RefreshCw, Search } from "../components/icons";
 import { EMPTY_COMMANDS } from "../empty-state";
 import type { Report } from "../../../src/shared/contracts";
 import { navigate } from "../App";

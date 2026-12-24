@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
 import { Button, Input } from "./controls";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Folder, Play, Plus, RefreshCw, Search } from "./nucleo-icons";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Folder, Play, Plus, RefreshCw, Search } from "./icons";
 import { BrandMark, ProviderIcon } from "./provider-icons";
 import { MARK_BODY_PATH, MARK_DOT_PATH, MARK_VIEW_BOX } from "../brand-mark";
 import { OmniWarrantMark } from "./OmniWarrantMark";

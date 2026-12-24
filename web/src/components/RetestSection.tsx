@@ -12,7 +12,7 @@ import { usePoll } from "../pages/pentests/use-poll";
 import type { TriageForm } from "../use-triage-form";
 import { Button } from "./controls/Button";
 import { CodeSnippet } from "./FindingContent";
-import { ChevronRight } from "./nucleo-icons";
+import { ChevronRight } from "./icons";
 import { retestBadge } from "../status-badge";
 import { StatusBadge } from "./StatusBadge";
 import { Spinner, dateTime } from "./ui";

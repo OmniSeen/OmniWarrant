@@ -96,6 +96,6 @@ test("the group has no way to send anything: no request, no form, no mutation, n
     expect(code).not.toMatch(/<form\b|<input\b|<textarea\b|onSubmit/);
   }
   // Its icons are the ones the Assets tab already draws, from the module every page uses.
-  expect(group).toContain('from "../../components/nucleo-icons"');
-  expect([...group.matchAll(/import \{ ([^}]*) \} from "..\/..\/components\/nucleo-icons"/g)].flatMap(match => match[1]!.split(",").map(name => name.trim()))).toEqual(["ChevronDown", "ChevronRight"]);
+  expect(group).toContain('from "../../components/icons"');
+  expect([...group.matchAll(/import \{ ([^}]*) \} from "..\/..\/components\/icons"/g)].flatMap(match => match[1]!.split(",").map(name => name.trim()))).toEqual(["ChevronDown", "ChevronRight"]);
 });

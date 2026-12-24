@@ -2,7 +2,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { MOBILE_NAV_QUERY, linkClosesDrawer } from "../mobile-nav";
 import { Button } from "./controls/Button";
-import { PanelLeftOpen, Search, X } from "./nucleo-icons";
+import { PanelLeftOpen, Search, X } from "./icons";
 import { OmniWarrantMark } from "./OmniWarrantMark";
 
 // Its styles are in web/src/mobile.css, loaded last (main.tsx) so that they win over the desktop sidebar's.

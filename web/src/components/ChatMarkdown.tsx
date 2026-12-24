@@ -5,7 +5,7 @@ import type { Report } from "../../../src/shared/contracts";
 import type { SheetEntry } from "./EntitySheet";
 import { isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { SourceCode } from "./FindingContent";
-import { Globe, IconNavScans } from "./nucleo-icons";
+import { Globe, IconNavScans } from "./icons";
 
 /**
  * Home chat answers (company/app AssistantMarkdown): GitHub-flavored Markdown

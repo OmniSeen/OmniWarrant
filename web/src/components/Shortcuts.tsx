@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogTitle } from "./controls/Dialog";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { navigate, type Page } from "../App";
 
 /** Second key after G, per sidebar page (company/app components/v2/global/shortcuts.ts). */

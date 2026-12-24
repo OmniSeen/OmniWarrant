@@ -12,7 +12,7 @@ import { CostNote, SummaryDivider } from "../components/ChatNotes";
 import { ModelPicker, type ModelGroup } from "../components/ModelPicker";
 import { EntitySheet, type SheetEntry } from "../components/EntitySheet";
 import type { InboxFinding } from "../components/FindingsInbox";
-import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug, Square, Trash, X } from "../components/nucleo-icons";
+import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug, Square, Trash, X } from "../components/icons";
 import { OmniWarrantMark } from "../components/OmniWarrantMark";
 import { relative, Spinner } from "../components/ui";
 import { ProviderIcon } from "../components/provider-icons";

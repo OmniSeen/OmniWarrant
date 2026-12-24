@@ -1,4 +1,4 @@
-import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./nucleo-icons";
+import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./icons";
 import { DOCS_URL, SOURCE_URL, projectLinks } from "../../../src/shared/identity";
 import { ProjectDocLinks } from "./ProjectDocs";
 import type { ThemeChoice } from "../theme";

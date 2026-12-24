@@ -10,7 +10,7 @@ import { budgetLine } from "../pages/pentests/run-limits";
 import { priceSettingsHref } from "../model-prices";
 import { FindingDetail, isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { PentestFindingDetail } from "./PentestFindingDetail";
-import { ArrowLeft, ArrowUpRight, X } from "./nucleo-icons";
+import { ArrowLeft, ArrowUpRight, X } from "./icons";
 import { ErrorBanner, Loading, Status, dateTime } from "./ui";
 
 /**

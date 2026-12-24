@@ -10,7 +10,7 @@ import { Button } from "./controls/Button";
 import { Checkbox } from "./controls/Checkbox";
 import { Dialog, DialogDescription, DialogTitle } from "./controls/Dialog";
 import { Select } from "./controls/Select";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { ErrorBanner } from "./ui";
 import "./export.css";
 

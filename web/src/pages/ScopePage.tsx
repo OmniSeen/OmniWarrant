@@ -8,7 +8,7 @@ import { Dialog, DialogDescription, DialogTitle } from "../components/controls/D
 import { Input } from "../components/controls/Input";
 import { Select } from "../components/controls/Select";
 import { Textarea } from "../components/controls/Textarea";
-import { Lock, Plus, X } from "../components/nucleo-icons";
+import { Lock, Plus, X } from "../components/icons";
 import { EmptyState, ErrorBanner, Loading, SearchField } from "../components/ui";
 import { useUrlState } from "../url-state";
 import { usePoll } from "./pentests/use-poll";

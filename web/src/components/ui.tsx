@@ -1,6 +1,6 @@
 import { Input } from "./controls/Input";
 import { severityBadge, statusBadge } from "../status-badge";
-import { Search } from "./nucleo-icons";
+import { Search } from "./icons";
 import { StatusBadge } from "./StatusBadge";
 
 /** The one loading spinner (company/app components/ui/button-label.tsx): a faint ring with a turning arc. */

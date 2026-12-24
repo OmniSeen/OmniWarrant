@@ -1,6 +1,6 @@
 import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
-import { ArrowRight, IconNavOverview, Play, RefreshCw } from "../components/nucleo-icons";
+import { ArrowRight, IconNavOverview, Play, RefreshCw } from "../components/icons";
 import { EMPTY_COMMANDS } from "../empty-state";
 import { ProviderIcon } from "../components/provider-icons";
 import type { ProviderRef } from "../../../src/shared/providers";

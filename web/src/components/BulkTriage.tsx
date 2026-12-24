@@ -9,7 +9,7 @@ import { Dialog, DialogDescription, DialogTitle } from "./controls/Dialog";
 import { Select } from "./controls/Select";
 import { Textarea } from "./controls/Textarea";
 import type { InboxFinding } from "./FindingsInbox";
-import { X } from "./nucleo-icons";
+import { X } from "./icons";
 import { ErrorBanner } from "./ui";
 
 /**

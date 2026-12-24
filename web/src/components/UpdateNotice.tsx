@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "./controls/Button";
-import { RefreshCw, X } from "./nucleo-icons";
+import { RefreshCw, X } from "./icons";
 import { Spinner } from "./ui";
 import { useStaleBuild } from "../stale-build";
 import { installUpdate, loadUpdate, useUpdate } from "../update";

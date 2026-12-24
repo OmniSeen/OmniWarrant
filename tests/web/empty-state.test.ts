@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseCli, validateCli } from "../../src/cli/args";
 import { EmptyState } from "../../web/src/components/EmptyState";
-import { Search, Target } from "../../web/src/components/nucleo-icons";
+import { Search, Target } from "../../web/src/components/icons";
 import { EMPTY_COMMANDS, emptyCommand } from "../../web/src/empty-state";
 
 const webSource = join(import.meta.dir, "../../web/src");

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRequestGate } from "../use-request-gate";
 import { useUrlState } from "../url-state";
 import { NO_PRICE_PROTECTION, readPriceFocus } from "../model-prices";
-import { RefreshCw } from "../components/nucleo-icons";
+import { RefreshCw } from "../components/icons";
 import "./settings.css";
 import { ProviderSettings, providerModel, type ModelLists } from "../components/ProviderSettings";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";

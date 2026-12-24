@@ -3,7 +3,7 @@ import { projectOptions } from "../project-options";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { Select } from "../components/controls/Select";
-import { File, GitHub, Globe, Play, RefreshCw } from "../components/nucleo-icons";
+import { File, GitHub, Globe, Play, RefreshCw } from "../components/icons";
 import { EMPTY_COMMANDS } from "../empty-state";
 import { openNewScan } from "./NewScanPage";
 import { routeHash } from "../App";
