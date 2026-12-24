@@ -142,7 +142,7 @@ describe("where the plan is in the new pentest assistant", () => {
   const titles = [...steps.matchAll(/^ {4}title: "([^"]+)",$/gm)].map(match => match[1]);
 
   test("the Attack plan step comes after Context and before Model, and is optional", () => {
-    expect(titles).toEqual(["Name", "Targets", "Source code", "Access", "Context", "Attack plan", "Model", "Review and launch"]);
+    expect(titles).toEqual(["Name", "Targets", "Source code", "Import a scan", "Access", "Context", "Attack plan", "Model", "Review and launch"]);
     const step = steps.slice(steps.indexOf('title: "Attack plan"'), steps.indexOf('title: "Model"'));
     expect(step).toContain("optional: true");
     expect(step).toContain("planProblem(s.skipFamilies, s.workers) === null");
