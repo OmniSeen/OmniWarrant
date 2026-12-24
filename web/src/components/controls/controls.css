@@ -168,6 +168,92 @@ input[type="search"]::-webkit-search-decoration {
   align-items: center;
   justify-content: center;
 }
+/* An on/off switch that acts at once, on the checkbox's colours. */
+.control-switch {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-3);
+  border-radius: 999px;
+  background: var(--raised-2);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.control-switch[data-checked] {
+  background: var(--fg-menu);
+  border-color: var(--fg-menu);
+}
+.control-switch:focus-visible {
+  outline: 2px solid var(--fg-3);
+  outline-offset: 3px;
+}
+.control-switch[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.switch-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg-3);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+.control-switch[data-checked] .switch-thumb {
+  transform: translateX(14px);
+  background: var(--raised);
+}
+/* Tabs that switch panels inside one card: the underline of the page's own tabs, a size smaller. */
+.tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms ease;
+}
+.tabs-tab[data-active] {
+  color: var(--fg);
+  border-bottom-color: var(--fg);
+}
+.tabs-tab:focus-visible {
+  outline: 2px solid var(--fg-3);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.tabs-panel {
+  outline: none;
+}
+.tabs-panel:focus-visible {
+  outline: 2px solid var(--fg-3);
+  outline-offset: 2px;
+}
 .checkbox-label {
   gap: 8px;
   cursor: pointer;
@@ -261,6 +347,12 @@ input[type="search"]::-webkit-search-decoration {
   .control-checkbox:not([data-disabled]):hover {
     border-color: var(--fg-3);
   }
+  .control-switch:not([data-disabled]):not([data-checked]):hover {
+    border-color: var(--fg-3);
+  }
+  .tabs-tab:not([data-active]):hover {
+    color: var(--fg-2);
+  }
 }
 @media (pointer: coarse) {
   .control-field {
@@ -281,7 +373,10 @@ input[type="search"]::-webkit-search-decoration {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .control-field {
+  .control-field,
+  .control-switch,
+  .switch-thumb,
+  .tabs-tab {
     transition: none;
   }
 }

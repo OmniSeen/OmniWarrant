@@ -131,6 +131,24 @@ You can add skills of your own as folders under `~/.omniwarrant/skills/` (`<name
 - The platform does not review your skills. They have the standing of the notes you can add to a pentest's rules: text you wrote that the tester reads under the rules of engagement. The name of each skill is sent to the model provider you chose with every run, since it is in the tester's instructions; the description and the text of a skill are sent only when the tester loads that skill.
 - A backup (Settings, Data) does not hold this folder, since a backup takes only what its list names. Copy it yourself to keep your skills.
 
+### Settings, Skills
+
+Settings > Skills (`web/src/pages/SkillsTab.tsx`) lists the skills: the platform's own, from the engine's files, and those in your folder, each with its description, its license (or that it states none), where it came from, how often the testers asked for it, and a switch. A skill the engine would leave out, for a front matter it cannot read, say, is listed with the engine's own reason and its switch cannot be moved. The page checks your skills with the engine's rules written again in `src/harnesses/pentest/skill-catalog.ts`, so it says before a run what the run will say; `tests/harnesses/pentest/skill-catalog.test.ts` runs the engine's reader over the same folders and fails when the two disagree. "Read text" shows what the tester reads when it loads the skill, as Markdown or exactly as written, and the files beside it; the text of a skill is shown by the dashboard's small Markdown renderer, which builds elements and never HTML, shows no image and links only http and https addresses. There is no editor, no upload and no import here: you edit the files with your own editor, and OmniWarrant never changes them.
+
+A switch turns a skill off for the runs that start or resume from then on. The names that are off are the saved setting `skillsOff` (`src/shared/contracts.ts`), read each time a run starts or resumes and handed to the engine as `skills_off` in its engagement. The engine leaves those skills out of its library once the library is whole (`src/harnesses/pentest/engine/src/ph4/skills.py`), so the tester is not told their names, cannot load them, and a worker is not told to load the one for its family. Turning a skill off takes written guidance away and nothing else: nothing in a run's authorization, scope, exclusions, pace, traffic marker, consent or command guard reads the list, and the engine's record of the run says which skills were off. A skill that is on is offered exactly as before, and a skill is on unless it is named.
+
+The count of calls is worked out each time the tab is opened, from the `skill_loaded` and `skill_unknown` lines the engine already writes to each run's transcript (`src/harnesses/pentest/skill-usage.ts`): the skill's name, whether a skill had that name, the run and the time. The text the tester wrote in a call's `arguments` is not in those lines (the engine writes only whether there were any) and is never looked for. A name that no skill had is text a model wrote, so the pentest's own secrets are taken out of it and anything but plain characters is replaced. Nothing is written for the count: not to a run's folder, which is fingerprinted when the run ends, and not anywhere else. Nothing is sent, so the count is not a channel on the Privacy screen.
+
+**Tests for the screen**
+
+- `tests/harnesses/pentest/skill-catalog.test.ts::is read as the engine reads it: the same skills accepted, the same ones refused, for the same reasons`
+- `tests/harnesses/pentest/skill-usage.test.ts::only the name, the kind and the time are kept: nothing else of a line, and never what the call was asked with`
+- `tests/harnesses/pentest/skills-screen.test.ts::never holds what the tester wrote in a call, and takes the pentest's secrets out of the names it asked for`
+- `tests/harnesses/pentest/skills-screen.test.ts::reads only: nothing but GET is answered, and no connection is made or recorded`
+- `tests/harnesses/pentest/skills-setting.test.ts::nothing else the engine is told changes with it: the authorization, the scope, the rules and the limits are what they were`
+- `src/harnesses/pentest/engine/tests/test_skills_off.py::test_turning_a_skill_off_changes_no_rule_no_tool_and_no_limit_of_the_run`
+- `src/harnesses/pentest/engine/tests/test_skills_off.py::test_the_guard_the_proxy_and_the_marker_never_see_the_list`
+
 **Tests**
 
 - `src/harnesses/pentest/engine/tests/test_skills.py::test_a_skill_is_text_beneath_the_instructions_and_never_part_of_them`

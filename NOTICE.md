@@ -161,6 +161,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | Apache-2.0 (Norma), AGPL-3.0 (ARTEX, the license of this project as well) |
 | What was taken | Ideas only, no code: a skill is a folder with a SKILL.md whose front matter has a name, a description and a license; the model loads one by name with a tool; `${SKILL_DIR}` in the text stands for the skill's folder; the arguments the model passes are quoted as one JSON string so that they stay data; the instructions list the skills' names only, sorted, capped at 1,200 characters with a "+N more" tail, and tell the model to load the matching skill before it hunts a class of weakness. Written again in Python and TypeScript, with a reader that never follows a link, in this project's own structure. Not taken: the skill text as a message of its own, its re-injection after a context compaction, the unlocking of other tools, and the rule that the skill wins over the model's own plan (here a skill never outranks the rules of engagement). |
 
+### The Skills screen and its count of calls (ARTEX)
+
+| | |
+|---|---|
+| Files here | `web/src/pages/SkillsTab.tsx`, `web/src/pages/skills-view.ts`, `src/harnesses/pentest/skill-catalog.ts`, `src/harnesses/pentest/skill-usage.ts` and the skills switch of `src/harnesses/pentest/engine/src/ph4/skills.py` |
+| Taken from | ARTEX, `web/src/app/(main)/system/skills/page.tsx` (the overview, the call ranking and the list of skills never called), `db/skill_usage.go` and `server/skill_usage.go` (the ledger of calls), https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | Ideas only, no code: a screen that lists the skills with a count of how often each was asked for and when it was last, a list of the names that were asked for and that no skill had, and a ledger that keeps the name, whether a skill had it and where the call happened, and never what the caller wrote in it. Written again for this project: the count is read from the transcripts the runs already keep and held nowhere, there is no database and no ledger of its own, and the switch is a saved setting that takes a skill out of a run's library. Not taken: the editor, the archive upload, the file tree, the creation of skills, the per-agent visibility and the pages for MCP servers and imports. |
+
 ### The Anthropic Messages adapter of the engine (Norma)
 
 | | |

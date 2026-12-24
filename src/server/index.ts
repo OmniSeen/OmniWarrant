@@ -18,6 +18,7 @@ import { dashboardApproval } from "../core/run-consent";
 import { SARIF_MEDIA_TYPE, codeFindingsSarif, pentestFindingsSarif, sarifText, type SarifLog } from "../core/sarif";
 import { usageDays } from "../shared/usage";
 import type { DoctorReport, DoctorResponse, ReadyResponse } from "../shared/doctor";
+import type { SkillResponse, SkillsResponse } from "../shared/skills";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey } from "../shared/triage";
 import { chatAskSchema } from "../shared/chat";
@@ -53,7 +54,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage"
-> & Partial<Pick<LocalPentests, "consentProviders" | "scanLeadsOffer">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "scanLeadsOffer" | "skills" | "skill">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -347,6 +348,18 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
           if (!workspace.pentests) throw new HttpError(404, "Pentesting is not available in this install.");
           return json({ usage: await workspace.pentests.usageOverview(usageDays(url.searchParams.get("days"))) });
+        }
+        // The pentest skills Settings lists, whether each is on, and how often the testers asked for each (counted from the runs' own files on this
+        // machine). Read only: the switches are the `skillsOff` setting, saved through PATCH /api/settings.
+        if (path === "/api/skills" || path.startsWith("/api/skills/")) {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          const pentests = workspace.pentests;
+          if (!pentests?.skills || !pentests.skill) throw new HttpError(404, "Pentesting is not available in this install.");
+          if (path === "/api/skills") return json({ skills: await pentests.skills() } satisfies SkillsResponse);
+          // The names are the ones the list shows: plain characters, and a question mark where a folder's name held anything else.
+          const named = path.match(/^\/api\/skills\/([A-Za-z0-9._?-]{1,64})$/);
+          if (!named) throw new HttpError(400, "Invalid skill name.");
+          return json({ skill: await pentests.skill(named[1]!) } satisfies SkillResponse);
         }
         if (path === "/api/pentests" || path.startsWith("/api/pentests/")) {
           const pentests = workspace.pentests;
