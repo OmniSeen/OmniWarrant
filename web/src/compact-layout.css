@@ -29,19 +29,28 @@
   row-gap: 8px;
   min-width: 0;
 }
-/* The details line wraps between its items instead of hiding what does not fit. */
+/* The details line wraps between its items instead of hiding what does not fit. Nothing clips it any more, so an item that is
+   longer than the line (a retest's finding title, a long model name) wraps inside its own box: styles.css keeps the line on one
+   line with `white-space: nowrap`, which every item inherits, and an item cut by nothing would run over the buttons or out of the
+   page. `normal` is inherited too, so it reaches what is nested in an item as well. */
 .scan-bar-meta {
   flex-wrap: wrap;
   gap: 4px 14px;
   overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .scan-bar-meta > * {
   min-width: 0;
   max-width: 100%;
 }
-.scan-bar-meta > code {
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* A scan's model is a `code` inside the provider's `.fact-provider`, not an item of the line: it needs the same leave to shrink,
+   and the provider's mark keeps its size beside it. */
+.scan-bar-meta .fact-provider code {
+  min-width: 0;
+}
+.scan-bar-meta .fact-provider > svg {
+  flex-shrink: 0;
 }
 
 /* ------------------------------------------------------------------ */
