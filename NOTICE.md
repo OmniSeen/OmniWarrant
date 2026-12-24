@@ -235,6 +235,15 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 | License of those files | AGPL-3.0, the license of this project as well |
 | What was taken | The ideas of the export, not its code: a HAR 1.2 document ordered by time, a value that was not measured written as -1 in place of an invented one (the size of the headers, the split of the time into send, wait and receive), the entry and size limits of one file, and the report of a cut in the `log` object itself (`_truncated`, `_truncatedReason`, `_totalMatched`, the names ARTEX gives them). Rewritten in TypeScript on another source: OmniWarrant builds the file from the `exchanges.jsonl` its own egress proxy writes, not from a database, and no Go code was copied. Not taken: the import, the filters, the response headers that count exchanges (OmniWarrant has its own, `X-OmniWarrant-HAR-*`). Added here: the credential headers replaced by `[redacted]` unless the person asks to keep what the proxy recorded of them, the traffic marker that stays in every request, the notes on a body that was cut or is still compressed, and the masking of every string with the pentest's own secrets. |
 
+### The OmniWarrant mark and the tab icon (drawn for this project)
+
+| | |
+|---|---|
+| Files here | `web/src/brand-mark.ts`, `web/src/components/OmniWarrantMark.tsx`, `web/public/favicon.svg`, and the welcome animation in `web/src/components/onboarding.css` |
+| Taken from | Nothing. The mark was drawn for OmniWarrant: a shield whose hem is cut in a "W", with an "O" ring and a dot inside it, built from straight lines and two circles on a 24 x 24 grid. No other project's artwork, icon or font was copied, traced or used as a base. |
+| License | AGPL-3.0-only, like the rest of this repository. |
+| What it replaces | The mark that came with OpenHack v2.1.1 (its two drawings and the gold variant it used for the Assistant) is gone from the dashboard, and a test fails if its outline data, its names or its gold comes back. The page of OpenHack's hosted offer (`ProPage`, its style and `web/public/pro/`) was removed earlier, and a test fails if it comes back. |
+
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.

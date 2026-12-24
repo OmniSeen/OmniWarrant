@@ -13,7 +13,8 @@ import { ModelPicker, type ModelGroup } from "../components/ModelPicker";
 import { EntitySheet, type SheetEntry } from "../components/EntitySheet";
 import type { InboxFinding } from "../components/FindingsInbox";
 import { ArrowUp, ArrowUpRight, ChevronRight, Clock, Compose, File, GitHub, Plug, Square, Trash, X } from "../components/nucleo-icons";
-import { GroundMark, relative, Spinner } from "../components/ui";
+import { OmniWarrantMark } from "../components/OmniWarrantMark";
+import { relative, Spinner } from "../components/ui";
 import { ProviderIcon } from "../components/provider-icons";
 import { cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
 import { costLine, summarySeparator } from "../chat-notes";
@@ -289,7 +290,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
   return (
     <section className="page home-page">
       <div className="home-brand" aria-label="OmniWarrant">
-        <GroundMark size={16} />
+        <OmniWarrantMark size={18} />
         <span>OmniWarrant</span>
       </div>
       <div className="home-history">{history}</div>

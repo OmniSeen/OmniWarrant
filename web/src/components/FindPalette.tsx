@@ -7,7 +7,8 @@ import { routeHash, type Page } from "../App";
 import { projectOptions } from "../project-options";
 import type { ThemeChoice } from "./SidebarMenu";
 import { Clock, File, GitHub, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Search, Sun, Target } from "./nucleo-icons";
-import { GoldGroundMark, Severity, relative } from "./ui";
+import { OmniWarrantAccentMark } from "./OmniWarrantMark";
+import { Severity, relative } from "./ui";
 
 interface Result {
   key: string;
@@ -21,7 +22,7 @@ interface Result {
 }
 
 const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
-  { page: "home", label: "OmniWarrant Assistant", icon: <GoldGroundMark size={16} /> },
+  { page: "home", label: "OmniWarrant Assistant", icon: <OmniWarrantAccentMark size={16} /> },
   { page: "dashboard", label: "Dashboard", icon: <IconNavOverview size={16} /> },
   { page: "scans", label: "Scans", icon: <IconNavScans size={16} /> },
   { page: "findings", label: "Findings", icon: <IconNavShield size={16} /> },
