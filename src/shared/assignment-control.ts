@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PentestEvent } from "./pentest";
 import type { PentestRunApproval } from "./pentest-consent";
+import { coveredInPart } from "./resume-coverage";
 
 /*
  * The owner's hand on one assignment of a running pentest: pause it, let it go on, cancel it with a reason, or give its tester a note.
@@ -70,7 +71,10 @@ export function readIntents(events: readonly PentestEvent[]): IntentItem[] {
     const id = String(event.id ?? "");
     if (event.event !== "graph" || !id.startsWith("intent:")) continue;
     let item = items.get(id);
-    if (event.op === "node" && !item) {
+    // A graph writes an assignment's node once, so a second one is a later part of a continued run writing it again (the engine's resume.py):
+    // an assignment it starts again is a new one, with nothing of how the earlier part left it (who worked on it, when, what it came to), and
+    // one it did not start again, marked as covered, is the earlier one as it was, so it keeps who took it and when.
+    if (event.op === "node" && (!item || !coveredInPart((event.data ?? {}) as Record<string, unknown>))) {
       item = { id, label: String(event.label ?? id.slice(7)), data: {} };
       items.set(id, item);
     }
