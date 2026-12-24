@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 
 /**
  * The attack plan: which families of weakness a pentest's testers are assigned.
@@ -42,13 +43,13 @@ export type AttackFamilyKey = typeof ATTACK_FAMILY_KEYS[number];
 
 /** The engine's families, in the order it hands them out (its priority, highest first, then its list). */
 export const ATTACK_FAMILIES: readonly AttackFamily[] = [
-  { key: "access control", label: "Access control", priority: 9, summary: "Acting on other users' data by changing ids, calling routes with no session or the wrong role, setting role fields, and reaching administrative pages." },
-  { key: "injection", label: "Injection", priority: 8, summary: "SQL, NoSQL, operating-system command, template and XML injection in every parameter, header, cookie and body field." },
-  { key: "authentication and sessions", label: "Authentication and sessions", priority: 8, summary: "Login, registration and password reset, forged or weak tokens and cookies, brute-force limits, and whether logout really ends a session." },
-  { key: "server-side requests and files", label: "Server-side requests and files", priority: 7, summary: "Server-side request forgery, file upload, path traversal, insecure deserialization, and debug or diagnostic endpoints." },
-  { key: "client-side", label: "Client-side", priority: 6, summary: "Cross-site scripting, cross-site request forgery, cross-origin access that is too open, and open redirects." },
-  { key: "business logic", label: "Business logic", priority: 6, summary: "Prices, quantities, discounts and coupons the client controls, concurrent requests, stock, and skipped steps of a workflow." },
-  { key: "information exposure", label: "Information exposure", priority: 5, summary: "Secrets and personal data in responses, security headers and cookie flags, tokens kept in the browser, and verbose errors." },
+  { key: "access control", label: msg("Access control"), priority: 9, summary: msg("Acting on other users' data by changing ids, calling routes with no session or the wrong role, setting role fields, and reaching administrative pages.") },
+  { key: "injection", label: msg("Injection"), priority: 8, summary: msg("SQL, NoSQL, operating-system command, template and XML injection in every parameter, header, cookie and body field.") },
+  { key: "authentication and sessions", label: msg("Authentication and sessions"), priority: 8, summary: msg("Login, registration and password reset, forged or weak tokens and cookies, brute-force limits, and whether logout really ends a session.") },
+  { key: "server-side requests and files", label: msg("Server-side requests and files"), priority: 7, summary: msg("Server-side request forgery, file upload, path traversal, insecure deserialization, and debug or diagnostic endpoints.") },
+  { key: "client-side", label: msg("Client-side"), priority: 6, summary: msg("Cross-site scripting, cross-site request forgery, cross-origin access that is too open, and open redirects.") },
+  { key: "business logic", label: msg("Business logic"), priority: 6, summary: msg("Prices, quantities, discounts and coupons the client controls, concurrent requests, stock, and skipped steps of a workflow.") },
+  { key: "information exposure", label: msg("Information exposure"), priority: 5, summary: msg("Secrets and personal data in responses, security headers and cookie flags, tokens kept in the browser, and verbose errors.") },
 ];
 
 const BY_KEY = new Map<string, AttackFamily>(ATTACK_FAMILIES.map(family => [family.key, family]));
@@ -57,7 +58,7 @@ export const attackFamily = (key: string): AttackFamily | undefined => BY_KEY.ge
 const labelOf = (key: string): string => attackFamily(key)?.label.toLowerCase() ?? key;
 const isKnown = (name: unknown): name is AttackFamilyKey => typeof name === "string" && BY_KEY.has(name);
 
-export const KEEP_ONE_FAMILY = "Keep at least one attack family: a pentest that tests nothing has no use.";
+export const KEEP_ONE_FAMILY = msg("Keep at least one attack family: a pentest that tests nothing has no use.");
 
 /** A name as a message quotes it: cut short and in quotes, since it is typed text and not words of ours. */
 const quoted = (name: unknown): string => JSON.stringify(String(name).slice(0, 60));
@@ -106,7 +107,7 @@ export function setFamilyKept(skip: readonly string[], key: AttackFamilyKey, kep
  */
 export function workersPlanProblem(skip: readonly string[] | undefined | null, workers: number): string | null {
   if (!normalizeSkip(skip).length || workers >= 2) return null;
-  return "Leaving a family out needs 2 or more workers: with 1 a single tester works through everything in turn, so there are no assignments to leave one out of. Raise the workers or test every family.";
+  return msg("Leaving a family out needs 2 or more workers: with 1 a single tester works through everything in turn, so there are no assignments to leave one out of. Raise the workers or test every family.");
 }
 
 /**
@@ -163,7 +164,7 @@ export function planWarning(skip: readonly string[]): string | null {
 }
 
 /** What the plan is not: said under the warning, so that nobody takes a family left out for a block on requests. */
-export const PLAN_NOT_A_FILTER = "A tester working on another family can still meet one of them, so this is not a filter on requests. What the pentest may reach and send is still decided by the scope, the excluded hosts and the safeguards, and the plan changes none of them.";
+export const PLAN_NOT_A_FILTER = msg("A tester working on another family can still meet one of them, so this is not a filter on requests. What the pentest may reach and send is still decided by the scope, the excluded hosts and the safeguards, and the plan changes none of them.");
 
 /* ── What a plan asks of the limits ── */
 

@@ -164,10 +164,10 @@ describe("the screens", () => {
 describe("where the step is in the new pentest assistant", () => {
   const source = read("web/src/pages/pentests/NewPentest.tsx");
   const steps = source.slice(source.indexOf("const STEPS: Step[] = ["), source.indexOf("const LAST = STEPS.length - 1;"));
-  const step = steps.slice(steps.indexOf('title: "Import a scan"'), steps.indexOf('title: "Access"'));
+  const step = steps.slice(steps.indexOf('title: msg("Import a scan")'), steps.indexOf('title: msg("Access")'));
 
   test("the step comes after the source code, is optional, and holds back only a file that cannot be read", () => {
-    expect(steps.indexOf('title: "Source code"')).toBeLessThan(steps.indexOf('title: "Import a scan"'));
+    expect(steps.indexOf('title: msg("Source code")')).toBeLessThan(steps.indexOf('title: msg("Import a scan")'));
     expect(step).toContain("optional: true");
     expect(step).toContain("ready: (s) => !s.scanImports.some((draft) => draft.unreadable)");
   });
@@ -191,6 +191,6 @@ describe("where the step is in the new pentest assistant", () => {
   });
 
   test("the review lists the import beside the source code", () => {
-    expect(source).toContain('{ label: "Scan import", value: stepNamed("Import a scan").summary(setup, projects) }');
+    expect(source).toContain('{ label: t("Scan import"), value: stepNamed("Import a scan").summary(setup, projects) }');
   });
 });

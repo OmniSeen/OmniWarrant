@@ -4,6 +4,7 @@ import { MOBILE_NAV_QUERY, linkClosesDrawer } from "../mobile-nav";
 import { Button } from "./controls/Button";
 import { PanelLeftOpen, Search, X } from "./icons";
 import { OmniWarrantMark } from "./OmniWarrantMark";
+import { t } from "../i18n";
 
 // Its styles are in web/src/mobile.css, loaded last (main.tsx) so that they win over the desktop sidebar's.
 
@@ -33,14 +34,14 @@ export function MobileBar({
 }) {
   return (
     <header className="mobile-bar">
-      <Button ref={menuRef} className="icon-button mobile-bar-button" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open} onClick={onMenu}>
+      <Button ref={menuRef} className="icon-button mobile-bar-button" aria-label={t("Open menu")} aria-haspopup="dialog" aria-expanded={open} onClick={onMenu}>
         <PanelLeftOpen size={18} />
       </Button>
-      <a href="#/" className="brand" aria-label="OmniWarrant home">
+      <a href="#/" className="brand" aria-label={t("OmniWarrant home")}>
         <OmniWarrantMark size={18} />
         <span className="brand-name">OmniWarrant</span>
       </a>
-      <Button className="icon-button mobile-bar-button" aria-label="Find" onClick={onFind}>
+      <Button className="icon-button mobile-bar-button" aria-label={t("Find")} onClick={onFind}>
         <Search size={16} />
       </Button>
     </header>
@@ -79,9 +80,9 @@ export function NavDrawer({
             if (link && linkClosesDrawer(link.getAttribute("href"), link.getAttribute("target"))) onOpenChange(false);
           }}
         >
-          <BaseDialog.Title className="sr-only">Menu</BaseDialog.Title>
-          <BaseDialog.Description className="sr-only">The pages of OmniWarrant, its settings and the theme.</BaseDialog.Description>
-          <BaseDialog.Close className="icon-button nav-drawer-close" aria-label="Close menu">
+          <BaseDialog.Title className="sr-only">{t("Menu")}</BaseDialog.Title>
+          <BaseDialog.Description className="sr-only">{t("The pages of OmniWarrant, its settings and the theme.")}</BaseDialog.Description>
+          <BaseDialog.Close className="icon-button nav-drawer-close" aria-label={t("Close menu")}>
             <X size={16} />
           </BaseDialog.Close>
           {children}

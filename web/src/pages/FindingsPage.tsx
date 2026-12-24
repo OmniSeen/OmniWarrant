@@ -13,6 +13,7 @@ import { CopyForAgent } from "../components/CopyForAgent";
 import { mixedFindingsMarkdown } from "../agent-markdown";
 import { FindingsInbox, isPentestFinding, type InboxFinding } from "../components/FindingsInbox";
 import { ExportDialog } from "../components/ExportDialog";
+import { t } from "../i18n";
 
 export function FindingsPage({
   findings,
@@ -54,30 +55,30 @@ export function FindingsPage({
   const header = (
     <div className="inbox-topbar">
       <div className="page-title">
-        <h1>Findings</h1>
-        <span className="muted">{open} open</span>
+        <h1>{t("Findings")}</h1>
+        <span className="muted">{t("{open} open", { open })}</span>
       </div>
       <div className="actions">
         <label className="checkbox-label">
           <Checkbox
             checked={includeRejected}
             onCheckedChange={setIncludeRejected}
-            aria-label="Include rejected findings"
+            aria-label={t("Include rejected findings")}
           />
-          Include rejected
+          {t("Include rejected")}
         </label>
         <CopyForAgent
           disabled={!open}
-          label={open > 1 ? `Copy ${open} open for Agent` : "Copy for Agent"}
+          label={open > 1 ? t("Copy {count} open for Agent", { count: open }) : t("Copy for Agent")}
           markdown={() => mixedFindingsMarkdown(scoped.filter((finding) => finding.status === "open"))}
         />
         <Button className="button" disabled={!findings.length} onClick={() => setExporting([])}>
           <File size={13} />
-          Export…
+          {t("Export…")}
         </Button>
         <Button
           className="button icon-button"
-          aria-label="Refresh findings"
+          aria-label={t("Refresh findings")}
           onClick={() => void refresh()}
         >
           <RefreshCw size={14} />
@@ -88,20 +89,20 @@ export function FindingsPage({
   const projectFilter = (
     <Select
       className="inbox-project"
-      aria-label="Filter by project"
+      aria-label={t("Filter by project")}
       value={project}
       onValueChange={setProject}
       options={[
-        { value: "all", label: pentests.length ? "All findings" : "All projects", icon: <GitHub size={14} /> },
+        { value: "all", label: pentests.length ? t("All findings") : t("All projects"), icon: <GitHub size={14} /> },
         ...(pentests.length && projects.length
           ? [
-              { value: "code", label: "All code scans", icon: <GitHub size={14} /> },
-              { value: "pentests", label: "All pentests", icon: <Globe size={14} /> },
+              { value: "code", label: t("All code scans"), icon: <GitHub size={14} /> },
+              { value: "pentests", label: t("All pentests"), icon: <Globe size={14} /> },
             ]
           : []),
         ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> })),
         ...pentests.map(([id, name]) => ({ value: `pentest:${id}`, label: name, icon: <Globe size={14} /> })),
-        ...clients.map(([id, name]) => ({ value: `client:${id}`, label: `Client: ${name}`, icon: <Globe size={14} /> })),
+        ...clients.map(([id, name]) => ({ value: `client:${id}`, label: t("Client: {name}", { name }), icon: <Globe size={14} /> })),
       ]}
     />
   );
@@ -116,17 +117,17 @@ export function FindingsPage({
         <>
           {header}
           <EmptyState
-            title="No findings yet"
+            title={t("No findings yet")}
             icon={File}
             command={EMPTY_COMMANDS.scan}
             action={
               <Button className="button primary" onClick={() => openNewScan()}>
                 <Play size={12} />
-                Scan a project
+                {t("Scan a project")}
               </Button>
             }
           >
-            Findings from your latest project scans and pentests will appear here. Scan a project to get the first ones.
+            {t("Findings from your latest project scans and pentests will appear here. Scan a project to get the first ones.")}
           </EmptyState>
         </>
       ) : (

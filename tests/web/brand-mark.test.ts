@@ -261,7 +261,7 @@ describe("the app", () => {
     expect(welcome).toContain("MARK_DOT_PATH");
     expect(welcome).toContain("MARK_VIEW_BOX");
     // The Assistant, in the sidebar and in the palette, is the accent mark.
-    expect(read("src/App.tsx")).toMatch(/page: "home", label: "OmniWarrant Assistant", Icon: OmniWarrantAccentMark/);
+    expect(read("src/App.tsx")).toMatch(/page: "home", label: msg\("OmniWarrant Assistant"\), Icon: OmniWarrantAccentMark/);
     expect(read("src/components/FindPalette.tsx")).toMatch(/page: "home", label: "OmniWarrant Assistant", icon: <OmniWarrantAccentMark /);
     // The accent mark takes its color from the stylesheet: a sidebar link sets `color` on its icons, which would win over currentColor.
     expect(styles).toMatch(/\.omniwarrant-mark-accent\s*\{\s*fill:\s*var\(--accent\);\s*\}/);

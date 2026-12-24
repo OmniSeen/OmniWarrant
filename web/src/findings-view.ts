@@ -1,5 +1,7 @@
 import type { FindingRecord } from "../../src/shared/contracts";
 import type { PentestFindingRecord } from "../../src/shared/pentest";
+import { msg, t } from "./i18n";
+import { severityWord } from "./i18n/words";
 
 /**
  * What the findings inbox decides about its list, kept apart from the component so that it can be tested: which weakness a finding is,
@@ -29,7 +31,7 @@ export function severityCounts(rows: readonly { severity: string }[]): SeverityC
 }
 
 /** "2 critical, 0 high, 1 medium, 0 low": what a screen reader says for the counters. */
-export const countsLabel = (counts: SeverityCounts): string => SEVERITIES.map((severity) => `${counts[severity]} ${severity}`).join(", ");
+export const countsLabel = (counts: SeverityCounts): string => SEVERITIES.map((severity) => `${counts[severity]} ${severityWord(severity).toLowerCase()}`).join(", ");
 
 /* ── Where a finding was found ── */
 
@@ -66,7 +68,7 @@ export interface Weakness {
   key: string;
   label: string;
 }
-const NO_WEAKNESS: Weakness = { key: "none", label: "No valid CWE" };
+const NO_WEAKNESS: Weakness = { key: "none", label: t("No valid CWE") };
 
 /**
  * The weakness a finding is filed under: its CWE, when it is a real one (CWE-0 stands for "none usable"), else, for a pentest finding,
@@ -90,7 +92,7 @@ export interface FilterOption {
   value: string;
   label: string;
 }
-const ANY: FilterOption = { value: "all", label: "Any" };
+const ANY: FilterOption = { value: "all", label: t("Any") };
 const byCountThenLabel = (a: { count: number; label: string }, b: { count: number; label: string }) =>
   b.count - a.count || a.label.localeCompare(b.label);
 
@@ -132,7 +134,7 @@ export const matchesHost = (finding: InboxFinding, filter: string): boolean => f
 /* ── Groups ── */
 
 export type GroupBy = "project" | "severity" | "run" | "host";
-export const GROUP_LABEL: Record<GroupBy, string> = { project: "Project", severity: "Severity", run: "Run", host: "Host" };
+export const GROUP_LABEL: Record<GroupBy, string> = { project: msg("Project"), severity: msg("Severity"), run: msg("Run"), host: msg("Host") };
 export const isGroupBy = (value: string): value is GroupBy => value in GROUP_LABEL;
 
 /** The moment a finding was made: a pentest finding records it, a code finding's scan id starts with it. */
@@ -152,7 +154,6 @@ export interface GroupInfo {
   /** For a run: when it was made. */
   at?: string;
 }
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** The group a finding falls in when the list is grouped this way. */
 export function groupInfoOf(finding: InboxFinding, by: GroupBy): GroupInfo {
@@ -161,14 +162,14 @@ export function groupInfoOf(finding: InboxFinding, by: GroupBy): GroupInfo {
   const root = pentest ? finding.targetUrl : finding.root;
   switch (by) {
     case "severity":
-      return { key: finding.severity, label: capitalized(finding.severity), root: "", pentest };
+      return { key: finding.severity, label: severityWord(finding.severity), root: "", pentest };
     case "run": {
       const at = foundAtOf(finding);
       return { key: pentest ? `run:${finding.engagementId}:${finding.runId}` : `scan:${finding.scanId}`, label: name, root, pentest, ...(at ? { at } : {}) };
     }
     case "host": {
       const host = hostOfFinding(finding);
-      return host ? { key: `host:${host}`, label: host, root: host, pentest: true } : { key: "host:", label: "Source code", root: "", pentest: false };
+      return host ? { key: `host:${host}`, label: host, root: host, pentest: true } : { key: "host:", label: t("Source code"), root: "", pentest: false };
     }
     default:
       return { key: pentest ? `pentest:${finding.engagementId}` : finding.root, label: name, root, pentest };

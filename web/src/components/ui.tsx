@@ -2,6 +2,7 @@ import { Input } from "./controls/Input";
 import { severityBadge, statusBadge } from "../status-badge";
 import { Search } from "./icons";
 import { StatusBadge } from "./StatusBadge";
+import { dateLocale, t } from "../i18n";
 
 /** The one loading spinner (company/app components/ui/button-label.tsx): a faint ring with a turning arc. */
 export function Spinner({ size = 14, className = "" }: { size?: number; className?: string }) {
@@ -76,15 +77,15 @@ export function ErrorBanner({
 export function Loading() {
   return (
     <div className="loading" role="status">
-      <Spinner /> Loading…
+      <Spinner /> {t("Loading…")}
     </div>
   );
 }
 
 export function dateTime(value: string): string {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Unknown";
-  return new Intl.DateTimeFormat(undefined, {
+  if (!Number.isFinite(date.getTime())) return t("Unknown");
+  return new Intl.DateTimeFormat(dateLocale, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
@@ -98,7 +99,7 @@ export function duration(start: string, end?: string): string {
         1000,
     ),
   );
-  if (!Number.isFinite(seconds)) return "Unknown";
+  if (!Number.isFinite(seconds)) return t("Unknown");
   return seconds < 60
     ? `${seconds}s`
     : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
@@ -106,16 +107,16 @@ export function duration(start: string, end?: string): string {
 
 export function relative(value: string): string {
   const time = new Date(value).getTime();
-  if (!Number.isFinite(time)) return "Unknown";
+  if (!Number.isFinite(time)) return t("Unknown");
   const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return t("just now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t("{minutes}m ago", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("{hours}h ago", { hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+  if (days < 30) return t("{days}d ago", { days });
+  return new Intl.DateTimeFormat(dateLocale, { dateStyle: "medium" }).format(
     time,
   );
 }

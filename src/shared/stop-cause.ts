@@ -14,6 +14,7 @@
  * start or resume a run, the scope, the traffic marker and the non-destructive default are not read or changed by it.
  */
 
+import { msg } from "./i18n-mark";
 import type { CapKind } from "./pentest-limits";
 import { stallBadge } from "./repetition";
 
@@ -53,20 +54,20 @@ export const STOP_EXPLANATIONS: Record<StopCause, string> = {
 
 /** A few words for a pill, where the sentence is too long. */
 export const STOP_LABELS: Record<StopCause, string> = {
-  completed: "Finished",
-  deadline: "Time limit reached",
-  spend_cap: "Spend limit reached",
-  token_cap: "Token limit reached",
-  turn_cap: "Model-turn limit reached",
-  stalled_failure: "Same error repeated",
-  stalled_poll: "Same read repeated",
-  constant_gate: "Same answer every time",
-  assignment_limit: "Assignment allowance used",
-  not_funded: "No budget left to start it",
-  refused: "Refused by the model",
-  model_error: "The model kept failing",
-  error: "Stopped on an error",
-  cancelled: "Stopped",
+  completed: msg("Finished"),
+  deadline: msg("Time limit reached"),
+  spend_cap: msg("Spend limit reached"),
+  token_cap: msg("Token limit reached"),
+  turn_cap: msg("Model-turn limit reached"),
+  stalled_failure: msg("Same error repeated"),
+  stalled_poll: msg("Same read repeated"),
+  constant_gate: msg("Same answer every time"),
+  assignment_limit: msg("Assignment allowance used"),
+  not_funded: msg("No budget left to start it"),
+  refused: msg("Refused by the model"),
+  model_error: msg("The model kept failing"),
+  error: msg("Stopped on an error"),
+  cancelled: msg("Stopped"),
 };
 
 /**

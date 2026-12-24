@@ -78,12 +78,12 @@ describe("where the notice is placed", () => {
   });
 
   test("the saved pentest's Target card shows it at the top, before the first field", () => {
-    const start = form.indexOf('<Section title="Target"');
+    const start = form.indexOf('<Section title={t("Target")}');
     const notice = form.indexOf("<AuthorizationNotice", start);
     expect(start).toBeGreaterThan(0);
     expect(notice).toBeGreaterThan(start);
     expect(notice).toBeLessThan(form.indexOf("<Input", start));
-    expect(form.slice(0, form.indexOf('<Section title="Test accounts"'))).toContain('<AuthorizationNotice place="settings" />');
+    expect(form.slice(0, form.indexOf('<Section title={t("Test accounts")}'))).toContain('<AuthorizationNotice place="settings" />');
     const line = form.split("\n").find((text) => text.includes("<AuthorizationNotice"))!.trim();
     expect(line).toBe('<AuthorizationNotice place="settings" />');
   });

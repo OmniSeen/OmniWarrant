@@ -21,6 +21,8 @@ import { costLine, summarySeparator } from "../chat-notes";
 import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
+import { msg, t } from "../i18n";
+import { tRich } from "../i18n/rich";
 import "./home.css";
 
 const SUGGESTIONS = [
@@ -272,7 +274,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
             {history}
             <a className="button home-header-button" href={`${routeHash("home")}${currentQuery()}`}>
               <Compose size={14} />
-              New chat
+              {t("New chat")}
             </a>
           </div>
         </header>
@@ -296,18 +298,18 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
       <div className="home-history">{history}</div>
       <div className="home-center">
         <div className="home-heading">
-          <h1>What should we secure today?</h1>
-          <p>Ask about your projects, or tell OmniWarrant to scan code or pentest an app.</p>
+          <h1>{t("What should we secure today?")}</h1>
+          <p>{t("Ask about your projects, or tell OmniWarrant to scan code or pentest an app.")}</p>
         </div>
         {composer("home")}
         {error && <p className="home-error" role="alert">{error}</p>}
         {settings && !ready.length && (
           <p className="home-note">
-            No provider is ready. <a href="#/settings">Connect one in Settings</a> to ask OmniWarrant.
+            {tRich("No provider is ready. {link} to ask OmniWarrant.", { link: <a href="#/settings">{t("Connect one in Settings")}</a> })}
           </p>
         )}
         {!loading && (
-          <div className="home-suggestions" aria-label="Suggested questions">
+          <div className="home-suggestions" aria-label={t("Suggested questions")}>
             {(scans.length ? SUGGESTIONS : FIRST_SUGGESTIONS).map((suggestion) => (
               <button key={suggestion} type="button" disabled={sending || !provider} onClick={() => void ask(suggestion)}>
                 {suggestion}
@@ -365,8 +367,8 @@ function Answer({ message, links, deciding, onDecide }: { message: Chat["message
       {(message.actions ?? []).map((action) => (
         <ActionCard key={action.id} action={action} busy={deciding === action.id} blocked={live || (!!deciding && deciding !== action.id)} onDecide={onDecide} />
       ))}
-      {message.state === "failed" && <p className="home-error">{message.error ?? "The provider could not answer."}</p>}
-      {message.state === "stopped" && <p className="home-note">{message.error ?? "Stopped."}</p>}
+      {message.state === "failed" && <p className="home-error">{message.error ?? t("The provider could not answer.")}</p>}
+      {message.state === "stopped" && <p className="home-note">{message.error ?? t("Stopped.")}</p>}
     </div>
   );
 }
@@ -398,7 +400,7 @@ function WorkLog({ steps, live, startedAt, finishedAt }: { steps: string[]; live
       <button type="button" className="work-log-toggle" aria-expanded={open} disabled={!steps.length} onClick={() => setOpen(!open)}>
         {live ? <Spinner size={12} /> : <ChevronRight size={12} className="work-log-chevron" />}
         <span className="work-log-label">{label}</span>
-        {steps.length > 0 && <span className="work-log-count">· {steps.length === 1 ? "1 step" : `${steps.length} steps`}</span>}
+        {steps.length > 0 && <span className="work-log-count">· {steps.length === 1 ? t("1 step") : t("{count} steps", { count: steps.length })}</span>}
       </button>
       {open && steps.map((step, index) => (
         <div key={index} className="work-log-step" data-tone={step.startsWith("Couldn't") ? "error" : undefined}>
@@ -425,10 +427,10 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
     <div className="action-card" data-state={state}>
       <div className="action-card-head">
         <span className="action-card-title">{action.title}</span>
-        {state === "done" && <span className="action-card-status">Ran</span>}
-        {state === "cancelled" && <span className="action-card-status">Cancelled</span>}
-        {state === "expired" && <span className="action-card-status">Expired</span>}
-        {state === "failed" && <span className="action-card-status action-card-failed">Failed</span>}
+        {state === "done" && <span className="action-card-status">{t("Ran")}</span>}
+        {state === "cancelled" && <span className="action-card-status">{t("Cancelled")}</span>}
+        {state === "expired" && <span className="action-card-status">{t("Expired")}</span>}
+        {state === "failed" && <span className="action-card-status action-card-failed">{t("Failed")}</span>}
       </div>
       {action.detail.length > 0 && (
         <ul className="action-card-detail">
@@ -440,7 +442,7 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
         <p className={state === "failed" ? "action-card-result action-card-failed" : "action-card-result"}>
           {action.result ?? EXPIRED_RESULT}
           {action.link && state === "done" && (
-            <a className="action-card-link" href={action.link}>View<ArrowUpRight size={12} /></a>
+            <a className="action-card-link" href={action.link}>{t("View")}<ArrowUpRight size={12} /></a>
           )}
         </p>
       )}
@@ -448,9 +450,9 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
         <div className="action-card-actions">
           <button type="button" className="button primary" disabled={blocked || busy} aria-busy={busy || undefined} onClick={() => (consent ? setAsking(true) : onDecide(action, "run"))}>
             {busy && <Spinner size={12} />}
-            {runLabel(action)}
+            {t(runLabel(action))}
           </button>
-          <button type="button" className="button" disabled={blocked || busy} onClick={() => onDecide(action, "cancel")}>Cancel</button>
+          <button type="button" className="button" disabled={blocked || busy} onClick={() => onDecide(action, "cancel")}>{t("Cancel")}</button>
         </div>
       )}
       {consent && (
@@ -461,7 +463,7 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
           providers={consent.providers}
           authorizedBy={consent.authorizedBy}
           reference={consent.reference}
-          note="The Assistant prepared this from your chat. Check the targets and who authorized the test: only you can confirm them."
+          note={msg("The Assistant prepared this from your chat. Check the targets and who authorized the test: only you can confirm them.")}
           action={consentButton(consent.kind)}
           onCancel={() => setAsking(false)}
           onConfirm={(answer) => { setAsking(false); onDecide(action, "run", consentGiven(answer)); }}
@@ -516,8 +518,8 @@ function Composer({
           ref={inputRef}
           rows={1}
           value={value}
-          aria-label="Ask OmniWarrant"
-          placeholder={variant === "home" ? "Ask OmniWarrant, or tell it what to do" : "Ask a follow-up"}
+          aria-label={t("Ask OmniWarrant")}
+          placeholder={variant === "home" ? t("Ask OmniWarrant, or tell it what to do") : t("Ask a follow-up")}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && busy) { event.preventDefault(); onStop(); return; }
@@ -532,7 +534,7 @@ function Composer({
       <div className="composer-bar" data-composer-pad="">
         <Select
           className="composer-pill"
-          aria-label="Project"
+          aria-label={t("Project")}
           value={project}
           onValueChange={onProjectChange}
           options={[{ value: "all", label: "All projects", icon: <GitHub size={14} /> }, ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> }))]}
@@ -541,15 +543,15 @@ function Composer({
         {picker ?? (
           <a className="composer-pill composer-configure" href={routeHash("settings")}>
             <Plug size={14} />
-            Configure provider
+            {t("Configure provider")}
           </a>
         )}
         {busy ? (
-          <button type="button" className="composer-send" aria-label="Stop answering" title="Stop (Esc)" onClick={onStop}>
+          <button type="button" className="composer-send" aria-label={t("Stop answering")} title={t("Stop (Esc)")} onClick={onStop}>
             <Square size={10} fill="currentColor" />
           </button>
         ) : (
-          <button type="submit" className="composer-send" aria-label="Send" title="Send" disabled={sending || !value.trim() || !provider}>
+          <button type="submit" className="composer-send" aria-label={t("Send")} title={t("Send")} disabled={sending || !value.trim() || !provider}>
             <ArrowUp size={14} />
           </button>
         )}
@@ -573,21 +575,21 @@ function ChatHistory({
     <BaseDialog.Root open={open} onOpenChange={(next) => { setOpen(next); if (next) onOpen(); }}>
       <BaseDialog.Trigger className="button home-header-button">
         <Clock size={14} />
-        History
+        {t("History")}
       </BaseDialog.Trigger>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="dialog-backdrop sheet-backdrop" />
         <BaseDialog.Popup className="sheet">
           <div className="sheet-header">
-            <BaseDialog.Title className="sheet-title">Chat history</BaseDialog.Title>
-            <BaseDialog.Close className="icon-button" aria-label="Close">
+            <BaseDialog.Title className="sheet-title">{t("Chat history")}</BaseDialog.Title>
+            <BaseDialog.Close className="icon-button" aria-label={t("Close")}>
               <X size={16} />
             </BaseDialog.Close>
           </div>
-          <BaseDialog.Description className="sr-only">Open a chat to continue it, or delete it.</BaseDialog.Description>
+          <BaseDialog.Description className="sr-only">{t("Open a chat to continue it, or delete it.")}</BaseDialog.Description>
           <div className="sheet-body">
-            {!sessions && <p className="sheet-empty">Loading chats</p>}
-            {sessions && !groups.length && <p className="sheet-empty">Your chats will show up here.</p>}
+            {!sessions && <p className="sheet-empty">{t("Loading chats")}</p>}
+            {sessions && !groups.length && <p className="sheet-empty">{t("Your chats will show up here.")}</p>}
             {groups.map((group) => (
               <div key={group.label} role="group" aria-label={group.label} className="history-group">
                 <div className="history-label">{group.label}</div>
@@ -601,11 +603,11 @@ function ChatHistory({
                     >
                       <span className="truncate">{session.title}</span>
                       <small>
-                        {relative(session.updatedAt)} · {session.messageCount} message{session.messageCount === 1 ? "" : "s"}
-                        {session.pending ? " · answering" : ""}
+                        {relative(session.updatedAt)} {session.messageCount === 1 ? t("· {messageCount} message", { messageCount: session.messageCount }) : t("· {messageCount} messages", { messageCount: session.messageCount })}
+                        {session.pending ? ` ${t("· answering")}` : ""}
                       </small>
                     </a>
-                    <button type="button" className="icon-button history-delete" aria-label={`Delete chat: ${session.title}`} title="Delete chat" onClick={() => onDelete(session.id)}>
+                    <button type="button" className="icon-button history-delete" aria-label={t("Delete chat: {title}", { title: session.title })} title={t("Delete chat")} onClick={() => onDelete(session.id)}>
                       <Trash size={13} />
                     </button>
                   </div>

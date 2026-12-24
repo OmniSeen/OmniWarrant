@@ -6,6 +6,7 @@ import { asText, evidenceCopyText, rawEvidenceText, type EvidenceView } from "..
 import { lazyWithFallback } from "../stale-build";
 import { REVIEW_ROLES, citationLocation, gatePills, GATE_LABELS, type ReviewSummary } from "../review-gates";
 import type { Finding } from "../../../src/shared/contracts";
+import { t } from "../i18n";
 
 // Plain, unhighlighted code if the highlighter's file can't load (a tab left open across an update).
 const SyntaxTokens = lazyWithFallback(
@@ -17,7 +18,7 @@ export function SourceCode({ children, language = "", inline = false }: { childr
   const code = <code className="syntax"><Suspense fallback={children}>
     <SyntaxTokens language={language} inline={inline}>{children}</SyntaxTokens>
   </Suspense></code>;
-  return inline ? <span className="fd-inline-code">{code}<CopyForAgent markdown={() => children} label="Copy" className="fd-inline-copy" /></span> : code;
+  return inline ? <span className="fd-inline-code">{code}<CopyForAgent markdown={() => children} label={t("Copy")} className="fd-inline-copy" /></span> : code;
 }
 
 export function CodeSnippet({ source, language, location, startLine, title }: {
@@ -29,10 +30,10 @@ export function CodeSnippet({ source, language, location, startLine, title }: {
   return <div className={title || location ? "fd-snippet" : "fd-snippet is-bare"}>
     <div className="fd-snippet-head">
       {title && <strong>{title}</strong>}
-      {location && <><span>Location</span><code>{location}</code></>}
-      <CopyForAgent markdown={() => text} label="Copy" />
+      {location && <><span>{t("Location")}</span><code>{location}</code></>}
+      <CopyForAgent markdown={() => text} label={t("Copy")} />
     </div>
-    <div className="fd-code-scroll" tabIndex={0} aria-label={location ?? "Code snippet"}>
+    <div className="fd-code-scroll" tabIndex={0} aria-label={location ?? t("Code snippet")}>
       <pre className={startLine === undefined ? "" : "fd-flagged-code"}>
         <span className="fd-line-numbers" aria-hidden="true">{lines.map((_, i) => (startLine ?? 1) + i).join("\n")}</span>
         <SourceCode language={language}>{text.replace(/\n$/, "")}</SourceCode>
@@ -59,8 +60,8 @@ export function Evidence({ heading, source, badge, initialView = "formatted" }: 
         {badge}
       </div>
       <div className="fd-evidence-tools">
-        <EvidenceViewSwitch label={`${heading} view`} value={view} onChange={setView} />
-        <CopyForAgent markdown={() => evidenceCopyText(view, source)} label="Copy" />
+        <EvidenceViewSwitch label={t("{heading} view", { heading })} value={view} onChange={setView} />
+        <CopyForAgent markdown={() => evidenceCopyText(view, source)} label={t("Copy")} />
       </div>
     </div>
     {view === "raw"
@@ -155,7 +156,7 @@ export function FindingMarkdown({ children, file = "" }: { children: unknown; fi
 function GatePills({ review }: { review?: ReviewSummary }) {
   const pills = gatePills(review?.gates);
   if (!pills.length) return null;
-  return <ul className="fd-gates" aria-label="Gates">
+  return <ul className="fd-gates" aria-label={t("Gates")}>
     {pills.map(pill => <li key={pill.gate} className={`fd-badge fd-badge-${pill.tone}`}>{pill.text}</li>)}
   </ul>;
 }
@@ -165,7 +166,7 @@ function CitedCode({ review }: { review?: ReviewSummary }) {
   if (!review?.citations?.length) return null;
   return <div className="fd-cites">
     {review.citations.map(cited => <CodeSnippet
-      key={`${cited.gate}:${cited.file}:${cited.line}`} title={`Cited code · ${GATE_LABELS[cited.gate]}`}
+      key={`${cited.gate}:${cited.file}:${cited.line}`} title={t("Cited code · {gate}", { gate: GATE_LABELS[cited.gate] })}
       location={citationLocation(cited)} language={cited.file} source={cited.code} startLine={cited.line} />)}
   </div>;
 }
@@ -192,9 +193,9 @@ export function ValidationReason({ reason, file, verdicts }: { reason: unknown; 
           <CitedCode review={review} />
         </div>;
       })
-    : <FindingMarkdown file={file}>{text || "This finding has not yet been reviewed."}</FindingMarkdown>;
+    : <FindingMarkdown file={file}>{text || t("This finding has not yet been reviewed.")}</FindingMarkdown>;
   return <details className="fd-validation">
-    <summary>How this was validated</summary>
+    <summary>{t("How this was validated")}</summary>
     <div className="fd-validation-body">{body}</div>
   </details>;
 }

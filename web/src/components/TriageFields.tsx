@@ -5,6 +5,7 @@ import { Button } from "./controls/Button";
 import { Select } from "./controls/Select";
 import { Textarea } from "./controls/Textarea";
 import { ErrorBanner } from "./ui";
+import { t } from "../i18n";
 
 /**
  * The parts of a finding's triage form, the same for a code finding and a pentest finding: the status, severity and disclosure
@@ -15,11 +16,11 @@ import { ErrorBanner } from "./ui";
 export function StatusField({ form }: { form: TriageForm }) {
   return (
     <div className="fd-meta-item">
-      <span className="fd-meta-label">Status</span>
+      <span className="fd-meta-label">{t("Status")}</span>
       <Select
         className="fd-status"
         value={form.draft.status}
-        aria-label="Finding status"
+        aria-label={t("Finding status")}
         onValueChange={(value) => form.edit({ status: value as TriageStatus })}
         // The older names are offered only while the finding has one.
         options={statusOptions(form.saved.status)}
@@ -37,15 +38,15 @@ export function SeverityField({ form }: { form: TriageForm }) {
   const model = severityOptions().find((option) => option.value === draft.modelRated)?.label;
   return (
     <div className="fd-meta-item">
-      <span className="fd-meta-label">Severity</span>
+      <span className="fd-meta-label">{t("Severity")}</span>
       <Select
         className="fd-status"
         value={draft.severity}
-        aria-label="Finding severity"
+        aria-label={t("Finding severity")}
         onValueChange={(value) => form.edit({ severity: value as SeverityLevel })}
         options={severityOptions().map((option) => ({ ...option, icon: <i className={`severity-square ${option.value}`} aria-hidden="true" /> }))}
       />
-      {draft.severity !== draft.modelRated && <span className="fd-meta-note">Rated {model} by the model</span>}
+      {draft.severity !== draft.modelRated && <span className="fd-meta-note">{t("Rated {model} by the model", { model: model ?? "" })}</span>}
     </div>
   );
 }
@@ -54,11 +55,11 @@ export function SeverityField({ form }: { form: TriageForm }) {
 export function DisclosureField({ form }: { form: TriageForm }) {
   return (
     <div className="fd-meta-item">
-      <span className="fd-meta-label">Disclosure</span>
+      <span className="fd-meta-label">{t("Disclosure")}</span>
       <Select
         className="fd-status"
         value={form.draft.disclosure}
-        aria-label="Disclosure state"
+        aria-label={t("Disclosure state")}
         onValueChange={(value) => form.edit({ disclosure: value as DisclosureState })}
         options={disclosureOptions()}
       />
@@ -73,35 +74,35 @@ export function TriageNotes({ form, helper }: { form: TriageForm; helper: string
     <section className="fd-section fd-triage">
       {reasonShown(draft.status) && (
         <div className="fd-triage-reason">
-          <h3>{required ? "Why this risk is accepted" : "Reason"}</h3>
+          <h3>{required ? t("Why this risk is accepted") : t("Reason")}</h3>
           <Textarea
             value={draft.reason}
             maxLength={REASON_MAX}
             rows={3}
-            aria-label="Reason"
+            aria-label={t("Reason")}
             aria-required={required}
             onChange={(event) => form.edit({ reason: event.target.value })}
-            placeholder={required ? "Required: who accepts it, and why" : "Why this status? (optional)"}
+            placeholder={required ? t("Required: who accepts it, and why") : t("Why this status? (optional)")}
           />
         </div>
       )}
-      <h3>Notes</h3>
+      <h3>{t("Notes")}</h3>
       <Textarea
         value={draft.note}
         maxLength={NOTE_MAX}
         rows={5}
-        aria-label="Notes"
+        aria-label={t("Notes")}
         onChange={(event) => form.edit({ note: event.target.value })}
-        placeholder="Add context or a follow-up…"
+        placeholder={t("Add context or a follow-up…")}
       />
       <ErrorBanner message={form.error} />
       <div className="fd-triage-actions">
         <Button className="button primary" type="submit" disabled={form.busy}>
-          {form.busy ? "Saving…" : "Save changes"}
+          {form.busy ? t("Saving…") : t("Save changes")}
         </Button>
         {form.done && (
           <span className="success-text" role="status">
-            Changes saved.
+            {t("Changes saved.")}
           </span>
         )}
       </div>

@@ -39,6 +39,7 @@ import { projectOptions } from "./project-options";
 import { Onboarding } from "./components/Onboarding";
 import { useRequestGate } from "./use-request-gate";
 import { hashParts, replaceRoute } from "./url-state";
+import { msg, t } from "./i18n";
 
 export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "scope" | "projects" | "settings";
 const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "scope", "projects", "settings"];
@@ -76,13 +77,13 @@ export function navigate(page: Page, id?: string, sub?: string) {
 export { replaceRoute };
 
 const NAV_ITEMS = [
-  { page: "home", label: "OmniWarrant Assistant", Icon: OmniWarrantAccentMark },
-  { page: "dashboard", label: "Dashboard", Icon: IconNavOverview },
-  { page: "scans", label: "Scans", Icon: IconNavScans },
-  { page: "findings", label: "Findings", Icon: IconNavShield },
-  { page: "pentests", label: "Pentests", Icon: IconNavPentests },
-  { page: "scope", label: "Scope", Icon: Target },
-  { page: "projects", label: "Projects", Icon: IconNavProjects },
+  { page: "home", label: msg("OmniWarrant Assistant"), Icon: OmniWarrantAccentMark },
+  { page: "dashboard", label: msg("Dashboard"), Icon: IconNavOverview },
+  { page: "scans", label: msg("Scans"), Icon: IconNavScans },
+  { page: "findings", label: msg("Findings"), Icon: IconNavShield },
+  { page: "pentests", label: msg("Pentests"), Icon: IconNavPentests },
+  { page: "scope", label: msg("Scope"), Icon: Target },
+  { page: "projects", label: msg("Projects"), Icon: IconNavProjects },
 ] as const;
 
 /** The saved theme choice; "system" follows the OS (company/app account menu). public/theme-boot.js reads it first, before the page is drawn. */
@@ -293,13 +294,13 @@ export function App() {
           document.getElementById("main-content")?.focus();
         }}
       >
-        Skip to content
+        {t("Skip to content")}
       </a>
       {mobile && <MobileBar menuRef={menuButton} open={drawerOpen} onMenu={() => setDrawerOpen(true)} onFind={openFind} />}
       <NavDrawer enabled={mobile} open={drawerOpen} onOpenChange={setDrawerOpen} returnFocus={menuButton}>
-      <aside className="sidebar" aria-label="Sidebar">
+      <aside className="sidebar" aria-label={t("Sidebar")}>
         <div className="sidebar-header">
-          <a href="#/" className="brand" aria-label="OmniWarrant home">
+          <a href="#/" className="brand" aria-label={t("OmniWarrant home")}>
             <OmniWarrantMark size={18} />
             <span className="brand-name">OmniWarrant</span>
           </a>
@@ -307,9 +308,9 @@ export function App() {
             <Button
               className="icon-button collapse-toggle"
               onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
               aria-expanded={!collapsed}
-              title={`${collapsed ? "Expand" : "Collapse"} sidebar (⌘B)`}
+              title={t("{action} sidebar (⌘B)", { action: collapsed ? t("Expand") : t("Collapse") })}
             >
               {collapsed ? (
                 <PanelLeftOpen size={16} />
@@ -324,26 +325,26 @@ export function App() {
             type="button"
             className="find-button"
             onClick={openFind}
-            aria-label="Find"
+            aria-label={t("Find")}
             aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-            title={rail ? `Find (${MOD}K)` : undefined}
+            title={rail ? t("Find ({shortcut})", { shortcut: `${MOD}K` }) : undefined}
           >
             <Search size={16} />
-            <span>Find</span>
+            <span>{t("Find")}</span>
             <kbd>{MOD} K</kbd>
           </button>
         </div>
-        <nav aria-label="Main navigation">
+        <nav aria-label={t("Main navigation")}>
           {NAV_ITEMS.map(({ page, label, Icon }) => (
             <a
               key={page}
               href={routeHash(page)}
-              aria-label={label}
-              title={rail ? label : undefined}
+              aria-label={t(label)}
+              title={rail ? t(label) : undefined}
               aria-current={route.page === page ? "page" : undefined}
             >
               <Icon size={16} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <ShortcutHint keys={["G", NAV_SHORTCUT_LETTERS[page]!]} />
             </a>
           ))}

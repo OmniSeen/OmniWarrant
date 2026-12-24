@@ -43,6 +43,15 @@ The permission notice of the MIT License, which reverse-skill is published under
 
 The copyright line of reverse-skill is the one in its own LICENSE file. This repository does not hold a copy of that file, so the line is not reproduced here: add it before publishing.
 
+### The interface translation layer (ARTEX, i18n)
+
+| | |
+|---|---|
+| Files here | `web/src/i18n/translate.ts`, `web/src/i18n/index.ts`, `scripts/i18n-check.ts` |
+| Taken from | ARTEX, `web/src/i18n/index.ts` and `web/scripts/check-i18n.mjs`, https://github.com/BaaRai/ARTEX, v0.7.2, commit `1418228fc374b9df6bcb2fa1dded695571bf7ceb` |
+| License of those files | AGPL-3.0, the license of this project as well |
+| What was taken | The design: the English sentence is the key, a missing entry falls back to the key, `{name}` placeholders, a lookup on the dictionary's own properties only, the language read once when the module loads and changed by saving it and reloading, and a check that every literal `t("...")` has an entry in the dictionary, that placeholders match and that no entry is dead. The code was written again for OmniWarrant: the language is chosen in Settings > Workspace and kept in this browser, there is no detection from the browser's language (English is the default), `msg()` and `tRich()` were added, the check reads the files with its own scanner instead of the TypeScript compiler, and it also checks the order of the file. ARTEX's translation files were not taken: `fr.json` was written for OmniWarrant's own sentences. |
+
 ### The CWE and WSTG catalogues (ARTEX, knowledge pack)
 
 | | |

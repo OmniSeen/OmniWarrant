@@ -1,4 +1,5 @@
 import type { BadgeView } from "../status-badge";
+import { t } from "../i18n";
 import "./status-badge.css";
 
 /**
@@ -8,9 +9,9 @@ import "./status-badge.css";
  */
 export function StatusBadge({ tone, label, title, square, className }: BadgeView & { className?: string }) {
   return (
-    <span className={`sb sb-${tone}${square ? " sb-square" : ""}${className ? ` ${className}` : ""}`} title={title}>
+    <span className={`sb sb-${tone}${square ? " sb-square" : ""}${className ? ` ${className}` : ""}`} title={title ? t(title) : undefined}>
       <i className="sb-mark" aria-hidden="true" />
-      <span className="sb-label">{label}</span>
+      <span className="sb-label">{t(label)}</span>
     </span>
   );
 }

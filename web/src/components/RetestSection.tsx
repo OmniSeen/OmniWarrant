@@ -18,6 +18,7 @@ import { StatusBadge } from "./StatusBadge";
 import { Spinner, dateTime } from "./ui";
 import "./exchange-viewer.css";
 import "./retests.css";
+import { msg, t } from "../i18n";
 
 function AttemptRow({ attempt, engagementId }: { attempt: RetestAttemptView; engagementId: string }) {
   return (
@@ -30,9 +31,9 @@ function AttemptRow({ attempt, engagementId }: { attempt: RetestAttemptView; eng
       </summary>
       <div className="run-expanded">
         <p className="retest-hint">{RETEST_VERDICT_HINT[attempt.verdict]}</p>
-        {attempt.output ? <CodeSnippet title="Script output" source={attempt.output} /> : <p className="helper">The script printed nothing.</p>}
-        {attempt.controlOutput && <CodeSnippet title="Control run" source={attempt.controlOutput} />}
-        <p className="retest-run"><a href={pentestHash(engagementId, "runs", attempt.run)}>View the run that made this attempt</a></p>
+        {attempt.output ? <CodeSnippet title={t("Script output")} source={attempt.output} /> : <p className="helper">{t("The script printed nothing.")}</p>}
+        {attempt.controlOutput && <CodeSnippet title={t("Control run")} source={attempt.controlOutput} />}
+        <p className="retest-run"><a href={pentestHash(engagementId, "runs", attempt.run)}>{t("View the run that made this attempt")}</a></p>
       </div>
     </details>
   );
@@ -91,47 +92,47 @@ export function RetestSection({ finding, form }: { finding: PentestFindingRecord
   }
 
   return (
-    <section className="fd-section retest" aria-label="Retest">
+    <section className="fd-section retest" aria-label={t("Retest")}>
       <div className="retest-head">
-        <h3>Retest</h3>
+        <h3>{t("Retest")}</h3>
         <Button className="button" disabled={busy || !!started || blocked !== undefined || !pentest.data} title={blocked} onClick={() => setAsking(true)}>
           {busy || started ? <Spinner size={12} /> : null}
-          {started ? "Retesting…" : "Retest"}
+          {started ? t("Retesting…") : t("Retest")}
         </Button>
       </div>
-      <p className="helper">{RETEST_INTRO}</p>
+      <p className="helper">{t(RETEST_INTRO)}</p>
       {blocked && <p className="helper" role="status">{blocked}</p>}
-      {started && <p className="helper" role="status">The retest is running. <a href={pentestHash(finding.engagementId, "runs", started.id)}>View the run</a></p>}
+      {started && <p className="helper" role="status">{t("The retest is running.")} <a href={pentestHash(finding.engagementId, "runs", started.id)}>{t("View the run")}</a></p>}
       {error && <p className="error-text" role="alert">{error}</p>}
       <PentestConsentDialog
         open={asking}
         targets={pentest.data ? consentTargets(pentest.data.pentest.targetUrl, pentest.data.pentest.scope) : []}
         excluded={pentest.data?.pentest.deny}
-        action="Retest"
+        action={msg("Retest")}
         authorizedBy={pentest.data?.pentest.authorization.authorizedBy}
         reference={pentest.data?.pentest.authorization.reference}
         note={RETEST_CONSENT_NOTE}
         onCancel={() => setAsking(false)}
         onConfirm={answer => { void retest(answer); }}
       />
-      <h4 className="retest-history-title">History</h4>
+      <h4 className="retest-history-title">{t("History")}</h4>
       {history.error && !history.data && <p className="helper" role="alert">{history.error}</p>}
-      {attempts.length === 0 && history.data && <p className="helper">This issue has not been retested yet.</p>}
+      {attempts.length === 0 && history.data && <p className="helper">{t("This issue has not been retested yet.")}</p>}
       {attempts.length > 0 && (
         <div className="linked-traffic-list">
           {attempts.map(attempt => <AttemptRow key={attempt.run} attempt={attempt} engagementId={finding.engagementId} />)}
         </div>
       )}
       {doubt && (
-        <p className="retest-doubt" role="status">{doubt.text} <span className="retest-when">Latest retest: {dateTime(doubt.at)}</span></p>
+        <p className="retest-doubt" role="status">{doubt.text} <span className="retest-when">{t("Latest retest:")} {dateTime(doubt.at)}</span></p>
       )}
       {proposal && (
-        <div className="retest-proposal" role="group" aria-label="Mark as fixed">
-          {proposal.reason && <p className="helper">Why this attempt did not reproduce it: {proposal.reason}.</p>}
+        <div className="retest-proposal" role="group" aria-label={t("Mark as fixed")}>
+          {proposal.reason && <p className="helper">{t("Why this attempt did not reproduce it: {reason}.", { reason: proposal.reason })}</p>}
           <p>{proposal.text}</p>
           {proposed
-            ? <p className="helper" role="status">Fixed is selected in the status above. Save the changes to record it.</p>
-            : <Button className="button" onClick={() => form.edit({ status: "fixed" })}>Mark as fixed…</Button>}
+            ? <p className="helper" role="status">{t("Fixed is selected in the status above. Save the changes to record it.")}</p>
+            : <Button className="button" onClick={() => form.edit({ status: "fixed" })}>{t("Mark as fixed…")}</Button>}
         </div>
       )}
     </section>

@@ -139,17 +139,17 @@ describe("a saved pentest's card", () => {
 describe("where the plan is in the new pentest assistant", () => {
   const source = read("web/src/pages/pentests/NewPentest.tsx");
   const steps = source.slice(source.indexOf("const STEPS: Step[] = ["), source.indexOf("const LAST = STEPS.length - 1;"));
-  const titles = [...steps.matchAll(/^ {4}title: "([^"]+)",$/gm)].map(match => match[1]);
+  const titles = [...steps.matchAll(/^ {4}title: msg\("([^"]+)"\),$/gm)].map(match => match[1]);
 
   test("the Attack plan step comes after Context and before Model, and is optional", () => {
     expect(titles).toEqual(["Name", "Targets", "Source code", "Import a scan", "Access", "Context", "Attack plan", "Model", "Review and launch"]);
-    const step = steps.slice(steps.indexOf('title: "Attack plan"'), steps.indexOf('title: "Model"'));
+    const step = steps.slice(steps.indexOf('title: msg("Attack plan")'), steps.indexOf('title: msg("Model")'));
     expect(step).toContain("optional: true");
     expect(step).toContain("planProblem(s.skipFamilies, s.workers) === null");
   });
 
   test("the review does not let a launch through with a plan that leaves nothing to test, and a launch still goes through the consent dialog", () => {
-    const review = steps.slice(steps.indexOf('title: "Review and launch"'));
+    const review = steps.slice(steps.indexOf('title: msg("Review and launch")'));
     expect(review).toContain("planProblem(s.skipFamilies, s.workers) === null");
     expect(source).toContain("<PentestConsentDialog");
     expect(source).toContain("onClick={() => (current === LAST ? setAsking(true) : advance())}");

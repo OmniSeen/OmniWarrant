@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { runConsentSchema } from "./pentest-consent";
 import { retestVerdicts, type Retest, type RetestVerdict } from "./verification";
 
@@ -44,24 +45,24 @@ export interface RetestHistory {
 export interface RetestHistoryResponse { history: RetestHistory }
 
 export const RETEST_VERDICT_LABEL: Readonly<Record<RetestVerdict, string>> = {
-  reproduced: "Reproduced", not_reproduced: "Not reproduced", inconclusive: "Inconclusive",
+  reproduced: msg("Reproduced"), not_reproduced: msg("Not reproduced"), inconclusive: msg("Inconclusive"),
 };
 
 /** What each verdict does and does not say. */
 export const RETEST_VERDICT_HINT: Readonly<Record<RetestVerdict, string>> = {
-  reproduced: "The script showed the effect again and its control run did not: the flaw is still there.",
-  not_reproduced: "The script ran to its end with exit code 1, the one it gives when the effect is absent, and printed no network, proxy or script error. That can mean the flaw is fixed, or that the route moved, the session expired or the request was refused: read the output before deciding.",
-  inconclusive: "The script could not reach a verdict: it did not finish in time, its control run passed too, it ended with another exit code than 1 or printed a network, proxy or script error (the target down, a refused request, a crash), or it could not be used. Nothing is decided by this attempt.",
+  reproduced: msg("The script showed the effect again and its control run did not: the flaw is still there."),
+  not_reproduced: msg("The script ran to its end with exit code 1, the one it gives when the effect is absent, and printed no network, proxy or script error. That can mean the flaw is fixed, or that the route moved, the session expired or the request was refused: read the output before deciding."),
+  inconclusive: msg("The script could not reach a verdict: it did not finish in time, its control run passed too, it ended with another exit code than 1 or printed a network, proxy or script error (the target down, a refused request, a crash), or it could not be used. Nothing is decided by this attempt."),
 };
 
 export const isRetestVerdict = (value: unknown): value is RetestVerdict => (retestVerdicts as readonly unknown[]).includes(value);
 export const retestVerdictLabel = (verdict: string): string => (isRetestVerdict(verdict) ? RETEST_VERDICT_LABEL[verdict] : verdict);
 
 /** What the card says a retest is, under its title. */
-export const RETEST_INTRO = "Replays this issue's saved proof-of-concept script, then its control run, against the targets you confirm. It uses no model and tests nothing else. A result is about that script on that day: only you decide that a finding is fixed.";
+export const RETEST_INTRO = msg("Replays this issue's saved proof-of-concept script, then its control run, against the targets you confirm. It uses no model and tests nothing else. A result is about that script on that day: only you decide that a finding is fixed.");
 /** Said in the consent dialog, under the targets. */
-export const RETEST_CONSENT_NOTE = "This replays one saved proof-of-concept script and its control run against the targets above. It uses no model and tests nothing else.";
-export const NO_ISSUE_REASON = "This finding is not filed under an issue yet. It is as soon as its run has finished.";
+export const RETEST_CONSENT_NOTE = msg("This replays one saved proof-of-concept script and its control run against the targets above. It uses no model and tests nothing else.");
+export const NO_ISSUE_REASON = msg("This finding is not filed under an issue yet. It is as soon as its run has finished.");
 export const NO_SCRIPT_REASON = "No proof-of-concept script is on record for this flaw, so there is nothing to replay. Run the pentest again to prove it.";
 export const RUN_IN_PROGRESS_REASON = "Another run of this pentest is in progress.";
 

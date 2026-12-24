@@ -32,7 +32,7 @@ describe("the box", () => {
   test("it says how many are taken when there are more than a run takes, and says so for one finding", () => {
     expect(scanLeadsHint(offer({ total: 20, taken: 15 }))).toContain("The 15 most severe of 20 go to the pentest");
     expect(scanLeadsHint(offer({ total: 1, taken: 1 }))).toContain("1 open finding that");
-    expect(scanLeadsHint(offer({ total: 1, taken: 1 }))).toContain("That finding go to");
+    expect(scanLeadsHint(offer({ total: 1, taken: 1 }))).toContain("That finding goes to");
   });
 
   test("a folder with nothing to offer says why, in two words of its own", () => {

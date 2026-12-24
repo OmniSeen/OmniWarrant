@@ -31,17 +31,20 @@ import { withProviderContext } from "../../../src/shared/context";
 import type { ProviderHealthMap, ProviderHealthResponse } from "../../../src/shared/fallback";
 import { fallbackPatch } from "../provider-fallback";
 import type { ContextChange } from "../components/ProviderContext";
+import { msg, t } from "../i18n";
+import { tRich } from "../i18n/rich";
+import { LanguageRow } from "../components/LanguageRow";
 
 /** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/skills, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
-  ["provider", "Provider"],
-  ["instructions", "System instructions"],
-  ["skills", "Skills"],
-  ["limits", "Limits"],
-  ["workspace", "Workspace"],
-  ["data", "Data"],
-  ["privacy", "Privacy"],
-  ["health", "Installation health"],
+  ["provider", msg("Provider")],
+  ["instructions", msg("System instructions")],
+  ["skills", msg("Skills")],
+  ["limits", msg("Limits")],
+  ["workspace", msg("Workspace")],
+  ["data", msg("Data")],
+  ["privacy", msg("Privacy")],
+  ["health", msg("Installation health")],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 const tabHref = (tab: SettingsTab) => (tab === "provider" ? routeHash("settings") : routeHash("settings", tab));
@@ -169,13 +172,13 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
     <section className="page">
       <div className="pagebar">
         <div className="page-title">
-          <h1>Settings</h1>
+          <h1>{t("Settings")}</h1>
         </div>
         {tab === "provider" && (
           <div className="actions">
             <Button className="button" onClick={() => void refreshAvailability()} disabled={refreshing}>
               {refreshing ? <Spinner size={12} /> : <RefreshCw size={12} />}
-              {refreshing ? "Checking…" : "Check availability"}
+              {refreshing ? t("Checking…") : t("Check availability")}
             </Button>
           </div>
         )}
@@ -185,10 +188,10 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
         !error && <Loading />
       ) : (
         <div className="settings-layout">
-          <nav className="view-tabs settings-tabs" aria-label="Settings sections">
+          <nav className="view-tabs settings-tabs" aria-label={t("Settings sections")}>
             {SETTINGS_TABS.map(([key, label]) => (
               <a key={key} href={tabHref(key)} aria-current={tab === key ? "page" : undefined}>
-                {label}
+                {t(label)}
               </a>
             ))}
           </nav>
@@ -198,7 +201,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                 <section className="settings-card">
                   {!defaultReady && (
                     <p className="scan-note provider-note">
-                      Your default provider, {providerLabel(settings.provider, settings.customEndpoints)}, isn't connected. Make a connected provider the default for new scans.
+                      {t("Your default provider, {provider}, isn't connected. Make a connected provider the default for new scans.", { provider: providerLabel(settings.provider, settings.customEndpoints) })}
                     </p>
                   )}
                   <ProviderSettings
@@ -255,7 +258,7 @@ function InstructionsTab({ settings, onChange, onSave }: { settings: SettingsVie
       <div className="settings-block">
         <Textarea
           rows={8}
-          aria-label="System instructions"
+          aria-label={t("System instructions")}
           value={settings.context}
           onChange={(event) => {
             const value = event.target.value;
@@ -268,7 +271,7 @@ function InstructionsTab({ settings, onChange, onSave }: { settings: SettingsVie
             }, 700);
           }}
           maxLength={12000}
-          placeholder="e.g. Admin routes sit behind the VPN; focus on the public API and webhook handlers."
+          placeholder={t("e.g. Admin routes sit behind the VPN; focus on the public API and webhook handlers.")}
         />
         <span className="settings-counter">{settings.context.length.toLocaleString()} / 12,000</span>
       </div>
@@ -300,7 +303,7 @@ function LimitRow({ title, desc, value, min, max, step = 1, digits = 0, suffix, 
       <div className="settings-row-text">
         <span className="settings-row-title">{title}</span>
         <span className="settings-row-desc">{desc}</span>
-        {!valid && <span className="error-text">Enter a value from {min} to {max}.</span>}
+        {!valid && <span className="error-text">{t("Enter a value from {min} to {max}.", { min, max })}</span>}
       </div>
       <div className="settings-row-control settings-limit-control">
         <NumberInput
@@ -348,26 +351,26 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
       <section className="settings-card">
         <div className="settings-card-header">
           <div>
-            <h2>Code scans</h2>
-            <p>Ceilings, not targets: a scan starts only the agents it has work for and slows down on its own when the provider rate-limits.</p>
+            <h2>{t("Code scans")}</h2>
+            <p>{t("Ceilings, not targets: a scan starts only the agents it has work for and slows down on its own when the provider rate-limits.")}</p>
           </div>
         </div>
         <div className="settings-rows">
-          <LimitRow title="Max agents at once" desc="From 1 to 100. Codex and Claude Code run at most 8, since each agent is a program on this machine." value={settings.workers} min={1} max={100} onSave={(workers) => scan({ workers })} />
-          <LimitRow title="Max spend per scan" desc="From $1 to $1,000. The scan stops starting agents at this amount; Resume continues it. Applies where the model's price is known: one you entered under Provider, Morph's published prices, or a listed model's built-in price. Codex and Claude Code use your plan." value={settings.maxScanUsd ?? SCAN_SPEND_FALLBACK} min={1} max={1000} step={5} digits={2} suffix="USD" onSave={(maxScanUsd) => scan({ maxScanUsd })} />
+          <LimitRow title={t("Max agents at once")} desc={t("From 1 to 100. Codex and Claude Code run at most 8, since each agent is a program on this machine.")} value={settings.workers} min={1} max={100} onSave={(workers) => scan({ workers })} />
+          <LimitRow title={t("Max spend per scan")} desc={t("From $1 to $1,000. The scan stops starting agents at this amount; Resume continues it. Applies where the model's price is known: one you entered under Provider, Morph's published prices, or a listed model's built-in price. Codex and Claude Code use your plan.")} value={settings.maxScanUsd ?? SCAN_SPEND_FALLBACK} min={1} max={1000} step={5} digits={2} suffix="USD" onSave={(maxScanUsd) => scan({ maxScanUsd })} />
         </div>
       </section>
       <section className="settings-card">
         <div className="settings-card-header">
           <div>
-            <h2>New pentests</h2>
-            <p>The limits a new pentest starts with. Each pentest can change its own in its Settings tab.</p>
+            <h2>{t("New pentests")}</h2>
+            <p>{t("The limits a new pentest starts with. Each pentest can change its own in its Settings tab.")}</p>
           </div>
         </div>
         <div className="settings-rows">
-          <LimitRow title="Max time" desc="The whole run: mapping, testing, and checking and proving findings. From 10 minutes to 8 hours." value={pentest.minutes} min={10} max={480} step={10} suffix="min" onSave={(minutes) => setPentest({ minutes })} />
-          <LimitRow title="Max spend" desc={`Model spend for the whole run. From $0.10 to $1,000. It needs the model's price (see Provider). ${NO_PRICE_PROTECTION}`} value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
-          <LimitRow title="Max requests per second" desc="The most traffic sent to the target. From 0.1 to 100." value={pentest.maxRequestsPerSecond} min={0.1} max={100} step={1} digits={1} suffix="per second" onSave={(maxRequestsPerSecond) => setPentest({ maxRequestsPerSecond })} />
+          <LimitRow title={t("Max time")} desc={t("The whole run: mapping, testing, and checking and proving findings. From 10 minutes to 8 hours.")} value={pentest.minutes} min={10} max={480} step={10} suffix="min" onSave={(minutes) => setPentest({ minutes })} />
+          <LimitRow title={t("Max spend")} desc={`${t("Model spend for the whole run. From $0.10 to $1,000. It needs the model's price (see Provider).")} ${NO_PRICE_PROTECTION}`} value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
+          <LimitRow title={t("Max requests per second")} desc={t("The most traffic sent to the target. From 0.1 to 100.")} value={pentest.maxRequestsPerSecond} min={0.1} max={100} step={1} digits={1} suffix="per second" onSave={(maxRequestsPerSecond) => setPentest({ maxRequestsPerSecond })} />
         </div>
       </section>
     </>
@@ -414,7 +417,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
     <section className="settings-card">
       <div className="settings-card-header">
         <div>
-          <h2>Updates</h2>
+          <h2>{t("Updates")}</h2>
         </div>
       </div>
       <div className="settings-rows">
@@ -430,12 +433,12 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
               {view?.available && view.canInstall ? (
                 <Button className="button primary" disabled={!!target} onClick={() => void installUpdate()}>
                   {target ? <Spinner size={12} /> : null}
-                  {target ? "Updating…" : `Update to ${view.latest}`}
+                  {target ? t("Updating…") : t("Update to {version}", { version: view.latest ?? "" })}
                 </Button>
               ) : (
                 <Button className="button" disabled={checking || !view} onClick={() => void loadUpdate(true)}>
                   {checking ? <Spinner size={12} /> : <RefreshCw size={12} />}
-                  {checking ? "Checking…" : "Check for updates"}
+                  {checking ? t("Checking…") : t("Check for updates")}
                 </Button>
               )}
             </div>
@@ -444,29 +447,29 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
         <UpdateSignature view={view} />
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-title">Update source</span>
+            <span className="settings-row-title">{t("Update source")}</span>
             <span className="settings-row-desc">
               {view?.repository
-                ? <>Updates are downloaded from <code>{source}</code>, and only when you ask, or when you turn on automatic checks below.</>
-                : "None. Without an update source OmniWarrant never asks anyone about updates."}
+                ? <>{tRich("Updates are downloaded from {source}, and only when you ask, or when you turn on automatic checks below.", { source: <code>{source}</code> })}</>
+                : t("None. Without an update source OmniWarrant never asks anyone about updates.")}
             </span>
           </div>
         </div>
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-title">Release signing key</span>
+            <span className="settings-row-title">{t("Release signing key")}</span>
             <span className="settings-row-desc">
               {keys.length
-                ? "An update is installed only when it is signed by one of these keys (SHA-256 fingerprints)."
-                : "None. Without a signing key an update cannot be verified, so none is installed."}
+                ? t("An update is installed only when it is signed by one of these keys (SHA-256 fingerprints).")
+                : t("None. Without a signing key an update cannot be verified, so none is installed.")}
             </span>
             {keys.map(fingerprint => <code key={fingerprint} className="settings-fingerprint">{fingerprint}</code>)}
           </div>
         </div>
         <div className="settings-row">
           <div className="settings-row-text">
-            <label className="settings-row-title" htmlFor="settings-update-check">Check for updates automatically</label>
-            <span className="settings-row-desc">Off unless you turn it on. When on, OmniWarrant asks the update source for the newest version a few times a day. Nothing about you or your work is sent.</span>
+            <label className="settings-row-title" htmlFor="settings-update-check">{t("Check for updates automatically")}</label>
+            <span className="settings-row-desc">{t("Off unless you turn it on. When on, OmniWarrant asks the update source for the newest version a few times a day. Nothing about you or your work is sent.")}</span>
           </div>
           <Checkbox id="settings-update-check" checked={settings.updateCheck === true} disabled={!view?.configured} onCheckedChange={checked => void save({ updateCheck: checked })} />
         </div>
@@ -501,15 +504,15 @@ function SecretsRow({ settings, onChange }: { settings: SettingsView; onChange: 
   return (
     <div className="settings-row">
       <div className="settings-row-text">
-        <span className="settings-row-title">Saved secrets</span>
+        <span className="settings-row-title">{t("Saved secrets")}</span>
         <span className="settings-row-desc">{summary.detail}</span>
-        {view.state !== "off" && <span className="settings-row-desc">To change the key or turn this off, run <code>omniwarrant secrets</code> in a terminal.</span>}
+        {view.state !== "off" && <span className="settings-row-desc">{tRich("To change the key or turn this off, run {command} in a terminal.", { command: <code>omniwarrant secrets</code> })}</span>}
         {error && <span className="error-text" role="alert">{error}</span>}
       </div>
       {view.state === "off" ? (
         <div className="settings-row-control">
           <Button className="button" disabled={working} onClick={() => void turnOn()}>
-            {working ? "Encrypting…" : "Encrypt saved secrets"}
+            {working ? t("Encrypting…") : t("Encrypt saved secrets")}
           </Button>
         </div>
       ) : (
@@ -549,26 +552,27 @@ function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange
   return (
     <section className="settings-card">
       <div className="settings-rows">
+        <LanguageRow />
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-title">Dashboard port</span>
-            <span className="settings-row-desc">Applies the next time you start the dashboard.</span>
+            <span className="settings-row-title">{t("Dashboard port")}</span>
+            <span className="settings-row-desc">{t("Applies the next time you start the dashboard.")}</span>
           </div>
           <div className="settings-row-control">
-            <NumberInput id="settings-port" aria-label="Dashboard port" min={1} max={65535} value={port} onValueChange={setPort} required />
+            <NumberInput id="settings-port" aria-label={t("Dashboard port")} min={1} max={65535} value={port} onValueChange={setPort} required />
           </div>
         </div>
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-title">Storage directory</span>
-            <span className="settings-row-desc">Scans, findings and saved keys live here.</span>
+            <span className="settings-row-title">{t("Storage directory")}</span>
+            <span className="settings-row-desc">{t("Scans, findings and saved keys live here.")}</span>
           </div>
           <code className="settings-path">{settings.home}</code>
         </div>
         {settings.data && (
           <div className="settings-row">
             <div className="settings-row-text">
-              <span className="settings-row-title">Data version</span>
+              <span className="settings-row-title">{t("Data version")}</span>
               <span className="settings-row-desc">{dataVersionSummary(settings.data).detail}</span>
             </div>
             <code className="settings-path">{dataVersionSummary(settings.data).value}</code>
@@ -580,14 +584,14 @@ function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange
       <div className="settings-section-actions">
         {needsRestart ? (
           <span className="settings-restart" role="status">
-            Saved. Restart the dashboard for port {savedOrCurrent}.
-            <a className="settings-restart-link" href={`http://127.0.0.1:${savedOrCurrent}/`} target="_blank" rel="noreferrer">Open :{savedOrCurrent}</a>
+            {t("Saved. Restart the dashboard for port {savedOrCurrent}.", { savedOrCurrent })}
+            <a className="settings-restart-link" href={`http://127.0.0.1:${savedOrCurrent}/`} target="_blank" rel="noreferrer">{t("Open :{savedOrCurrent}", { savedOrCurrent })}</a>
           </span>
         ) : (
-          <span className="muted" role="status">The dashboard runs on port {runningPort}.</span>
+          <span className="muted" role="status">{t("The dashboard runs on port {runningPort}.", { runningPort })}</span>
         )}
         <Button className="button primary" disabled={saving || !changed} onClick={() => void savePort()}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("Saving…") : t("Save")}
         </Button>
       </div>
     </section>
@@ -619,18 +623,18 @@ export function UsageRecordCard({ settings, onChange }: { settings: SettingsView
     <section className="settings-card">
       <div className="settings-card-header">
         <div>
-          <h2>Model usage record</h2>
+          <h2>{t("Model usage record")}</h2>
           <p>
-            Each pentest run keeps a record of the requests it made to its model: the tokens in, from the provider's cache and out, how long each took, what it cost where the price is known, and which part of the run asked. It is a file in the run's folder on this machine, and OmniWarrant never sends it anywhere.
+            {t("Each pentest run keeps a record of the requests it made to its model: the tokens in, from the provider's cache and out, how long each took, what it cost where the price is known, and which part of the run asked. It is a file in the run's folder on this machine, and OmniWarrant never sends it anywhere.")}
           </p>
         </div>
       </div>
       <div className="settings-rows">
         <div className="settings-row">
           <div className="settings-row-text">
-            <label className="settings-row-title" htmlFor="settings-context-sizes">Count the size of each part of a request</label>
+            <label className="settings-row-title" htmlFor="settings-context-sizes">{t("Count the size of each part of a request")}</label>
             <span className="settings-row-desc">
-              On unless you turn it off. The record also notes how many bytes the instructions, the tool definitions, the earlier turns and the command output of each request were, which a run's Cost tab shows under What a request carries. They are numbers only, never the text. Turning this off applies to runs started or resumed from now on; what a run has already recorded stays.
+              {t("On unless you turn it off. The record also notes how many bytes the instructions, the tool definitions, the earlier turns and the command output of each request were, which a run's Cost tab shows under What a request carries. They are numbers only, never the text. Turning this off applies to runs started or resumed from now on; what a run has already recorded stays.")}
             </span>
           </div>
           <Checkbox id="settings-context-sizes" checked={settings.contextSizes !== false} disabled={saving} onCheckedChange={(checked) => void save(checked)} />

@@ -3,6 +3,7 @@ import { RETEST_VERDICT_HINT, RETEST_VERDICT_LABEL, isRetestVerdict } from "../.
 import { isSeverityLevel } from "../../src/shared/severity";
 import { STOP_LABELS, type StopCause } from "../../src/shared/stop-cause";
 import { STATUS_LABEL, isTriageStatus, type TriageStatus } from "../../src/shared/triage";
+import { msg, t } from "./i18n";
 
 /**
  * The one table behind every severity and status badge of the dashboard (components/StatusBadge.tsx draws it): which tone and which
@@ -34,7 +35,7 @@ export interface BadgeView {
 const capital = (text: string): string => (text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : text);
 
 /** What a value this build does not know is shown as: its own words, in no tone, so that nothing is hidden and nothing is judged. */
-const unknown = (value: string): BadgeView => ({ tone: "neutral", label: value || "Unknown" });
+const unknown = (value: string): BadgeView => ({ tone: "neutral", label: value || msg("Unknown") });
 
 /* ── Severity ── */
 
@@ -63,10 +64,10 @@ export function triageBadge(status: string): BadgeView {
  * A finding still waiting for its verdict is only that.
  */
 const VALIDATION: Record<string, BadgeView> = {
-  validated: { tone: "success", label: "Validated" },
-  uncertain: { tone: "warn", label: "Uncertain" },
-  rejected: { tone: "muted", label: "Rejected" },
-  pending: { tone: "neutral", label: "Pending" },
+  validated: { tone: "success", label: msg("Validated") },
+  uncertain: { tone: "warn", label: msg("Uncertain") },
+  rejected: { tone: "muted", label: msg("Rejected") },
+  pending: { tone: "neutral", label: msg("Pending") },
 };
 export const validationBadge = (verdict: string): BadgeView => VALIDATION[verdict] ?? unknown(capital(verdict));
 
@@ -86,13 +87,13 @@ export function retestBadge(verdict: string): BadgeView {
  * finding's status and the older triage names read the same wherever they appear.
  */
 const STATE: Record<string, BadgeView> = {
-  queued: { tone: "neutral", label: "Queued" },
-  running: { tone: "active", label: "Scanning" },
-  complete: { tone: "success", label: "Completed" },
-  partial: { tone: "warn", label: "Partial" },
-  paused: { tone: "warn", label: "Paused" },
-  cancelled: { tone: "muted", label: "Cancelled" },
-  failed: { tone: "danger", label: "Failed" },
+  queued: { tone: "neutral", label: msg("Queued") },
+  running: { tone: "active", label: msg("Scanning") },
+  complete: { tone: "success", label: msg("Completed") },
+  partial: { tone: "warn", label: msg("Partial") },
+  paused: { tone: "warn", label: msg("Paused") },
+  cancelled: { tone: "muted", label: msg("Cancelled") },
+  failed: { tone: "danger", label: msg("Failed") },
 };
 export function statusBadge(value: string): BadgeView {
   const state = STATE[value];
@@ -109,11 +110,11 @@ export const scanBadge = (scan: { state: string; paused?: boolean }): BadgeView 
  * owner's hold on every assignment at work, see `runBadge`).
  */
 const RUN: Record<RunState, BadgeView> = {
-  queued: { tone: "neutral", label: "Queued" },
-  running: { tone: "active", label: "Running" },
-  complete: { tone: "success", label: "Completed" },
-  failed: { tone: "danger", label: "Failed" },
-  cancelled: { tone: "muted", label: "Stopped", title: "Stopped before it finished, by hand or because OmniWarrant was closed." },
+  queued: { tone: "neutral", label: msg("Queued") },
+  running: { tone: "active", label: msg("Running") },
+  complete: { tone: "success", label: msg("Completed") },
+  failed: { tone: "danger", label: msg("Failed") },
+  cancelled: { tone: "muted", label: msg("Stopped"), title: msg("Stopped before it finished, by hand or because OmniWarrant was closed.") },
 };
 
 /** The words of each limit a run can end at, from the engine's own list of reasons (shared/stop-cause.ts): "Spend limit reached", "Time limit reached"... */
@@ -143,7 +144,7 @@ export interface RunLive {
 export function runBadge(state: RunState, paused?: RunPause, live: RunLive = {}): BadgeView {
   if (paused && state === "complete") return limitBadge(paused);
   if (live.held && state === "running") {
-    return { tone: "warn", label: "Paused", title: "Every assignment at work is paused by you, so the run is waiting. Resume them from the Assignments tab to go on." };
+    return { tone: "warn", label: msg("Paused"), title: msg("Every assignment at work is paused by you, so the run is waiting. Resume them from the Assignments tab to go on.") };
   }
   return RUN[state] ?? unknown(String(state));
 }
