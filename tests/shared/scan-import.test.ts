@@ -111,7 +111,8 @@ describe("the requests", () => {
   });
 
   test("a path that names another machine or a device is refused, so reading a file never opens a connection from here", () => {
-    for (const path of ["\\\\attacker\\share\\scan.xml", "\\\\.\\pipe\\scan", "\\\\?\\C:\\scan.xml", "//attacker/share/scan.xml"]) {
+    // Windows reads / and \ alike, so a mix of the two in front is a network path as well.
+    for (const path of ["\\\\attacker\\share\\scan.xml", "\\\\.\\pipe\\scan", "\\\\?\\C:\\scan.xml", "//attacker/share/scan.xml", "/\\attacker\\share\\scan.xml", "\\/attacker/share/scan.xml", "/\\attacker/share/scan.xml"]) {
       const parsed = scanImportSchema.safeParse({ path });
       expect(parsed.success).toBe(false);
       expect(parsed.error?.issues[0]?.message).toBe(NETWORK_PATH);
