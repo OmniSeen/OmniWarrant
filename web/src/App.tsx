@@ -18,6 +18,7 @@ import type {
 import type { PentestFindingRecord, PentestFindingsResponse } from "../../src/shared/pentest";
 import { request, errorMessage } from "./api";
 import { ErrorBanner } from "./components/ui";
+import { NoProviderBanner } from "./components/NoProviderBanner";
 import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
@@ -362,6 +363,7 @@ export function App() {
       </NavDrawer>
       <div className="main-frame">
       <main id="main-content" className="main" tabIndex={-1}>
+        <NoProviderBanner page={route.page} tab={route.id} href={routeHash("settings")} />
         <ErrorBanner message={error} />
         <ErrorBoundary resetKey={`${route.page}/${route.id ?? ""}/${route.sub ?? ""}`} where="this page">
           {route.page === "home" && (

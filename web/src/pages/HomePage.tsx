@@ -22,7 +22,6 @@ import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
 import { msg, t } from "../i18n";
-import { tRich } from "../i18n/rich";
 import "./home.css";
 
 const SUGGESTIONS = [
@@ -303,11 +302,6 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
         </div>
         {composer("home")}
         {error && <p className="home-error" role="alert">{error}</p>}
-        {settings && !ready.length && (
-          <p className="home-note">
-            {tRich("No provider is ready. {link} to ask OmniWarrant.", { link: <a href="#/settings">{t("Connect one in Settings")}</a> })}
-          </p>
-        )}
         {!loading && (
           <div className="home-suggestions" aria-label={t("Suggested questions")}>
             {(scans.length ? SUGGESTIONS : FIRST_SUGGESTIONS).map((suggestion) => (
