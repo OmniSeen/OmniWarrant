@@ -60,6 +60,9 @@ const ADD_ENDPOINT = "Add custom endpoint";
 const displayName = (ref: ProviderRef, settings: SettingsView) => providerLabel(ref, settings.customEndpoints);
 const baseLabel = (ref: ProviderRef) => (providerDefinitions as Record<string, { label: string }>)[ref]?.label ?? "the provider";
 
+/** The name other tools (OpenCode) give the same thing as Claude Code: the person's installed `claude` and its login. A product name, never translated. */
+const CLAUDE_AGENT = "Claude Agent";
+
 /** Why a provider can't be used yet, and how to set it up. */
 function setupHint(ref: ProviderRef, detail?: string): string {
   if (ref === "openai" || ref === "anthropic" || ref === "morph") return `Add your ${baseLabel(ref).replace(" API", "")} API key to use it.`;
@@ -138,7 +141,7 @@ export function ProviderSettings({
   const infoOf = (entry: Entry): ProviderRowInfo => {
     if (entry.kind === "preset") return { ref: customRef(entry.preset.key), names: [entry.preset.label] };
     if (entry.kind === "add") return { ref: customRef("new"), names: [ADD_ENDPOINT] };
-    return { ref: entry.ref, names: [displayName(entry.ref, settings), ...(entry.presetLabel ? [entry.presetLabel] : [])] };
+    return { ref: entry.ref, names: [displayName(entry.ref, settings), ...(entry.ref === "claude-code" ? [CLAUDE_AGENT] : []), ...(entry.presetLabel ? [entry.presetLabel] : [])] };
   };
   const sections = sectionProviders(entries, query, infoOf);
 
@@ -207,6 +210,7 @@ export function ProviderSettings({
               <span className="provider-text">
                 <span className="provider-name">
                   {displayName(ref, settings)}
+                  {ref === "claude-code" && <span className="provider-badge">{CLAUDE_AGENT}</span>}
                   {canRunPentests(ref) && <span className="provider-badge" title="This provider can run pentests">Pentests</span>}
                   {isDefault && <span className="provider-default">Default</span>}
                 </span>

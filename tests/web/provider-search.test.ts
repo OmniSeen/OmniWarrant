@@ -193,3 +193,14 @@ describe("the screens", () => {
     expect(settings).not.toMatch(/setQuery\([^)]*\)[^;\n]*setExpanded|setExpanded\([^)]*\)[^;\n]*setQuery\((?!"")/);
   });
 });
+
+describe("Claude Code under the name other tools give it", () => {
+  test("is found by \"claude agent\", and shows that name on its row and in first-run setup", async () => {
+    expect(matchesProvider("claude agent", ["Claude Code", "Claude Agent"])).toBe(true);
+    const settings = await Bun.file(`${import.meta.dir}/../../web/src/components/ProviderSettings.tsx`).text();
+    expect(settings).toContain('{ref === "claude-code" && <span className="provider-badge">{CLAUDE_AGENT}</span>}');
+    expect(settings).toContain('entry.ref === "claude-code" ? [CLAUDE_AGENT]');
+    const onboarding = await Bun.file(`${import.meta.dir}/../../web/src/components/Onboarding.tsx`).text();
+    expect(onboarding).toContain("Claude Code (Claude Agent)");
+  });
+});

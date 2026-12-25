@@ -37,6 +37,7 @@ How to keep it up to date:
 
 ### Changed
 
+- Claude Code is also labelled "Claude Agent" (the name other tools give it) on its row in Settings · Provider, in first-run setup and in the provider search, so it can be found under that name.
 - The description of Claude Code in Settings · Provider now says that it is what other tools call the "Claude Agent": `Uses your installed Claude Code CLI (the "Claude Agent" of other tools) and its Claude login. Your plan's usage limits apply.`
 - `omniwarrant` opens the dashboard with a sign-in link (`/?session=<one-time code>`) instead of the bare address, `omniwarrant --no-open` prints that link, and `omniwarrant pentest` sends the dashboard's token. A dashboard that restarts, after an update for one, keeps its browsers signed in, through a key kept in `dashboard-<port>.session-key`.
 - The project is renamed OmniWarrant: the `omniwarrant` command, the package name, the data folder (`~/.omniwarrant`), the environment variables (`OMNIWARRANT_*`), the interface text and the documentation.

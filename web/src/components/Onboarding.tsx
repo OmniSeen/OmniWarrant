@@ -131,7 +131,7 @@ type SetupOption =
 
 const setupOptions: SetupOption[] = [
   { key: "codex", kind: "subscription", provider: "codex", label: "Codex subscription", hint: "Your ChatGPT plan, through the Codex CLI" },
-  { key: "claude-code", kind: "subscription", provider: "claude-code", label: "Claude subscription", hint: "Your Claude plan, through Claude Code" },
+  { key: "claude-code", kind: "subscription", provider: "claude-code", label: "Claude subscription", hint: "Your Claude plan, through Claude Code (Claude Agent)" },
   { key: "openai", kind: "api", provider: "openai", label: "OpenAI API key", hint: "Billed to your OpenAI API account" },
   { key: "anthropic", kind: "api", provider: "anthropic", label: "Anthropic API key", hint: "Billed to your Anthropic API account" },
   { key: "morph", kind: "api", provider: "morph", label: "Morph", hint: "API key" },
