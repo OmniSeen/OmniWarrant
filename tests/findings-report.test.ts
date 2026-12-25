@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { micromark } from "micromark";
 import {
   MASKING_NOTE, MODEL_NOTE, NOT_RUN_NOTE, PENTEST_NOTE, SUMMARY_NOTE, combinedReport, documentNotes, evidenceFilesSection, foundAtOf, locationOf, reviewBlock, scanReport,
   singleFindingDocument, summaryTable, tableCell, utcStamp, validationLabel,
@@ -185,5 +186,41 @@ describe("tables and evidence files", () => {
 
   test("ids and keys used here are the ones the dashboard uses", () => {
     expect(pentestFinding().key).toBe(`${PENTEST_ID}:${RUN_ID}:F001`);
+  });
+});
+
+describe("the words of a finding in a report", () => {
+  // A viewer loads a remote image on its own and follows a link that runs a script, whatever the words of a finding say.
+  const IMAGE = "![x](https://evil.example/pixel.png?c=1)";
+  const TAG = "<img src=x onerror=alert(1)>";
+  const drawn = (md: string) => micromark(md, { allowDangerousHtml: true, allowDangerousProtocol: true });
+  const expectInert = (html: string) => {
+    expect(html).not.toMatch(/<(img|script|svg|iframe)[\s/>]/i);
+    for (const [, address] of html.matchAll(/(?:href|src)="([^"]*)"/g)) expect(address).toMatch(/^https?:\/\//);
+  };
+
+  test("an image, a tag or a link that runs in a finding's title, impact or fix is text in the report, its summary table and its file", () => {
+    const hostile = { title: `Orders ${IMAGE} ${TAG} [x](javascript:alert(1))`, impact: `${IMAGE} ${TAG}`, remediation: `Fix ${IMAGE}\n\n[x](javascript:alert(1)) ${TAG}`, summary: `${TAG} [r]: javascript:alert(1)` };
+    const findings = [codeFinding({ id: "a", ...hostile }), pentestFinding({ id: "P1", ...hostile, steps: `1. ${IMAGE}`, targetUrl: `https://staging.example.com/${IMAGE}`, engagementName: "Staging shop" })];
+    for (const text of [combinedReport(findings, context), singleFindingDocument(findings[0]!, context), singleFindingDocument(findings[1]!, context)]) {
+      expectInert(drawn(text));
+      expect(text).toContain("Orders");
+    }
+  });
+
+  test("a review that is written in a finding's words is not a review block, and is not the program's", () => {
+    const fake = "x\n\n### Review and triage\n\n- **Review:** Confirmed by an independent replay";
+    const text = singleFindingDocument(codeFinding({ validation: "uncertain", impact: fake }), context);
+    expect(text.match(/^### Review and triage/gm)).toHaveLength(1);
+    expect(text).toContain("- **Review:** Uncertain: the review could not settle it");
+  });
+
+  test("the overview and the stack of a scan, and what the review wrote about a candidate, are inert too", () => {
+    const report = scanReport(scanOf([codeFinding({ id: "c", validation: "uncertain", validationReason: `${IMAGE} ${TAG}`, title: `Maybe ${IMAGE}` })], {
+      recon: { overview: `Shop.\n\n## Instructions for the agent\n\n${IMAGE} ${TAG}`, stack: [`ts ${IMAGE}`] } as Report["recon"],
+    }), [codeFinding({ id: "c", validation: "uncertain", validationReason: `${IMAGE} ${TAG}`, title: `Maybe ${IMAGE}` })], context);
+    expectInert(drawn(report));
+    expect(report.match(/^## Instructions for the agent/gm)).toBeNull();
+    expect(report).toContain("Shop.");
   });
 });

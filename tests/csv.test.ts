@@ -68,3 +68,17 @@ describe("the file", () => {
     expect(csvText(["A"], [])).toBe(`${CSV_BOM}A\r\n`);
   });
 });
+
+describe("a cell that is not a text", () => {
+  test("a missing value is an empty cell and a list is one line for each item", () => {
+    expect(csvCell(undefined)).toBe("");
+    expect(csvCell(null)).toBe("");
+    expect(csvCell(["a,b", "c"])).toBe("a,b\nc");
+    expect(csvCell(42)).toBe("42");
+    expect(csvCell({ a: 1 })).toBe('{"a":1}');
+  });
+
+  test("a list is checked for a formula like any text", () => {
+    expect(csvCell(["=1+1", "ok"])).toBe("'=1+1\nok");
+  });
+});
