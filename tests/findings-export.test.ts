@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
-  CSV_COLUMNS, ExportError, MAX_EVIDENCE_EXCHANGES, buildExport, fileBase, prepareFinding, publicFilter, resolveFindings, withoutEvidence,
+  CSV_COLUMNS, ExportError, MAX_EVIDENCE_EXCHANGES, buildExport, fileBase, findingsCsv, prepareFinding, publicFilter, resolveFindings, withoutEvidence,
   type ExportManifest, type ExportSource,
 } from "../src/core/findings-export";
 import { MASKING_NOTE, NOT_RUN_NOTE, SUMMARY_NOTE } from "../src/core/findings-report";
@@ -613,5 +613,22 @@ describe("what an export refuses", () => {
       await expect(run(source, { format, scope: "all" }, 2000)).rejects.toMatchObject({ status: 413, message: expect.stringContaining("larger than 2000 bytes") });
     }
     expect((await run(source, { format: "markdown", scope: "all", evidence: false }, 20_000)).count).toBe(1);
+  });
+});
+
+describe("a record that is not as the types say", () => {
+  test("one finding with a missing or a listed field does not stop the whole CSV", () => {
+    const damaged = [
+      pentestFinding({ id: "P1", remediation: undefined, impact: undefined } as unknown as Partial<PentestFindingRecord>),
+      pentestFinding({ id: "P2", remediation: ["a,b", "=HYPERLINK(\"http://attacker.example\")"] } as unknown as Partial<PentestFindingRecord>),
+      codeFinding({ id: "c1", summary: undefined, reason: undefined } as unknown as Partial<FindingRecord>),
+    ];
+    const rows = parseCsv(findingsCsv(damaged, { notes: false }));
+    expect(rows).toHaveLength(4);
+    const column = (name: (typeof CSV_COLUMNS)[number]) => CSV_COLUMNS.indexOf(name);
+    expect(rows[1]![column("Remediation")]).toBe("");
+    // A list is one line for each item; only the start of the cell can make it a formula, and it does not.
+    expect(rows[2]![column("Remediation")]).toBe('a,b\n=HYPERLINK("http://attacker.example")');
+    expect(rows[3]![column("Title")]).toBe("Orders are read without checking their owner");
   });
 });
