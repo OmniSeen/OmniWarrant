@@ -1,4 +1,4 @@
-import { findingMarkdown, pentestFindingMarkdown } from "../../web/src/agent-markdown";
+import { findingMarkdown, flatLine, inert, oneLine, pentestFindingMarkdown, plainText } from "../../web/src/agent-markdown";
 import type { FindingRecord, Report } from "../shared/contracts";
 import { isPentestRecord, severityCounts, type ExportableFinding } from "../shared/findings-export";
 import type { PentestFindingRecord } from "../shared/pentest";
@@ -24,13 +24,12 @@ export const NOT_RUN_NOTE = "Findings of a code scan come from reading the sourc
 export const PENTEST_NOTE = "Findings of a pentest come from a run against a target whose owner authorized the test. Each says how far it was proven; a proof of concept of a pentest was run by the pentest harness in its sandbox, with a control run, and its output is in the finding.";
 export const MODEL_NOTE = "A model wrote and a model reviewed each finding, and a model can be wrong. The status of a finding is the owner's own assessment: OmniWarrant does not check it.";
 
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-/** A table cell: one line, the pipes escaped. */
-export const tableCell = (text: string, max = 140): string => clip(oneLine(text), max).replaceAll("|", "\\|");
-/** A code span for a table: backticks inside it would end it, so they become quotes. */
+/** A table cell: one line, the pipes escaped, and nothing in it that loads an image or adds a tag. Its words may come from a model (`inert`). */
+export const tableCell = (text: string, max = 140): string => inert(clip(flatLine(text), max).replaceAll("|", "\\|"));
+/** A code span for a table: backticks inside it would end it, so they become quotes. What a code span holds is drawn as it is, so it is not changed. */
 const tableCode = (text: string, max = 120): string => {
-  const shown = clip(oneLine(text), max).replaceAll("`", "'").replaceAll("|", "\\|");
+  const shown = clip(flatLine(text), max).replaceAll("`", "'").replaceAll("|", "\\|");
   return shown ? `\`${shown}\`` : "";
 };
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
@@ -84,8 +83,8 @@ export function reviewBlock(finding: ExportableFinding, options: { notes: boolea
     else if (finding.poc) lines.push("- **Proof of concept:** none was written");
   }
   lines.push(isPentestRecord(finding)
-    ? `- **Found in:** ${finding.engagementName}, against ${finding.targetUrl}${finding.foundAt ? `, ${utcStamp(finding.foundAt)}` : ""}`
-    : `- **Found in:** ${finding.project}${foundAtOf(finding) ? `, scan of ${utcStamp(foundAtOf(finding))}` : ""}`);
+    ? `- **Found in:** ${oneLine(finding.engagementName)}, against ${oneLine(finding.targetUrl)}${finding.foundAt ? `, ${utcStamp(finding.foundAt)}` : ""}`
+    : `- **Found in:** ${oneLine(finding.project)}${foundAtOf(finding) ? `, scan of ${utcStamp(foundAtOf(finding))}` : ""}`);
   // The client a pentest was set up for (src/shared/scope-library.ts), so that a report handed to a client says whose it is.
   if (isPentestRecord(finding) && finding.clientName) lines.push(`- **Client:** ${oneLine(finding.clientName)}`);
   lines.push(`- **Reference:** \`${finding.key}\``);
@@ -227,7 +226,7 @@ export function scanReport(scan: Report, findings: readonly FindingRecord[], con
   ];
   const recon = scan.recon;
   const about = recon && (recon.overview || recon.stack.length)
-    ? [`## About the code\n\nAs the scan read it.\n\n${[recon.overview ? clip(recon.overview, 1500) : "", recon.stack.length ? `**Stack:** ${recon.stack.slice(0, 15).join(", ")}` : ""].filter(Boolean).join("\n\n")}`]
+    ? [`## About the code\n\nAs the scan read it.\n\n${[recon.overview ? plainText(clip(recon.overview, 1500)) : "", recon.stack.length ? `**Stack:** ${recon.stack.slice(0, 15).map(oneLine).join(", ")}` : ""].filter(Boolean).join("\n\n")}`]
     : [];
   const summary = [
     scan.state === "running" ? "This scan is still running, so the findings below are not final: more can appear, and some can change or drop out before it finishes." : "",

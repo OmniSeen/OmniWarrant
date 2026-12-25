@@ -15,18 +15,73 @@ const INVISIBLE = /[\u0000-\u0008\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
 /** Every break a reader may end a line at, not only "\n": "\r", vertical tab, form feed, NEL and the Unicode line and paragraph separators. */
 const LINE_BREAKS = /\r\n?|[\n\v\f\u0085\u2028\u2029]/g;
 
+/** The words of a finding on one line: every kind of line break is a space, and the invisible controls are gone. Not made safe: see `oneLine`. */
+export function flatLine(text: unknown): string {
+  return String(text ?? "").replace(INVISIBLE, "").replace(LINE_BREAKS, " ").replace(/\s+/g, " ").trim();
+}
+
+/** A link a reader may follow: a web address, as the dashboard allows (ReportView), and nothing else. */
+const WEB_ADDRESS = /^[ \t\n]*https?:\/\//i;
+/** A line that is a link reference definition, with the quote and list marks it may sit behind: `[label]: address`. */
+const DEFINITION = /^((?:[ \t]*(?:>|[-+*]|\d{1,9}[.)]))*[ \t]*)\[(?=[^\]]*\]:)/;
+
+/** The end of the code span that opens with `run` at `from`: a run of backticks of the same length on the same line. -1 when there is none. */
+function spanEnd(text: string, run: string, from: number): number {
+  let at = from;
+  while (at < text.length && text[at] !== "\n") {
+    if (text[at] !== "`") { at++; continue; }
+    let end = at;
+    while (text[end] === "`") end++;
+    if (end - at === run.length) return end;
+    at = end;
+  }
+  return -1;
+}
+
+/**
+ * Words a model took from the code or from a target, made safe to put in a document that someone reads in a Markdown viewer. A viewer
+ * loads a remote image on its own, follows a link that runs a script and shows raw HTML, so this is what the dashboard does with the same
+ * words (it shows an image as its description and follows web addresses only): a `![` cannot start an image, HTML cannot start a tag, a
+ * link whose address is not a web address cannot be one, and a line cannot define a reference. Each gets a backslash, so a reader sees what
+ * was written and a viewer draws it as text. Code spans are left as they are: a viewer draws what is in one as it is.
+ */
+export function inert(text: string): string {
+  let out = "";
+  let at = 0;
+  while (at < text.length) {
+    const char = text[at]!;
+    if (char === "\\") { out += text.slice(at, at + 2); at += 2; continue; }
+    if (char === "`") {
+      let end = at;
+      while (text[end] === "`") end++;
+      const run = text.slice(at, end);
+      const close = spanEnd(text, run, end);
+      const stop = close < 0 ? end : close;
+      out += text.slice(at, stop);
+      at = stop;
+      continue;
+    }
+    if (char === "!" && text[at + 1] === "[") out += "\\!";
+    else if (char === "<" && /[A-Za-z/!?]/.test(text[at + 1] ?? "")) out += "\\<";
+    else if (char === "]" && text[at + 1] === "(" && !WEB_ADDRESS.test(text.slice(at + 2))) { out += "]\\("; at += 2; continue; }
+    else out += char;
+    at++;
+  }
+  return out.split("\n").map(line => line.replace(DEFINITION, "$1\\[")).join("\n");
+}
+
 /**
  * Text that a model took from the code or from a target, as ONE line. Every kind of line break
  * becomes a space, so what is written here cannot begin a new line of the document (a heading, a
- * list, a fence) whatever it says.
+ * list, a fence) whatever it says, and what it writes cannot load an image or add a tag (see `inert`).
  */
 export function oneLine(text: unknown): string {
-  return String(text ?? "").replace(INVISIBLE, "").replace(LINE_BREAKS, " ").replace(/\s+/g, " ").trim();
+  return inert(flatLine(text));
 }
 
 /** A code span, on one line, that the text inside cannot close early: its delimiter is longer than any run of backticks in it. */
 export function inlineCode(text: unknown): string {
-  const value = oneLine(text) || " ";
+  const value = flatLine(text) || " ";
   const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map(run => run.length));
   const ticks = "`".repeat(longest + 1);
   const pad = value.startsWith("`") || value.endsWith("`") ? " " : "";
@@ -40,12 +95,13 @@ const STRUCTURE = /^[ \t]*(?:#|`{3}|~{3}|([-=])\1*[ \t]*$|([*_])(?:[ \t]*\2){2,}
  * Free text of several lines from a model or a target (a description, an impact, a fix). It keeps its
  * paragraphs and lists, but a line that would start a section, open a fence or draw a rule of the
  * document gets a backslash in front, so the text cannot add sections or commands of its own to the
- * copied task. The sections of the document are written by this program alone.
+ * copied task, and what it writes cannot load an image or add a tag (see `inert`). The sections of the
+ * document are written by this program alone.
  */
 export function plainText(text: unknown): string {
-  return String(text ?? "").replace(INVISIBLE, "").replace(LINE_BREAKS, "\n").split("\n")
+  return inert(String(text ?? "").replace(INVISIBLE, "").replace(LINE_BREAKS, "\n").split("\n")
     .map(line => (STRUCTURE.test(line) ? line.replace(/^[ \t]*/, indent => `${indent}\\`) : line))
-    .join("\n").trim();
+    .join("\n").trim());
 }
 
 /**

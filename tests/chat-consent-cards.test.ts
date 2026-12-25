@@ -599,3 +599,37 @@ test("a create-and-start card whose default provider changed before Run creates 
   expect(await app.workspace.pentests.list()).toEqual([]);
   expect(app.launched).toHaveLength(0);
 });
+
+/**
+ * The riskiest rules of a run are said in words on the cards the person decides on: an edit that allows destructive tests, and the
+ * cards that start or resume a run. A card that showed them only as a fragment of JSON, or not at all, left the person approving
+ * a run without having read what it may do.
+ */
+test("the cards that edit, start and resume say whether destructive tests are allowed, and how fast requests go", async () => {
+  const app = await fixture();
+  const pentest = await app.pentest();
+  const rules = (action: ChatAction) => action.detail.filter(line => line.startsWith("Rules: "));
+
+  const before = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }], "Run the Shop pentest");
+  expect(rules(before.action)).toEqual(["Rules: non-destructive · 20 requests/s"]);
+
+  // The edit says it in words; it is a plain Run / Cancel card, so this line is what the person reads.
+  const edit = await prepared(app, updateCall(pentest.id, { destructive: "yes", max_requests_per_second: 60 }), "Allow destructive tests, faster");
+  expect(edit.action.consent).toBeUndefined();
+  expect(rules(edit.action)).toEqual(["Rules: destructive tests allowed (data may be changed or deleted) · 60 requests/s"]);
+  expect((await app.decide(edit.chat, edit.action, { decision: "run" })).status).toBe(200);
+
+  const after = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }], "Run it now");
+  expect(rules(after.action)).toEqual(["Rules: destructive tests allowed (data may be changed or deleted) · 60 requests/s"]);
+  // An edit that touches no rule adds no such line.
+  const rename = await prepared(app, updateCall(pentest.id, { name: "Renamed" }), "Rename it");
+  expect(rules(rename.action)).toEqual([]);
+
+  // A card that resumes a stopped run says it too.
+  const run = await app.workspace.pentests.startRun(pentest.id);
+  await until(() => app.launched.length === 1);
+  await app.workspace.pentests.cancelRun(pentest.id, run.id);
+  await until(() => app.workspace.pentests.activeCount === 0);
+  const resume = await prepared(app, ["resume_pentest_run", { pentest_id: pentest.id, run_id: run.id }], "Continue it");
+  expect(rules(resume.action)).toEqual(["Rules: destructive tests allowed (data may be changed or deleted) · 60 requests/s"]);
+});

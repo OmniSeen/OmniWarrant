@@ -19,9 +19,22 @@ export const MAX_CELL = 32_000;
 /** A cell the program would take for a formula: the sign comes first, or after spaces, tabs or line breaks; or it begins with a tab or a carriage return. */
 const FORMULA = /^[\t\r\n ]*[=+\-@]|^[\t\r]/;
 
+/**
+ * What a cell holds when the record is not as its type says: nothing for a missing value, one line for each item of a list, the JSON of an
+ * object. One damaged finding then costs its own cell and not the whole file.
+ */
+function cellText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === undefined || value === null) return "";
+  if (Array.isArray(value)) return value.map(cellText).join("\n");
+  if (typeof value === "object") return JSON.stringify(value) ?? "";
+  return String(value);
+}
+
 /** A text for a cell: a formula is made text with an apostrophe, and a text that is too long for a cell is cut and says so. */
-export function csvCell(value: string): string {
-  const text = value.length > MAX_CELL ? `${value.slice(0, MAX_CELL)} [cut]` : value;
+export function csvCell(value: unknown): string {
+  const whole = cellText(value);
+  const text = whole.length > MAX_CELL ? `${whole.slice(0, MAX_CELL)} [cut]` : whole;
   return FORMULA.test(text) ? `'${text}` : text;
 }
 
