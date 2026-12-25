@@ -6,7 +6,7 @@ import { Docker } from "../harnesses/pentest/docker";
 import { embeddedEngine } from "../harnesses/pentest/embedded-engine";
 import { engineRoot as findEngineRoot, unpackedEngine } from "../harnesses/pentest/engine";
 import { providerStatuses } from "../providers";
-import { settingsPatchSchema, type Settings } from "../shared/contracts";
+import { SETTINGS_FILE_MAX_BYTES, settingsPatchSchema, type Settings } from "../shared/contracts";
 import type { DoctorReport, SettingOrigin } from "../shared/doctor";
 import type { PentestSetup } from "../shared/pentest";
 import type { ProviderStatus } from "../shared/providers";
@@ -38,7 +38,7 @@ export interface InstallOptions {
 /** The setting names in settings.json, split into those this version can use and those whose saved value it cannot. */
 async function settingsFile(home: string): Promise<{ saved: string[]; ignored: string[] }> {
   try {
-    const parsed: unknown = JSON.parse(await readRegular(join(home, "settings.json"), 64 * 1024));
+    const parsed: unknown = JSON.parse(await readRegular(join(home, "settings.json"), SETTINGS_FILE_MAX_BYTES));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { saved: [], ignored: [] };
     const fields = settingsPatchSchema.shape as Record<string, z.ZodType>;
     const saved: string[] = [], ignored: string[] = [];

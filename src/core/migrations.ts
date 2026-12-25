@@ -3,6 +3,7 @@ import { chmod, copyFile, readdir, rename, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { version as programVersion } from "../../package.json";
+import { SETTINGS_FILE_MAX_BYTES } from "../shared/contracts";
 import type { DataVersionView } from "../shared/data";
 import { atomicJson, atomicText, isMissing, processLock, readRegular, regularDirectory } from "./files";
 
@@ -133,7 +134,7 @@ export function migrateDocument(kind: DataKind, document: DataDocument, steps: r
 const MARKER = "data-version.json";
 const LOCK = "data-migration.lock";
 /** The same size limits the readers of each kind apply, so a file is converted only if it can be read back. */
-const LIMIT: Record<DataKind, number> = { settings: 64 * 1024, chat: 16 * 1024 * 1024, scan: 128 * 1024 * 1024, engagement: 64 * 1024 * 1024, run: 64 * 1024 * 1024, client: 256 * 1024, scope: 256 * 1024 };
+const LIMIT: Record<DataKind, number> = { settings: SETTINGS_FILE_MAX_BYTES, chat: 16 * 1024 * 1024, scan: 128 * 1024 * 1024, engagement: 64 * 1024 * 1024, run: 64 * 1024 * 1024, client: 256 * 1024, scope: 256 * 1024 };
 
 /** What the folder is known to be at: written last, after every file is current, so a crash leaves it behind and the next start checks again. */
 const markerSchema = z.object({

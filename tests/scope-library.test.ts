@@ -297,3 +297,27 @@ describe("backups", () => {
     expect(restored.scopes[0]).toEqual(scope);
   });
 });
+
+describe("changes that arrive together", () => {
+  test("two creations of the same client name at once make one client, and the other is refused as a duplicate", async () => {
+    const home = await temp();
+    const books = library(home);
+    const results = await Promise.allSettled([books.createClient({ name: "Acme" }), books.createClient({ name: "acme" })]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const failed = results.find(result => result.status === "rejected") as PromiseRejectedResult;
+    expect(failed.reason).toBeInstanceOf(LibraryError);
+    expect((failed.reason as LibraryError).problem).toBe("conflict");
+    expect(await books.clients()).toHaveLength(1);
+    expect(await readdir(home)).not.toContain("library.lock");
+  });
+
+  test("two libraries on one folder (two processes) do not both take the same name, and two scopes of one name at once make one", async () => {
+    const home = await temp();
+    const [one, two] = [library(home), library(home)];
+    const clients = await Promise.allSettled([one.createClient({ name: "Beta" }), two.createClient({ name: "Beta" })]);
+    expect(clients.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const scopes = await Promise.allSettled([one.createScope(scopeInput()), two.createScope(scopeInput({ name: "acme PRODUCTION" }))]);
+    expect(scopes.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect((await one.list()).scopes).toHaveLength(1);
+  });
+});

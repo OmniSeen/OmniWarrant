@@ -15,6 +15,11 @@ export type { CweInfo } from "./knowledge";
 
 const modelSchema = z.string().trim().min(1).max(200);
 const providerRefSchema = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.").transform(value => value as ProviderRef);
+/**
+ * The most settings.json is read back (and so the most it is allowed to hold when it is saved). A save whose file would be larger is
+ * refused, because a file that is saved but cannot be read would take every screen that needs the settings down with it.
+ */
+export const SETTINGS_FILE_MAX_BYTES = 64 * 1024;
 export const settingsSchema = z.object({
   provider: providerRefSchema,
   model: modelSchema,

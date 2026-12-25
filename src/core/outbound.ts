@@ -1,13 +1,13 @@
 import { lookup as lookupName } from "node:dns/promises";
 import { constants } from "node:fs";
-import { lstat, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import type { CliRunner } from "../providers/cli-process";
 import {
   OutboundRefusedError, hostLabel, hostnameOf, isLoopbackHost, outboundEntrySchema, refusal, summarize,
   type Destination, type NewOutboundEntry, type OutboundEntry, type OutboundPolicy, type OutboundReason, type OutboundTotal,
 } from "../shared/outbound";
-import { isMissing, privateDirectory, readRegular } from "./files";
+import { atomicText, isMissing, privateDirectory, readRegular, whileLocked } from "./files";
 
 /**
  * The record of the connections OmniWarrant makes out of this machine, and the gate strict offline mode closes.
@@ -55,6 +55,13 @@ export interface OutboundOptions {
 
 /** The record's file, inside the data folder. */
 export const OUTBOUND_FILE = "outbound.jsonl";
+/**
+ * The lock that every writer of the record takes, so that the command line and the dashboard, which share the file, never write while the
+ * other one is cutting it (a line written between the cut's reading and its writing would be lost).
+ */
+export const OUTBOUND_LOCK = "outbound.lock";
+/** How long a line waits for the lock before it is written without it. */
+const LOCK_WAIT_MS = 1000;
 const MAX_BYTES = 1024 * 1024;
 const KEEP_ENTRIES = 3000;
 /** The most that is read back, a few times what the file is allowed to grow to. */
@@ -100,6 +107,8 @@ export class Outbound {
   readonly path: string;
   private queue: Promise<void> = Promise.resolve();
   private ready?: Promise<void>;
+  /** Set when the lock could not be taken once: from then on lines are written without it, as before the lock existed. */
+  private unlocked = false;
   private readonly maxBytes: number;
   private readonly keep: number;
   private readonly abandonedMs: number;
@@ -261,23 +270,42 @@ export class Outbound {
   private async append(entry: OutboundEntry): Promise<void> {
     this.ready ??= privateDirectory(this.options.home).catch(error => { this.ready = undefined; throw error; });
     await this.ready;
-    const handle = await open(this.path, constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
-    let size: number;
-    try {
-      await handle.write(`${JSON.stringify(entry)}\n`);
-      size = (await handle.stat()).size;
-    } finally { await handle.close(); }
-    if (size > this.maxBytes) await this.trim();
+    await this.exclusive(async () => {
+      const handle = await open(this.path, constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+      let size: number;
+      try {
+        await handle.write(`${JSON.stringify(entry)}\n`);
+        size = (await handle.stat()).size;
+      } finally { await handle.close(); }
+      if (size > this.maxBytes) await this.trim();
+    });
   }
 
-  /** Keeps the newest lines, so the file stays small. The first line then says older connections were dropped. */
+  /**
+   * Runs `work` while this process holds the record's lock. When the lock cannot be taken (a holder that never lets go, a folder
+   * that refuses it) the work is done without it, and without asking again: a line written is better than a line lost, and the
+   * record never stops other work.
+   */
+  private async exclusive(work: () => Promise<void>): Promise<void> {
+    if (this.unlocked) return work();
+    let started = false;
+    try { await whileLocked(join(this.options.home, OUTBOUND_LOCK), () => { started = true; return work(); }, { waitMs: LOCK_WAIT_MS }); }
+    catch (error) {
+      if (started) throw error;
+      this.unlocked = true;
+      await work();
+    }
+  }
+
+  /**
+   * Keeps the newest lines, so the file stays small. The first line then says older connections were dropped. Written to a temporary
+   * file and moved over the record, so that a program that stops half way leaves the old record, never an empty one.
+   */
   private async trim(): Promise<void> {
     const lines = (await readRegular(this.path, MAX_READ_BYTES)).split("\n").filter(line => line.trim() && !line.startsWith(`{"${TRIMMED}"`));
     const text = `${JSON.stringify({ [TRIMMED]: this.now().toISOString() })}\n${lines.slice(-this.keep).join("\n")}\n`;
-    // Only ever a regular file of ours: never a link something put there.
-    if (!(await lstat(this.path)).isFile()) throw new Error("The record is not a regular file.");
-    const handle = await open(this.path, "w", 0o600);
-    try { await handle.write(text); } finally { await handle.close(); }
+    // Only ever a regular file of ours: a link something put there is refused, never written through.
+    await atomicText(this.path, text);
   }
 
   /** What the record holds: the connections summed per destination, the newest ones, and whether older ones were dropped. */

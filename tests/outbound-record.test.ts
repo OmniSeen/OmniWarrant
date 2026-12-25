@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OUTBOUND_FILE, Outbound, type Fetcher } from "../src/core/outbound";
+import { OUTBOUND_FILE, OUTBOUND_LOCK, Outbound, type Fetcher } from "../src/core/outbound";
+import { processLock } from "../src/core/files";
 import type { CliRunner } from "../src/providers/cli-process";
 import { expectMode, makeLink, needsPosix } from "./platform";
 import { OutboundRefusedError, providerHosts, type OutboundEntry, type OutboundPolicy } from "../src/shared/outbound";
@@ -386,3 +387,52 @@ test("a value that does not fit the record is left out instead of breaking it", 
   await outbound.flush();
   expect(await lines(directory)).toEqual([]);
 });
+
+test("two processes that cut the record at the same time lose no line, and leave no lock behind", async () => {
+  const directory = await home();
+  // Two instances on one folder stand for the command line and the dashboard, which share the record. The cut keeps more lines than
+  // are ever written and the limit is small, so every line past the first few cuts the record again: nothing may be dropped but by a race.
+  const make = () => gate(directory, async () => new Response("x"), () => OPEN, { maxBytes: 2000, keep: 1000 });
+  const [first, second] = [make(), make()];
+  const total = 60, written: string[] = [];
+  for (let index = 0; index < total; index++) {
+    for (const [prefix, outbound] of [["a", first], ["b", second]] as const) {
+      const host = `${prefix}${index}.example.com`;
+      written.push(host);
+      outbound.record({ host, reason: "model", via: "app", outcome: "done" });
+    }
+  }
+  await Promise.all([first.flush(), second.flush()]);
+  // The cut writes a first line that says older lines were dropped; it is not a connection.
+  const hosts = (await lines(directory)).map(entry => entry.host).filter(Boolean);
+  expect(written.filter(host => !hosts.includes(host))).toEqual([]);
+  expect(hosts).toHaveLength(written.length);
+  expect((await readdir(directory)).sort()).toEqual([OUTBOUND_FILE]);
+}, 60_000);
+
+test("a line waits while another process holds the record's lock, so a cut that is in progress never loses it", async () => {
+  const directory = await home();
+  const outbound = gate(directory, async () => new Response("x"));
+  outbound.record({ host: "first.test", reason: "model", via: "app", outcome: "done" });
+  await outbound.flush();
+  // The other process (the dashboard, say) is cutting the record: it holds the lock until it is done.
+  const release = await processLock(join(directory, OUTBOUND_LOCK));
+  outbound.record({ host: "second.test", reason: "model", via: "app", outcome: "done" });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  expect((await lines(directory)).map(entry => entry.host)).toEqual(["first.test"]);
+  await release();
+  await outbound.flush();
+  expect((await lines(directory)).map(entry => entry.host)).toEqual(["first.test", "second.test"]);
+  expect((await readdir(directory)).sort()).toEqual([OUTBOUND_FILE]);
+});
+
+test("a lock that is never let go does not stop the record: the line is written without it", async () => {
+  const directory = await home();
+  const outbound = gate(directory, async () => new Response("x"));
+  const release = await processLock(join(directory, OUTBOUND_LOCK));
+  try {
+    outbound.record({ host: "stuck.test", reason: "model", via: "app", outcome: "done" });
+    await outbound.flush();
+    expect((await lines(directory)).map(entry => entry.host)).toEqual(["stuck.test"]);
+  } finally { await release(); }
+}, 20_000);

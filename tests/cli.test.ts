@@ -97,7 +97,7 @@ test("the telemetry setting is gone: setting it says so, and the help promises n
   expect(result.err).toContain("OmniWarrant has no telemetry, so there is nothing to turn off.");
   const help = await run(["help"]);
   expect(help.code).toBe(0);
-  expect(help.out).toContain("no account, no telemetry and no automatic update check");
+  expect(help.out).toContain("no account, no telemetry and no automatic update check unless you turn on the optional one (it is off by default)");
   expect(help.out).not.toMatch(/anonymous event|config set telemetry/);
   // The update check is a setting the person turns on, never one they must turn off.
   const config = await run(["help", "config"]);

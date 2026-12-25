@@ -18,7 +18,7 @@ const DEFAULT_SCAN_USD = 50;
 import { Store, projectStores } from "../harnesses/code-scanning/store";
 import { liveOf, readLiveChecks } from "../harnesses/code-scanning/live-checks";
 import { triageState, type Report, type TriageMap } from "../harnesses/code-scanning/types";
-import { settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
+import { SETTINGS_FILE_MAX_BYTES, settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
 import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
@@ -36,9 +36,10 @@ import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
+const oversizedSettings = (home: string) => `Saved OmniWarrant settings are too large to be read (the most is ${SETTINGS_FILE_MAX_BYTES / 1024} KiB). Shorten ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 const invalidSettings = (home: string) => `Saved OmniWarrant settings are invalid. Fix ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
 import type { ChatAsk } from "../shared/chat";
-import { atomicJson, dataHome, isMissing, privateDirectory, readRegular, regularDirectory, whileLocked } from "./files";
+import { atomicText, dataHome, isMissing, isOverLimit, privateDirectory, readRegular, regularDirectory, whileLocked } from "./files";
 import { controlPorts, servingPorts } from "./dashboard-ports";
 import { RETIRED_SETTINGS, dataVersionView, migrateData, stamp, type MigrationReport } from "./migrations";
 import { secretsView } from "./secrets";
@@ -387,11 +388,14 @@ export class LocalWorkspace {
     let persisted: unknown = {};
     try {
       await regularDirectory(this.home);
-      const text = await readRegular(join(this.home, "settings.json"), 64 * 1024);
+      const text = await readRegular(join(this.home, "settings.json"), SETTINGS_FILE_MAX_BYTES);
       try { persisted = JSON.parse(text); }
       catch { throw new Error(invalidSettings(this.home)); }
     }
-    catch (error) { if (!isMissing(error)) throw error; }
+    catch (error) {
+      if (isOverLimit(error)) throw new Error(oversizedSettings(this.home));
+      if (!isMissing(error)) throw error;
+    }
     const reasoning = reasoningEfforts.find(value => value === process.env.OPENAI_REASONING_EFFORT);
     if (!persisted || typeof persisted !== "object" || Array.isArray(persisted)) throw new Error(invalidSettings(this.home));
     const raw: Record<string, unknown> = {...persisted};
@@ -490,7 +494,10 @@ export class LocalWorkspace {
       // Strict offline mode, or a different default provider, changes which lists may be asked for.
       if (valid.strictOffline !== undefined || switched) this.modelCache.clear();
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
-      await atomicJson(join(this.home, "settings.json"), stamp({...settings, reasoning: settings.reasoning ?? null}), { durable: true });
+      // What cannot be read back is not saved: the schema's limits add up to more than the file may hold (control characters are six bytes each).
+      const text = `${JSON.stringify(stamp({...settings, reasoning: settings.reasoning ?? null}), null, 2)}\n`;
+      if (Buffer.byteLength(text) > SETTINGS_FILE_MAX_BYTES) throw new Error(`These settings are too large to be saved: the file would hold ${Math.ceil(Buffer.byteLength(text) / 1024)} KiB and the most is ${SETTINGS_FILE_MAX_BYTES / 1024} KiB. Shorten the context text, or remove saved endpoints or prices, and save again.`);
+      await atomicText(join(this.home, "settings.json"), text, { durable: true });
       return this.settingsView(settings);
     });
   }

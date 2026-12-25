@@ -3,8 +3,13 @@ import { mkdir, lstat, link, open, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, relative, resolve, sep } from "node:path";
 
+/**
+ * The data folder: the one named (--home), else OMNIWARRANT_HOME, else ~/.omniwarrant. An empty or blank choice is no choice: a script
+ * that sets OMNIWARRANT_HOME=$UNSET would otherwise put the settings, the keys and every scan in the folder it runs from.
+ */
 export function dataHome(home?: string): string {
-  return resolve(home ?? process.env.OMNIWARRANT_HOME ?? `${homedir()}/.omniwarrant`);
+  const named = [home, process.env.OMNIWARRANT_HOME].find(value => value !== undefined && value.trim() !== "");
+  return resolve(named ?? `${homedir()}/.omniwarrant`);
 }
 export async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
@@ -19,12 +24,15 @@ export async function regularDirectory(path: string): Promise<void> {
   const info = await lstat(path);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error(`Storage must be a real directory: ${path}`);
 }
+const OVER_LIMIT = "Storage file exceeds its supported size limit.";
+/** Whether `error` is `readRegular` saying that a file is larger than the caller allows. */
+export function isOverLimit(error: unknown): boolean { return error instanceof Error && error.message === OVER_LIMIT; }
 export async function readRegular(path: string, maxBytes = 128 * 1024 * 1024): Promise<string> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new Error("Storage must contain regular files only.");
-    if (info.size > maxBytes) throw new Error("Storage file exceeds its supported size limit.");
+    if (info.size > maxBytes) throw new Error(OVER_LIMIT);
     const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
@@ -32,7 +40,7 @@ export async function readRegular(path: string, maxBytes = 128 * 1024 * 1024): P
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
       if (!bytesRead) break;
       size += bytesRead;
-      if (size > maxBytes) throw new Error("Storage file exceeds its supported size limit.");
+      if (size > maxBytes) throw new Error(OVER_LIMIT);
       chunks.push(chunk.subarray(0, bytesRead));
     }
     return Buffer.concat(chunks, size).toString("utf8");
@@ -150,7 +158,9 @@ async function acquireLock(path: string, depth: number): Promise<() => Promise<v
       if (existing !== null && !/^[1-9]\d*(?::[a-f0-9-]+)?$/.test(existing)) throw new Error(`Lock is incomplete or invalid: ${path}. Stop scan processes before removing it.`);
       if (existing && processAlive(Number(existing.split(":")[0]))) throw new Error("Another process owns this operation. Wait for it to finish.");
       if (existing) await unlink(path);
-      await claim();
+      // Somebody else may have taken the lock in the moment since it was seen free or removed: that is a holder, not a failure.
+      try { await claim(); }
+      catch (error) { throw hasCode(error, "EEXIST") ? new Error("Another process owns this operation. Wait for it to finish.") : error; }
     } finally { await releaseRecovery(); }
   }
   return async () => {

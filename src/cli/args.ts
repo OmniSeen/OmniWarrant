@@ -181,5 +181,5 @@ Scan provider shortcuts override the saved provider for that scan only.
 Use --json on reports and lists for automation, and --format sarif or --sarif FILE for GitHub code scanning and CI tools. Global: --home DIRECTORY -h -v
 Data: ~/.omniwarrant (or OMNIWARRANT_HOME)
 Use saved API keys, OPENAI_API_KEY / ANTHROPIC_API_KEY, or existing CLI logins.
-Source excerpts are sent to the selected provider. OmniWarrant has no account, no telemetry and no automatic update check.
+Source excerpts are sent to the selected provider. OmniWarrant has no account, no telemetry and no automatic update check unless you turn on the optional one (it is off by default).
 `;

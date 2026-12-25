@@ -5,7 +5,7 @@ import {
   LIBRARY_ID, MAX_LIBRARY_ITEMS, clientInputSchema, clientPatchSchema, normalizeEntries, scopeInputSchema, scopePatchSchema,
   type Client, type ClientRef, type LibraryResponse, type Scope,
 } from "../shared/scope-library";
-import { atomicJson, isMissing, privateDirectory, readRegular } from "./files";
+import { atomicJson, isMissing, privateDirectory, readRegular, whileLocked } from "./files";
 import { removeBackups, stamp } from "./migrations";
 
 /**
@@ -62,6 +62,7 @@ function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export class ScopeLibrary {
+  private readonly home: string;
   private readonly directory: string;
   private readonly clientsDirectory: string;
   private readonly scopesDirectory: string;
@@ -69,11 +70,22 @@ export class ScopeLibrary {
   private readonly beforeWrite: () => Promise<void> | void;
 
   constructor(options: ScopeLibraryOptions) {
+    this.home = options.home;
     this.directory = join(options.home, "library");
     this.clientsDirectory = join(this.directory, "clients");
     this.scopesDirectory = join(this.directory, "scopes");
     this.now = options.now ?? (() => new Date());
     this.beforeWrite = options.beforeWrite ?? (() => {});
+  }
+
+  /**
+   * Runs a change while holding the library's lock. A change reads the list, checks it (a name used once, a limit) and then writes, so
+   * two that arrive together (two requests, or the dashboard and another process) must take turns, or both pass the check and a name
+   * is saved twice. A second change waits its turn; a lock that is never let go fails as every other lock does.
+   */
+  private async locked<T>(work: () => Promise<T>): Promise<T> {
+    await privateDirectory(this.home);
+    return whileLocked(join(this.home, "library.lock"), work);
   }
 
   private fileOf(kind: "client" | "scope", id: string): string {
@@ -125,61 +137,73 @@ export class ScopeLibrary {
 
   async createClient(input: unknown): Promise<Client> {
     const valid = parse(clientInputSchema, input);
-    const existing = await this.clients();
-    if (existing.length >= MAX_LIBRARY_ITEMS) throw new LibraryError("limit", `The library holds at most ${MAX_LIBRARY_ITEMS} clients. Delete one you no longer need first.`);
-    if (existing.some(client => same(client.name, valid.name))) throw new LibraryError("conflict", `There is already a client named "${valid.name}".`);
-    const at = this.now().toISOString();
-    const client: Client = { id: crypto.randomUUID(), name: valid.name, notes: valid.notes, createdAt: at, updatedAt: at };
-    await this.write("client", client);
-    return client;
+    return this.locked(async () => {
+      const existing = await this.clients();
+      if (existing.length >= MAX_LIBRARY_ITEMS) throw new LibraryError("limit", `The library holds at most ${MAX_LIBRARY_ITEMS} clients. Delete one you no longer need first.`);
+      if (existing.some(client => same(client.name, valid.name))) throw new LibraryError("conflict", `There is already a client named "${valid.name}".`);
+      const at = this.now().toISOString();
+      const client: Client = { id: crypto.randomUUID(), name: valid.name, notes: valid.notes, createdAt: at, updatedAt: at };
+      await this.write("client", client);
+      return client;
+    });
   }
 
   async updateClient(id: string, patch: unknown): Promise<Client> {
     const changes = parse(clientPatchSchema, patch);
-    const current = await this.getClient(id);
-    const valid = parse(clientInputSchema, { name: changes.name ?? current.name, notes: changes.notes ?? current.notes });
-    if ((await this.clients()).some(client => client.id !== id && same(client.name, valid.name))) throw new LibraryError("conflict", `There is already a client named "${valid.name}".`);
-    const next: Client = { ...current, name: valid.name, notes: valid.notes, updatedAt: this.now().toISOString() };
-    await this.write("client", next);
-    return next;
+    return this.locked(async () => {
+      const current = await this.getClient(id);
+      const valid = parse(clientInputSchema, { name: changes.name ?? current.name, notes: changes.notes ?? current.notes });
+      if ((await this.clients()).some(client => client.id !== id && same(client.name, valid.name))) throw new LibraryError("conflict", `There is already a client named "${valid.name}".`);
+      const next: Client = { ...current, name: valid.name, notes: valid.notes, updatedAt: this.now().toISOString() };
+      await this.write("client", next);
+      return next;
+    });
   }
 
   /** Refused while scopes still belong to the client: nothing is deleted behind the person's back. Pentests keep the name they were given. */
   async removeClient(id: string): Promise<void> {
-    await this.getClient(id);
-    const owned = (await this.scopes()).filter(scope => scope.clientId === id).length;
-    if (owned) throw new LibraryError("conflict", `This client still has ${owned} saved ${owned === 1 ? "scope" : "scopes"}. Delete ${owned === 1 ? "it" : "them"}, or move ${owned === 1 ? "it" : "them"} to another client, then delete the client.`);
-    await this.erase("client", id);
+    await this.locked(async () => {
+      await this.getClient(id);
+      const owned = (await this.scopes()).filter(scope => scope.clientId === id).length;
+      if (owned) throw new LibraryError("conflict", `This client still has ${owned} saved ${owned === 1 ? "scope" : "scopes"}. Delete ${owned === 1 ? "it" : "them"}, or move ${owned === 1 ? "it" : "them"} to another client, then delete the client.`);
+      await this.erase("client", id);
+    });
   }
 
   /* ── Scopes ── */
 
   async createScope(input: unknown): Promise<Scope> {
     const valid = parse(scopeInputSchema, input);
-    const existing = await this.scopes();
-    if (existing.length >= MAX_LIBRARY_ITEMS) throw new LibraryError("limit", `The library holds at most ${MAX_LIBRARY_ITEMS} scopes. Delete one you no longer need first.`);
-    await this.checkPlace(valid, existing);
-    const at = this.now().toISOString();
-    const scope: Scope = { ...this.normalized(valid), id: crypto.randomUUID(), createdAt: at, updatedAt: at };
-    await this.write("scope", scope);
-    return scope;
+    return this.locked(async () => {
+      const existing = await this.scopes();
+      if (existing.length >= MAX_LIBRARY_ITEMS) throw new LibraryError("limit", `The library holds at most ${MAX_LIBRARY_ITEMS} scopes. Delete one you no longer need first.`);
+      await this.checkPlace(valid, existing);
+      const at = this.now().toISOString();
+      const scope: Scope = { ...this.normalized(valid), id: crypto.randomUUID(), createdAt: at, updatedAt: at };
+      await this.write("scope", scope);
+      return scope;
+    });
   }
 
   async updateScope(id: string, patch: unknown): Promise<Scope> {
     const changes = parse(scopePatchSchema, patch);
-    const current = await this.getScope(id);
-    const { id: _id, createdAt, updatedAt: _updatedAt, ...kept } = current;
-    // What the patch leaves out stays as it is, and the result is checked as a whole, as a new scope is.
-    const valid = parse(scopeInputSchema, { ...kept, ...changes });
-    await this.checkPlace(valid, (await this.scopes()).filter(scope => scope.id !== id));
-    const next: Scope = { ...this.normalized(valid), id, createdAt, updatedAt: this.now().toISOString() };
-    await this.write("scope", next);
-    return next;
+    return this.locked(async () => {
+      const current = await this.getScope(id);
+      const { id: _id, createdAt, updatedAt: _updatedAt, ...kept } = current;
+      // What the patch leaves out stays as it is, and the result is checked as a whole, as a new scope is.
+      const valid = parse(scopeInputSchema, { ...kept, ...changes });
+      await this.checkPlace(valid, (await this.scopes()).filter(scope => scope.id !== id));
+      const next: Scope = { ...this.normalized(valid), id, createdAt, updatedAt: this.now().toISOString() };
+      await this.write("scope", next);
+      return next;
+    });
   }
 
   async removeScope(id: string): Promise<void> {
-    await this.getScope(id);
-    await this.erase("scope", id);
+    await this.locked(async () => {
+      await this.getScope(id);
+      await this.erase("scope", id);
+    });
   }
 
   /** The client has to exist, and a name is used once among the scopes of one client (or among those with none). */

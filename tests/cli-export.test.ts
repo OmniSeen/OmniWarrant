@@ -265,7 +265,7 @@ describe("the words the commands take", () => {
     expect(scan).toContain("Exit codes: 0 complete, 1 failed/partial, 2 fail-on threshold, 130 cancelled.");
     expect(helpFor("resume")).toContain("--sarif FILE");
     expect(help).toContain("omniwarrant findings --format sarif > results.sarif");
-    expect(help).toContain("Source excerpts are sent to the selected provider. OmniWarrant has no account, no telemetry and no automatic update check.");
+    expect(help).toContain("Source excerpts are sent to the selected provider. OmniWarrant has no account, no telemetry and no automatic update check unless you turn on the optional one (it is off by default).");
   });
 });
 
