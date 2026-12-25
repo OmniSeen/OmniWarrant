@@ -272,6 +272,7 @@ test("changing the provider shows where source goes next, what it resets, and ru
     "Default provider: OpenAI API → Anthropic API",
     "Model: gpt-5-mini → claude-sonnet-4-6",
     "New scans send source excerpts to Anthropic API.",
+    "Pentests that have no model of their own send the target's data to Anthropic API too.",
     "Reasoning effort: high → default (it resets when the provider changes)",
   ]);
   expect(custom!.detail).toEqual([
@@ -279,6 +280,7 @@ test("changing the provider shows where source goes next, what it resets, and ru
     "Model: gpt-5-mini → the provider's default model",
     "Endpoint: https://gateway.test/v1",
     "New scans send source excerpts to Lab gateway.",
+    "Pentests that have no model of their own will send the target's data to Lab gateway too, once it is connected.",
     "Lab gateway is not connected yet, so scans will not start until you connect it in Settings.",
   ]);
   distinctLines(chat);
@@ -291,6 +293,17 @@ test("changing the provider shows where source goes next, what it resets, and ru
   const after = await h.run(await h.chats.get(chat.id), custom!);
   expect(h.cards(after)[1]).toMatchObject({ state: "failed" });
   expect(h.calls.updateSettings).toHaveLength(1);
+});
+
+test("a provider card says that pentests without a model of their own follow the default provider, and only when that provider can run pentests", async () => {
+  const h = await harness();
+  const chat = await h.ask("Switch to Codex", [["update_settings", settingsArgs({ provider: "codex" })]]);
+  const [card] = h.cards(chat);
+  // Codex cannot run a pentest: nothing about pentests changes, so the card does not talk about them.
+  expect(card!.detail.some(line => line.toLowerCase().includes("pentest"))).toBe(false);
+  // OpenAI to Anthropic: a pentest started without a model of its own now sends the target's data to Anthropic, and the card says it.
+  const other = await h.ask("Switch to Anthropic", [["update_settings", settingsArgs({ provider: "anthropic" })]]);
+  expect(h.cards(other)[0]!.detail.filter(line => line.includes("pentest") || line.includes("Pentest"))).toEqual(["Pentests that have no model of their own send the target's data to Anthropic API too."]);
 });
 
 test("a settings card sends an effort that is already set along with a new provider, so the switch does not reset it", async () => {
