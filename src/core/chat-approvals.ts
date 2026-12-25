@@ -5,7 +5,7 @@ import { reasoningEfforts } from "../harnesses/code-scanning/openai";
 import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
-import { customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
+import { canRunPentests, customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
@@ -224,6 +224,8 @@ async function prepareSettings(actions: ChatActions, a: Record<string, unknown>,
       `Model: ${current.model} → ${model ?? "the provider's default model"}`,
       ...(endpoint ? [`Endpoint: ${endpointAddress(endpoint.baseUrl)}`] : []),
       `New scans send source excerpts to ${name(wanted)}.`,
+      // A pentest with no model of its own runs on the default provider when that one can run pentests (workspace.ts pentestModel), so the target's data goes there too.
+      ...(canRunPentests(wanted) ? [`Pentests that have no model of their own ${ready === false ? "will " : ""}send the target's data to ${name(wanted)} too${ready === false ? ", once it is connected" : ""}.`] : []),
       ...(ready === false ? [`${name(wanted)} is not connected yet, so scans will not start until you connect it in Settings.`] : []),
       // Changing the provider drops the reasoning effort of the old one unless the same call sets it.
       ...(!reasoningAsked && current.reasoning ? [`Reasoning effort: ${current.reasoning} → default (it resets when the provider changes)`] : []));

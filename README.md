@@ -79,7 +79,7 @@ export MORPH_API_KEY='your-api-key'
 omniwarrant scan /path/to/project --provider morph
 ```
 
-A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio (see [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for pentests on a local model). When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
+A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio (see [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for pentests on a local model). The base URL holds no user name, password, query or fragment (the key goes in its own field, never in the address), and a key is sent only over https or to this machine; an endpoint with no key may use plain http. When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
 
 For existing subscriptions:
 
@@ -263,7 +263,7 @@ This protects a copy or a backup of the data folder, a folder you share, or a fi
 
 ### Source handling
 
-Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning.
+Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning. A file or folder whose name holds a line break, a direction override or an invisible character is not read: it is named, spelled out, among the omissions, and the scan is reported as incomplete.
 
 Project code is read, not executed. Required source excerpts and paths are sent to your chosen remote AI provider; scanning is not offline inference. OpenAI API requests use `store: false`. Provider usage and retention policies still apply. Findings are AI source reviews, not proof of a successful runtime exploit. Each confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. OmniWarrant does not run it: use it only against an instance you own or are authorized to test, or run a [pentest](#pentests) to have findings proven against a running app. OmniWarrant does not automatically modify code or create pull requests.
 
