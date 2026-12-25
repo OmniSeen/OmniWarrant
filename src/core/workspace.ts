@@ -409,6 +409,15 @@ export class LocalWorkspace {
       const { custom, ...rest } = raw.models as Record<string, unknown>;
       raw.models = {[legacyRef]: custom, ...rest};
     }
+    // One saved endpoint that does not fit (its address holds a login, a key or a query, or would send a key over plain http) is left out
+    // on its own: the endpoints beside it are kept. The file is rewritten without it the next time settings are saved.
+    if (Array.isArray(raw.customEndpoints)) {
+      const usable = raw.customEndpoints.filter(entry => customEndpointSchema.safeParse(entry).success);
+      if (usable.length !== raw.customEndpoints.length) {
+        this.warnLeftOutEndpoints(raw.customEndpoints.length - usable.length);
+        raw.customEndpoints = usable;
+      }
+    }
     // A settings file from another version can hold a setting this one does not know, or a value outside
     // today's limits. Each setting is read on its own: one that does not fit is left out and its default
     // used, so an old file never stops OmniWarrant from starting.
@@ -448,6 +457,13 @@ export class LocalWorkspace {
     if (fallback.success) return fallback.data;
     // Nothing saved could be used; the defaults always can.
     return settingsSchema.parse({provider: "openai", model: defaultModel("openai"), models: {openai: defaultModel("openai")}, workers: 32, maxScanUsd: DEFAULT_SCAN_USD, steps: 20, context: "", port: 6969});
+  }
+  /** Says once how many saved custom endpoints were left out. Only the count is printed: an address or a name may hold what must not be shown. */
+  private warnLeftOutEndpoints(count: number): void {
+    const key = `endpoints:${count}`;
+    if (this.warnedSettings.has(key)) return;
+    this.warnedSettings.add(key);
+    console.error(`OmniWarrant left out ${count} saved custom endpoint${count === 1 ? "" : "s"} it cannot use as saved (for example an address that holds a user name, a key or a query, or a key that would go over plain http). Add ${count === 1 ? "it" : "them"} again in Settings.`);
   }
   private warnedSettings = new Set<string>();
   /** Says once which saved settings were left out; the file itself is not changed until settings are next saved. */

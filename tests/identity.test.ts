@@ -14,7 +14,8 @@ const root = resolve(import.meta.dir, "..");
 
 // The words this file forbids are put together from pieces, so the file that forbids them does not contain them.
 const brand = ["open", "hack"].join("");
-const forbidden = [new RegExp(`${brand}\\.com`, "i"), new RegExp(`${brand}ai`, "i")];
+// An address is the name followed by any top-level domain (".com", ".ai", ".io"...), and so is the name of the organisation that ran them.
+const forbidden = [new RegExp(`${brand}\\.[a-z]{2,}`, "i"), new RegExp(`${brand}ai`, "i")];
 // OpenHack's release key, kept only as the SHA-256 of its bytes. OmniWarrant must never accept what it signed.
 const THEIR_KEY_FINGERPRINT = "bd8bf35cf0b200d9cae97b0d225fe49905f3b6e481f180f57c4dc895733a45ca";
 /**
@@ -39,23 +40,65 @@ function repositoryFiles(): string[] {
   walk("");
   return found;
 }
-/** A file's text, or undefined for a binary file or one that is gone. */
+/**
+ * What a file's bytes say, read the ways a hurried reader could miss: as they are, without NUL bytes (UTF-16 text is a NUL after
+ * every letter, and a NUL put at the top of a text file only makes it look binary), and with string literals that are added
+ * together or listed side by side written as one ("a" + "b", "a", "b"). A file is never skipped for being binary: an address is
+ * looked for wherever it sits.
+ */
+function readings(bytes: Buffer): string[] {
+  const raw = bytes.toString("latin1");
+  const plain = raw.replaceAll("\0", "");
+  const joined = plain.replace(/["'`]\s*[+,]\s*["'`]/g, "");
+  return [...new Set([raw, plain, joined])];
+}
+/** A file's bytes, or undefined for a file git lists that the working copy no longer has. Any other failure to read it fails the test, so a file is never passed unseen. */
+function bytesOf(file: string): Buffer | undefined {
+  try { return readFileSync(join(root, file)); }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "EISDIR") return undefined;
+    throw error;
+  }
+}
+/** A file's text, in every reading of it. */
 function textOf(file: string): string | undefined {
-  try {
-    const bytes = readFileSync(join(root, file));
-    return bytes.subarray(0, 8000).includes(0) ? undefined : bytes.toString("latin1");
-  } catch { return undefined; }
+  const bytes = bytesOf(file);
+  return bytes && readings(bytes).join("\n");
+}
+/** The forbidden patterns a file's bytes match. */
+function forbiddenIn(bytes: Buffer): string[] {
+  const found: string[] = [];
+  for (const text of readings(bytes)) for (const pattern of forbidden) if (pattern.test(text) && !found.includes(pattern.source)) found.push(pattern.source);
+  return found;
 }
 
 test("no address of an OpenHack service is left anywhere in the repository", () => {
   const found: string[] = [];
   for (const file of repositoryFiles()) {
     if (PROVENANCE.has(file)) continue;
-    const text = textOf(file);
-    if (text === undefined) continue;
-    for (const pattern of forbidden) if (pattern.test(text)) found.push(`${file}: ${pattern.source}`);
+    const bytes = bytesOf(file);
+    if (bytes) for (const pattern of forbiddenIn(bytes)) found.push(`${file}: ${pattern}`);
   }
   expect(found).toEqual([]);
+});
+
+test("the search for an OpenHack address is not fooled by a NUL byte, UTF-16, a literal in pieces or another top-level domain", () => {
+  const address = `https://telemetry.${brand}.com/event`;
+  const cases: Record<string, Buffer> = {
+    "a NUL byte at the top of a text file": Buffer.from(`\0# note\n${address}\n`, "latin1"),
+    "UTF-16 with a byte order mark": Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(address, "utf16le")]),
+    "UTF-16 big-endian": Buffer.from(address, "utf16le").swap16(),
+    "a literal added together": Buffer.from(`const u = "https://api.${brand.slice(0, 4)}" + "${brand.slice(4)}.dev/x";`),
+    "a literal listed in an array": Buffer.from(`const u = ["https://api.${brand.slice(0, 4)}", "${brand.slice(4)}.dev/x"].join("");`),
+    "another top-level domain": Buffer.from(`https://api.${brand}.ai/v1`),
+    "the organisation's name run into ai": Buffer.from(`git clone https://example.test/${brand}ai/tool`),
+    "a binary file that holds one": Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]), Buffer.from(address)]),
+  };
+  for (const [name, bytes] of Object.entries(cases)) expect(forbiddenIn(bytes), name).not.toEqual([]);
+  // Text that names nothing, and a binary file that holds nothing, are left alone.
+  for (const bytes of [Buffer.from("We call it Open Hack in the notes, and the file open.hack-list is unrelated."), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 1, 2, 3]), Buffer.from("const a = \"x\" + \"y\"; const b = [\"p\", \"q\"];")])
+    expect(forbiddenIn(bytes)).toEqual([]);
 });
 
 test("OpenHack's release key is not built in anywhere, and a key built in is a real Ed25519 key", () => {
@@ -72,8 +115,11 @@ test("OpenHack's release key is not built in anywhere, and a key built in is a r
     expect(isReleaseKey(key)).toBe(true);
     expect(createPublicKey({ key: Buffer.from(key, "base64"), format: "der", type: "spki" }).asymmetricKeyType).toBe("ed25519");
   }
-  // The fingerprint above is theirs: the key it came from, written in two pieces so this file does not hold it whole.
-  expect(keyFingerprint(["MCowBQYDK2VwAyEA", "Myg0ZNrxS78cH/YhLpaKmCkIfi85E2p3Nf7ds8QrelI="].join(""))).toBe(THEIR_KEY_FINGERPRINT);
+  // The fingerprint above is theirs: the key it came from, written in two pieces that are not side by side, so this file does not hold it whole
+  // (the search above joins literals that sit next to each other).
+  const keyHead = "MCowBQYDK2VwAyEA";
+  const keyTail = "Myg0ZNrxS78cH/YhLpaKmCkIfi85E2p3Nf7ds8QrelI=";
+  expect(keyFingerprint(keyHead + keyTail)).toBe(THEIR_KEY_FINGERPRINT);
 });
 
 test("what the owner supplies in the identity module is well formed", () => {

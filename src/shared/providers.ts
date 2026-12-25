@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLoopbackHost } from "./loopback";
 
 export const providerIds = ["openai", "anthropic", "morph", "codex", "claude-code"] as const;
 export type ProviderId = typeof providerIds[number];
@@ -27,21 +28,38 @@ export function canRunPentests(ref: string): boolean {
   return ref.startsWith("custom:") || (providerDefinitions as Record<string, { pentests: boolean }>)[ref]?.pentests === true;
 }
 
+/** Whether an address carries a user name or a password: where a gateway's key is sometimes put. */
+const hasLogin = (value: string): boolean => {
+  try { const url = new URL(value); return url.username !== "" || url.password !== ""; } catch { return false; }
+};
+/** Whether a key sent to this address would cross the network unprotected: plain http to anywhere but this machine. */
+const sendsKeyInTheClear = (value: string): boolean => {
+  try { const url = new URL(value); return url.protocol === "http:" && !isLoopbackHost(url.hostname); } catch { return false; }
+};
+
 /**
  * A custom endpoint: where it is, which OpenAI API it speaks, and how it takes
- * its key. The key itself is a saved credential, never part of settings.
+ * its key. The key itself is a saved credential, never part of settings, so the
+ * address holds no user name, password, query or fragment (every request adds its
+ * own path to it, and they would end up in settings, backups and logs), and a key
+ * is sent only over https or to this machine.
  */
 export const customEndpointSchema = z.object({
   /** Stable id; the provider ref for this endpoint is `custom:<id>`. */
   id: z.string().regex(/^[a-f0-9-]{36}$/),
   name: z.string().trim().min(1).max(60),
-  baseUrl: z.string().trim().max(2048).url().refine(value => /^https?:\/\//i.test(value), "Use an http or https URL."),
+  baseUrl: z.string().trim().max(2048).url()
+    .refine(value => /^https?:\/\//i.test(value), "Use an http or https URL.")
+    .refine(value => !hasLogin(value), "The address cannot hold a user name or password. Enter the key in the key field.")
+    .refine(value => !/[?#]/.test(value), "The address cannot hold a query or a fragment (what follows a ? or a #). Enter the key in the key field."),
   /** "chat_completions" (POST /chat/completions) or "responses" (POST /responses). */
   api: z.enum(["chat_completions", "responses"]),
   /** "bearer": Authorization: Bearer <key>; "header": the key in `header`; "none": no key. */
   auth: z.enum(["bearer", "header", "none"]),
   header: z.string().trim().max(100).regex(/^[A-Za-z0-9-]*$/, "Header names use letters, digits and dashes.").default(""),
-}).strict().refine(value => value.auth !== "header" || value.header.length > 0, { message: "Name the header that carries the key.", path: ["header"] });
+}).strict()
+  .refine(value => value.auth !== "header" || value.header.length > 0, { message: "Name the header that carries the key.", path: ["header"] })
+  .refine(value => value.auth === "none" || !sendsKeyInTheClear(value.baseUrl), { message: "A key is sent only over https, or to this machine. Use an https address, or set Authentication to None.", path: ["baseUrl"] });
 export type CustomEndpoint = z.infer<typeof customEndpointSchema>;
 
 /** Up to this many custom endpoints may be saved. */

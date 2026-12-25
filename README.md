@@ -79,7 +79,7 @@ export MORPH_API_KEY='your-api-key'
 omniwarrant scan /path/to/project --provider morph
 ```
 
-A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio (see [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for pentests on a local model). When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
+A custom endpoint is set up in **Settings · Provider**: its name, base URL (usually ending in `/v1`), API (Chat Completions for most gateways and model servers, Responses for OpenAI and Azure OpenAI), and how it takes its key. It works with gateways such as OpenRouter or LiteLLM and with model servers on your machine such as vLLM, Ollama or LM Studio (see [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for pentests on a local model). The base URL holds no user name, password, query or fragment (the key goes in its own field, never in the address), and a key is sent only over https or to this machine; an endpoint with no key may use plain http. When the endpoint cannot list its models, type the model ID. Scans need a model that supports tool calling.
 
 For existing subscriptions:
 

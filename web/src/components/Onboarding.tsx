@@ -450,12 +450,15 @@ export function Onboarding({
       auth,
       header: auth === "header" ? existing?.header ?? "" : "",
     });
-    if (!parsed.success)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      // An address that is not a URL gets the plain instruction; a rule about what the address may hold (a login, a query, a key over http) is said as it is.
       throw new Error(
-        parsed.error.issues[0]?.path[0] === "baseUrl"
+        issue?.path[0] === "baseUrl" && issue.code !== "custom"
           ? "Enter the endpoint's base URL, starting with http:// or https://."
-          : parsed.error.issues[0]?.message ?? "Check the endpoint settings.",
+          : issue?.message ?? "Check the endpoint settings.",
       );
+    }
     let next = current;
     const unchanged = existing && JSON.stringify(existing) === JSON.stringify(parsed.data);
     if (!unchanged) {

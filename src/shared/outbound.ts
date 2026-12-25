@@ -1,5 +1,9 @@
 import { z } from "zod";
+import { isLoopbackHost, normalizeHost } from "./loopback";
 import { MORPH_BASE_URL, customRefId, isCustomRef, providerLabel, type CustomEndpoint, type ProviderRef } from "./providers";
+
+// They live in loopback.ts, which providers.ts can import without a cycle; the outbound policy and its callers still take them from here.
+export { isLoopbackHost, normalizeHost };
 
 /**
  * What OmniWarrant records about the connections it makes out of this machine, and the rule of "strict offline mode".
@@ -111,9 +115,6 @@ export function formatBytes(bytes: number | undefined): string {
 
 /* ---------- hosts ---------- */
 
-/** A host as the policy compares it: lower case, without brackets or a trailing dot. */
-export const normalizeHost = (host: string): string => host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-
 /** The host name of an http(s) URL, normalized; undefined when it is not an http(s) address. */
 export function hostnameOf(url: string | URL): string | undefined {
   try {
@@ -125,13 +126,6 @@ export function hostnameOf(url: string | URL): string | undefined {
 
 /** The host as the record writes it: lower case, with the port when it is not the scheme's own, never a path or a login. */
 export function hostLabel(url: URL): string { return url.host.toLowerCase(); }
-
-/** This machine: nothing sent here leaves it. Only the names that always mean it; a ".localhost" name is left to the resolver. */
-export function isLoopbackHost(host: string): boolean {
-  const name = normalizeHost(host);
-  return name === "localhost" || name === "::1" || /^127(?:\.\d{1,3}){3}$/.test(name)
-    || /^::ffff:(?:127(?:\.\d{1,3}){3}|7f[0-9a-f]{2}:[0-9a-f]{1,4})$/.test(name);
-}
 
 /**
  * The hosts of the API providers. Strict offline mode lets the provider that is chosen reach exactly these.
