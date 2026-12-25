@@ -162,8 +162,11 @@ export interface RunLeads {
 /* ── The requests ── */
 
 const absolutePath = (value: string) => /^(\/|[A-Za-z]:[\\/])/.test(value);
-/** A path that names another machine (\\host\share, //host/share) or a device (\\.\pipe): reading it would open a connection from this one. */
-const networkPath = (value: string) => /^(\\\\|\/\/)/.test(value);
+/**
+ * A path that names another machine (\\host\share, //host/share) or a device (\\.\pipe): reading it would open a connection from this one.
+ * Windows reads / and \ as the same separator, so any two of them in front count, in either order (/\host\share is \\host\share).
+ */
+export const isNetworkPath = (value: string): boolean => /^[\\/]{2}/.test(value);
 const formatChoice = z.enum(["auto", ...SCAN_FORMATS]);
 const scopeEntry = z.string().trim().min(1).max(253).regex(/^(\*\.)?[a-z0-9.-]+(:\d{1,5})?$/i, "Scope entries are host or host:port names.");
 
@@ -171,7 +174,7 @@ export const NETWORK_PATH = "Network paths are not read. Copy the file to this m
 
 /** Importing into a pentest: the file's full path on this machine, and which tool wrote it ("auto" reads it from the file). */
 export const scanImportSchema = z.object({
-  path: z.string().trim().min(1, "Give the full path of the file.").max(4096).refine(value => !networkPath(value), NETWORK_PATH).refine(absolutePath, "Give the full path of the file.").refine(value => !value.includes("\0"), "That path is not valid."),
+  path: z.string().trim().min(1, "Give the full path of the file.").max(4096).refine(value => !isNetworkPath(value), NETWORK_PATH).refine(absolutePath, "Give the full path of the file.").refine(value => !value.includes("\0"), "That path is not valid."),
   format: formatChoice.default("auto"),
 }).strict();
 export type ScanImportRequest = z.input<typeof scanImportSchema>;

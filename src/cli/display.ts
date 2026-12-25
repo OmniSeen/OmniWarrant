@@ -1,9 +1,12 @@
+import { withoutHiddenCharacters } from "../shared/hidden-text";
 import { providerLabel } from "../shared/providers";
 import { cacheReads } from "../shared/scan-cache";
 import type { FindingRecord, Report } from "../shared/contracts";
 import { occurrencePill, scanTally, sweepRows, sweepTotals, tallyLine, totalsLine } from "../shared/sweep";
-// Source and project names are untrusted terminal input.
-export const safe = (value: unknown) => String(value).replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+// Source and project names are untrusted terminal input: the control characters, and the ones that reverse or hide text (direction overrides, zero-width marks), become spaces.
+export const safe = (value: unknown) => withoutHiddenCharacters(String(value));
+/** The same for a text of several lines (a report): its line breaks and tabs stay. */
+export const safeLines = (text: string) => withoutHiddenCharacters(text.replace(/\r\n?/g, "\n"), " ", "\n\t");
 export function printScans(scans: Report[]) {
   if (!scans.length) return console.log("No scans found. Run omniwarrant scan in your project, or omniwarrant scans --all.");
   for (const scan of scans) console.log(`${safe(scan.id)}  ${scan.state.padEnd(10)}  ${safe(scan.project)}  ${scan.findings.length} findings\n  ${safe(scan.root)}`);

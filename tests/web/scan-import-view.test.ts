@@ -88,6 +88,8 @@ describe("the files of a new pentest", () => {
     expect(addProblem("/home/me/a.xml", [], true)).toBeNull();
     expect(addProblem("\\\\share\\scans\\a.xml", [], true)).toMatch(/Network paths are not read/);
     expect(addProblem("//share/scans/a.xml", [], true)).toMatch(/Network paths are not read/);
+    expect(addProblem("/\\share\\scans\\a.xml", [], true)).toMatch(/Network paths are not read/);
+    expect(addProblem("\\/share/scans/a.xml", [], true)).toMatch(/Network paths are not read/);
     expect(addProblem("a.xml", [], true)).toMatch(/full path/);
     expect(addProblem("", [], true)).toMatch(/full path/);
     expect(addProblem("C:\\scans\\a.xml", [], false)).toMatch(/Add a target first/);

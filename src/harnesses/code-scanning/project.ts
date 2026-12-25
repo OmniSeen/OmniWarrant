@@ -2,6 +2,7 @@ import { opendir, realpath, open, stat } from "node:fs/promises";
 import { constants, type Dirent } from "node:fs";
 import { relative, resolve, extname, basename, sep, isAbsolute } from "node:path";
 import ignore, { type Ignore } from "ignore";
+import { hasHiddenCharacters, spellHiddenCharacters } from "../../shared/hidden-text";
 import { readSnapshotBytes } from "./source-reader";
 
 const excludedDirs = new Set([".git", ".omniwarrant", ".codex", ".claude", ".ssh", ".aws", ".azure", ".gnupg", "node_modules", "vendor", ".next", "dist", "build", "out", "coverage", ".venv", "venv", "__pycache__", ".cache", ".terraform"]);
@@ -72,8 +73,13 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
       if (entry.isSymbolicLink() || excludedDirs.has(entry.name) || secretName.test(entry.name) || secretExt.test(entry.name) || lockName.test(entry.name) || /\.min\.[cm]?js$/i.test(entry.name) || ignored) {
         project.skipped++; continue;
       }
-      if (entry.isDirectory()) { await walk(full, rules, depth + 1); continue; }
+      // A name is the repository author's text, and it is written into prompts and reports: a line break in it could end a source packet and
+      // start a forged one, a direction override could make a name read as another. Such a name is named as an omission, spelled out, never read.
+      const unsafeName = hasHiddenCharacters(entry.name);
+      const omitUnsafeName = () => { project.skipped++; project.limited = true; project.omissions.push({path: spellHiddenCharacters(name), reason: "File name with control or hidden characters"}); };
+      if (entry.isDirectory()) { if (unsafeName) omitUnsafeName(); else await walk(full, rules, depth + 1); continue; }
       if (!entry.isFile() || (!extensions.has(extname(entry.name).toLowerCase()) && !["Dockerfile", "Makefile", "Gemfile", "Procfile"].includes(basename(full)))) { project.skipped++; continue; }
+      if (unsafeName) { omitUnsafeName(); continue; }
       if (project.files.size >= 5000 || project.bytes >= 64_000_000) { project.skipped++; project.limited = true; project.omissions.push({path:name,reason:"Snapshot file or byte limit"}); continue; }
       try {
         const source = await safeRead(full, 256_000), size = Buffer.byteLength(source);

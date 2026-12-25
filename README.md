@@ -263,7 +263,7 @@ This protects a copy or a backup of the data folder, a folder you share, or a fi
 
 ### Source handling
 
-Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning.
+Source collection honors `.gitignore` and `.omniwarrantignore`, skips symlinks and common credential/dependency/build paths, and records exclusions and incomplete coverage. Add sensitive paths to `.omniwarrantignore` before scanning. A file or folder whose name holds a line break, a direction override or an invisible character is not read: it is named, spelled out, among the omissions, and the scan is reported as incomplete.
 
 Project code is read, not executed. Required source excerpts and paths are sent to your chosen remote AI provider; scanning is not offline inference. OpenAI API requests use `store: false`. Provider usage and retention policies still apply. Findings are AI source reviews, not proof of a successful runtime exploit. Each confirmed finding gets a proof of concept written from the source, with placeholders for the target and credentials. OmniWarrant does not run it: use it only against an instance you own or are authorized to test, or run a [pentest](#pentests) to have findings proven against a running app. OmniWarrant does not automatically modify code or create pull requests.
 
