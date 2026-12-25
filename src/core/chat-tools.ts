@@ -410,6 +410,13 @@ function consentNow(kind: "start" | "resume", pentest: { targetUrl: string; scop
 const providersLine = (providers: readonly string[] | undefined): string[] => (providers?.length ? [`Model providers that receive the target's data: ${providers.join(", ")}`] : []);
 /** The line a card shows for the hosts the owner excluded; none when nothing is excluded. */
 const excludedLine = (excluded: readonly string[]): string[] => (excluded.length ? [`Excluded, never reached even inside the scope: ${excluded.join(", ")}`] : []);
+/**
+ * The line a card shows for the rules a run goes by: whether destructive tests are allowed, how fast requests go, and whether invalid
+ * certificates are accepted. A card that starts or resumes a run, or edits these rules, says them in words so that the person who
+ * decides sees the riskiest settings and not only a fragment of JSON.
+ */
+const rulesLine = (rules: { destructive: boolean; maxRequestsPerSecond: number; acceptInvalidTls?: boolean }): string =>
+  `Rules: ${rules.destructive ? "destructive tests allowed (data may be changed or deleted)" : "non-destructive"} · ${rules.maxRequestsPerSecond} requests/s${rules.acceptInvalidTls ? " · invalid TLS certificates accepted" : ""}`;
 const CONSENT_LINE = "Running it opens a dialog where you confirm you are authorized to test these targets.";
 const authorizer = (authorization: { authorizedBy: string; reference: string }) => `${authorization.authorizedBy}${authorization.reference ? ` (${authorization.reference})` : ""}`;
 
@@ -486,10 +493,12 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const excluded = denyError(patch.targetUrl ?? pentest.targetUrl, patch.deny ?? pentest.deny);
     if (excluded) throw new Error(excluded);
     const changes = Object.entries(patch).map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`);
-    const card: PreparedAction = { tool: name, title: `Edit pentest ${pentest.name}`, detail: changes, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
+    // The rules as they will be after this edit, in words: the JSON above is not where a person reads that destructive tests are being allowed.
+    const shown = patch.rules ? [...changes, rulesLine({ ...pentest.rules, ...patch.rules })] : changes;
+    const card: PreparedAction = { tool: name, title: `Edit pentest ${pentest.name}`, detail: shown, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
     // Moving the target or scope, or naming a new authorizer, asks for consent again, as the dashboard's form does.
     if (!needsConsent(card)) return card;
-    return { ...card, detail: [...changes, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization, patch.deny ?? pentest.deny) };
+    return { ...card, detail: [...shown, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization, patch.deny ?? pentest.deny) };
   }
   if (name === "delete_pentest") {
     const { pentest, runs } = await actions.pentests.get(String(a.pentest_id));
@@ -502,7 +511,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const providers = await actions.pentests.consentProviders?.(pentest.id);
     return {
       tool: name, title: `Start a pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), `Budget: ${budgetText(pentest.budget)}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), rulesLine(pentest.rules), `Budget: ${budgetText(pentest.budget)}`, ...(setup.ready ? [] : [`Setup isn't ready yet: ${[setup.docker, setup.sandbox, setup.model].map(part => part.detail).filter(Boolean).join(" ")}`]), CONSENT_LINE],
       // The card approves this exact version of the pentest (target, scope, rules, limits).
       // The providers go on the card's record too: a run starts only while they are still the ones that would see the data.
       payload: { id: pentest.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
@@ -517,7 +526,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const providers = await actions.pentests.consentProviders?.(pentest.id);
     return {
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
-      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh allowance: ${budgetText(pentest.budget)}.`, CONSENT_LINE],
+      detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), rulesLine(pentest.rules), run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh allowance: ${budgetText(pentest.budget)}.`, CONSENT_LINE],
       payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
       consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
     };

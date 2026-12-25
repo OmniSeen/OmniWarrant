@@ -132,6 +132,9 @@ export function asMarkdown(value: unknown): string {
 export function FindingMarkdown({ children, file = "" }: { children: unknown; file?: string }) {
   const text = asMarkdown(children);
   return <div className="fd-prose"><Markdown components={{
+    // A finding's words come from a model that read a target's responses. Only a web address is a link, and it opens in its own tab without
+    // giving the dashboard away (a link in the dashboard's tab could be a page that asks for the API key); any other address is its text.
+    a: ({ href, children }) => (/^https?:\/\//i.test(href ?? "") ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <>{children}</>),
     img: ({ alt }) => <>{alt}</>,
     pre: ({ node }) => {
       const code = node?.children[0];
