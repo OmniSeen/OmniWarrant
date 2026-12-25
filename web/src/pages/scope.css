@@ -1,7 +1,12 @@
 /* Scope: the saved scopes and clients, and the picker in the new pentest's Targets step. */
+/* The page's blocks sit in the same 32px margins as its title bar and table (.pagebar, .table-scroll): inside a column no wider than 1600px,
+   centered. The note's text is held to 78 characters by padding on its right, so it still starts where the title does. */
 .scope-note {
-  max-width: 78ch;
-  margin: 0 0 14px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto 14px;
+  padding: 0 max(32px, calc(100% - 78ch - 32px)) 0 32px;
   font-size: 13px;
   line-height: 20px;
   color: var(--fg-3);
@@ -22,7 +27,20 @@
   color: var(--danger);
 }
 .scope-clients {
-  margin-top: 28px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  margin: 28px auto 0;
+  padding: 0 32px;
+}
+/* On a phone the title bar and the toolbar keep 16px at each side (styles.css), and so do these. */
+@media (max-width: 760px) {
+  .scope-note {
+    padding: 0 16px;
+  }
+  .scope-clients {
+    padding: 0 16px;
+  }
 }
 .scope-clients h2 {
   margin: 0 0 8px;

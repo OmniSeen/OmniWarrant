@@ -778,6 +778,10 @@
   .fd-header {
     flex-direction: column;
   }
+  /* The title's 320px flex-basis is a width in a row; in a column it would be a 320px-tall box, an empty band under a two-line title. */
+  .fd-header .fd-title {
+    flex: 0 0 auto;
+  }
 }
 
 @media (max-width: 760px) {

@@ -400,3 +400,136 @@ describe("a run's Trace", () => {
     expect(wide.words).toBeGreaterThanOrEqual(WORDS_WANTED);
   });
 });
+
+/** The scope, findings and settings stylesheets, as the browser loads them with the files above. */
+const scope = parseRules(read("pages/scope.css"));
+const findings = parseRules(read("pages/findings.css"));
+const pentests = parseRules(read("pages/pentests/pentests.css"));
+
+/** A scrolling table card's room in a window `width` px wide: its card is the page less 32px each side (styles.css), and its scrollbar takes its share. */
+function listRoom(width: number): number {
+  const margin = /^calc\(100% - (\d+)px\)$/.exec(valueAt(all, width, ".table-scroll", "width") ?? "");
+  expect(margin, "the table's width").not.toBeNull();
+  return pageWidth(width) - Number(margin![1]) - 2 - SCROLLBAR;
+}
+
+describe("the pentests list", () => {
+  const COLUMNS = [2, 3, 4, 5, 6];
+  const columns = (width: number) => COLUMNS.map((index) => px(figure(width, "width", `.pentests-table th:nth-child(${index})`, `.pentests-table th:nth-child(${index})`)));
+  /** The least an engagement's name and its client and host may have: about twenty characters of the 14px name. */
+  const ENGAGEMENT_MINIMUM = 160;
+
+  test("before: the table needed more than a 1024px window offers, so the list scrolled sideways and cut its Open findings column", () => {
+    expect(px(valueAt(base, 1024, ".pentests-table", "min-width"))).toBeGreaterThan(listRoom(1024));
+  });
+
+  test("after: the table and its columns fit a 1024px window, with room left for the scrollbar of a long list", () => {
+    const minimum = px(valueAt(all, 1024, ".pentests-table", "min-width"));
+    expect(minimum).toBeLessThanOrEqual(listRoom(1024));
+    expect(columns(1024).every((value) => value > 0)).toBe(true);
+    expect(columns(1024).reduce((sum, value) => sum + value, 0) + ENGAGEMENT_MINIMUM).toBeLessThanOrEqual(minimum);
+  });
+
+  test("gives each column the least its content needs: the badge and its time, a duration, two severities, a price and the arrow", () => {
+    // Last run: a badge ("Completed" is about 90px with its mark) and the padding. Duration: "47m 0s". Open findings: two severities ("C 1", "H 1") of about 50px each
+    // and their gap, the other two folding under them. Estimated spend: "$12.34" under a two-line heading. The arrow: its icon and padding.
+    const floors = [{ index: 2, floor: 130 }, { index: 3, floor: 76 }, { index: 4, floor: 120 }, { index: 5, floor: 76 }, { index: 6, floor: 40 }];
+    for (const width of [721, 1024, 1320]) {
+      for (const { index, floor } of floors) {
+        const column = px(figure(width, "width", `.pentests-table th:nth-child(${index})`, `.pentests-table th:nth-child(${index})`));
+        expect(column, `column ${index} at ${width}px`).toBeGreaterThanOrEqual(floor);
+      }
+    }
+  });
+
+  test("folds the severities two by two, and a name longer than its column is cut with an ellipsis instead of running into the next one", () => {
+    expect(valueAt(compact, 1024, ".pentests-table .severity-counters", "flex-wrap")).toBe("wrap");
+    // `.truncate` clips only a box that is not inline: the name's span is made a block.
+    expect(valueAt(pentests, 1024, ".pentests-table .project-name .truncate", "display")).toBe("block");
+    expect(valueAt(base, 1024, ".truncate", "text-overflow")).toBe("ellipsis");
+  });
+
+  test("still scrolls as a whole in a window too narrow for it, and leaves the phone layout and the wide windows as they were", () => {
+    expect(px(valueAt(all, 800, ".pentests-table", "min-width"))).toBeGreaterThan(listRoom(800) - 0);
+    for (const width of [375, 720]) {
+      const applying = rulesAt(compact, width).flatMap((rule) => rule.selectors);
+      expect(applying.filter((selector) => selector.includes("pentests-table")), `${width}px`).toEqual([]);
+    }
+    for (const width of [1321, 1440, 1920]) {
+      expect(valueAt(compact, width, ".pentests-table", "min-width"), `${width}px`).toBeUndefined();
+      expect(px(valueAt(base, width, ".pentests-table", "min-width")), `${width}px`).toBeLessThanOrEqual(listRoom(width));
+    }
+  });
+});
+
+describe("a run's tabs and key figures", () => {
+  /** The tabs of a run, as the page lists them (web/src/pages/pentests/PentestsPage.tsx names them in one array). */
+  const TABS_NEEDED = 1050;
+
+  test("before: twelve tabs needed about 1050px and the page had 774px, so the strip ran past the page and the whole page scrolled sideways", () => {
+    expect(TABS_NEEDED).toBeGreaterThan(pageWidth(1024));
+    expect(valueAt(base, 1024, ".view-tabs", "flex-wrap")).toBeUndefined();
+  });
+
+  test("after: the strip wraps onto a second row, as tall as the strip so that the open tab's underline stays at the bottom of its row", () => {
+    expect(valueAt(compact, 1024, ".view-tabs.settings-tabs", "flex-wrap")).toBe("wrap");
+    expect(valueAt(compact, 1024, ".view-tabs.settings-tabs", "height")).toBe("auto");
+    expect(px(valueAt(compact, 1024, ".view-tabs.settings-tabs a", "min-height"))).toBe(px(valueAt(base, 1024, ".view-tabs", "height")));
+    expect(valueAt(compact, 1024, ".view-tabs.settings-tabs a", "white-space")).toBe("nowrap");
+  });
+
+  test("the strip wraps in every window where its 1050px and the page's margins do not fit, and is left alone from the first where they fit with room to spare", () => {
+    const NEEDED = TABS_NEEDED + 64;
+    // Still too long in a 1360px window, so the wrap applies there; in a 1381px window and above one row has room.
+    expect(NEEDED).toBeGreaterThan(pageWidth(1360));
+    expect(valueAt(compact, 1360, ".view-tabs.settings-tabs", "flex-wrap")).toBe("wrap");
+    expect(NEEDED).toBeLessThanOrEqual(pageWidth(1381));
+    expect(valueAt(compact, 1381, ".view-tabs.settings-tabs", "flex-wrap")).toBeUndefined();
+  });
+
+  test("leaves the phone layout (where the tabs scroll) and the wide windows as they were", () => {
+    for (const width of [375, 720, 1381, 1440, 1920]) {
+      expect(valueAt(compact, width, ".view-tabs.settings-tabs", "flex-wrap"), `${width}px`).toBeUndefined();
+    }
+  });
+
+  test("the six figures of a run, 133px each with 24px between them, did not fit; three by two do", () => {
+    const CELL = 133;
+    const GAP = 24;
+    const sidePadding = 32 + 32;
+    expect(6 * CELL + 5 * GAP + sidePadding).toBeGreaterThan(pageWidth(1024));
+    expect(valueAt(base, 1024, ".run-stats", "grid-template-columns")).toBe("repeat(6, minmax(0, 1fr))");
+    expect(valueAt(compact, 1024, ".run-stats", "grid-template-columns")).toBe("repeat(3, minmax(0, 1fr))");
+    expect(3 * CELL + 2 * GAP + sidePadding).toBeLessThanOrEqual(pageWidth(1024));
+    // Where six fit (from the window the sum above allows), the page is left as it was; below 901px the run's own rule makes two by three.
+    expect(6 * CELL + 5 * GAP + sidePadding).toBeLessThanOrEqual(pageWidth(1241));
+    expect(valueAt(compact, 1241, ".run-stats", "grid-template-columns")).toBeUndefined();
+    expect(valueAt(compact, 900, ".run-stats", "grid-template-columns")).toBeUndefined();
+  });
+});
+
+describe("the finding's header and the Scope page", () => {
+  test("below 1100px the header is a column, and the title's 320px flex-basis (a width in a row) no longer makes a box 320px tall", () => {
+    expect(valueAt(findings, 1024, ".fd-header", "flex-direction")).toBe("column");
+    expect(valueAt(findings, 1024, ".fd-header .fd-title", "flex")).toBe("0 0 auto");
+    // In a row (above 1100px) the title keeps its basis: it shares the line with the buttons.
+    expect(valueAt(findings, 1200, ".fd-header .fd-title", "flex")).toBe("1 1 320px");
+    expect(valueAt(findings, 1200, ".fd-header", "flex-direction")).toBeUndefined();
+  });
+
+  test("the note and the clients' list sit in the same 32px margins as the title bar and the table, and 16px on a phone", () => {
+    const sidesOf = (selector: string, width: number) => sides(valueAt(scope, width, selector, "padding"));
+    expect(valueAt(scope, 1024, ".scope-note", "max-width")).toBe("1600px");
+    expect(sidesOf(".scope-clients", 1024).left).toBe(32);
+    expect(sidesOf(".scope-clients", 1024).right).toBe(32);
+    // The note's text is held to 78 characters by its right padding: `max(32px, calc(100% - 78ch - 32px))`.
+    expect(valueAt(scope, 1024, ".scope-note", "padding")).toBe("0 max(32px, calc(100% - 78ch - 32px)) 0 32px");
+    for (const selector of [".scope-note", ".scope-clients"]) {
+      expect(sidesOf(selector, 375).left, selector).toBe(16);
+      expect(sidesOf(selector, 375).right, selector).toBe(16);
+    }
+    // The title bar and the toolbar use the same figures (styles.css), which is what this page now lines up with.
+    expect(sides(valueAt(base, 1024, ".pagebar", "padding")).left).toBe(32);
+    expect(sides(valueAt(base, 375, ".pagebar", "padding")).left).toBe(16);
+  });
+});

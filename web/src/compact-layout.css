@@ -193,3 +193,74 @@
     padding: 12px 12px 0;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Pentests list: the table fits a 1024px window, and scrolls below it  */
+/* ------------------------------------------------------------------ */
+
+/* Not below 721px: there the phone layout (mobile.css) turns each row into a card. */
+@media (min-width: 721px) and (max-width: 1320px) {
+  .pentests-table {
+    min-width: 640px;
+  }
+  /* Last run, Duration, Open findings, Estimated spend and the arrow: 132 + 80 + 130 + 84 + 44 = 470px; Engagement takes the rest, 170px at the least. */
+  .pentests-table th:nth-child(2) {
+    width: 132px;
+  }
+  .pentests-table th:nth-child(3) {
+    width: 80px;
+  }
+  .pentests-table th:nth-child(4) {
+    width: 130px;
+  }
+  .pentests-table th:nth-child(5) {
+    width: 84px;
+  }
+  .pentests-table th:nth-child(6) {
+    width: 44px;
+  }
+  .pentests-table th,
+  .pentests-table td {
+    padding-left: 12px;
+  }
+  .pentests-table th:last-child,
+  .pentests-table td:last-child {
+    padding-right: 12px;
+  }
+  .pentests-table .project-name {
+    padding-right: 12px;
+  }
+  /* The four severities, two by two, rather than a column wide enough for the four in a line. */
+  .pentests-table .severity-counters {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Run page: the tabs and the key figures stay inside the page          */
+/* ------------------------------------------------------------------ */
+
+/* Twelve tabs need about 1050px, and the strip has the page's 32px at each side besides: a page of 1114px, a window of about 1370px.
+   In a 1024px window the page has 774px. Left alone the strip ran past the page and the whole page scrolled sideways (Coverage,
+   Trace, Cost and Safeguards out of sight). They wrap onto a second row instead, each row as tall as the strip is (41px) so that the
+   underline of the open tab stays at the bottom of its row. Not below 721px: the phone layout scrolls them. */
+@media (min-width: 721px) and (max-width: 1380px) {
+  .view-tabs.settings-tabs {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 41px;
+  }
+  .view-tabs.settings-tabs a {
+    min-height: 41px;
+    white-space: nowrap;
+  }
+}
+/* Six figures of 133px with 24px between them need about 980px of page; three by two fit (from 901px up: below it the run's own rule makes it two by three). */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .run-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 20px;
+  }
+}
+
