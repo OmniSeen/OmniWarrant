@@ -89,12 +89,17 @@ test("the schema still takes wildcard entries; the check that refuses them is sc
 });
 
 test("the list holds clean, distinct names with two or more labels, and is the one the engine reads", () => {
-  const names = [...publicSuffixes.registries, ...publicSuffixes.platforms];
+  // A family is a few patterns filled in with each of its values: the names every customer of a cloud region (or of a blogging platform) shares.
+  const families = publicSuffixes.families.flatMap(family => family.patterns.flatMap(pattern => family.values.map(value => pattern.replace("{}", value))));
+  const names = [...publicSuffixes.registries, ...publicSuffixes.platforms, ...families];
   expect(new Set(names).size).toBe(names.length);
   expect(publicSuffixes.registries.length).toBeGreaterThan(100);
   expect(publicSuffixes.platforms.length).toBeGreaterThan(20);
+  expect(families.length).toBeGreaterThan(100);
+  expect(publicSuffixes.families.filter(family => !family.patterns.length || !family.values.length || family.patterns.some(pattern => !pattern.includes("{}")))).toEqual([]);
   expect(names.filter(name => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name))).toEqual([]);
-  for (const known of ["co.uk", "com.au", "co.jp", "com.br", "co.in", "github.io", "herokuapp.com", "amazonaws.com"]) expect(names).toContain(known);
+  for (const known of ["co.uk", "com.au", "co.jp", "com.br", "co.in", "github.io", "herokuapp.com", "amazonaws.com",
+    "us-east-1.amazonaws.com", "s3.us-east-1.amazonaws.com", "us-east-1.elb.amazonaws.com", "com.ru", "com.cy", "blogspot.co.uk"]) expect(names).toContain(known);
   // Every top-level domain is refused by rule, so none is listed.
   for (const tld of ["com", "org", "net", "io", "dev", "app", "uk", "au", "xn--p1ai", "localhost", "internal"]) expect(wildcardProblem(`*.${tld}`)).toBe("tld");
 });

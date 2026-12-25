@@ -12,9 +12,12 @@ import publicSuffixes from "../harnesses/pentest/engine/src/ph4/assets/public_su
  *   - it must have two or more labels: a single label is a top-level domain
  *   - it must not be on the list in public_suffixes.json
  * The list is short and written by hand, so the check is partial: a public suffix that is not on
- * it is not caught.
+ * it is not caught. It carries the names every customer of a cloud region or of a blogging platform shares
+ * (us-east-1.amazonaws.com, s3.us-east-1.amazonaws.com, blogspot.co.uk), not only the platform's own name.
  */
-const SUFFIXES: ReadonlySet<string> = new Set([...publicSuffixes.registries, ...publicSuffixes.platforms]);
+// A family is a few name patterns filled in with each of its values: "{}.amazonaws.com" and "us-east-1" make "us-east-1.amazonaws.com".
+const FAMILIES = publicSuffixes.families.flatMap(family => family.patterns.flatMap(pattern => family.values.map(value => pattern.replace("{}", value))));
+const SUFFIXES: ReadonlySet<string> = new Set([...publicSuffixes.registries, ...publicSuffixes.platforms, ...FAMILIES]);
 const NAME = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
 
 export type WildcardProblem = "malformed" | "address" | "tld" | "suffix";
