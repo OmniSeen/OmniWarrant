@@ -192,6 +192,13 @@
 .provider-note {
   margin: 4px 0 12px;
 }
+/* The search above the lists, and the two groups of providers (Subscription, API keys) each with its own list. */
+.provider-search {
+  margin: 0 0 20px;
+}
+.provider-section + .provider-section {
+  margin-top: 28px;
+}
 .provider-list {
   list-style: none;
   margin: 0;

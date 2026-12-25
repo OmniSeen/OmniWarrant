@@ -36,4 +36,24 @@ describe("the hosted providers offered by name", () => {
       expect(keys.has(key), key).toBe(true);
     }
   });
+
+  test("the sixty-six more taken from models.dev (addresses not yet checked against each provider's own documentation) are all offered", () => {
+    const keys = new Set(PROVIDER_PRESETS.map((preset) => preset.key));
+    const more = [
+      "alibaba", "alibaba-cn", "byteplus", "volcengine", "crusoe", "io-net", "llmgateway", "nova", "reflection", "sarvam", "stepfun",
+      "stepfun-ai", "tencent-tokenhub", "zhipuai", "xiaomi", "bailing", "302ai", "abacus", "aimlapi", "chutes", "cloudferro", "gmicloud",
+      "greenpt", "hostinger-router", "humain", "kilo", "meta", "moonshotai-cn", "nano-gpt", "nvidia", "ovhcloud", "prime", "qiniu-ai",
+      "sakana", "sensenova", "stackit", "synthetic", "zenmux", "berget", "cortecs", "doubleword", "edenai", "friendli", "helicone",
+      "hpc-ai", "inference-net", "modelscope", "nearai", "opper", "poolside", "regolo", "scaleway", "siliconflow-cn", "tenstorrent",
+      "tinfoil", "verda", "arcee", "digitalocean", "evroc", "hetzner", "huawei-maas", "modular", "phala", "vultr", "amd-tokenlab",
+      "longcat",
+    ];
+    expect(more).toHaveLength(66);
+    expect(new Set(more).size).toBe(66);
+    for (const key of more) expect(keys.has(key), key).toBe(true);
+  });
+
+  test("a preset's address is written without a closing slash, so what is saved is what is listed", () => {
+    for (const preset of PROVIDER_PRESETS) expect(preset.baseUrl.endsWith("/"), preset.label).toBe(false);
+  });
 });

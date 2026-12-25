@@ -26,21 +26,36 @@ import { CustomEndpointDialog } from "./CustomEndpointSettings";
 import { BrandMark, ProviderIcon } from "./provider-icons";
 import { ChevronDown, Plus } from "./icons";
 import { Input } from "./controls/Input";
-import { ErrorBanner } from "./ui";
+import { ErrorBanner, SearchField } from "./ui";
+import { ProviderGroupHead, providerSectionTitle } from "./ProviderGroupHead";
+import { t } from "../i18n";
 import { errorMessage, request } from "../api";
 import { canTestProvider } from "../../../src/shared/provider-test";
 import { forgetProviderTests } from "../provider-test";
 import { PROVIDER_PRESETS, normalizeUrl, presetForUrl, type ProviderPreset } from "../provider-presets";
+import { sectionProviders, type ProviderRowInfo, type ProviderSection } from "../provider-search";
 
 export type ModelLists = Partial<Record<ProviderRef, { models?: ProviderModel[]; error?: string }>>;
 
 /** The fixed providers, in display order. Custom endpoints follow, one row each. */
 const BASE_ORDER: ProviderRef[] = ["claude-code", "codex", "anthropic", "openai", "morph"];
 
+/** The two groups, in the order they are shown: the accounts first. Which group a provider is in is decided by providerSection. */
+const SECTIONS: readonly ProviderSection[] = ["subscription", "key"];
+
+/** A row of the list: a provider that is set up (or built in), a hosted preset not set up yet, or the row that adds a custom endpoint. */
+type Entry =
+  | { kind: "ref"; ref: ProviderRef; brand?: string; presetLabel?: string }
+  | { kind: "preset"; preset: ProviderPreset }
+  | { kind: "add" };
+
 /** The model a provider runs: its saved model, else the first model it lists. */
 export function providerModel(settings: SettingsView, lists: ModelLists, ref: ProviderRef): string | undefined {
   return settings.models?.[ref] ?? (ref === settings.provider ? settings.model : undefined) ?? lists[ref]?.models?.[0]?.id;
 }
+
+/** The name of the row that adds an endpoint of the person's own. */
+const ADD_ENDPOINT = "Add custom endpoint";
 
 const displayName = (ref: ProviderRef, settings: SettingsView) => providerLabel(ref, settings.customEndpoints);
 const baseLabel = (ref: ProviderRef) => (providerDefinitions as Record<string, { label: string }>)[ref]?.label ?? "the provider";
@@ -59,9 +74,12 @@ function describe(ref: ProviderRef): string {
 
 /**
  * Settings · Provider: every provider as a collapsed row showing its status and
- * a chevron. Expanding a row reveals its controls (model, make default, connect
- * / edit / remove). Custom OpenAI-compatible endpoints get a row each, plus an
- * "Add custom endpoint" row.
+ * a chevron, in two lists: Subscription (Claude Code and Codex, which sign in
+ * with the person's own account) and API keys (all the others). Expanding a row
+ * reveals its controls (model, make default, connect / edit / remove). Custom
+ * OpenAI-compatible endpoints get a row each, plus an "Add custom endpoint" row.
+ * A search above the lists keeps the rows whose name matches; it never changes
+ * which row is open.
  */
 /** Reasoning levels for the default model; models that do not take one ignore it. */
 const REASONING_OPTIONS = [
@@ -100,24 +118,54 @@ export function ProviderSettings({
   priceFocus?: { provider: string; model?: string };
 }) {
   const [expanded, setExpanded] = useState<string | null>(priceFocus?.provider ?? null);
-  useEffect(() => { if (priceFocus) setExpanded(priceFocus.provider); }, [priceFocus?.provider, priceFocus?.model]);
+  const [query, setQuery] = useState("");
+  // A link to a model's price opens its row; a search typed before would hide it.
+  useEffect(() => { if (priceFocus) { setQuery(""); setExpanded(priceFocus.provider); } }, [priceFocus?.provider, priceFocus?.model]);
   const endpoints = settings.customEndpoints ?? [];
   // Built-in providers, then the hosted presets (a preset with a saved endpoint
   // shows as that endpoint, with its brand mark), then other custom endpoints.
-  const entries: ({ kind: "ref"; ref: ProviderRef; brand?: string } | { kind: "preset"; preset: ProviderPreset })[] = [
+  const entries: Entry[] = [
     ...BASE_ORDER.map((ref) => ({ kind: "ref" as const, ref })),
     ...PROVIDER_PRESETS.map((preset) => {
       const saved = endpoints.find((endpoint) => normalizeUrl(endpoint.baseUrl) === normalizeUrl(preset.baseUrl));
-      return saved ? { kind: "ref" as const, ref: customRef(saved.id), brand: preset.brand } : { kind: "preset" as const, preset };
+      return saved ? { kind: "ref" as const, ref: customRef(saved.id), brand: preset.brand, presetLabel: preset.label } : { kind: "preset" as const, preset };
     }),
     ...endpoints.filter((endpoint) => !presetForUrl(endpoint.baseUrl)).map((endpoint) => ({ kind: "ref" as const, ref: customRef(endpoint.id) })),
+    { kind: "add" as const },
   ];
+  // What a search can find a row by, and which group its reference puts it in. A preset (saved or not) and a custom endpoint are
+  // `custom:<id>` references, so none of them can land in Subscription.
+  const infoOf = (entry: Entry): ProviderRowInfo => {
+    if (entry.kind === "preset") return { ref: customRef(entry.preset.key), names: [entry.preset.label] };
+    if (entry.kind === "add") return { ref: customRef("new"), names: [ADD_ENDPOINT] };
+    return { ref: entry.ref, names: [displayName(entry.ref, settings), ...(entry.presetLabel ? [entry.presetLabel] : [])] };
+  };
+  const sections = sectionProviders(entries, query, infoOf);
 
-  return (
+  const renderRows = (list: Entry[]) => (
     <>
-    {onFallback && <ProviderFallback settings={settings} health={health} disabled={disabled} onChange={onFallback} />}
-    <ul className="provider-list" aria-label="Providers">
-      {entries.map((entry) => {
+      {list.map((entry) => {
+        if (entry.kind === "add") {
+          return (
+            <li key="add" className="provider-row provider-row-add">
+              <button type="button" className="provider-row-head" aria-expanded={expanded === "new"} onClick={() => setExpanded(expanded === "new" ? null : "new")}>
+                <span className="provider-tile provider-tile-add">
+                  <Plus size={14} aria-hidden="true" />
+                </span>
+                <span className="provider-text">
+                  <span className="provider-name">{ADD_ENDPOINT}</span>
+                </span>
+                <span className="provider-row-status">Any OpenAI-compatible API</span>
+                <ChevronDown size={15} className="provider-row-chevron" />
+              </button>
+              {expanded === "new" && (
+                <div className="provider-row-body">
+                  <CustomEndpointDialog settings={settings} disabled={disabled} onMetadata={(next) => { onMetadata(next); setExpanded(null); }} inline />
+                </div>
+              )}
+            </li>
+          );
+        }
         if (entry.kind === "preset") {
           const key = `preset:${entry.preset.key}`;
           return (
@@ -220,24 +268,24 @@ export function ProviderSettings({
           </li>
         );
       })}
-      <li className="provider-row provider-row-add">
-        <button type="button" className="provider-row-head" aria-expanded={expanded === "new"} onClick={() => setExpanded(expanded === "new" ? null : "new")}>
-          <span className="provider-tile provider-tile-add">
-            <Plus size={14} aria-hidden="true" />
-          </span>
-          <span className="provider-text">
-            <span className="provider-name">Add custom endpoint</span>
-          </span>
-          <span className="provider-row-status">Any OpenAI-compatible API</span>
-          <ChevronDown size={15} className="provider-row-chevron" />
-        </button>
-        {expanded === "new" && (
-          <div className="provider-row-body">
-            <CustomEndpointDialog settings={settings} disabled={disabled} onMetadata={(next) => { onMetadata(next); setExpanded(null); }} inline />
-          </div>
-        )}
-      </li>
-    </ul>
+    </>
+  );
+
+  return (
+    <>
+    {onFallback && <ProviderFallback settings={settings} health={health} disabled={disabled} onChange={onFallback} />}
+    <div className="provider-search">
+      <SearchField value={query} onChange={setQuery} placeholder={t("Find a provider")} />
+    </div>
+    {sections.noMatch && <p className="scan-note provider-note" role="status">{t("No provider matches that name.")}</p>}
+    {SECTIONS.filter((section) => sections[section].length > 0).map((section) => (
+      <section key={section} className="provider-section">
+        <ProviderGroupHead section={section} />
+        <ul className="provider-list" aria-label={providerSectionTitle(section)}>
+          {renderRows(sections[section])}
+        </ul>
+      </section>
+    ))}
     </>
   );
 }

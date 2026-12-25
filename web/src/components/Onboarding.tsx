@@ -30,6 +30,8 @@ import { ApiError, errorMessage, request } from "../api";
 import { OnboardingPrivacy } from "./OnboardingPrivacy";
 import { useRequestGate } from "../use-request-gate";
 import { PROVIDER_PRESETS, normalizeUrl } from "../provider-presets";
+import { providerSection, type ProviderSection } from "../provider-search";
+import { ProviderGroupHead, providerSectionTitle } from "./ProviderGroupHead";
 import "./onboarding.css";
 
 const steps = ["Connect a provider", "Choose a model", "Choose a project", "Ready to scan"];
@@ -138,6 +140,10 @@ const setupOptions: SetupOption[] = [
   { key: "custom", kind: "custom", label: "Other OpenAI-compatible endpoint", hint: "A gateway, or a model server on this machine" },
 ];
 
+/** The group an option is shown in: the accounts that sign in through an installed program first, then everything that takes a key. */
+const sectionOf = (option: SetupOption): ProviderSection => providerSection(option.kind === "subscription" || option.kind === "api" ? option.provider : customRef(option.key));
+const SETUP_SECTIONS: readonly ProviderSection[] = ["subscription", "key"];
+
 /** Typed in place of a listed model. */
 const OTHER_MODEL = "\u0000other";
 
@@ -228,7 +234,9 @@ export function Onboarding({
     return terms.every((term) => text.includes(term));
   });
   // With no match, offer the generic endpoint, which reaches any OpenAI-compatible provider.
-  const visibleOptions = matches.length ? matches : setupOptions.filter((option) => option.kind === "custom");
+  const listed = matches.length ? matches : setupOptions.filter((option) => option.kind === "custom");
+  // Shown in two groups, accounts first, so an option's place in the list is the number the arrow keys count by.
+  const visibleOptions = SETUP_SECTIONS.flatMap((section) => listed.filter((option) => sectionOf(option) === section));
   const statusOf = (ref: ProviderRef | undefined) => (ref ? settings?.providers.find((item) => item.id === ref) : undefined);
   const status = statusOf(selectedRef);
   const connected = setupOptions.filter((option) => statusOf(refFor(option, settings))?.ready);
@@ -685,8 +693,8 @@ export function Onboarding({
                     </p>
                   )}
                   <ScrollList
-                    as="ul"
                     id="setup-providers"
+                    role="group"
                     aria-label="AI providers"
                     onKeyDown={(event) => {
                       // With a row focused, the arrows move focus between rows.
@@ -697,37 +705,48 @@ export function Onboarding({
                       document.getElementById(`setup-option-${next}`)?.focus();
                     }}
                   >
-                    {visibleOptions.map((option, index) => {
-                      const ref = refFor(option, settings);
-                      const ready = !!statusOf(ref)?.ready;
+                    {SETUP_SECTIONS.map((section) => {
+                      const rows = visibleOptions.flatMap((option, index) => (sectionOf(option) === section ? [{ option, index }] : []));
+                      if (rows.length === 0) return null;
                       return (
-                        <li key={option.key}>
-                          <Button
-                            id={`setup-option-${index}`}
-                            className="setup-row"
-                            data-active={index === active}
-                            disabled={busy}
-                            onClick={() => choose(option)}
-                            onFocus={() => setActive(index)}
-                            onMouseMove={() => index !== active && setActive(index)}
-                          >
-                            <span className="setup-tile"><OptionIcon option={option} size={18} /></span>
-                            <span className="setup-row-text">
-                              <span className="setup-row-name">
-                                {option.label}
-                                {ready && ref === settings.provider && <span className="setup-pill">Default</span>}
-                              </span>
-                              <small>{option.hint}</small>
-                            </span>
-                            {ready && (
-                              <span className="setup-connected">
-                                <Check size={12} />
-                                Connected
-                              </span>
-                            )}
-                            <ChevronRight size={12} className="setup-row-chevron" />
-                          </Button>
-                        </li>
+                        <section key={section} className="setup-group">
+                          <ProviderGroupHead section={section} />
+                          <ul className="setup-group-list" aria-label={providerSectionTitle(section)}>
+                            {rows.map(({ option, index }) => {
+                              const ref = refFor(option, settings);
+                              const ready = !!statusOf(ref)?.ready;
+                              return (
+                                <li key={option.key}>
+                                  <Button
+                                    id={`setup-option-${index}`}
+                                    className="setup-row"
+                                    data-active={index === active}
+                                    disabled={busy}
+                                    onClick={() => choose(option)}
+                                    onFocus={() => setActive(index)}
+                                    onMouseMove={() => index !== active && setActive(index)}
+                                  >
+                                    <span className="setup-tile"><OptionIcon option={option} size={18} /></span>
+                                    <span className="setup-row-text">
+                                      <span className="setup-row-name">
+                                        {option.label}
+                                        {ready && ref === settings.provider && <span className="setup-pill">Default</span>}
+                                      </span>
+                                      <small>{option.hint}</small>
+                                    </span>
+                                    {ready && (
+                                      <span className="setup-connected">
+                                        <Check size={12} />
+                                        Connected
+                                      </span>
+                                    )}
+                                    <ChevronRight size={12} className="setup-row-chevron" />
+                                  </Button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </section>
                       );
                     })}
                   </ScrollList>

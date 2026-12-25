@@ -1,0 +1,19 @@
+/* The title and sentence above a group of providers (Subscription, API keys): Settings · Provider and first-run setup share them. */
+.provider-group-head {
+  margin: 0 0 10px;
+}
+.provider-group-head h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--fg);
+}
+.provider-group-head p {
+  margin: 2px 0 0;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fg-3);
+}
