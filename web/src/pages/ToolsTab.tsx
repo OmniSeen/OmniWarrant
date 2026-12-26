@@ -39,7 +39,7 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
     catch (failure) { setError(errorMessage(failure)); }
     finally { setSaving(false); }
   }
-  const save = (patch: { vulnLookups?: boolean }) => run(async () => {
+  const save = (patch: { vulnLookups?: boolean; webSearch?: boolean }) => run(async () => {
     const result = await request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify(patch) });
     onChange(result.settings);
   });
@@ -67,6 +67,23 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
           })} onRemove={() => run(async () => {
             setView((await request<ToolsResponse>("/tools/nvd-key", { method: "DELETE", body: "{}" })).tools);
           })} />
+        </div>
+      </section>
+      <section className="settings-card">
+        <div className="settings-card-header">
+          <div>
+            <h2>{t("Web search")}</h2>
+            <p>{t("The model provider's own search, for the Assistant and pentests: OpenAI and Anthropic with an API key, or Claude Code. Code scans, and chats about one project, never search. Each search is one more request to the provider, which bills it. Settings, under Privacy, lists what is sent.")}</p>
+          </div>
+        </div>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <label className="settings-row-title" htmlFor="tools-search">{t("Search the web")}</label>
+              <span className="settings-row-desc">{settings.strictOffline ? t("Strict offline mode is on, so nothing is searched.") : t("Off unless you turn it on. Search words written by the model may hold data from your targets or questions.")}</span>
+            </div>
+            <Switch id="tools-search" checked={settings.webSearch === true} disabled={saving} onCheckedChange={(checked) => void save({ webSearch: checked })} />
+          </div>
         </div>
       </section>
       <McpServers />

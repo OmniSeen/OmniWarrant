@@ -21,6 +21,7 @@ const LOCKED: [start: string, spanish: string[]][] = [
   ["Name who authorized this test.", ["autorizó"]],
   ["These providers receive what the tester sends", ["solo cuando", "nunca después de una negativa"]],
   ["This provider receives what the tester sends", ["recibe", "salida de comandos"]],
+  ["Web search is on: the tester writes search words", ["datos de su objetivo", "busca"]],
   ["Pressing the button asks this computer's DNS resolver", ["resolutor DNS", "No se envía nada más", "no una promesa"]],
   ["This address is never opened by a test", ["nunca"]],
   ["This is an address on a private network", ["red privada"]],

@@ -3,6 +3,9 @@ import { readdir, realpath, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { AgentClient, AgentOptions } from "../harnesses/code-scanning/openai";
+import type { WebSearcher } from "../providers/web-search";
+import { MAX_ANSWER_SEARCHES } from "../shared/web-search";
+import { searchWords } from "./web-search";
 import { inventory, useTool } from "../harnesses/code-scanning/project";
 import { buildSourceGraph } from "../harnesses/code-scanning/source-graph";
 import { chatAskSchema, chatDecisionSchema, chatSchema, EXPIRED_RESULT, type Chat, type ChatAction, type ChatAsk, type ChatMessage, type ChatSummary } from "../shared/chat";
@@ -27,6 +30,8 @@ export interface ChatDependencies {
   home: string;
   /** Provider client for a message: the chosen provider, and its model or the given one. */
   client(provider: ChatAsk["provider"], model?: string): Promise<{ client: AgentClient; settings: Settings }>;
+  /** The web search of the chat's provider, while it is on (src/providers/web-search.ts). */
+  searcher?(settings: Settings): Promise<WebSearcher | undefined>;
   /** Everything the dashboard can do, for the chat's tools. */
   actions: ChatActions;
   /**
@@ -308,10 +313,30 @@ export class LocalChats {
       };
       // The tools of MCP servers are offered only while the person has one switched on; a project-limited chat has none.
       const servers = !scope && !!actions.mcp && (await actions.mcp.enabled().catch(() => [])).length > 0;
+      // Web search is offered only while it is on and the chat's provider has a search of its own. Never in a chat about
+      // one project, which reads its source: search words the model writes must not be able to carry that code.
+      const searcher = scope ? undefined : await this.deps.searcher?.(run.settings).catch(() => undefined);
+      let searches = 0;
+      const searchWeb = async (words: unknown) => {
+        try {
+          if (++searches > MAX_ANSWER_SEARCHES) throw new Error(`One answer searches the web ${MAX_ANSWER_SEARCHES} times at most.`);
+          const asked = searchWords(words);
+          const found = await searcher!(asked, run.signal);
+          // The search is one more request to the provider: its tokens count in the answer's cost.
+          meter.add(found.usage.input, found.usage.output, found.usage.cached);
+          message.usage = meter.snapshot();
+          step(`Searched the web for: ${asked}`);
+          return { answer: found.answer, sources: found.sources };
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "The search failed.";
+          step(`Couldn't search the web: ${reason}`);
+          return { error: reason };
+        }
+      };
       const options: AgentOptions<z.infer<typeof answerSchema>> = {
         name: "OmniWarrant chat",
         system: CHAT_SYSTEM,
-        tools: chatToolSet(!!project, { lookups: !!actions.intel && run.settings.vulnLookups === true, mcp: servers }),
+        tools: chatToolSet(!!project, { lookups: !!actions.intel && run.settings.vulnLookups === true, mcp: servers, search: !!searcher }),
         // Read when a request starts, so a second try gives the model the shorter conversation.
         get prompt() { return chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: renderHistory(history), question: run.question }); },
         schema: answerSchema,
@@ -333,6 +358,7 @@ export class LocalChats {
           }
           // Noted before anything awaits: a call made in the same round as this one is already steered by it.
           noteRead(name);
+          if (name === "web_search" && searcher) return searchWeb(args.words);
           return (async () => {
             try {
               if (needsCard(name, reads)) {

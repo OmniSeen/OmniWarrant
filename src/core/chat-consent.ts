@@ -2,6 +2,7 @@ import type { ChatAction, ChatConsentGiven, ChatConsentRequest } from "../shared
 import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, sameTargets, type AssistantRunApproval, type PentestRunApproval } from "../shared/pentest-consent";
 import { namesFallback } from "../shared/fallback";
+import { namesWebSearch } from "../shared/web-search";
 import { checkedTable, type AddressTable } from "../shared/pentest-addresses";
 
 /**
@@ -89,7 +90,7 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
   // A card for a pentest that has a fallback is confirmed only by a dialog that named every provider, since nobody else would have agreed to
   // the second one. A card with one provider may be answered by a dialog that leaves the list out, as the dashboard's routes allow; one that
   // names providers must name exactly the card's.
-  if (request.providers?.length && (namesFallback(request.providers) || given.providers?.length) && !sameTargets(given.providers ?? [], request.providers)) {
+  if (request.providers?.length && (namesFallback(request.providers) || namesWebSearch(request.providers) || given.providers?.length) && !sameTargets(given.providers ?? [], request.providers)) {
     return { ok: false, expired: false, message: CONSENT_PROVIDERS_MISMATCH };
   }
   // The decision's schema already refuses a blank name; a caller inside the process is held to the same rule.
@@ -116,7 +117,7 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
 export function boundConsent(consent: CardConsent, live: ChatConsentRequest): CardConsent {
   if (!sameTargets(consent.targets, live.targets) || !sameTargets(consent.excluded ?? [], live.excluded ?? [])) throw new Error(CONSENT_NOT_CURRENT);
   const providers = live.providers ?? [];
-  if ((namesFallback(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) throw new Error(CONSENT_PROVIDERS_NOT_CURRENT);
+  if ((namesFallback(providers) || namesWebSearch(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) throw new Error(CONSENT_PROVIDERS_NOT_CURRENT);
   return { ...consent, reference: live.reference };
 }
 

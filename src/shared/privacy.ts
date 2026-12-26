@@ -116,7 +116,7 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     {
       id: "web-search", title: msg("Web search"),
       line: msg("Only while it is on: when the Assistant or a pentest searches the web, your model provider runs the search on its own servers (OpenAI and Anthropic with their search tool, Claude Code with WebSearch). The model writes the search words, which may hold names, versions, error messages or other data from your targets or questions. OpenAI is asked to answer from its index only, without opening live pages."),
-      note: msg("OmniWarrant itself connects only to the provider. Each search is recorded. Code scans never search. Strict offline mode turns it off."),
+      note: msg("Each search is a separate request to the same provider that holds only the search words, and the provider bills it. OmniWarrant itself connects only to the provider. Each search is recorded. Code scans, and chats about one project, never search. Strict offline mode turns it off."),
       state: input.webSearch ? "on" : "off", stateLabel: input.webSearch ? msg("On") : msg("Off until you turn it on"), setting: "webSearch", reasons: ["web-search"],
     },
     {

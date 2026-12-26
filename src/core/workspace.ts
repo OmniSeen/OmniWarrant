@@ -9,7 +9,10 @@ import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/o
 import { createClient, defaultModel, providerStatuses, requireProvider } from "../providers";
 import { endpointRequest } from "../providers/chat-completions";
 import { testConnection } from "../providers/connection-test";
-import { runCli } from "../providers/cli-process";
+import { runCli, type CliRunner } from "../providers/cli-process";
+import { webSearcher, type WebSearcher } from "../providers/web-search";
+import { searchesWeb } from "../shared/web-search";
+import { searchWords } from "./web-search";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
 import { ANTHROPIC_BASE_URL, LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, canRunPentests, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
@@ -84,6 +87,9 @@ export interface WorkspaceOptions {
   intelFetch?: Fetcher;
   /** What web MCP servers are reached with, for tests. */
   mcpFetch?: Fetcher;
+  /** What web search connects with and runs, for tests. Still through the gate. */
+  searchFetch?: Fetcher;
+  searchRunner?: CliRunner;
   /** How provider quotas are read (src/core/quota.ts): tests give it a fake runner and a fake fetch. */
   quota?: Pick<QuotaDeps, "runner" | "send" | "now">;
 }
@@ -103,6 +109,7 @@ export class LocalWorkspace {
   readonly outbound: Outbound;
   private readonly practiceSites: ReturnType<typeof practiceChecker>;
   private readonly quotaOptions: WorkspaceOptions["quota"];
+  private readonly searchOptions: Pick<WorkspaceOptions, "searchFetch" | "searchRunner">;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0) + (this.bench?.active ? 1 : 0); }
   /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
@@ -158,7 +165,8 @@ export class LocalWorkspace {
       enabled: async () => (await this.getConfiguration()).vulnLookups === true,
       apiKey: () => readToolSecret(this.home, "nvd"),
     });
-    this.mcp = new McpRegistry({ home: this.home, outbound: this.outbound, version, send: options.mcpFetch, strict: async () => (await this.getSettings()).strictOffline === true });
+    this.searchOptions = options;
+    this.mcp = new McpRegistry({ home: this.home, outbound: this.outbound, version, send: options.mcpFetch, strict: async () => (await this.getConfiguration()).strictOffline === true });
     // Written only while no backup or restore works on the data folder, like everything else that writes to it.
     this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
@@ -172,6 +180,11 @@ export class LocalWorkspace {
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
       // The same for vulnerability lookups: made here, on this computer, only while the owner has switched them on.
       lookups: async () => (await this.getConfiguration()).vulnLookups === true ? (request, keep) => this.intel.lookup(request, keep) : undefined,
+      // Web search: asked when a consent is prepared and when a run starts; each search checks the switch again.
+      search: async model => {
+        const search = model.ref ? await this.webSearcher({ provider: model.ref, model: model.model }) : undefined;
+        return search && (async (words, keep) => search(searchWords(words, keep), AbortSignal.timeout(200_000)));
+      },
       outbound: this.outbound,
       // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
       controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: servingPorts() }),
@@ -198,6 +211,7 @@ export class LocalWorkspace {
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model),
       price: settings => this.chatPrice(settings),
+      searcher: settings => this.webSearcher({ provider: settings.provider, model: settings.model }),
       actions: {
         listScans: () => this.listScans(),
         getScan: id => this.getScan(id),
@@ -448,6 +462,21 @@ export class LocalWorkspace {
    */
   private chatPrice(settings: Settings): Promise<PriceView> {
     return this.priceViewFor(settings, settings.provider, settings.model, false);
+  }
+  /**
+   * The web search of a model's provider, or undefined: switched off, strict offline mode, or a provider with no search.
+   * The switch is read again at each search, so turning it off stops the next one (src/providers/web-search.ts).
+   */
+  async webSearcher(model: { provider: string; model: string }): Promise<WebSearcher | undefined> {
+    const on = async () => { const settings = await this.getConfiguration(); return settings.webSearch === true && settings.strictOffline !== true; };
+    if (!searchesWeb(model.provider) || !(await on())) return undefined;
+    const key = model.provider === "claude-code" ? undefined : effectiveCredentials(await readCredentials(this.home))[model.provider as "openai" | "anthropic"];
+    const search = webSearcher({ provider: model.provider, model: model.model, ...(key ? { key } : {}),
+      send: this.outbound.fetch("web-search", this.searchOptions.searchFetch), runner: this.outbound.cliRunner("web-search", this.searchOptions.searchRunner ?? runCli) });
+    return search && (async (words, signal) => {
+      if (!(await on())) throw new Error("Web search is switched off.");
+      return search(words, signal);
+    });
   }
   /** Whether the hosted practice sites answer. Off unless the person turned the check on: nothing is then sent to them. */
   async practiceStatus(): Promise<PracticeStatusView> {

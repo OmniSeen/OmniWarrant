@@ -20,8 +20,8 @@ const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** Whether a web server's address may be saved: https anywhere, http only on this computer, and no name or password in it. */
 export function mcpAddressProblem(text: string): string | undefined {
   let url: URL;
-  try { url = new URL(text); } catch { return msg("Enter the server's full address, such as https://example.com/mcp."); }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return msg("Enter the server's full address, such as https://example.com/mcp.");
+  try { url = new URL(text); } catch { return msg("Enter the server's full address, such as https://api.example.com/mcp."); }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return msg("Enter the server's full address, such as https://api.example.com/mcp.");
   if (url.username || url.password) return msg("Put secrets in the headers, not in the address.");
   if (url.protocol === "http:" && !loopback.has(url.hostname)) return msg("Use https: plain http is accepted only for a server on this computer.");
   return undefined;

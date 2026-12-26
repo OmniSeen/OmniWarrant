@@ -1,6 +1,7 @@
 import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, consentTargets, sameTargets, type DashboardRunApproval, type RunConsent } from "../shared/pentest-consent";
 import { namesFallback } from "../shared/fallback";
+import { namesWebSearch } from "../shared/web-search";
 import { checkedTable } from "../shared/pentest-addresses";
 import type { PentestEngagement } from "../shared/pentest";
 
@@ -52,7 +53,7 @@ export function dashboardApproval(
   // The dialog must also have shown what the owner excluded: the person confirms what the test may and may not reach.
   if (!sameTargets(consent.excluded ?? [], pentest.deny ?? [])) return { ok: false, message: CONSENT_STALE_EXCLUDED };
   // And which providers receive the target's data: a second one is something the person has to have seen.
-  if (providers && (namesFallback(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) return { ok: false, message: CONSENT_STALE_PROVIDERS };
+  if (providers && (namesFallback(providers) || namesWebSearch(providers) || consent.providers?.length) && !sameTargets(consent.providers ?? [], providers)) return { ok: false, message: CONSENT_STALE_PROVIDERS };
   return {
     ok: true,
     approval: {

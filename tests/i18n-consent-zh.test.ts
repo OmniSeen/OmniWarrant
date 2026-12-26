@@ -21,6 +21,7 @@ const LOCKED: [start: string, chinese: string[]][] = [
   ["Name who authorized this test.", ["授权人"]],
   ["These providers receive what the tester sends", ["会接收", "仅在", "绝不会在拒绝之后"]],
   ["This provider receives what the tester sends", ["会接收", "命令输出"]],
+  ["Web search is on: the tester writes search words", ["来自您目标的数据", "搜索"]],
   ["Pressing the button asks this computer's DNS resolver", ["DNS 解析器", "不发送其他任何内容", "并非保证"]],
   ["This address is never opened by a test", ["绝不"]],
   ["This is an address on a private network", ["私有网络"]],
