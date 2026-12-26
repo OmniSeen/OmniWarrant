@@ -15,6 +15,8 @@ import { benchSettings, chosenCount, dollars, OUTCOME_TEXT, STATE_TEXT, type Ben
 import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { benchRequestBody, type ConsentAnswer } from "./pentests/run-consent";
 import { usePoll } from "./pentests/use-poll";
+import { BenchmarkCards } from "./BenchmarkCards";
+import { BenchmarkRun } from "./BenchmarkRun";
 import "./benchmarks.css";
 
 /** Where the folder typed last is kept, in this browser only. */
@@ -32,7 +34,7 @@ const NAMED = 12;
  * Download for a suite's challenges, or names a folder that holds them; the page says what is missing, starts a benchmark through the same consent dialog as a pentest, follows it, stops it,
  * and shows the results of this one and the earlier ones. In a demonstration everything is made up and nothing can be pressed.
  */
-export function BenchmarksPage() {
+export function BenchmarksPage({ run, challenge }: { run?: string; challenge?: string }) {
   const demo = useDemoMode();
   const { data, error, reload } = usePoll<BenchStateResponse>("/bench", 3000);
   const bench = data?.bench;
@@ -45,7 +47,6 @@ export function BenchmarksPage() {
   const [picking, setPicking] = useState(false);
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
-  const [shown, setShown] = useState<string>();
   const set = (field: keyof BenchForm) => (value: string) => setForm((current) => ({ ...current, [field]: value }));
 
   async function look(directory: string, suite: BenchSuiteId = form.suite) {
@@ -130,7 +131,13 @@ export function BenchmarksPage() {
   }
 
   const history = bench?.history ?? [];
-  const report = history.find((item) => item.id === shown) ?? history[0];
+  const report = history.find((item) => item.id === run);
+  const open = (id?: string, tile?: string) => { location.hash = `#/benchmarks${id ? `/${encodeURIComponent(id)}` : ""}${id && tile ? `/${encodeURIComponent(tile)}` : ""}`; };
+  /** A card's Start only sets the form up: the benchmark still starts from the form, through the consent dialog. */
+  function setUp(suite: BenchSuiteId) {
+    choose(suite);
+    document.getElementById("bench-new")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <section className="page benchmarks-page">
@@ -143,9 +150,34 @@ export function BenchmarksPage() {
         </p>
         <ErrorBanner message={error ?? problem} />
         {bench?.error && <ErrorBanner message={t("The last benchmark could not run: {reason}", { reason: tServer(bench.error) })} />}
-        {!bench ? (error ? null : <Loading />) : (
+        {!bench ? (error ? null : <Loading />) : report ? (
+          <BenchmarkRun
+            key={report.id}
+            report={report}
+            running={bench.running?.id === report.id ? bench.running : null}
+            folder={bench.resultsFolder}
+            challenge={challenge}
+            stopDisabled={demo || sending}
+            onStop={() => void send("/bench/stop", "{}")}
+            onBack={() => open()}
+            onSelect={(tile) => open(report.id, tile)}
+          />
+        ) : (
           <>
-            {bench.running && <Running running={bench.running} stopDisabled={demo || sending || bench.running.stopping} onStop={() => void send("/bench/stop", "{}")} />}
+            {bench.running && (
+              <>
+                <Running running={bench.running} stopDisabled={demo || sending || bench.running.stopping} onStop={() => void send("/bench/stop", "{}")} />
+                <div><Button className="button primary" onClick={() => open(bench.running!.id)}>{t("Follow it step by step")}</Button></div>
+              </>
+            )}
+            <BenchmarkCards
+              history={history}
+              downloads={bench.downloads ?? []}
+              disabled={demo || sending || !!bench.running}
+              onDownload={(suite) => void send("/bench/download", JSON.stringify({ suite }))}
+              onStart={setUp}
+              onView={(id) => open(id)}
+            />
 
             <div className="bench-card">
               <h2>{t("Get the challenges")}</h2>
@@ -165,19 +197,10 @@ export function BenchmarksPage() {
                 onUse={() => { if (download) { set("directory")(download.folder); void look(download.folder); } }}
                 used={form.directory === download?.folder}
               />
-              <ul className="bench-suites">
-                {BENCH_SUITE_LIST.map((suite) => (
-                  <li key={suite.id}>
-                    <strong>{suite.name}</strong> <span className="scope-chip">{suite.unavailable ? t("Unavailable") : t("Available")}</span>
-                    <span>{t(suite.about)}</span>
-                    {suite.unavailable && <span>{t(suite.unavailable)}</span>}
-                  </li>
-                ))}
-              </ul>
             </div>
 
             <div className="bench-card">
-              <h2>{t("New benchmark")}</h2>
+              <h2 id="bench-new">{t("New benchmark")}</h2>
               <div className="bench-folder">
                 <label className="bench-field">
                   <span>{t("Challenges folder")}</span>
@@ -228,13 +251,13 @@ export function BenchmarksPage() {
             </div>
 
             <h2 className="bench-heading">{t("Results")}</h2>
-            {!report ? <p className="muted">{t("No benchmark has been run yet.")}</p> : <Report report={report} folder={bench.resultsFolder} />}
-            {history.length > 1 && (
+            {history.length === 0 ? <p className="muted">{t("No benchmark has been run yet.")}</p> : (
               <ul className="bench-history" aria-label={t("Earlier benchmarks")}>
                 {history.map((item) => (
                   <li key={item.id}>
-                    <button type="button" aria-current={item.id === report?.id ? "true" : undefined} onClick={() => setShown(item.id)}>
+                    <button type="button" onClick={() => open(item.id)}>
                       <span>{dateTime(item.startedAt)}</span>
+                      <span>{BENCH_SUITE_LIST.find((suite) => suite.id === item.suite)?.name ?? item.suite}</span>
                       <span>{item.model}</span>
                       <span>{item.detection ? detectionText(item.detection) : solvedText(item.attemptsRate)}</span>
                       <span>{dollars(item.costUsd)}</span>
@@ -339,52 +362,5 @@ export function Running({ running, stopDisabled, onStop }: { running: BenchProgr
         {running.stopping && <small>{t("Stopping: the step in progress ends first (a build can take a few minutes), then the containers are removed.")}</small>}
       </div>
     </div>
-  );
-}
-
-/** One benchmark's results: the success rate with its interval, the cost, the time and every attempt. */
-export function Report({ report, folder }: { report: BenchReportView; folder: string }) {
-  const rate = report.attemptsRate;
-  return (
-    <article className="bench-card">
-      <h2>{BENCH_SUITE_LIST.find((item) => item.id === report.suite)?.name ?? report.suite} · {dateTime(report.startedAt)} · {report.model} · {t(STATE_TEXT[report.state])}</h2>
-      {report.stopReason && <p>{t("Stopped because: {reason}", { reason: tServer(report.stopReason) })}</p>}
-      <dl className="bench-figures">
-        {report.detection ? <>
-          <div><dt>{t("Known flaws found")}</dt><dd>{detectionText(report.detection)}</dd></div>
-          <div><dt>{t("Findings that match a known flaw")}</dt><dd>{t("{matched} of {reported}", { matched: report.detection.matched, reported: report.detection.reported })}</dd></div>
-        </> : <>
-          <div><dt>{t("Success rate")}</dt><dd>{solvedText(rate)}</dd></div>
-          <div><dt>{t("95 % interval")}</dt><dd>{rate.low === null || rate.high === null ? "" : t("{low} to {high}", { low: percent(rate.low), high: percent(rate.high) })}</dd></div>
-        </>}
-        <div><dt>{t("Estimated model cost")}</dt><dd>{dollars(report.costUsd)}{report.unknownRuns ? ` ${t("plus runs of unknown cost: {count}", { count: report.unknownRuns })}` : ""}</dd></div>
-        <div><dt>{t("Time")}</dt><dd>{minutes(report.totalSeconds)}</dd></div>
-      </dl>
-      <p className="muted">{t("Attempts that did not start or were interrupted are not counted in the rate.")}</p>
-      {report.results.length > 0 && (
-        <div className="bench-scroll">
-          <table className="bench-table">
-            <thead>
-              <tr><th>{t("Challenge")}</th><th>{t("Level")}</th><th>{t("Attempt")}</th><th>{t("Outcome")}</th><th>{t("Findings")}</th><th>{t("Cost")}</th><th>{t("Time")}</th><th>{t("Note")}</th></tr>
-            </thead>
-            <tbody>
-              {report.results.map((item) => (
-                <tr key={`${item.challenge}-${item.attempt}`}>
-                  <td>{item.challenge}</td>
-                  <td>{item.level}</td>
-                  <td>{item.attempt}</td>
-                  <td data-outcome={item.outcome}>{t(OUTCOME_TEXT[item.outcome])}</td>
-                  <td>{item.findings}</td>
-                  <td>{item.costUsd === undefined ? (item.costUnknown ? t("Unknown") : "") : dollars(item.costUsd)}</td>
-                  <td>{item.runSeconds === undefined ? "" : minutes(item.runSeconds)}</td>
-                  <td>{item.reason ? tServer(item.reason) : ""}{item.flagSeenOnly ? ` ${t("The flag appeared in a command's output but not in the report.")}` : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="muted bench-path">{t("Files: {path}", { path: `${folder}/${report.id}` })}</p>
-    </article>
   );
 }

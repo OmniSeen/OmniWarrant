@@ -417,7 +417,7 @@ export function App() {
           {route.page === "pentests" && (
             <PentestsPage id={route.id} sub={route.sub} extra={route.extra} more={route.more} refreshFindings={refresh} projects={pentestProjects} />
           )}
-          {route.page === "benchmarks" && <BenchmarksPage />}
+          {route.page === "benchmarks" && <BenchmarksPage run={route.id} challenge={route.sub} />}
           {route.page === "scope" && <ScopePage />}
           {route.page === "projects" && (
             <ProjectsPage scans={scans} findings={settledFindings} loading={loading} refresh={refresh} />

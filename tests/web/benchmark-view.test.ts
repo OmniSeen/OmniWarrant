@@ -5,8 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoBenchState } from "../../src/demo/bench";
 import { BENCH_SUITE_LIST, benchStartSchema } from "../../src/shared/bench";
-import { benchSettings, chosenCount, type BenchForm } from "../../web/src/pages/benchmark-view";
-import { Report, Running } from "../../web/src/pages/BenchmarksPage";
+import { benchSettings, chosenCount, exportCsv, tiles, timing, type BenchForm } from "../../web/src/pages/benchmark-view";
+import { BenchmarkCards } from "../../web/src/pages/BenchmarkCards";
+import { BenchmarkRun } from "../../web/src/pages/BenchmarkRun";
+import { Running } from "../../web/src/pages/BenchmarksPage";
 import { BenchmarkPicker } from "../../web/src/pages/pentests/BenchmarkPicker";
 import { benchRequestBody, consentReady, openingState } from "../../web/src/pages/pentests/run-consent";
 
@@ -42,14 +44,42 @@ test("the page starts a benchmark through the pentests' consent dialog and by no
   expect(page).toContain("onConfirm={start}");
 });
 
-test("a benchmark in progress and a finished one are shown with their figures", () => {
-  const state = demoBenchState();
-  const running = renderToStaticMarkup(createElement(Running, { running: state.running!, stopDisabled: true, onStop: () => {} }));
-  expect(running).toContain("Attempt 3 of 4: DEMO-003 (made up)");
-  expect(running).toContain("Spent so far: $1.90 of $10.00");
-  expect(running).toMatch(/<button[^>]*disabled[^>]*>Stop<\/button>/);
-  const finished = renderToStaticMarkup(createElement(Report, { report: state.history[1]!, folder: state.resultsFolder }));
-  for (const text of ["3 of 4 solved (75%)", "30.1% to 95.4%", "$3.42", "DEMO-005 (made up)", "Did not start"]) expect(finished).toContain(text);
+const NOW = Date.parse("2026-12-20T12:00:00.000Z");
+const noop = () => {};
+const view = (index: number, challenge?: string) => {
+  const state = demoBenchState(NOW);
+  return renderToStaticMarkup(createElement(BenchmarkRun, {
+    report: state.history[index]!, running: index === 0 ? state.running : null, folder: state.resultsFolder, challenge, stopDisabled: true, now: NOW, onStop: noop, onBack: noop, onSelect: noop,
+  }));
+};
+
+test("a pass in progress is followed step by step, and a finished one is shown with its figures", () => {
+  const state = demoBenchState(NOW);
+  const banner = renderToStaticMarkup(createElement(Running, { running: state.running!, stopDisabled: true, onStop: noop }));
+  expect(banner).toContain("Attempt 7 of 12: DEMO-07 (made up)");
+  const running = view(0);
+  for (const text of ["Attempt 7 of 12: DEMO-07 (made up)", "$3.82 of $20.00", "Estimated time left", "Make the flag", "Check the result", "Live activity", "curl -s -i http://127.0.0.1:49213/", "Waiting (5)", "Where you stand", "100/104"]) expect(running).toContain(text);
+  expect(running).toMatch(/<button[^>]*disabled[^>]*>(<svg.*?<\/svg>)?Stop<\/button>/);
+  const finished = view(1);
+  for (const text of ["3/4", "30.1% to 95.4%", "$3.42", "DEMO-05 (made up)", "Did not start", "Export CSV"]) expect(finished).toContain(text);
+  expect(finished).not.toContain("Estimated time left");
+  // Only XBOW has a published score to stand beside.
+  expect(view(state.history.findIndex(item => item.suite === "tarantubench"))).not.toContain("Where you stand");
+});
+
+test("each challenge has one tile, the time left is never guessed before an attempt is done, and the export holds no formula", () => {
+  const [running, finished] = demoBenchState(NOW).history;
+  expect(tiles(running!).map(tile => tile.status)).toEqual(["solved", "solved", "unsolved", "not_started", "solved", "error", "running", "waiting", "waiting", "waiting", "waiting", "waiting"]);
+  expect(timing(running!, NOW).leftSeconds).toBeGreaterThan(0);
+  expect(timing({ ...running!, results: [] }, NOW).leftSeconds).toBeUndefined();
+  const csv = exportCsv({ ...finished!, results: [{ ...finished!.results[0]!, reason: "=HYPERLINK(1),x" }] });
+  expect(csv).toContain("\"'=HYPERLINK(1),x\"");
+});
+
+test("the home shows each suite's state, its last score and what can be done", () => {
+  const state = demoBenchState(NOW);
+  const home = renderToStaticMarkup(createElement(BenchmarkCards, { history: state.history, downloads: state.downloads!, disabled: true, onDownload: noop, onStart: noop, onView: noop }));
+  for (const text of ["Running", "Ready", "To download", "Unavailable", "Last score", "Success rate of the earlier passes"]) expect(home).toContain(text);
 });
 
 test("the suites that cannot be run yet say why, and the new pentest's Targets step lists them under the practice targets", () => {
