@@ -11,28 +11,17 @@ How to keep it up to date:
 - Security is also where every change to a pentest safeguard goes (authorization, consent, traffic marker, scope and pacing, non-destructive default, the record), including a change that makes one stricter. Say which safeguard changed and how. A change that would weaken one is not accepted (see `docs/PENTEST-SAFEGUARDS.md`).
 - To publish a release, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` above it. The release notes are that section.
 
-### Fixed
-
-- On Windows, black console windows no longer flash when a page opens or a button is pressed.
-- The notice about a missing AI also shows on the scan and GitHub pages when the default AI, which they use, is not connected.
-- The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
-
-### Added
-
-- **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
-
-### Changed
-
-- New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
-
 ## [Unreleased]
 
 ### Added
 
+- **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
 - **A desktop app.** `omniwarrant app` (or `bun run desktop`) shows the dashboard in a window of its own, with the OmniWarrant icon and no browser menu; on Windows `desktop/OmniWarrant.cmd` starts it with a double click. It starts or reuses the background dashboard and signs in with a one-time link, loads nothing but that dashboard, opens other web links in the browser and leaves scans and pentests running when it closes. It runs from a copy of the source: `bun run desktop:setup` downloads Electron into `desktop/`, and a normal install of the project downloads nothing more. No update check and no telemetry. Tried on Windows only.
 - **Web search**, off until you turn it on in Settings, under Tools: the model provider's own search (OpenAI and Anthropic with an API key, or Claude Code's WebSearch), for the Assistant and pentests; code scans, and chats about one project, never search. The model asks for a search with words only; OmniWarrant checks them (no secret, and for a pentest no address or host of its scope) and sends them to that provider in a separate request, which is billed (its tokens count in the run's spend, a per-search fee does not). The consent dialog names the search and says target data may go into it; a run whose consent did not name it has none, and benchmarks never search. Each search is in the record of outgoing calls.
 - **MCP servers**, added in Settings, under Tools: a program on this computer or a web address, each off until you switch it on. Their tools reach the Assistant only, every call waits for your Run on a card that shows the arguments, and what a server answers is treated as data written by someone else. Variables and headers are kept like the provider keys. Strict offline mode leaves only a web server on this computer. Pentests never use MCP servers, so the scope, the proxy and the traffic marker are unchanged.
 - **Vulnerability lookups**, off until you turn them on in Settings, under Tools: the NVD, CISA's Known Exploited Vulnerabilities, FIRST EPSS, OSV and GitHub advisories, for the Assistant, code scans (assignments that hold a dependency manifest) and pentests. They are made from your computer, never from the sandbox, whose scope and proxy are unchanged; only an identifier, a product or package name and a version are sent, a lookup that names a target or holds a secret is refused, answers are cached, and each request is in the outbound log. An NVD API key is optional.
+- **A browser for the tester.** Pentests now give the model its own headless browser, kept for the whole run: open, click, type, select, scroll, upload, read the page, screenshots (also shown to the model when it takes images), cookies and saved sessions, console and network requests. It runs in the sandbox, through the egress proxy, with the pentest's marking header.
+- **More testing tools in the sandbox:** nuclei (with its HTTP templates), katana, dalfox and nmap, beside sqlmap and ffuf, where the pentest allows scanners. What they report is a lead to check, never a finding. nmap runs only as a connect scan through the proxy, after a marked request has reached the target.
 - **Reasoning effort** for Morph and for the OpenRouter, Together AI, Fireworks AI, Groq and DeepSeek endpoints, for the model families known to accept one (adapted from OpenCode). Any other endpoint keeps the model default.
 - **Show my quota.** For each connected provider, OmniWarrant can now show the quota the provider itself reports, next to its own cost estimates: on Model usage, under a chat's usage line, on a scan's details and through the Assistant. Claude Code and Codex give the share used of each plan limit and its reset time; OpenRouter, DeepSeek, Moonshot AI, SiliconFlow and Morph give money left or spent; an OpenAI or Anthropic API key cannot read a balance, and the billing page is linked. Nothing is asked until you press the button or ask the Assistant, each request and program run is on the Privacy screen's record, and strict offline mode refuses it.
 - The Assistant now works much more of the dashboard: GitHub (connect, list repositories, download and scan one), the practice labs, saved scopes, benchmarks (list, download, run, stop), the two optional online checks and backups. It asks for what is missing and guides a pentest step by step. Every action that changes something still waits for a click on its card, and starting a pentest or a benchmark still goes through the consent dialog.
@@ -74,6 +63,7 @@ How to keep it up to date:
 
 ### Changed
 
+- New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
 - **A new logo**, chosen by the owner: an eye in a crest ending in a "W", in the sidebar, the welcome screen and the tab icon.
 - The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
 - **Audit a public repository** no longer asks for the "I am authorized" box or an "Authorized by" name: it only reads code. A short note stays and blocks nothing; the scan keeps the link (older scans also show who confirmed them).
@@ -94,6 +84,9 @@ How to keep it up to date:
 
 ### Fixed
 
+- On Windows, black console windows no longer flash when a page opens or a button is pressed.
+- The notice about a missing AI also shows on the scan and GitHub pages when the default AI, which they use, is not connected.
+- The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
 - Code scans now read view and template files (ERB, EJS, JSP, Razor, ASPX, Twig, Handlebars, Pug, Nunjucks, Liquid, FreeMarker, Astro and others), Java `.properties` files and SVG files that carry script; pentests rank the same templates, and both rank what they write without escaping. A file type that could hold code and is still not read (including minified scripts and code in a folder or file named `credentials`) now makes the scan partial and is named. A scan interrupted before this change, in a project holding such files, has to be started again.
 - **The reasoning effort list follows the model.** It now offers only what the chosen provider and model accept, including Max for Claude and the newest GPT models. A saved effort a model does not accept is lowered to the nearest one it does, or left to the model's default.
 - A new pentest's step taller than the window (the practice targets list open) no longer gets cut off with its Continue button: the page scrolls.
@@ -121,6 +114,8 @@ How to keep it up to date:
 ### Security
 
 - Consent: while web search is on, the consent dialog names it beside the model provider and says in red that the tester writes search words that may hold data from the target and that the provider searches with them. A run searches only if the consent given for it named the search; the words are refused if they hold a secret, an address or a host of the engagement. The sandbox's scope and proxy are unchanged.
+- **Traffic marker: one exception, approved by the owner.** nmap's TCP port probes cannot carry `X-OmniWarrant-Engagement`. Before each scan a marked request is sent to the target's web origin through the proxy, and if it cannot be delivered there is no scan; only the harness can run nmap, as a connect scan through the proxy (scope and pacing unchanged), written in the run's record.
+- **Non-destructive default extended to the new tools.** nuclei, katana, dalfox and sqlmap run behind a wrapper that refuses their changing options unless the pentest allows destructive tests, and the shell guard refuses the same options (and raw or UDP scans, OS detection and attack scripts of nmap). Without destructive tests the tester's browser sends no DELETE and dismisses every confirm().
 - Destructive actions, approved by the owner on 2026-12-26 in two cases only: the benchmark allows them on the throwaway challenges it starts itself, and New pentest (which now shows "Allow destructive actions", unticked) ticks the box when the only target is a local lab picked from the practice list, and unticks it for anything else. Every consent dialog of a destructive run says so in red. Stricter elsewhere: changing a pentest's target or scope now turns the permission off unless the same edit asks for it.
 - Consent: a benchmark now starts only from the dashboard's consent dialog (`PentestConsentDialog`), and the server refuses it without that answer: the box ticked, a named authorizer, this machine's loopback as the only target and the providers the runs would use. The terminal route (`bun run bench` with `--i-started-these-targets` or a typed "yes") is removed: the command only lists challenges (`--dry-run`).
 - Practice targets never stand for consent: picking one takes back a ticked box, and the Review box and the consent dialog stay empty. Scope and pacing are stricter for those public sites, however they were typed: the scope names the one port of the address and never the subdomains, picking one only ever lowers the request rate (2 per second, 8 for Ratchet Station), a launch faster than a limit the owner states is refused, and the engagement records the site's rules for the tester (`tests/practice-targets.test.ts`).
