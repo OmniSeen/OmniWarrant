@@ -599,13 +599,14 @@ describe("the report", () => {
 describe("omniwarrant doctor", () => {
   /** Runs a command in this process and returns what it printed and the exit code it set. */
   async function run(args: string[], home: string, doctor: { docker?: Docker; host?: DoctorHost }) {
+    // Restored with `?? 0` below: Bun ignores `process.exitCode = undefined`, and a code left by the command would make the whole run exit 1.
     const lines: string[] = [], log = console.log, exitCode = process.exitCode;
     console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
     process.exitCode = undefined;
     try {
       await runCli(args, new LocalWorkspace({ home }), { doctor });
       return { out: lines.join("\n"), code: process.exitCode ?? 0 };
-    } finally { console.log = log; process.exitCode = exitCode; }
+    } finally { console.log = log; process.exitCode = exitCode ?? 0; }
   }
   const freePort = async () => { const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() }); const port = probe.port!; await probe.stop(true); return port; };
 
