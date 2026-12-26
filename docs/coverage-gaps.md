@@ -17,7 +17,7 @@ Les cinq plus gros trous :
 - **Dépôt** : lecture ciblée des consignes, des outils et des règles d'arrêt des deux moteurs. Un seul essai exécuté : l'inventaire de l'audit de code sur 12 petits fichiers inventés, en local, sans modèle.
 - **Web** : 51 lectures et recherches. Les totaux (catalogues, statistiques) sont ceux des sources. Personne n'a lu toutes les CVE, et ce rapport non plus.
 - **Échantillon de rapports de bug bounty** : les premiers titres, classés par votes, d'une liste tierce de rapports HackerOne publics : 12 sur 81 (courses), 25 sur 234 (prise de compte), 12 sur 53 (contrebande de requêtes), 12 sur 30 (cache), 15 sur 205 (logique métier), 25 sur 322 (SSRF), 15 sur 84 (OAuth). **Seuls les titres ont été lus**, pas les rapports.
-- **Fichier KEV** : le fichier brut n'a pas été téléchargé. Votre accord ne m'est arrivé que par un autre agent ; par prudence, je ne m'en suis pas servi, et le comptage détaillé reste à faire si vous le voulez. Les chiffres KEV viennent des pages de CISA et de MITRE ; la répartition par type de produit vient de VulnCheck et de Google.
+- **Fichier KEV** : téléchargé et compté ensuite, avec l'accord du propriétaire ; voir la section 8.
 - **Fiabilité** : les chiffres ont été extraits par un outil de lecture automatique, et certains viennent de résumés de recherche (marqués « résumé »). Revérifiez-les avant de les publier. Aucun chiffre récent d'Intigriti n'a été trouvé.
 
 ## 1. Ce qu'OmniWarrant cherche aujourd'hui
@@ -220,3 +220,25 @@ Je ne propose d'affaiblir aucune de ces protections (`AGENTS.md`).
 ## 7. Laissé de côté
 
 Attaques physiques, hameçonnage et ingénierie sociale, failles de systèmes d'exploitation, de micrologiciels ou de navigateurs sans angle web ou code source, logiciels malveillants, déni de service.
+
+## 8. Chiffres exacts de la liste CISA des failles exploitées
+
+Fichier `known_exploited_vulnerabilities.json` (version 2026.12.23), téléchargé le 2026-12-26 avec l'accord du propriétaire, après la rédaction des sections précédentes : ces chiffres remplacent les estimations tirées de pages web. Source : https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+
+1867 failles exploitées, dont 628 ajoutées depuis 2025 ; 175 sans type (CWE). Une faille peut avoir plusieurs types. Seuls les types qu'un pentest web ou un audit de code peut trouver sont repris ici.
+
+| Type | Toute la liste | Depuis 2025 |
+|---|---|---|
+| Injection de commandes et de code (CWE-78, 77, 94) | jusqu'à 232 | jusqu'à 87 |
+| Validation des entrées (CWE-20, catégorie fourre-tout) | 122 | 13 |
+| Authentification absente ou défaillante (CWE-287, 306) | jusqu'à 101 | jusqu'à 52 |
+| Traversée de chemins (CWE-22) | 85 | 30 |
+| Désérialisation (CWE-502) | 75 | 32 |
+| Injection SQL (CWE-89) | 37 | 17 |
+| XSS (CWE-79) | 37 | 15 |
+| Contrôle d'accès (CWE-284) | 37 | 12 |
+| SSRF (CWE-918) | 28 | 18 |
+
+Les failles de mémoire (CWE-787, 416, 119, 843, 122) pèsent aussi beaucoup, mais elles touchent surtout des systèmes et des navigateurs : hors sujet, sauf pour un audit de code C ou C++.
+
+À retenir : l'exécution de code (injection, désérialisation), la connexion (authentification) et les chemins de fichiers dominent ; la SSRF monte nettement. Cette liste porte sur des produits connus : elle sous-estime ce que paient les bug bounty (XSS, contrôle d'accès entre comptes).
