@@ -37,11 +37,11 @@ export interface ChannelInput {
   github?: boolean;
   /** The live availability check of the practice sites is on. Off until the person turns it on in the list of practice targets. */
   practiceLiveCheck?: boolean;
-  /** Vulnerability lookups are on. Off until the person turns them on. */
+  /** Vulnerability lookups are on: the default, switchable off. */
   vulnLookups?: boolean;
-  /** Web search by the model provider is on. Off until the person turns it on. */
+  /** Web search by the model provider is on: the default, switchable off. */
   webSearch?: boolean;
-  /** At least one MCP server is switched on. Off until the person adds one and switches it on. */
+  /** At least one MCP server is switched on. Off until the person adds one. */
   mcp?: boolean;
 }
 
@@ -111,13 +111,13 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       id: "vuln-lookups", title: msg("Vulnerability lookups"),
       line: msg("Only while they are on: the Assistant, code scans and pentests ask the NVD (services.nvd.nist.gov), CISA (www.cisa.gov), FIRST (api.first.org), OSV (api.osv.dev) and GitHub (api.github.com) about known vulnerabilities. Each request carries only a CVE or GHSA identifier, a product name and version, or a package name and version, which can be the name of a private package. A code scan sends OSV the name and exact version of each package in the project's lockfiles, leaving out those it can tell come from a private or local source. A saved NVD key goes to the NVD only."),
       note: msg("No source code, finding, target or account is sent. Each service sees your IP address. Answers are kept on this computer. Strict offline mode refuses it."),
-      state: input.vulnLookups ? "on" : "off", stateLabel: input.vulnLookups ? msg("On") : msg("Off until you turn it on"), setting: "vulnLookups", reasons: ["vuln-lookup"],
+      state: input.vulnLookups ? "on" : "off", stateLabel: input.vulnLookups ? msg("On") : msg("Off"), setting: "vulnLookups", reasons: ["vuln-lookup"],
     },
     {
       id: "web-search", title: msg("Web search"),
       line: msg("Only while it is on: when the Assistant or a pentest searches the web, your model provider runs the search on its own servers (OpenAI and Anthropic with their search tool, Claude Code with WebSearch). The model writes the search words, which may hold names, versions, error messages or other data from your targets or questions. OpenAI is asked to answer from its index only, without opening live pages."),
       note: msg("Each search is a separate request to the same provider that holds only the search words, and the provider bills it. OmniWarrant itself connects only to the provider. Each search is recorded. Code scans, and chats about one project, never search. Strict offline mode turns it off."),
-      state: input.webSearch ? "on" : "off", stateLabel: input.webSearch ? msg("On") : msg("Off until you turn it on"), setting: "webSearch", reasons: ["web-search"],
+      state: input.webSearch ? "on" : "off", stateLabel: input.webSearch ? msg("On") : msg("Off"), setting: "webSearch", reasons: ["web-search"],
     },
     {
       id: "mcp", title: msg("MCP servers"),

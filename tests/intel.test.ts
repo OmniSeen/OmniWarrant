@@ -185,11 +185,13 @@ describe("off until switched on, everywhere", () => {
     return { workspace, sent, start };
   }
 
-  test("a new workspace asks nobody, offers no tool and gives a pentest no lookup", async () => {
+  test("a new workspace has lookups on and asks nobody by itself; switched off, it offers none", async () => {
     const { workspace, sent, start } = await workspaceOf();
-    expect((await workspace.getConfiguration()).vulnLookups).toBeUndefined();
+    expect((await workspace.getConfiguration()).vulnLookups).toBe(true);
+    expect((await workspace.privacy()).channels.find(channel => channel.id === "vuln-lookups")).toMatchObject({ state: "on", setting: "vulnLookups" });
+    expect(sent).toEqual([]);
+    await workspace.updateSettings({ vulnLookups: false });
     await expect(workspace.intel.lookup(product)).rejects.toThrow(INTEL_OFF);
-    expect((await workspace.privacy()).channels.find(channel => channel.id === "vuln-lookups")).toMatchObject({ state: "off", setting: "vulnLookups" });
     const options = await start();
     expect(options.intel).toBeUndefined();
     expect("intel" in options.engagement).toBe(false);

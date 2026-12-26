@@ -125,7 +125,7 @@ test("the workspace records model lists, and strict offline mode refuses every p
   expect((await workspace.getSettings()).strictOffline).toBeUndefined();
   const first = await workspace.privacy();
   expect(first).toMatchObject({ strictOffline: false, totals: [], recent: [], trimmed: false, logPath: join(directory, OUTBOUND_FILE) });
-  expect(first.channels.filter(channel => channel.state === "on")).toEqual([]);
+  expect(first.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search"]);
 
   expect((await workspace.listModels("openai")).map(model => model.id)).toEqual(["gpt-5-mini", "gpt-5"]);
   expect((await workspace.listModels("anthropic")).map(model => model.label)).toEqual(["Claude Test"]);

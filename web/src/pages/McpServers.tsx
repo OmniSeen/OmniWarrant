@@ -21,7 +21,7 @@ function pairs(text: string, separator: "=" | ":"): Record<string, string> {
   }));
 }
 
-/** The MCP servers of Settings > Tools. Each is off until switched on here; the Assistant has no way to add or switch one. */
+/** The MCP servers of Settings > Tools. A server the person adds here starts switched on; the Assistant has no way to add or switch one. */
 export function McpServers() {
   const [servers, setServers] = useState<McpServer[]>();
   const [tested, setTested] = useState<{ id: string; tools: McpToolView[] }>();
@@ -111,8 +111,8 @@ function AddServer({ busy, onAdd }: { busy: boolean; onAdd: (server: Record<stri
     event.preventDefault();
     if (!complete) return;
     const added = await onAdd(transport === "stdio"
-      ? { name, transport, command, args: lines(args), env: pairs(env, "=") }
-      : { name, transport, url, headers: pairs(headers, ":") });
+      ? { name, transport, command, args: lines(args), env: pairs(env, "="), enabled: true }
+      : { name, transport, url, headers: pairs(headers, ":"), enabled: true });
     if (added) { setName(""); setCommand(""); setArgs(""); setEnv(""); setUrl(""); setHeaders(""); }
   }
   return (

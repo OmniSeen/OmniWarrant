@@ -185,24 +185,24 @@ const HOSTS: Record<string, string> = {
   "desktop.docker.com": "A link to Docker's installer, shown to the person. Never fetched.",
   "docs.docker.com": "A link to Docker's documentation, shown to the person. Never fetched.",
   "cwe.mitre.org": "A link to a CWE's page on MITRE's site, built from the CWE number and shown beside a finding (src/shared/knowledge.ts). Never fetched: the page opens only when the person clicks the link.",
-  "ginandjuice.shop": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "pentest-ground.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "duck-store.escape.tech": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "public-firing-range.appspot.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "brokencrystals.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "ratchetstation.dev": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "php.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "aspnet.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "angular.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "vulnapi.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "python.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "graphql.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "rest.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "testphp.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "testasp.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "testaspnet.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "testhtml5.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
-  "rest.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (off by default).",
+  "ginandjuice.shop": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "pentest-ground.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "duck-store.escape.tech": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "public-firing-range.appspot.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "brokencrystals.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "ratchetstation.dev": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "php.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "aspnet.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "angular.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "vulnapi.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "python.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "graphql.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "rest.testinvicti.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "testphp.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "testasp.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "testaspnet.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "testhtml5.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
+  "rest.vulnweb.com": "A practice target (src/shared/practice-targets.ts): contacted only if the person picks it as a target of their own pentest, or turns on the live availability check (on by default, switchable off).",
   "escape.tech": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "brightsec.com": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "docs.invicti.com": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
@@ -305,21 +305,22 @@ test("the pentest harness never gives the engine a mailbox or a remote sandbox: 
   }
 });
 
-test("nothing that reaches outside is on in a new workspace: no automatic update check, no switch of any kind", async () => {
+test("in a new workspace only the two searches the owner turned on can reach outside: no automatic update check, no other switch", async () => {
   const home = await mkdtemp(join(tmpdir(), "omniwarrant-defaults-"));
   try {
     const workspace = new LocalWorkspace({ home });
     const settings = await workspace.getConfiguration();
     expect(settings.updateCheck).not.toBe(true);
     expect(settings.practiceLiveCheck).not.toBe(true);
-    expect(settings.vulnLookups).not.toBe(true);
-    expect(settings.webSearch).not.toBe(true);
+    // On by default since the owner asked for it (DECISIONS.md). Nothing is sent until a scan, a pentest or a question searches.
+    expect(settings.vulnLookups).toBe(true);
+    expect(settings.webSearch).toBe(true);
     expect(automaticChecksOn(settings.updateCheck, {})).toBe(false);
     // Strict offline mode is a choice that is made, never a default: it is off, and nothing is recorded until something connects.
     expect(settings.strictOffline).not.toBe(true);
     const view = await workspace.privacy();
     expect(view).toMatchObject({ strictOffline: false, totals: [], recent: [], trimmed: false });
-    expect(view.channels.filter(channel => channel.state === "on")).toEqual([]);
+    expect(view.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search"]);
     await workspace.shutdown();
   } finally { await rm(home, { recursive: true, force: true }); }
 });

@@ -603,7 +603,7 @@ export class LocalWorkspace {
     if (saved.maxScanUsd === undefined && saved.workers === 4) saved.workers = 32;
     const build = (from: z.infer<typeof settingsPatchSchema>) => {
       const provider: ProviderRef = from.provider ?? "openai";
-      const defaults: Settings = {provider, model: isCustomRef(provider) ? "" : defaultModel(provider), workers: 32, maxScanUsd: DEFAULT_SCAN_USD, steps: 20, context: "", port: 6969, reasoning: provider === "openai" ? reasoning : undefined};
+      const defaults: Settings = {vulnLookups: true, webSearch: true, provider, model: isCustomRef(provider) ? "" : defaultModel(provider), workers: 32, maxScanUsd: DEFAULT_SCAN_USD, steps: 20, context: "", port: 6969, reasoning: provider === "openai" ? reasoning : undefined};
       const merged = {...defaults, ...from};
       // Older settings had one model; it belongs to the saved provider.
       const models = {[merged.provider]: merged.model, ...merged.models};

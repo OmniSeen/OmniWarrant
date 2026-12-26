@@ -75,10 +75,12 @@ async function workspaceOf(options: WorkspaceOptions = {}) {
 }
 const model = { provider: "openai", model: "fixture-model" };
 
-describe("off until switched on", () => {
-  test("a new workspace searches nothing, offers no tool and names no search on a consent", async () => {
+describe("on unless switched off", () => {
+  test("switched off, nothing is searched, no tool is offered and no consent names a search", async () => {
     const { workspace, sent, pentest } = await workspaceOf();
-    expect((await workspace.getConfiguration()).webSearch).toBeUndefined();
+    expect((await workspace.getConfiguration()).webSearch).toBe(true);
+    expect(sent).toEqual([]);
+    await workspace.updateSettings({ webSearch: false });
     expect(await workspace.webSearcher(model)).toBeUndefined();
     expect((await workspace.privacy()).channels.find(channel => channel.id === "web-search")).toMatchObject({ state: "off", setting: "webSearch" });
     expect(chatToolSet(false).definitions.some(tool => tool.name === "web_search")).toBe(false);
