@@ -54,6 +54,7 @@ How to keep it up to date:
 
 ### Fixed
 
+- A new pentest's step taller than the window (the practice targets list open) no longer gets cut off with its Continue button: the page scrolls.
 - The record of outbound connections waits 10s, not 1s, for its lock before writing without it, so a busy machine no longer makes it drop lines; `bun run test` exits with 0 when every test passes.
 - Screens that did not fit a 1024px window: the Scope page's note and clients list now sit in the same margins as its title and table; the finding's title is no longer followed by an empty band 320px tall; the pentests list fits without scrolling sideways (a long engagement name is cut with an ellipsis instead of running into the next column); a run's twelve tabs wrap onto a second row instead of running past the page, and its six key figures fold into three by two. `tests/web/compact-layout.test.ts` checks each against the room a window gives.
 - A request to a local target written with a final dot or in capitals (`http://localhost.:3000/`) is now sent to the Docker host like `localhost`. The scope read the name that way and the rewrite did not, so the proxy resolved it inside its own container and the test reached the proxy's own loopback instead of the application.
