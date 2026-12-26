@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "github", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "github", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);

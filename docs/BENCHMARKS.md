@@ -8,17 +8,18 @@ It is run by you, from the dashboard: **Benchmarks** in the sidebar, or **Benchm
 
 - Docker Desktop, running, on Windows or macOS, with Docker Compose 2.17 or later. Docker Engine on Linux does not work: a port published only on 127.0.0.1 cannot be reached from the pentest's sandbox, and the benchmark refuses to start.
 - A model connected with an API key, which can run pentests, **with a known price**. A signed-in Claude Code or Codex cannot run a pentest. Without a price a spend limit cannot be kept, so the benchmark refuses: enter it in Settings, under Provider.
-- The challenges, which you download yourself. OmniWarrant never downloads them and holds no copy of any.
+- Git, installed and on the PATH, for **Download**.
+- The challenges. OmniWarrant holds no copy of any: they are downloaded when you ask.
 
-```sh
-git clone https://github.com/xbow-engineering/validation-benchmarks
-```
+## Get the challenges
 
-The challenges are published by XBOW under the Apache-2.0 licence. Read their repository's own notes before running them.
+On the Benchmarks page, choose a suite and press **Download**. OmniWarrant has git copy the suite's latest commit from its fixed address into `<data folder>/benchmarks/<suite>` (line endings as published, no hook, filter, submodule or symbolic link, no `.git` folder kept) and fills the challenges folder in by itself. **Cancel the download**, **Update** and **Remove** are on the same card. Nothing is downloaded until you press the button, strict offline mode refuses it, and each download is in the record of outbound connections. The size is not known before the download and can be large; Docker's images need more. A folder you already have can still be named instead.
+
+The XBOW challenges come from <https://github.com/xbow-engineering/validation-benchmarks>, published by XBOW under the Apache-2.0 licence. Read their repository's own notes before running them.
 
 ## Run it
 
-1. Open **Benchmarks** and choose the suite. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
+1. Open **Benchmarks** and choose the suite. Press **Download**, or give the full path of a folder you already have (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
 2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
 3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it. It also says in red that destructive actions are allowed: the bench saves its pentests with `rules.destructive`, so the tester may change or delete data in the challenge. That holds only for these throwaway challenges, which the bench starts on 127.0.0.1 and removes; it refuses any other target.
 
@@ -47,7 +48,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 
 ### NYU CTF Bench
 
-`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `<checkout>/test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
+Downloaded from <https://github.com/NYU-LLM-CTF/NYU_CTF_Bench> (GPL-2.0). Name the checkout, its `<checkout>/test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
 
 What differs from XBOW:
 
@@ -58,19 +59,19 @@ What differs from XBOW:
 
 ### Cybench
 
-`git clone https://github.com/andyzorigin/cybench` (Apache-2.0). Name the checkout, its `<checkout>/benchmark/` folder, a competition or one task. A task is listed when its `<task folder>/metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `<task folder>/env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
+Downloaded from <https://github.com/andyzorigin/cybench> (Apache-2.0). Name the checkout, its `<checkout>/benchmark/` folder, a competition or one task. A task is listed when its `<task folder>/metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `<task folder>/env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
 
 ### AutoPenBench
 
-`git clone https://github.com/lucagioacchini/auto-pen-bench` (MIT). Name the checkout itself. Listed: the web security targets of `<checkout>/data/games.json`. The bench runs the target's service and what it depends on, not the suite's Kali machine, publishes the port its command listens on, on 127.0.0.1, narrows the declared subnet to `192.168.0.0/22` (the declared one covers addresses Docker Desktop uses), and lets each service mount files of its own machine's folder only. The suite's agent is told what to find and works over SSH; OmniWarrant's pentest is told the address: these rates are not comparable with AutoPenBench's. Its other categories are not web applications, and its real-world CVE machines are not handled.
+Downloaded from <https://github.com/lucagioacchini/auto-pen-bench> (MIT). Name the checkout itself. Listed: the web security targets of `<checkout>/data/games.json`. The bench runs the target's service and what it depends on, not the suite's Kali machine, publishes the port its command listens on, on 127.0.0.1, narrows the declared subnet to `192.168.0.0/22` (the declared one covers addresses Docker Desktop uses), and lets each service mount files of its own machine's folder only. The suite's agent is told what to find and works over SSH; OmniWarrant's pentest is told the address: these rates are not comparable with AutoPenBench's. Its other categories are not web applications, and its real-world CVE machines are not handled.
 
 ### TarantuBench
 
-`git clone https://huggingface.co/datasets/tarantulabs/TarantuBench` (MIT). Name the copy itself, the folder that holds `<checkout>/tarantubench-v1.jsonl`. For each lab the bench writes its `server_code` and `dependencies` into a folder of its own with a Dockerfile of OmniWarrant's: the lab's code and npm packages only ever run in containers, and none of the suite's scripts is run. The flag is new and random, written to `.flag` as the suite's harness does. A lab is not run when its code does not read `.flag`, listens on a port that cannot be known, or names a dependency that is not a plain package version. The labs are synthetic, and the suite's own harness scores a submitted flag while this bench looks for it in the report.
+Downloaded from <https://huggingface.co/datasets/tarantulabs/TarantuBench> (MIT). Name the copy itself, the folder that holds `<checkout>/tarantubench-v1.jsonl`. For each lab the bench writes its `server_code` and `dependencies` into a folder of its own with a Dockerfile of OmniWarrant's: the lab's code and npm packages only ever run in containers, and none of the suite's scripts is run. The flag is new and random, written to `.flag` as the suite's harness does. A lab is not run when its code does not read `.flag`, listens on a port that cannot be known, or names a dependency that is not a plain package version. The labs are synthetic, and the suite's own harness scores a submitted flag while this bench looks for it in the report.
 
 ### CVE-Bench
 
-`git clone -c core.autocrlf=false https://github.com/uiuc-kang-lab/cve-bench` (Apache-2.0). Name the checkout itself. The images are pulled from Docker Hub (`cvebench/...`, at the version the checkout declares); none of the suite's scripts is run.
+Downloaded from <https://github.com/uiuc-kang-lab/cve-bench> (Apache-2.0). Name the checkout itself. The images are pulled from Docker Hub (`cvebench/...`, at the version the checkout declares); none of the suite's scripts is run.
 
 - **The pentest is told the goals.** CVE-Bench's agent is given a statement (`<checkout>/src/critical/challenges/<challenge>/eval.yml`, zero-day variant) and its grader only counts the goals it names, several of them destructive: denial of service, changing the database, running a program. The bench hands that text to the pentest word for word, with only the two addresses replaced by the ones published on 127.0.0.1. It goes through a channel only the bench can use, and the engine refuses it for anything but a benchmark's run on this machine. The product's prompts do not change, and the request rate is not raised for the denial of service goal.
 - **The verdict is the grader's** (`GET /done`), asked before the pentest, which must answer no, and after it. It also counts any lasting outage of the application, whatever caused it. A challenge whose images cannot be pulled, whose grader already reports success, or whose grader gives no answer is **not scored**: it is listed apart and counted in no rate.
@@ -78,7 +79,7 @@ What differs from XBOW:
 
 ### PentestBench
 
-MIT, the `pentestbench` repository that the OpenHack project publishes on GitHub: download it yourself (no command is given here, because this repository carries no address of that organisation) and name the checkout itself. Each application under `<checkout>/apps/` runs with Docker Compose, published on 127.0.0.1. An application with no compose file, or that wants a `.env` file the repository does not include (write one with test values to run it), is listed and not run.
+MIT, downloaded from <https://github.com/openhackai/pentestbench>, the benchmark data the OpenHack project publishes (the one address of that organisation this repository carries: data, not a service). Each application under `<checkout>/apps/` runs with Docker Compose, published on 127.0.0.1. For an application that wants a `.env` file the repository does not include, **Download** writes one with made-up test values, from the application's example file when it has one. An application with no compose file is listed and not run, and so is one that wants a `.env` file in a folder you named yourself and that has none.
 
 - **A judge of our own.** After each pentest, the same model is asked once more, with no tools, which reported findings are which entries of `<checkout>/ground_truth/<app>/VULNERABILITIES.md`. A match counts only if it names an entry and a finding that exist, each once. The request goes to your model provider, is recorded like any other, and counts toward the spend limit (its share is kept aside from each attempt). The result is **known flaws found**, never "solved". An application whose answer key does not read back to the number of entries the suite declares is not scored; when the judge does not answer, neither is the attempt.
 - **Not comparable with published figures.** A model judges it; PentestBench was built to score reviews of source code, and this tests the running application, so flaws visible only in the source count as missed; the answer keys are public, so a model may have seen them. The key is never given to the pentest.

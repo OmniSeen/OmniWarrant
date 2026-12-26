@@ -29,7 +29,7 @@ export class GitHubError extends Error {
   constructor(readonly status: number, message: string) { super(message); this.name = "GitHubError"; }
 }
 
-export interface GitRequest { args: string[]; env: NodeJS.ProcessEnv; cwd: string; signal: AbortSignal }
+export interface GitRequest { args: string[]; env: NodeJS.ProcessEnv; cwd: string; signal: AbortSignal; onOutput?: (chunk: string) => void }
 export type GitRunner = (request: GitRequest) => Promise<{ exitCode: number; stderr: string }>;
 
 export interface GitHubOptions {
@@ -128,7 +128,11 @@ export const runGit: GitRunner = request => new Promise((resolve, reject) => {
   request.signal.addEventListener("abort", stop, { once: true });
   if (request.signal.aborted) stop();
   child.stderr.setEncoding("utf8");
-  child.stderr.on("data", chunk => { if (stderr.length < 16_000) stderr += chunk; });
+  child.stderr.on("data", chunk => {
+    // A caller that follows the progress keeps the end, where git says why it failed.
+    if (request.onOutput) { request.onOutput(chunk); stderr = (stderr + chunk).slice(-16_000); }
+    else if (stderr.length < 16_000) stderr += chunk;
+  });
   child.on("error", () => reject(new GitHubError(409, SAY.noGit)));
   child.on("close", exitCode => { request.signal.removeEventListener("abort", stop); resolve({ exitCode: exitCode ?? 1, stderr }); });
 });

@@ -138,7 +138,7 @@ export function createDemoWorkspace(): DashboardWorkspace & { shutdown(): Promis
     getChat: async id => structuredClone(id === chat.id ? chat : notFound("Chat")),
     privacy: async () => privacy(),
     pentests, scopes,
-    bench: { state: async () => demoBenchState(), check: refuse, start: refuse, stop: refuse },
+    bench: { state: async () => demoBenchState(), check: refuse, start: refuse, stop: refuse, download: refuse, cancelDownload: refuse, removeDownload: refuse },
     updateSettings: refuse, updateFinding: refuse, startScan: refuse, resumeScan: refuse, cancelScan: refuse,
     configureCredential: refuse, removeCredential: refuse,
     createChat: refuse, sendChatMessage: refuse, decideChatAction: refuse, stopChat: refuse, deleteChat: refuse,

@@ -36,7 +36,6 @@
 .bench-card p {
   margin: 0;
 }
-.bench-command,
 .bench-folder,
 .bench-start {
   display: flex;
@@ -50,7 +49,6 @@
 .bench-folder .bench-field {
   flex: 1 1 260px;
 }
-.bench-command code,
 .bench-path {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;

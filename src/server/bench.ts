@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { BenchError, type BenchService } from "../harnesses/pentest/bench/service";
-import { benchCheckSchema, benchStartSchema } from "../shared/bench";
+import { benchCheckSchema, benchDownloadSchema, benchStartSchema } from "../shared/bench";
 
 /** What the dashboard asks of the benchmark the workspace holds (src/harnesses/pentest/bench/service.ts). */
-export type DashboardBench = Pick<BenchService, "state" | "check" | "start" | "stop">;
+export type DashboardBench = Pick<BenchService, "state" | "check" | "start" | "stop" | "download" | "cancelDownload" | "removeDownload">;
 
 const emptySchema = z.object({}).strict();
 
@@ -29,6 +29,13 @@ export async function benchRoute(context: RouteContext): Promise<Response | unde
   if (!bench) return refuse(404, "Benchmarks are not available in this install.");
   try {
     if (path === "/api/bench") return method === "GET" ? json({ bench: await bench.state() }) : refuse(405, "Method not allowed.");
+    const downloads = { "/api/bench/download": "download", "/api/bench/download/cancel": "cancelDownload", "/api/bench/download/remove": "removeDownload" } as const;
+    if (Object.hasOwn(downloads, path)) {
+      if (method !== "POST") return refuse(405, "Method not allowed.");
+      const input = benchDownloadSchema.safeParse(await context.body(request));
+      if (!input.success) return refuse(400, "Changing challenges expects the suite, and nothing else.");
+      return json({ bench: await bench[downloads[path as keyof typeof downloads]](input.data.suite) }, 202);
+    }
     if (!["/api/bench/check", "/api/bench/start", "/api/bench/stop"].includes(path)) return refuse(404, "API route not found.");
     if (method !== "POST") return refuse(405, "Method not allowed.");
     const body = await context.body(request);

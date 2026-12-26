@@ -66,10 +66,15 @@ function textOf(file: string): string | undefined {
   const bytes = bytesOf(file);
   return bytes && readings(bytes).join("\n");
 }
+/**
+ * The one address of that organisation the repository may carry (DECISIONS.md): the data of the PentestBench benchmark, which
+ * a person downloads from the Benchmarks page. It is not one of its services, and nothing longer or else is let through.
+ */
+const BENCH_DATA = new RegExp(`https://github\\.com/${brand}ai/pentestbench(?![\\w/-]|\\.\\w)`, "g");
 /** The forbidden patterns a file's bytes match. */
 function forbiddenIn(bytes: Buffer): string[] {
   const found: string[] = [];
-  for (const text of readings(bytes)) for (const pattern of forbidden) if (pattern.test(text) && !found.includes(pattern.source)) found.push(pattern.source);
+  for (const text of readings(bytes).map(reading => reading.replace(BENCH_DATA, ""))) for (const pattern of forbidden) if (pattern.test(text) && !found.includes(pattern.source)) found.push(pattern.source);
   return found;
 }
 
@@ -96,6 +101,10 @@ test("the search for an OpenHack address is not fooled by a NUL byte, UTF-16, a 
     "a binary file that holds one": Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]), Buffer.from(address)]),
   };
   for (const [name, bytes] of Object.entries(cases)) expect(forbiddenIn(bytes), name).not.toEqual([]);
+  // PentestBench's data is the one exception, at that exact address only.
+  const data = `https://github.com/${brand}ai/pentestbench`;
+  expect(forbiddenIn(Buffer.from(`url: "${data}". See ${data}`))).toEqual([]);
+  for (const other of [`${data}-x`, `${data}/releases`, `${data}.git`, `https://github.com/${brand}ai/tool`, `http://github.com/${brand}ai/pentestbench`]) expect(forbiddenIn(Buffer.from(other)), other).not.toEqual([]);
   // Text that names nothing, and a binary file that holds nothing, are left alone.
   for (const bytes of [Buffer.from("We call it Open Hack in the notes, and the file open.hack-list is unrelated."), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 1, 2, 3]), Buffer.from("const a = \"x\" + \"y\"; const b = [\"p\", \"q\"];")])
     expect(forbiddenIn(bytes)).toEqual([]);

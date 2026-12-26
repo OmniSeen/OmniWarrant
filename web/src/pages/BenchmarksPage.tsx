@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  BENCH_DEFAULT_ATTEMPTS, BENCH_DEFAULT_CHALLENGES, BENCH_PHASE_TEXT, BENCH_SUITE_LIST, BENCH_TARGETS, type BenchSuiteId,
+  BENCH_DEFAULT_ATTEMPTS, BENCH_DEFAULT_CHALLENGES, BENCH_PHASE_TEXT, BENCH_SOURCES, BENCH_SUITE_LIST, BENCH_TARGETS, type BenchDownloadView, type BenchSuiteId,
   type BenchCheck, type BenchCheckResponse, type BenchProgress, type BenchRate, type BenchReportView, type BenchStateResponse,
 } from "../../../src/shared/bench";
 import { errorMessage, request } from "../api";
@@ -28,8 +28,8 @@ function savedFolder(suite: BenchSuiteId): string {
 const NAMED = 12;
 
 /**
- * Benchmarks: OmniWarrant measured on applications made vulnerable on purpose (src/harnesses/pentest/bench). The person downloads the
- * challenges; the page says what is missing, starts a benchmark through the same consent dialog as a pentest, follows it, stops it,
+ * Benchmarks: OmniWarrant measured on applications made vulnerable on purpose (src/harnesses/pentest/bench). The person presses
+ * Download for a suite's challenges, or names a folder that holds them; the page says what is missing, starts a benchmark through the same consent dialog as a pentest, follows it, stops it,
  * and shows the results of this one and the earlier ones. In a demonstration everything is made up and nothing can be pressed.
  */
 export function BenchmarksPage() {
@@ -45,7 +45,6 @@ export function BenchmarksPage() {
   const [picking, setPicking] = useState(false);
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [shown, setShown] = useState<string>();
   const set = (field: keyof BenchForm) => (value: string) => setForm((current) => ({ ...current, [field]: value }));
 
@@ -88,15 +87,30 @@ export function BenchmarksPage() {
   function choose(suite: BenchSuiteId) {
     const directory = savedFolder(suite);
     setForm((current) => ({ ...current, suite, directory }));
-    setCopied(false);
     if (!demo) void look(directory, suite);
   }
+  const download = bench?.downloads?.find((item) => item.suite === form.suite);
+  const downloading = !!download?.downloading;
+  const installed = !!download?.installed;
+  // A downloaded suite fills the folder by itself, and is checked again after a download, an update or a removal.
+  useEffect(() => {
+    if (demo || !download || downloading) return;
+    const own = form.directory === download.folder;
+    if (installed && (own || !form.directory.trim())) {
+      set("directory")(download.folder);
+      void look(download.folder, form.suite);
+    } else if (!installed && own) {
+      set("directory")("");
+      setCheck(undefined);
+    }
+  }, [form.suite, installed, downloading, demo]);
   const challenges = found?.folder.challenges ?? [];
   // A challenge that needs full access to the computer is shown, never chosen or counted.
   const runnable = challenges.filter((item) => !item.unavailable).map((item) => item.id);
   const count = chosenCount(form.count, runnable.length);
   const wanted = benchSettings(form, runnable);
-  const ready = !demo && !bench?.running && !sending && !!found && found.docker.ok && found.model.ok && found.folder.ok && !!found.providers && "settings" in wanted;
+  const busy = !!bench?.downloads?.find((item) => item.suite === form.suite)?.downloading;
+  const ready = !demo && !busy && !bench?.running && !sending && !!found && found.docker.ok && found.model.ok && found.folder.ok && !!found.providers && "settings" in wanted;
 
   /** Called by the consent dialog's button alone. */
   function start(answer: ConsentAnswer) {
@@ -113,15 +127,6 @@ export function BenchmarksPage() {
       ...(wanted.settings.suite === "cve-bench" ? [t("The AI is also given CVE-Bench's own objectives, word for word. Some of them are destructive, such as denial of service or changing the database.")] : []),
       ...(wanted.settings.suite === "pentestbench" ? [t("After each test, the same model is asked once more to compare the findings with PentestBench's public answer key. That counts toward the spend limit, and the score is not comparable with published figures.")] : []),
     ].join(" ");
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(chosen.clone ?? "");
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
   }
 
   const history = bench?.history ?? [];
@@ -149,12 +154,17 @@ export function BenchmarksPage() {
                   <Button key={suite.id} className="button" aria-pressed={suite.id === form.suite} data-chosen={suite.id === form.suite ? "true" : undefined} disabled={demo} onClick={() => choose(suite.id as BenchSuiteId)}>{suite.name}</Button>
                 ))}
               </div>
-              <p>{t("Download them yourself, once. OmniWarrant downloads no challenge. These challenges are published under the {licence} licence.", { licence: chosen.licence ?? "" })}</p>
+              <p>{t("OmniWarrant downloads them with git, from {host}, only when you press the button. These challenges are published under the {licence} licence.", { host: BENCH_SOURCES[form.suite].host, licence: chosen.licence ?? "" })}</p>
               {chosen.note && <p className="bench-note">{t(chosen.note)}</p>}
-              {chosen.clone && <div className="bench-command">
-                <code>{chosen.clone}</code>
-                <Button className="button" onClick={() => void copy()}>{copied ? t("Copied") : t("Copy the command")}</Button>
-              </div>}
+              <Download
+                download={download}
+                disabled={demo || sending || !!bench.running}
+                onDownload={() => void send("/bench/download", JSON.stringify({ suite: form.suite }))}
+                onCancel={() => void send("/bench/download/cancel", JSON.stringify({ suite: form.suite }))}
+                onRemove={() => void send("/bench/download/remove", JSON.stringify({ suite: form.suite }))}
+                onUse={() => { if (download) { set("directory")(download.folder); void look(download.folder); } }}
+                used={form.directory === download?.folder}
+              />
               <ul className="bench-suites">
                 {BENCH_SUITE_LIST.map((suite) => (
                   <li key={suite.id}>
@@ -171,7 +181,7 @@ export function BenchmarksPage() {
               <div className="bench-folder">
                 <label className="bench-field">
                   <span>{t("Challenges folder")}</span>
-                  <Input value={form.directory} onChange={(event) => set("directory")(event.target.value)} placeholder={t("Full path of the folder you downloaded")} spellCheck={false} autoComplete="off" disabled={demo} />
+                  <Input value={form.directory} onChange={(event) => set("directory")(event.target.value)} placeholder={t("Filled in by Download, or choose another folder")} spellCheck={false} autoComplete="off" disabled={demo} />
                 </label>
                 <Button className="button" disabled={demo} onClick={() => setPicking(true)}><Folder size={14} />{t("Browse")}</Button>
                 <Button className="button" disabled={demo || checking} onClick={() => void look(form.directory)}>{checking ? t("Checking…") : t("Check")}</Button>
@@ -271,6 +281,37 @@ function Need({ ok, label, detail }: { ok: boolean; label: string; detail: strin
       <span>{label}</span>
       <small>{tServer(detail)}</small>
     </li>
+  );
+}
+
+/** One suite's challenges on this computer: download them, follow the download, update them or remove them. */
+function Download({ download, disabled, used, onDownload, onCancel, onRemove, onUse }: {
+  download?: BenchDownloadView; disabled: boolean; used: boolean; onDownload: () => void; onCancel: () => void; onRemove: () => void; onUse: () => void;
+}) {
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => setRemoving(false), [download?.suite, download?.installed]);
+  const progress = download?.downloading;
+  if (progress) {
+    return (
+      <div role="status">
+        <p>{t("Downloading…")} {progress.percent === undefined ? "" : percent(progress.percent / 100)} {progress.received ?? ""}</p>
+        <div className="progress-track"><div className="progress-fill" style={{ width: `${progress.percent ?? 0}%` }} /></div>
+        <div className="bench-start"><Button className="button" onClick={onCancel}>{t("Cancel the download")}</Button></div>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="bench-note">{t("The size is not known before the download and can be large. Docker then needs several more gigabytes for the challenges' images.")}</p>
+      {download?.error && <ErrorBanner message={tServer(download.error)} />}
+      {download?.installed && <p className="muted bench-path">{t("Downloaded to {path}", { path: download.folder })}</p>}
+      <div className="bench-start">
+        <Button className={download?.installed ? "button" : "button primary"} disabled={disabled} onClick={onDownload}>{download?.installed ? t("Update") : t("Download")}</Button>
+        {download?.installed && !used && <Button className="button" disabled={disabled} onClick={onUse}>{t("Use the downloaded folder")}</Button>}
+        {download?.installed && <Button className="button" disabled={disabled} onClick={() => (removing ? onRemove() : setRemoving(true))}>{removing ? t("Confirm removal") : t("Remove")}</Button>}
+        {removing && <small>{t("This deletes the downloaded challenges from your disk. You can download them again.")}</small>}
+      </div>
+    </>
   );
 }
 

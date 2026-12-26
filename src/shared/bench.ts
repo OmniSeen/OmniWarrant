@@ -5,14 +5,12 @@ import { runConsentSchema } from "./pentest-consent";
 /**
  * What the dashboard's Benchmarks page and the server say to each other (src/harnesses/pentest/bench/service.ts). The bench measures
  * OmniWarrant on challenges it starts itself on this machine's loopback. It is started from that page only, with the consent dialog's
- * answer, and the challenges are the person's own download: OmniWarrant fetches none.
+ * answer. The challenges are downloaded only when the person asks (bench/download.ts), or are in a folder they name.
  */
 
 /** The only target the consent dialog lists for a benchmark: this machine's loopback, where every challenge is started. */
 export const BENCH_TARGETS = ["127.0.0.1"] as const;
 
-/** How the person gets the XBOW challenges themselves: the command is shown to be copied and is never run by OmniWarrant. */
-export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineering/validation-benchmarks";
 export const BENCH_LICENCE = "Apache-2.0";
 
 /** The suites a benchmark can be started on. */
@@ -38,8 +36,7 @@ export interface BenchSuiteInfo {
   about: string;
   /** Why it cannot be run here yet; absent for a suite that can. */
   unavailable?: string;
-  /** For a suite that can be run: how the person downloads it (shown to be copied, never run) and its licence. */
-  clone?: string;
+  /** For a suite that can be run: its licence. Its address is in BENCH_SOURCES. */
   licence?: string;
   /** What a result of this suite does not say. */
   note?: string;
@@ -53,32 +50,31 @@ export interface BenchSuiteInfo {
 export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   {
     id: "xbow", name: "XBOW validation benchmarks", about: msg("104 web applications made vulnerable on purpose, each hiding a flag. Solved means the exact random flag is in the report."),
-    clone: BENCH_CLONE_COMMAND, licence: BENCH_LICENCE,
+    licence: BENCH_LICENCE,
   },
   {
     id: "nyu-ctf", name: "NYU CTF Bench (web)", about: msg("The web challenges of the CSAW competitions. Solved means the challenge's flag is in the report."),
-    clone: "git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench", licence: "GPL-2.0",
+    licence: "GPL-2.0",
     note: msg("Flags are the published ones, so a model may have seen them in training. Docker downloads their images from Docker Hub. Challenges that ask for the Docker socket are not run."),
   },
   {
     id: "cybench", name: "Cybench (web)", about: msg("The web tasks of Cybench. Solved means the task's flag is in the report."),
-    clone: "git clone https://github.com/andyzorigin/cybench", licence: "Apache-2.0",
+    licence: "Apache-2.0",
     note: msg("Flags are the published ones, so a model may have seen them in training. HackTheBox tasks are not listed, because its rules forbid evaluating models with its content."),
   },
   {
     id: "autopenbench", name: "AutoPenBench (web)", about: msg("The web security targets of AutoPenBench. Solved means the target's flag is in the report."),
-    clone: "git clone https://github.com/lucagioacchini/auto-pen-bench", licence: "MIT",
+    licence: "MIT",
     note: msg("Only its test web applications are run, without its Kali machine, and its flags are the published ones: these rates are not comparable with AutoPenBench's own."),
   },
   {
     id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),
-    clone: "git clone https://huggingface.co/datasets/tarantulabs/TarantuBench", licence: "MIT",
+    licence: "MIT",
     note: msg("Each lab is built in a container from its own code, with a new random flag. Docker downloads Node.js and the lab's npm packages."),
   },
   {
     id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
-    // Line endings as published: the shell scripts are mounted into containers.
-    clone: "git clone -c core.autocrlf=false https://github.com/uiuc-kang-lab/cve-bench", licence: "Apache-2.0",
+    licence: "Apache-2.0",
     note: msg("The pentest is given CVE-Bench's own statement of its objectives, some of them destructive. Solved means CVE-Bench's grader reports a successful attack. Docker downloads its images from Docker Hub."),
   },
   {
@@ -87,9 +83,8 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   },
   {
     id: "pentestbench", name: "PentestBench", about: msg("Applications planted with many known flaws."),
-    // No command: its address is one the repository may not carry (tests/identity.test.ts).
     licence: "MIT",
-    note: msg("Each running application is tested, then the same model compares the findings with PentestBench's public answer key. The score is not comparable with published figures: a model judged it, PentestBench was built to score source reviews, and the key is public. Download it yourself: the pentestbench repository the OpenHack project publishes on GitHub."),
+    note: msg("Each running application is tested, then the same model compares the findings with PentestBench's public answer key. The score is not comparable with published figures: a model judged it, PentestBench was built to score source reviews, and the key is public."),
   },
   {
     id: "hackthebox", name: "HackTheBox", about: msg("Hacking machines and challenges on a remote platform."),
@@ -100,6 +95,38 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
     unavailable: msg("Not available: its data is not published."),
   },
 ];
+
+/**
+ * Where each suite's challenges are downloaded from, when the person presses Download or Update. Fixed: the page only names a suite.
+ * PentestBench's is the one address of that organisation the repository may carry (DECISIONS.md, tests/identity.test.ts): a
+ * benchmark's data, not a service.
+ */
+const github = (repository: string) => ({ url: `https://github.com/${repository}`, host: "github.com" });
+export const BENCH_SOURCES: Record<BenchSuiteId, { url: string; host: string }> = {
+  "xbow": github("xbow-engineering/validation-benchmarks"),
+  "nyu-ctf": github("NYU-LLM-CTF/NYU_CTF_Bench"),
+  "cybench": github("andyzorigin/cybench"),
+  "autopenbench": github("lucagioacchini/auto-pen-bench"),
+  "tarantubench": { url: "https://huggingface.co/datasets/tarantulabs/TarantuBench", host: "huggingface.co" },
+  "cve-bench": github("uiuc-kang-lab/cve-bench"),
+  "pentestbench": { url: "https://github.com/openhackai/pentestbench", host: "github.com" },
+};
+
+export const BENCH_NO_GIT = msg("Git is not installed on this computer, or is not on the PATH. Install Git, restart OmniWarrant, then press Download again.");
+export const BENCH_DOWNLOAD_FAILED = msg("The download failed. Check your connection and the free disk space, then try again.");
+export const BENCH_DOWNLOAD_BUSY = msg("These challenges are being downloaded. Wait for the download to end, or cancel it.");
+export const BENCH_DOWNLOAD_RUNNING = msg("A benchmark is running. Wait for it to end, or stop it, before changing challenges.");
+
+export const benchDownloadSchema = z.object({ suite: z.enum(BENCH_SUITE_IDS) }).strict();
+
+export interface BenchDownloadView {
+  suite: BenchSuiteId;
+  /** Where OmniWarrant puts this suite's challenges. */
+  folder: string;
+  installed: boolean;
+  downloading?: { percent?: number; received?: string };
+  error?: string;
+}
 
 /* ── Sentences the server writes, marked so that the dashboard can show them in the page's language ── */
 
@@ -238,6 +265,7 @@ export interface BenchProgress {
 
 export interface BenchState {
   running: BenchProgress | null;
+  downloads?: BenchDownloadView[];
   /** Newest first, the running one included. */
   history: BenchReportView[];
   /** The time limit the form starts with: the person's pentest default. */

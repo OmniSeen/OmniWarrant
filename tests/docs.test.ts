@@ -399,7 +399,9 @@ describe("docs/PENTEST-SAFEGUARDS.md", () => {
 describe("the documents stay specific to OmniWarrant", () => {
   test("carry no text about services this project does not have", () => {
     const foreign = /PostgreSQL|\bHelm\b|Kubernetes|\bARTEX\b|openhack\.com|openhackai/i;
-    expect(CHECKED().filter(path => foreign.test(read(path)))).toEqual([]);
+    // PentestBench's data, a benchmark's download and not a service, is the one exception (DECISIONS.md).
+    const benchData = /https:\/\/github\.com\/openhackai\/pentestbench(?![\w/-]|\.\w)/g;
+    expect(CHECKED().filter(path => foreign.test(read(path).replace(benchData, "")))).toEqual([]);
   });
 
   test("hold no secret, key or token", () => {
