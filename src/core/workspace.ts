@@ -26,6 +26,8 @@ import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
 import { ScopeLibrary } from "./scope-library";
 import { DataBackups, type BackupOptions } from "./backup";
+import { GitHubConnection, GitHubError, type GitHubOptions } from "./github";
+import { GITHUB_MESSAGES, publicAuditSchema } from "../shared/github";
 import { Outbound, type NameLookup } from "./outbound";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
@@ -58,6 +60,8 @@ export interface WorkspaceOptions {
   backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
   lookup?: NameLookup;
+  /** The GitHub connection's way out and its git; tests give it a fake GitHub and a fake git. */
+  github?: Partial<Omit<GitHubOptions, "home" | "outbound">>;
 }
 interface ActiveScan { report: Report; abort: AbortController; control: ScanControl; done: Promise<Report> }
 
@@ -100,6 +104,8 @@ export class LocalWorkspace {
   readonly pentests: LocalPentests;
   /** Saved clients and scopes, kept on this machine (src/core/scope-library.ts). Nothing in it is consent. */
   readonly scopes: ScopeLibrary;
+  /** The person's GitHub account, when they connect one (src/core/github.ts). */
+  readonly github: GitHubConnection;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -108,6 +114,7 @@ export class LocalWorkspace {
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
+    this.github = new GitHubConnection({ home: this.home, outbound: this.outbound, ...options.github });
     // Written only while no backup or restore works on the data folder, like everything else that writes to it.
     this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
@@ -366,9 +373,10 @@ export class LocalWorkspace {
   async privacy(): Promise<PrivacyView> {
     const settings = await this.getConfiguration();
     const provider = providerHosts(settings.provider, settings.customEndpoints ?? []);
+    const github = await this.github.status().then(status => status.connected, () => false);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github }),
       ...await this.outbound.log(),
     };
   }
@@ -655,7 +663,8 @@ export class LocalWorkspace {
       return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), ...liveOf(live.get(report.root)!, finding.id), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     };
   }
-  async startScan(input: StartScanInput): Promise<Report> {
+  /** `audit` is the confirmation recorded with a scan of a public repository (auditPublicRepository). */
+  async startScan(input: StartScanInput, audit?: Report["audit"]): Promise<Report> {
     const valid = startScanSchema.parse(input);
     return this.exclusive(() => this.startingWork(async () => {
       if (this.closing) throw new Error("The scanner is shutting down.");
@@ -676,11 +685,43 @@ export class LocalWorkspace {
       const client = this.clientFactory(settings, effectiveCredentials(credentials));
       const report = newReport(root, settings.model);
       report.provider = settings.provider;
+      if (audit) report.audit = audit;
       initializeExecution(report, settings);
       await new Store(root, this.home).save(report);
       this.launch(report, settings, client, await this.scanLimits(settings));
       return structuredClone(report);
     }));
+  }
+  /** Downloads one of the person's GitHub repositories and scans it, as any folder, with the provider chosen in Settings. */
+  async analyzeRepository(repository: string): Promise<Report> {
+    await this.readyToScan();
+    const { path } = await this.github.download(repository, folder => this.scanning(folder));
+    return this.startScan({ path });
+  }
+  /**
+   * Scans a public repository named by a link, once the person has confirmed they are authorized to audit it and named who
+   * authorized it. Who, when and which link are kept with the scan. Only the code is read: nothing is ever tested online.
+   */
+  async auditPublicRepository(input: unknown): Promise<Report> {
+    const request = publicAuditSchema.safeParse(input);
+    if (!request.success) throw new GitHubError(400, GITHUB_MESSAGES.notConfirmed);
+    const confirmedAt = new Date().toISOString();
+    await this.readyToScan();
+    const { path, link } = await this.github.downloadPublic(request.data.link, folder => this.scanning(folder));
+    return this.startScan({ path }, { link, authorizedBy: request.data.authorization.authorizedBy, confirmedAt });
+  }
+  /** Asked before anything is downloaded: with no AI ready there would be nothing to scan it with. */
+  private async readyToScan(): Promise<void> {
+    await this.backups.refuseNewWork();
+    const settings = await this.getConfiguration();
+    if (this.checkProvider) await requireProvider(settings.provider, await readCredentials(this.home), settings.customEndpoints ?? []);
+  }
+  /** Whether a scan, in this process or another, is reading `root`. */
+  private async scanning(root: string): Promise<boolean> {
+    if ([...this.active.values()].some(entry => entry.report.root === root)) return true;
+    const store = new Store(root, this.home);
+    for (const report of await store.history()) if (report.state === "running" && await store.isRunning(report.id)) return true;
+    return false;
   }
   async resumeScan(id: string, options: {steps?: number} = {}): Promise<Report> {
     const valid = z.object({steps: z.number().int().min(1).max(30).optional()}).strict().parse(options);
@@ -744,6 +785,7 @@ export class LocalWorkspace {
   }
   async shutdown(): Promise<void> {
     this.closing = true;
+    this.github.shutdown();
     await this.operations;
     const entries = [...this.active.values()];
     for (const entry of entries) entry.abort.abort(new Error("Scanner shutting down."));

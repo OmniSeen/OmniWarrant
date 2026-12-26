@@ -25,6 +25,7 @@ import { ExportDialog } from "../components/ExportDialog";
 import { ReportPanel } from "../components/ReportView";
 import { CountCheck, SweepBlock } from "../components/SweepBlock";
 import { routeHash } from "../App";
+import { t } from "../i18n";
 import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
 import { dateTime, duration, ErrorBanner, relative, Status } from "../components/ui";
@@ -403,6 +404,12 @@ function Overview({ scan }: { scan: Report }) {
             )}
           </Fact>
         </div>
+        {scan.audit && (
+          <div className="detail-path">
+            <span className="fact-label">{t("Audit authorized by")}</span>
+            <span>{scan.audit.authorizedBy} · {dateTime(scan.audit.confirmedAt)} · <code>{scan.audit.link}</code></span>
+          </div>
+        )}
         <div className="detail-path">
           <span className="fact-label">Directory</span>
           <code>{scan.root}</code>

@@ -42,6 +42,7 @@ import type { Updater } from "../core/updates";
 import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
+import { githubRoute, type DashboardGitHub } from "./github";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
 import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
 
@@ -56,6 +57,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   updateFindings?: LocalWorkspace["updateFindings"];
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
   scopes?: DashboardLibrary;
+  /** The GitHub page: the connection, and "Analyze" on a repository (src/server/github.ts). */
+  github?: DashboardGitHub; analyzeRepository?: LocalWorkspace["analyzeRepository"]; auditPublicRepository?: LocalWorkspace["auditPublicRepository"];
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] }
@@ -303,6 +306,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           const saved = await libraryRoute({ path, method, request, library: workspace.scopes, body, json });
           if (saved) return saved;
         }
+        // The GitHub page (src/server/github.ts).
+        const github = await githubRoute({
+          path, method, request, github: workspace.github, analyze: workspace.analyzeRepository?.bind(workspace), audit: workspace.auditPublicRepository?.bind(workspace), body, json,
+          longRunning: () => server.timeout(request, 0),
+        });
+        if (github) return github;
         const scanFindingsRoute = path.match(/^\/api\/scans\/([^/]+)\/findings$/);
         if (scanFindingsRoute) {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");

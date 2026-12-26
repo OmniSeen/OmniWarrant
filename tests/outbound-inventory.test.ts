@@ -81,8 +81,8 @@ const HOSTS: Record<string, string> = {
   "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
   "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
-  "api.github.com": "The release repository's API; used only when the owner has set a repository and a signing key in src/shared/identity.ts.",
-  "github.com": "The release repository's downloads; same condition.",
+  "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts.",
+  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above.",
   "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
   "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
   "api.fireworks.ai": "A preset for a custom endpoint: contacted only if the person picks it.",
@@ -238,6 +238,10 @@ test("what builds a client, a list or an updater gives it the gate, so its reque
   expect(callsIn(workspace, "this.allowProvider(")).toHaveLength(3);
   // The pentest harness is given the gate for Docker's downloads and the engine's model requests.
   expect(callsIn(workspace, "new LocalPentests(")[0]).toContain("outbound: this.outbound");
+  // The GitHub connection is given the gate too: its requests go through it, and git is handed over only after it allows it.
+  expect(callsIn(workspace, "new GitHubConnection(")[0]).toContain("outbound: this.outbound");
+  expect(callsIn("src/core/github.ts", ".outbound.fetch(")).toHaveLength(1);
+  expect(callsIn("src/core/github.ts", ".handOver(")[0]).toContain('"github-download"');
   expect(callsIn("src/harnesses/pentest/pentests.ts", "prepareImages(")[0]).toContain("outbound");
   expect(callsIn("src/harnesses/pentest/pentests.ts", ".handOver(")[0]).toContain('"pentest-model"');
   expect(callsIn("src/harnesses/pentest/images.ts", ".handOver(").map(call => call.match(/"image-(?:pull|build)"/)?.[0])).toEqual(['"image-pull"', '"image-build"']);

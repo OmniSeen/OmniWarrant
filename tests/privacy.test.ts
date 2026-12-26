@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "github", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);
@@ -19,6 +19,20 @@ test("the Privacy screen lists every way out, one line each, and none of them is
   expect(channels.filter(item => item.state === "on")).toEqual([]);
   expect(channel({}, "updates")).toMatchObject({ state: "off", stateLabel: "Only when you ask", setting: "updateCheck" });
   expect(channel({}, "account")).toMatchObject({ state: "never", stateLabel: "Never" });
+});
+
+test("GitHub is off until the person connects an account, and the screen says what each step sends", () => {
+  expect(channel({}, "github")).toMatchObject({ state: "off", stateLabel: "Off until you connect", reasons: ["github-sign-in", "github-list", "github-download"] });
+  expect(channel({ github: false }, "github").state).toBe("off");
+  expect(channel({ github: true }, "github")).toMatchObject({ state: "used", stateLabel: "When you use the GitHub page" });
+  const { line, note } = channel({}, "github");
+  expect(line).toContain("client ID of a GitHub App to github.com");
+  expect(line).toContain("your GitHub token to api.github.com");
+  expect(line).toContain("with the token in a request header");
+  expect(line).toContain("with no token and no account");
+  expect(note).toContain("No source code, finding or target data is sent to GitHub");
+  expect(note).toContain("Strict offline mode refuses all of it");
+  expect(reasonLabel("github-download")).toBe("GitHub repository download");
 });
 
 test("a fallback model provider is off until the person chooses one, and the screen says what it would be sent", () => {

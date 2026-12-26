@@ -147,6 +147,8 @@ A maintainer regenerates the files by hand with `src/harnesses/pentest/engine/sc
   installed-update.json          the signature check of the update this copy came from, shown in Settings > Workspace > Updates
   data-version.json              the data version the folder is at, written when every file is current
   chats/                         the Assistant's conversations
+  github.json                    only when GitHub is used: the app's client ID and name, the account name, when the token expires (the token is in credentials.json)
+  repositories/<owner>/<name>/   copies of the GitHub repositories analyzed or audited, without .git (docs/GITHUB.md); never in a backup
   projects/<project hash>/       one folder per scanned project
     scans/<scan id>.json         a scan's report
     triage.json                  status, reason, severity, disclosure state and note for its findings
@@ -223,6 +225,7 @@ Only what the user set up:
 
 - requests to the model provider the user chose (source excerpts for scans, target data for pentests, named on the consent screen);
 - requests to the targets in scope, through the egress proxy;
+- on the GitHub page only (`src/core/github.ts`, `docs/GITHUB.md`): sign-in, the repository list and repository downloads once the person connects their account, and the download of a public repository whose link they audit;
 - downloads of packages or sandbox images that the user asks for.
 
 Every connection OmniWarrant makes itself goes through one gate, `src/core/outbound.ts`. It writes one line to `outbound.jsonl` with the host, why, when and the size of the bodies, never a path, a header, a key or any content, and, when strict offline mode is on, refuses every host but the chosen model provider's. A program OmniWarrant starts and that connects by itself (the Codex and Claude Code command lines, the pentest engine, Docker) cannot be measured, so the gate checks the rule and records that the work was handed over. Strict offline mode does not block the requests a pentest sends to its targets: they are the test, and the egress proxy keeps them in scope. Settings, under Privacy (`web/src/pages/PrivacyTab.tsx`), lists every way out and shows the record, and the first-run setup shows the same list before anything else (`web/src/components/OnboardingPrivacy.tsx`). `tests/outbound-inventory.test.ts` lists every place the TypeScript code can reach the network and every outside host written into it, and `src/harnesses/pentest/engine/tests/test_network_inventory.py` does the same for the engine, so a connection added outside the gate is noticed. The Test connection button on a provider (Settings > Provider and the new pentest's Model step, `web/src/components/ProviderTest.tsx`) is one more user of the gate, under the reason `connection-test`: when a person presses it, `src/providers/connection-test.ts` sends the provider a few short requests made of invented text, shaped like the engine's own (a stand-in `bash` tool, then the final report as JSON), and reports the latency, whether the tool call and the schema were taken, and the context window when the endpoint's model list gives one. It never runs on its own, and it keeps nothing the provider answered.

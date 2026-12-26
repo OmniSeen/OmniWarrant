@@ -242,6 +242,8 @@ export const reportSchema = z.object({
   usage: z.object({ input: z.number(), output: z.number(), requests: z.number(), costUsd: z.number().nonnegative().optional() }),
   events: z.array(z.object({ at: z.string(), message: z.string() })),
   execution: executionSchema.optional(),
+  /** For a public repository audited from its link (GitHub page): the person's confirmation, asked before the download. */
+  audit: z.object({ link: z.string(), authorizedBy: z.string(), confirmedAt: z.string() }).optional(),
 });
 export type Candidate = z.infer<typeof candidateSchema>;
 export type Finding = z.infer<typeof findingSchema>;

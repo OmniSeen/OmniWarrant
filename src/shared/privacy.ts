@@ -9,7 +9,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "github" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -32,6 +32,8 @@ export interface ChannelInput {
   updatesConfigured: boolean;
   /** A fallback model provider is chosen in Settings, for new pentests to start with. Off until the person chooses one. */
   fallback?: boolean;
+  /** A GitHub account is connected (src/core/github.ts). Off until the person connects one on the GitHub page. */
+  github?: boolean;
 }
 
 /** What the model line says in setup, before a provider has been chosen. */
@@ -59,6 +61,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     updates,
     { id: "sandbox", title: "Pentest sandbox images", line: "Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line.", note: "Nothing of yours is sent.", state: "used", stateLabel: "Once, before your first pentest", reasons: ["image-pull", "image-build"] },
     { id: "targets", title: "Pentest traffic", line: "The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log. The consent dialog asks this computer's DNS resolver for the addresses of the hosts it lists only when you press Look up addresses, and each ask is recorded.", note: "Strict offline mode does not block them: they are the test itself. It does refuse the address lookups.", state: "used", stateLabel: "When you run a pentest", reasons: ["target-lookup"] },
+    {
+      id: "github", title: "GitHub",
+      line: "Only when you ask on the GitHub page. Connecting sends the public client ID of a GitHub App to github.com; listing your repositories sends your GitHub token to api.github.com; Analyze has git download the chosen repository from github.com, with the token in a request header. Auditing a public repository from its link has git download it from github.com with no token and no account.",
+      note: "No source code, finding or target data is sent to GitHub. Strict offline mode refuses all of it, and Disconnect erases the token.",
+      state: input.github ? "used" : "off", stateLabel: input.github ? "When you use the GitHub page" : "Off until you connect", reasons: ["github-sign-in", "github-list", "github-download"],
+    },
     { id: "account", title: "Account and telemetry", line: "OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it.", note: "There is nothing to turn off.", state: "never", stateLabel: "Never", reasons: [] },
   ];
 }
