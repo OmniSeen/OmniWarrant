@@ -15,6 +15,7 @@ How to keep it up to date:
 
 ### Added
 
+- The dashboard is now translated into German as well (formal "Sie"): every sentence French has, with the consent and safeguard warnings saying the same (`tests/i18n-consent-de.test.ts`). The translation has not been reviewed by a native speaker or checked on screen.
 - The dashboard is now translated into simplified Chinese as well: every sentence French has, with the consent and safeguard warnings saying the same (`tests/i18n-consent-zh.test.ts`). The translation has not been reviewed by a native speaker or checked on screen.
 - The dashboard is now translated into Spanish as well: every sentence French has, with the consent and safeguard warnings saying the same (`tests/i18n-consent-es.test.ts`). The translation has not been reviewed by a native speaker or checked on screen.
 - A language switch at the bottom of the sidebar, just above the theme switch: a globe and the name of the page's language (the globe alone on the collapsed sidebar, and in the drawer on a phone). It offers English, Français, Español, Deutsch and 中文 (simplified Chinese), each written in its own language, saves the choice in this browser like Settings → Workspace → Language, and reloads the page. Dates and numbers follow the chosen language.
