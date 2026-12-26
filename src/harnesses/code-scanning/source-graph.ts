@@ -1,19 +1,26 @@
 import { posix } from "node:path";
 import type { Project } from "./project";
+import { sourceLinker } from "./source-links";
 
 /** Static navigation leads, not proof of runtime reachability. Every edge stays inside the snapshot. */
 export function buildSourceGraph(project: Project) {
   const imports = new Map<string, Set<string>>(), callers = new Map<string, Set<string>>();
   const routes = new Map<string, {method:string;line:number}[]>();
+  const linked = sourceLinker(project.files);
+  const link = (from: string, to: string, targets: Set<string>) => {
+    targets.add(to); const set=callers.get(to)??new Set<string>();set.add(from);callers.set(to,set);
+  };
   for (const [path, source] of project.files) {
     const targets = new Set<string>();
-    for (const m of source.matchAll(/(?:from\s*|require\s*\(\s*|import\s*\(\s*|import\s*)["']([^"']+)["']/g)) {
+    for (const target of linked(path, source)) link(path, target, targets);
+    // JavaScript and TypeScript, and the files that hold them (.vue, .svelte, a template).
+    if (!/\.(py|rb|php|java|kts?|go)$/.test(path)) for (const m of source.matchAll(/(?:from\s*|require\s*\(\s*|import\s*\(\s*|import\s*)["']([^"']+)["']/g)) {
       const spec = m[1]!;
       const bases = spec.startsWith(".") ? [posix.normalize(posix.join(posix.dirname(path),spec))] : spec.startsWith("@/") ? [spec.slice(2),"src/"+spec.slice(2)] : [];
       for (const base of bases) {
         const target = [base,...[".ts",".tsx",".js",".jsx","/index.ts","/index.tsx","/index.js"].map(s=>base+s)].find(p=>project.files.has(p));
         if (!target) continue;
-        targets.add(target); const set=callers.get(target)??new Set<string>();set.add(path);callers.set(target,set);break;
+        link(path, target, targets);break;
       }
     }
     imports.set(path,targets);

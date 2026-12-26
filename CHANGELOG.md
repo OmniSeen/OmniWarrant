@@ -13,6 +13,8 @@ How to keep it up to date:
 
 ## [Unreleased]
 
+- The code audit now follows the links between files in Python, Ruby (Rails class names included), PHP, Java, Kotlin and Go too, so a reviewer can reach the check that sits in another file.
+
 - **Two optional analysis tools for the code audit**, off until you turn them on in Settings, under Tools, where each image is built only when you press its button (its size is shown first). Opengrep applies rules written for OmniWarrant to the source; Ghidra reads the imports, strings, risky calls and short decompiled excerpts of compiled binaries found in the audited folder. Both run in a container with no network and the folder mounted read-only. What they report are leads that the reviewers are given to check, never findings. Without Docker or the image the audit works as before and says what was not run.
 
 - The Assistant can now restore a backup, turn pentest skills on or off, change the theme and language of the window, add, edit and remove a pentest's test accounts, and change its attack plan. Each change waits on a Run / Cancel card. A test account's username, password and authenticator secret are typed on the card and never reach the model or the chat.

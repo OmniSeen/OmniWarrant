@@ -13,7 +13,8 @@ Le reste du rapport décrit l'état au commit d699e52. Les numéros renvoient à
 | 7 | En partie | Le rapport d'audit, la page du scan, la ligne de commande et l'Assistant disent ce qui a été contrôlé et ce qui ne l'a pas été. | Le tableau de couverture du pentest (classes manquantes, « essayé une fois »). |
 | 9 | Fait pour l'essentiel | Secrets repérés à leur forme, valeurs retirées avant tout envoi au modèle ; workflows GitHub Actions (texte d'un tiers dans un script, `write-all`, permissions absentes, actions non épinglées, `pull_request_target`). | Historique git ; secrets sans forme reconnaissable ; autres systèmes d'intégration (signalés comme non contrôlés) ; scripts d'installation. |
 | 6, 10, 11, 12, 13, 14, 15, mémoire C/C++ | En partie (audit) | Des questions de relecture, posées quand le code a la forme voulue : courses, appels à un modèle, second ordre, en-tête Host et cache, connexion unique, ORM et prototype, SSRF et métadonnées, Terraform, code natif. | Leur effet n'est pas mesuré ; rien côté pentest. |
-| 3, 4, 5, 8 | Pas fait | — | Tout. |
+| 4 | Fait pour les liens | Le graphe de l'audit suit aussi les fichiers en Python, Ruby (dont les noms de classes de Rails), PHP, Java, Kotlin et Go. Pistes lues dans le texte, sans rien exécuter. | La lecture des routes du moteur ; des tours d'outils en plus quand aucun lien n'est trouvé ; l'essai « contrôle oublié une couche plus bas » avec un vrai modèle. |
+| 3, 5, 8 | Pas fait | — | Tout. |
 
 ## En bref
 
