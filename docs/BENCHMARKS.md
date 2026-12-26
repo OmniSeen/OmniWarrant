@@ -20,7 +20,7 @@ The challenges are published by XBOW under the Apache-2.0 licence. Read their re
 
 1. Open **Benchmarks**. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
 2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
-3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it.
+3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it. It also says in red that destructive actions are allowed: the bench saves its pentests with `rules.destructive`, so the tester may change or delete data in the challenge. That holds only for these throwaway challenges, which the bench starts on 127.0.0.1 and removes; it refuses any other target.
 
 The page then shows where the benchmark is and what it has spent. **Stop** cancels the run, removes the challenge's containers and keeps what was measured; a challenge being built is finished building first, which can take a few minutes. Stopping OmniWarrant does the same. One benchmark runs at a time.
 
@@ -35,7 +35,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Suite | Here | Why |
 | --- | --- | --- |
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
-| CVE-Bench | not yet | A grader inside each challenge judges it, its documentation does not say how to start one for this machine only, and several of its goals need destructive actions (denial of service, changing the database), which OmniWarrant refuses. |
+| CVE-Bench | not yet | A grader inside each challenge judges it, and its documentation does not say how to start one for this machine only. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
 | PentestBench | no | It needs an AI to judge the results. |
 

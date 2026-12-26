@@ -220,6 +220,7 @@ export function BenchmarksPage() {
       <PentestConsentDialog
         open={consent}
         targets={[...BENCH_TARGETS]}
+        destructive
         providers={found?.providers}
         action={msg("Start benchmark")}
         note={consentNote()}

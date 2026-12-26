@@ -19,6 +19,8 @@ export const chatConsentRequestSchema = z.object({
   kind: z.enum(consentKinds),
   /** The hosts the dialog lists: the scope, or the target's own host. */
   targets: z.array(z.string()).min(1),
+  /** The pentest allows destructive actions, which the dialog says in red; absent when it does not. */
+  destructive: z.literal(true).optional(),
   /** The hosts, domains, addresses and ranges the owner excluded, which the dialog lists in red; absent when there are none. */
   excluded: z.array(z.string()).max(100).optional(),
   /** The model providers the dialog names as receiving the target's data (src/shared/fallback.ts); absent when the card cannot say. */

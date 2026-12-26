@@ -4,7 +4,6 @@
  */
 
 import { z } from "zod";
-import { isNamedAuthorizer } from "./authorizer";
 import { msg } from "./i18n-mark";
 
 /** Everything the connection can tell the person when something does not work. None of them quotes what GitHub or git said. */
@@ -31,7 +30,6 @@ export const GITHUB_MESSAGES = {
   badLink: msg("Paste the link of a repository on github.com. Other sites are not accepted."),
   noBranch: msg("That branch was not found. Paste the link of the repository or of one of its branches."),
   notPublic: msg("No public repository was found there. Private repositories are not read from a link."),
-  notConfirmed: msg("Confirm that you are authorized to audit this repository, and say who authorized it."),
   cannotReplace: msg("The earlier copy of this repository could not be replaced. Close the programs that use its folder and try again."),
 } as const;
 
@@ -123,11 +121,5 @@ export function repositoryLink(value: string): { owner: string; name: string; br
   return { ...repository, ...(branch ? { branch } : {}) };
 }
 
-/**
- * What auditing a public repository from its link takes: the link, and the person's own confirmation that they are
- * authorized, with the name of who authorized it. It is asked again for every audit and kept with the scan.
- */
-export const publicAuditSchema = z.object({
-  link: z.string().max(500),
-  authorization: z.object({ confirmed: z.literal(true), authorizedBy: z.string().trim().max(200).refine(isNamedAuthorizer) }).strict(),
-}).strict();
+/** What auditing a public repository takes: its link. Only the code is read, so no authorization is asked. */
+export const publicAuditSchema = z.object({ link: z.string().max(500) }).strict();

@@ -633,3 +633,18 @@ test("the cards that edit, start and resume say whether destructive tests are al
   const resume = await prepared(app, ["resume_pentest_run", { pentest_id: pentest.id, run_id: run.id }], "Continue it");
   expect(rules(resume.action)).toEqual(["Rules: destructive tests allowed (data may be changed or deleted) · 60 requests/s"]);
 });
+
+test("a card that moves a destructive pentest turns destructive tests off unless it asks for them, and the dialog is told", async () => {
+  const app = await fixture();
+  const pentest = await app.workspace.pentests.create({ name: "Lab", targetUrl: "http://localhost:18766", rules: { destructive: true } as never, authorization: { authorizedBy: "Kartik", reference: "SOW-7", confirmed: true } });
+  const start = await prepared(app, ["start_pentest_run", { pentest_id: pentest.id }]);
+  expect(start.action.consent).toMatchObject({ destructive: true });
+  for (const over of [{}, { max_requests_per_second: 2 }]) {
+    app.script.length = 0;
+    const { action } = await prepared(app, updateCall(pentest.id, { target_url: "http://localhost:18767", scope: "localhost:18767", ...over }), "Move it");
+    expect(action.consent!.destructive).toBeUndefined();
+    expect(action.detail.join("\n")).toContain("Rules: non-destructive");
+  }
+  const asked = await prepared(app, updateCall(pentest.id, { target_url: "http://localhost:18767", scope: "localhost:18767", destructive: "yes" }), "Move it");
+  expect(asked.action.consent).toMatchObject({ destructive: true });
+});

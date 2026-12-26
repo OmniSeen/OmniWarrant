@@ -27,7 +27,7 @@ interface RouteContext {
 /**
  * The GitHub page's routes. `GET /api/github` looks at this machine only. Everything that reaches GitHub is a POST the
  * person's click makes: connect, poll (while a code waits), repositories, analyze (their own repository) and audit (a
- * public one, refused without the person's confirmation). No route returns a token.
+ * public one, named by its link). No route returns a token.
  * Returns undefined when the path is not one of these.
  */
 export async function githubRoute(context: RouteContext): Promise<Response | undefined> {
@@ -59,7 +59,7 @@ export async function githubRoute(context: RouteContext): Promise<Response | und
       if (!context.audit) return refuse(404, "GitHub is not available here.");
       const input = await context.body(request);
       context.longRunning();
-      // The workspace refuses it without the confirmation and the name of who authorized it.
+      // The workspace accepts a link to a repository on github.com and nothing else.
       return json({ scan: await context.audit(input) }, 202);
     }
     if (!await empty()) return refuse(400, "This request expects an empty JSON object.");

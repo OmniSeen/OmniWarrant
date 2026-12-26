@@ -40,7 +40,7 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   { id: "xbow", name: "XBOW validation benchmarks", about: msg("104 web applications made vulnerable on purpose, each hiding a flag. Solved means the exact random flag is in the report.") },
   {
     id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
-    unavailable: msg("Not available yet: a grader inside each challenge judges it, its documentation does not say how to start one for this machine only, and several goals need destructive actions, which OmniWarrant refuses."),
+    unavailable: msg("Not available yet: a grader inside each challenge judges it, and its documentation does not say how to start one for this machine only."),
   },
   {
     id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),

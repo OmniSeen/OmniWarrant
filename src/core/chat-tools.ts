@@ -396,9 +396,9 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
 export interface PreparedAction { tool: string; title: string; detail: string[]; payload: Record<string, unknown>; consent?: ChatConsentRequest }
 
 /** What the consent dialog names for a pentest: the hosts the test may reach, and who its record says authorized it. */
-function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: readonly string[], authorization: { authorizedBy?: string; reference?: string }, excluded: readonly string[] = [], providers?: readonly string[]): ChatConsentRequest {
+function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: readonly string[], authorization: { authorizedBy?: string; reference?: string }, excluded: readonly string[] = [], providers?: readonly string[], destructive?: boolean): ChatConsentRequest {
   return {
-    kind, targets: consentTargets(targetUrl, scope), ...(excluded.length ? { excluded: [...excluded] } : {}), ...(providers?.length ? { providers: [...providers] } : {}),
+    kind, targets: consentTargets(targetUrl, scope), ...(destructive ? { destructive: true as const } : {}), ...(excluded.length ? { excluded: [...excluded] } : {}), ...(providers?.length ? { providers: [...providers] } : {}),
     authorizedBy: (authorization.authorizedBy ?? "").trim(), reference: (authorization.reference ?? "").trim(),
   };
 }
@@ -470,12 +470,15 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       // The providers go on the card's record, so that a run only starts on the provider the card named.
       payload: { input, startRun: Boolean(a.start_run), ...(a.start_run ? { providers: [...(providers ?? [])] } : {}) },
       // The authorizer above is the Assistant's wording of what the person said: the dialog shows it for the person to check.
-      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny, providers),
+      consent: consentFor(a.start_run ? "create_and_start" : "create", input.targetUrl, (input.scope ?? []).map(item => item.toLowerCase()), input.authorization, input.deny, providers, input.rules?.destructive),
     };
   }
   if (name === "update_pentest") {
     const { pentest } = await actions.pentests.get(String(a.pentest_id));
     const deny = addedExclusions(pentest.deny, a.excluded_hosts);
+    // Destructive actions were allowed for the old target and scope: another one starts without them unless this edit asks for them.
+    const moved = (a.target_url && String(a.target_url) !== pentest.targetUrl) || (a.scope && splitScope(String(a.scope)).join(",").toLowerCase() !== pentest.scope.join(","));
+    const destructive = a.destructive !== "unchanged" ? a.destructive === "yes" : moved && pentest.rules.destructive ? false : undefined;
     const patch: EngagementPatch = {
       ...(a.name ? { name: String(a.name) } : {}), ...(a.target_url ? { targetUrl: String(a.target_url) } : {}), ...(a.scope ? { scope: splitScope(String(a.scope)) } : {}),
       ...(a.description ? { description: String(a.description) } : {}),
@@ -483,7 +486,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       // New exclusions are saved under the pentest's own authorization, which the consent dialog the card opens is where the person confirms.
       ...(a.authorized_by ? { authorization: { ...pentest.authorization, authorizedBy: String(a.authorized_by), confirmed: true as const } }
         : deny ? { authorization: { ...pentest.authorization, confirmed: true as const } } : {}),
-      ...(a.destructive !== "unchanged" || Number(a.max_requests_per_second) ? { rules: { ...pentest.rules, ...(a.destructive !== "unchanged" ? { destructive: a.destructive === "yes" } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
+      ...(destructive !== undefined || Number(a.max_requests_per_second) ? { rules: { ...pentest.rules, ...(destructive !== undefined ? { destructive } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
       // An edit of time or spend replaces the whole budget, so the caps on tokens and turns the pentest already has are carried over.
       ...(Number(a.budget_minutes) || Number(a.budget_usd) ? { budget: { ...pentest.budget, minutes: Number(a.budget_minutes) || pentest.budget.minutes, usd: Number(a.budget_usd) || pentest.budget.usd } } : {}),
     };
@@ -498,7 +501,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
     const card: PreparedAction = { tool: name, title: `Edit pentest ${pentest.name}`, detail: shown, payload: { id: pentest.id, patch, revision: pentest.updatedAt } };
     // Moving the target or scope, or naming a new authorizer, asks for consent again, as the dashboard's form does.
     if (!needsConsent(card)) return card;
-    return { ...card, detail: [...shown, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization, patch.deny ?? pentest.deny) };
+    return { ...card, detail: [...shown, CONSENT_LINE], consent: consentFor("update", patch.targetUrl ?? pentest.targetUrl, patch.scope ?? pentest.scope, patch.authorization ?? pentest.authorization, patch.deny ?? pentest.deny, undefined, patch.rules?.destructive ?? pentest.rules.destructive) };
   }
   if (name === "delete_pentest") {
     const { pentest, runs } = await actions.pentests.get(String(a.pentest_id));
@@ -515,7 +518,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       // The card approves this exact version of the pentest (target, scope, rules, limits).
       // The providers go on the card's record too: a run starts only while they are still the ones that would see the data.
       payload: { id: pentest.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
-      consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
+      consent: consentFor("start", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers, pentest.rules.destructive),
     };
   }
   if (name === "add_pentest_note") return prepareOwnerNote(actions, a);
@@ -528,7 +531,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       tool: name, title: `Resume the pentest run against ${pentest.targetUrl}`,
       detail: [`Pentest: ${pentest.name}`, `Scope: ${pentest.scope.length ? pentest.scope.join(", ") : "the target's host"}`, ...excludedLine(pentest.deny), `Authorized by: ${authorizer(pentest.authorization)}`, ...providersLine(providers), rulesLine(pentest.rules), run.paused ? `Paused at its ${run.paused} limit.` : "Stopped by hand.", `Continues the same run with a fresh allowance: ${budgetText(pentest.budget)}.`, CONSENT_LINE],
       payload: { id: pentest.id, runId: run.id, revision: pentest.updatedAt, providers: [...(providers ?? [])] },
-      consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers),
+      consent: consentFor("resume", pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers, pentest.rules.destructive),
     };
   }
   throw new Error(`${name} does not need confirmation.`);

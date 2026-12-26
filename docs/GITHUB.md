@@ -11,7 +11,7 @@ Paste `https://github.com/owner/repository`, with or without `.git`, a branch (`
 
 Reading public code is fine. Testing the running service needs its owner's permission, and report what you find privately to the maintainers.
 
-Every audit asks who authorized it and for the box **I am authorized to audit this repository**, which is never ticked in advance. The server refuses the request without both, and the scan keeps who authorized it, when, and the link (shown on the scan's page). **Run again** on such a scan goes back to this form with the link filled in, so it is confirmed again. (The downloaded copy is an ordinary folder: choosing it in New scan, or `omniwarrant scan` on it, scans it like any folder on this machine.)
+An audit only reads code, so it asks for no authorization box and no name: the page shows the note above, which blocks nothing. The scan keeps the link it came from (shown on the scan's page; scans made before this also show who confirmed them). **Run again** on such a scan goes back to this form with the link filled in. (The downloaded copy is an ordinary folder: choosing it in New scan, or `omniwarrant scan` on it, scans it like any folder on this machine.)
 
 ## One-time setup: the GitHub App
 
