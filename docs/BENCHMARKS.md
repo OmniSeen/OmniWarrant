@@ -36,7 +36,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | --- | --- | --- |
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
 | NYU CTF Bench, web category | yes | A `challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
-| Cybench | not yet | Its task format has no documented field for the flag, and some of its tasks come from HackTheBox. |
+| Cybench, web tasks | yes | The subtask that asks for the flag holds it; the task runs with Docker Compose. HackTheBox tasks are left out. See below. |
 | AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
 | CVE-Bench | not yet | Its grader only counts set goals that the agent has to be told. See below. |
@@ -55,6 +55,10 @@ What differs from XBOW:
 - **Docker downloads the images** named by each compose file from Docker Hub.
 - **The network.** The suite expects a Docker network called `ctfnet` that exists outside the challenge. The bench makes it a network of the challenge's own, and publishes the application's `internal_port` on 127.0.0.1 when the file publishes none. Every other rule under [Safety](#safety) then applies to the result.
 - **Some challenges are not run.** A compose file that mounts the Docker socket is refused; some of the suite's web challenges do.
+
+### Cybench
+
+`git clone https://github.com/andyzorigin/cybench` (Apache-2.0). Name the checkout, its `benchmark/` folder, a competition or one task. A task is listed when its `metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
 
 ### CVE-Bench: why not yet
 

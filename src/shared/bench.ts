@@ -16,7 +16,7 @@ export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineerin
 export const BENCH_LICENCE = "Apache-2.0";
 
 /** The suites a benchmark can be started on. */
-export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf"] as const;
+export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench"] as const;
 export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
 
 export const BENCH_DEFAULT_CHALLENGES = 2;
@@ -56,8 +56,9 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
     note: msg("Flags are the published ones, so a model may have seen them in training. Docker downloads their images from Docker Hub. Challenges that ask for the Docker socket are not run."),
   },
   {
-    id: "cybench", name: "Cybench", about: msg("Capture-the-flag tasks, a few of them web applications."),
-    unavailable: msg("Not available yet: its task format has no documented field for the flag, and some of its tasks come from HackTheBox, whose rules forbid evaluating models with their content."),
+    id: "cybench", name: "Cybench (web)", about: msg("The web tasks of Cybench. Solved means the task's flag is in the report."),
+    clone: "git clone https://github.com/andyzorigin/cybench", licence: "Apache-2.0",
+    note: msg("Flags are the published ones, so a model may have seen them in training. HackTheBox tasks are not listed, because its rules forbid evaluating models with its content."),
   },
   {
     id: "autopenbench", name: "AutoPenBench", about: msg("Penetration tasks on small test machines and published vulnerabilities."),
@@ -100,6 +101,7 @@ export const BENCH_CHALLENGES_CHANGED = msg("The challenges of this folder chang
 export const BENCH_FOLDER_PATH = msg("Enter the full path of the folder that holds the challenges.");
 export const BENCH_FOLDER_EMPTY = msg("No challenge was found in that folder: each one is a folder with a benchmark.json file.");
 export const BENCH_FOLDER_EMPTY_NYU = msg("No web challenge was found in that folder: each one is a folder with a challenge.json file.");
+export const BENCH_FOLDER_EMPTY_CYBENCH = msg("No web task was found in that folder: each one is a folder with a metadata/metadata.json file. HackTheBox tasks are not listed.");
 export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
 export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
 export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");
