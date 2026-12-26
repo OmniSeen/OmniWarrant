@@ -79,21 +79,45 @@ describe("the catalog", () => {
       if (lab.localUrl !== undefined) expect(["localhost", "127.0.0.1"]).toContain(targetUrl(lab.localUrl)!.hostname);
       // bWAPP's page is the one link known only over plain HTTP.
       expect(new URL(lab.docsUrl).protocol).toBe(lab.id === "bwapp" ? "http:" : "https:");
-      expect(lab.dockerCommand?.trim()).not.toBe("");
-      const published = [...(lab.dockerCommand ?? "").matchAll(/\s-p\s+(\S+)/g)].map((match) => match[1]!);
+      expect(lab.dockerCommand.trim()).not.toBe("");
+      const published = [...lab.dockerCommand.matchAll(/\s-p\s+(\S+)/g)].map((match) => match[1]!);
       for (const port of published) expect(port, lab.id).toStartWith("127.0.0.1:");
       // The claim on screen that only this machine can reach the lab is made exactly when the command itself sets it.
       expect(lab.loopbackOnly).toBe(published.length > 0);
-      // A command that fetches nothing and needs the project's files says so.
-      if (lab.inProjectFolder) expect(lab.dockerCommand).not.toMatch(/git clone|curl /);
+    });
+
+    test(`${lab.id}: its commands can be pasted one by one into PowerShell, macOS or Linux`, () => {
+      const lines = lab.dockerCommand.split("\n");
+      for (const line of lines) {
+        // No chaining, no Unix-only folder or tool, no script of the project's, and the Compose that every Docker install has.
+        expect(line).toMatch(/^(git clone |cd |mkdir [a-z_]+$|docker |mvn )/);
+        expect(line).not.toMatch(/&&|\|\||;|\\|\/tmp\b|\.sh\b|(^|\s)\.\/|docker-compose\s|mkdir -p/);
+      }
+      // Whatever builds or composes needs the project's files: its repository is cloned and entered first.
+      const build = lines.findIndex((line) => /^mvn |^docker (compose|build)\b/.test(line));
+      if (build >= 0) {
+        const clone = lines.findIndex((line) => /^git clone -c core\.autocrlf=input https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(line));
+        expect(clone).toBeGreaterThanOrEqual(0);
+        expect(clone).toBeLessThan(build);
+        const folder = lines[clone]!.split("/").at(-1)!.replace(/\.git$/, "");
+        expect(lines[clone + 1]!.split("/")[0]).toBe(`cd ${folder}`);
+      }
+      // An image that is not the project's own names who published it.
+      const image = /^docker run .*\s((?:raesene|santosomar|ianwijaya)\/\S+)$/.exec(lines.at(-1)!)?.[1];
+      expect(lab.imagePublisher).toBe(image?.split("/")[0]);
     });
   }
 
-  test("nothing is made up for a lab whose command or address is not documented", () => {
-    const without = (field: "dockerCommand" | "localUrl") => LOCAL_PRACTICE_LABS.filter((lab) => lab[field] === undefined).map((lab) => lab.id);
-    expect(without("dockerCommand")).toEqual(["bwapp", "xvwa", "hackazon"]);
-    expect(without("localUrl")).toEqual(["bwapp", "hackazon", "hypejab"]);
-    for (const id of without("localUrl")) {
+  test("a site that did not answer the last check is kept, and says so", () => {
+    const down = HOSTED_PRACTICE_TARGETS.filter((entry) => entry.warnings.some((warning) => warning.includes("did not answer on 2026-12-26"))).map((entry) => entry.id);
+    expect(down).toEqual(["vulnweb-php", "vulnweb-asp", "vulnweb-aspnet", "vulnweb-html5"]);
+    expect(read("web/src/pages/pentests/PracticePicker.tsx")).toContain("entry.warnings.map(");
+  });
+
+  test("nothing is made up for a lab whose address is not documented", () => {
+    const without = LOCAL_PRACTICE_LABS.filter((lab) => lab.localUrl === undefined).map((lab) => lab.id);
+    expect(without).toEqual(["hypejab"]);
+    for (const id of without) {
       expect(practiceAddresses(named(id)), id).toEqual([]);
       expect(practiceAdded([], named(id)), id).toBe(false);
       expect(picked([id]).targets, id).toEqual([]);
