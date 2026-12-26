@@ -103,6 +103,9 @@ export function saveFile(blob: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/** What browsers say, in English, when the local server cannot be reached (Chromium, Firefox, Safari): found again by tServer. */
+export const UNREACHABLE = [msg("Failed to fetch"), msg("NetworkError when attempting to fetch resource."), msg("Load failed")] as const;
+
 /** A failure as a person reads it, in the page's language. */
 export const errorMessage = (error: unknown): string =>
   error instanceof Error && error.name === "TimeoutError"
