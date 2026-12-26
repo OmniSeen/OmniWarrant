@@ -36,10 +36,11 @@ async function freePort(): Promise<number> {
 
 /** Runs a command in this process, as the terminal does, and returns what it said. */
 async function terminal(args: string[], workspace: LocalWorkspace) {
+  // Restored with `?? 0` below: Bun ignores `process.exitCode = undefined`, and a code left by the command would make the whole run exit 1.
   const lines: string[] = [], log = console.log, exitCode = process.exitCode;
   console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
   try { await runCli(args, workspace); return lines.join("\n"); }
-  finally { console.log = log; process.exitCode = exitCode; }
+  finally { console.log = log; process.exitCode = exitCode ?? 0; }
 }
 const refusal = (args: string[], workspace: LocalWorkspace) => terminal(args, workspace).then(() => undefined, (error: Error) => error.message);
 
