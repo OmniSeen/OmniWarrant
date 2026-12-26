@@ -11,7 +11,7 @@ import { runCli, subscriptionEnvironment, type CliRunner } from "./cli-process";
 import { frameParts } from "./data-frame";
 
 export type SubscriptionProvider = "codex" | "claude";
-export interface SubscriptionReadiness { installed: boolean; authenticated: boolean; subscription: boolean; ready: boolean; authentication?: "chatgpt" | "api-key" | "claude-subscription"; message: string }
+export interface SubscriptionReadiness { installed: boolean; authenticated: boolean; subscription: boolean; ready: boolean; authentication?: "chatgpt" | "api-key" | "claude-subscription"; message: string; /** Claude Code only, for Settings: see ProviderAccount. */ account?: { email?: string; plan?: string } }
 export interface SubscriptionOptions { runner?: CliRunner; timeoutMs?: number; signal?: AbortSignal }
 export const claudeIsolation = ["--safe-mode", "--restricted", "--setting-sources", "", "--settings", JSON.stringify({disableAllHooks: true, apiKeyHelper: "", forceLoginMethod: "claudeai"})];
 const codexDisabledFeatures = ["shell_tool", "unified_exec", "code_mode", "code_mode_host", "hooks", "plugins", "remote_plugin", "apps", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "image_generation", "view_image", "multi_agent", "multi_agent_v2", "memories", "skill_search", "skill_mcp_dependency_install", "workspace_dependencies", "sleep_tool", "goals"];
@@ -37,10 +37,11 @@ export async function probeSubscriptionLogin(provider: SubscriptionProvider, opt
     }
     let parsed: unknown;
     try { parsed = JSON.parse(result.stdout); } catch { parsed = {}; }
-    const status = z.object({loggedIn: z.boolean().optional(), authMethod: z.string().optional(), apiProvider: z.string().optional(), subscriptionType: z.string().nullish()}).safeParse(parsed);
+    const status = z.object({loggedIn: z.boolean().optional(), authMethod: z.string().optional(), apiProvider: z.string().optional(), subscriptionType: z.string().nullish(), email: z.string().max(320).nullish().catch(undefined)}).safeParse(parsed);
     const authenticated = result.exitCode === 0 && status.success && status.data.loggedIn === true;
     const subscription = !!(authenticated && status.success && status.data.authMethod === "claude.ai" && status.data.apiProvider === "firstParty" && ["pro", "max", "team", "enterprise"].includes(status.data.subscriptionType?.toLowerCase() ?? ""));
-    return {installed: true, authenticated, subscription, ready: subscription, ...(subscription ? {authentication: "claude-subscription" as const} : {}), message: subscription ? "Connected through Claude Code with Claude." : authenticated ? "Claude Code is installed, but no Claude subscription login was detected." : "Claude Code is installed, but it is not signed in."};
+    const account = subscription && status.success ? {...(status.data.email ? {email: status.data.email} : {}), ...(status.data.subscriptionType ? {plan: status.data.subscriptionType} : {})} : undefined;
+    return {installed: true, authenticated, subscription, ready: subscription, ...(account ? {authentication: "claude-subscription" as const, account} : {}), message: subscription ? "Connected through Claude Code with Claude." : authenticated ? "Claude Code is installed, but no Claude subscription login was detected." : "Claude Code is installed, but it is not signed in."};
   } catch {
     return {installed: false, authenticated: false, subscription: false, ready: false, message: `${provider === "codex" ? "Codex" : "Claude Code"} was not found or could not be reached on this machine.`};
   } finally { await rm(directory, {recursive: true, force: true}); }

@@ -1,13 +1,18 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
 import { acceptedEffort, chatEffortFields } from "../shared/efforts";
 import { credentialVariables, effectiveCredentials, type ApiCredentials } from "../core/credentials";
 import type { Outbound } from "../core/outbound";
 import { OpenAIClient, type AgentClient } from "../harnesses/code-scanning/openai";
 import type { Settings } from "../shared/contracts";
-import { MORPH_BASE_URL, customKeyName, customRef, endpointAddress, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
+import { MORPH_BASE_URL, customKeyName, customRef, endpointAddress, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderAccount, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { AnthropicClient } from "./anthropic";
 import { ChatCompletionsClient, endpointRequest } from "./chat-completions";
-import { runCli } from "./cli-process";
-import { ClaudeCodeClient, CodexClient, probeSubscriptionLogin } from "./subscription";
+import { runCli, subscriptionEnvironment, type CliRunner } from "./cli-process";
+import { askCodex } from "./codex-app-server";
+import { ClaudeCodeClient, CodexClient, probeSubscriptionLogin, type SubscriptionReadiness } from "./subscription";
 
 export function defaultModel(provider: ProviderId): string {
   if (provider === "openai") return process.env.OPENAI_MODEL || providerDefinitions.openai.defaultModel;
@@ -62,17 +67,45 @@ export function customStatuses(endpoints: CustomEndpoint[], saved: ApiCredential
   });
 }
 
-let loginCache: {expires: number; pending: Promise<ProviderStatus[]>} | undefined;
-async function subscriptionStatuses(refresh: boolean): Promise<ProviderStatus[]> {
+const SUBSCRIPTIONS = ["codex", "claude-code"] as const;
+type Login = SubscriptionReadiness & { id: typeof SUBSCRIPTIONS[number] };
+const probeLogins = (runner?: CliRunner): Promise<Login[]> => Promise.all(SUBSCRIPTIONS.map(async id =>
+  ({ ...await probeSubscriptionLogin(id === "codex" ? "codex" : "claude", runner ? { runner } : {}), id })));
+
+let loginCache: {expires: number; pending: Promise<Login[]>} | undefined;
+function subscriptionLogins(refresh: boolean): Promise<Login[]> {
   if (refresh || !loginCache || loginCache.expires < Date.now()) {
-    const pending = Promise.all((["codex", "claude-code"] as const).map(async id => {
-      const probe = await probeSubscriptionLogin(id === "codex" ? "codex" : "claude");
-      return {id, ready: probe.ready, detail: probe.message};
-    }));
+    const pending = probeLogins();
     loginCache = {expires: Date.now() + 15_000, pending};
     pending.catch(() => { if (loginCache?.pending === pending) loginCache = undefined; });
   }
   return loginCache.pending;
+}
+/** Only these three fields: a login also knows the account, which a status never carries. */
+const subscriptionStatuses = async (refresh: boolean): Promise<ProviderStatus[]> =>
+  (await subscriptionLogins(refresh)).map(login => ({ id: login.id, ready: login.ready, detail: login.message }));
+
+const codexAccount = z.object({ account: z.object({ type: z.literal("chatgpt"), email: z.string().max(320).nullish(), planType: z.string().max(60).nullish() }) });
+
+/**
+ * Who each connected subscription is signed in as, asked of the official programs: Claude Code says it with its login status, Codex
+ * through `codex app-server` (account/read, without refreshing its token). What cannot be read is left out. The answer is for
+ * Settings and is kept nowhere.
+ */
+export async function subscriptionAccounts(options: { codex: CliRunner; status?: CliRunner }): Promise<ProviderAccount[]> {
+  const logins = await (options.status ? probeLogins(options.status) : subscriptionLogins(false));
+  const found = await Promise.all(logins.filter(login => login.ready).map(async (login): Promise<ProviderAccount | undefined> => {
+    if (login.authentication === "api-key") return { id: login.id, keySaved: true };
+    if (login.id === "claude-code") return login.account && { id: login.id, ...login.account };
+    const cwd = await mkdtemp(join(tmpdir(), "omniwarrant-account-"));
+    try {
+      const answer = await askCodex(options.codex, { cwd, env: subscriptionEnvironment(), signal: new AbortController().signal, timeoutMs: 15_000 }, "account/read", { refreshToken: false });
+      const { email, planType } = codexAccount.parse(answer).account;
+      return { id: login.id, ...(email ? { email } : {}), ...(planType ? { plan: planType } : {}) };
+    } catch { return undefined; }
+    finally { await rm(cwd, { recursive: true, force: true }); }
+  }));
+  return found.filter(account => account !== undefined);
 }
 
 export async function providerStatuses(refresh = false, saved: ApiCredentials = {}, customEndpoints: CustomEndpoint[] = []): Promise<ProviderStatus[]> {

@@ -13,7 +13,17 @@ How to keep it up to date:
 
 ### Fixed
 
+- On Windows, black console windows no longer flash when a page opens or a button is pressed.
+- The notice about a missing AI also shows on the scan and GitHub pages when the default AI, which they use, is not connected.
 - The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
+
+### Added
+
+- **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
+
+### Changed
+
+- New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
 
 ## [Unreleased]
 

@@ -6,7 +6,7 @@ import type { ProviderQuota } from "../shared/quota";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
-import { createClient, defaultModel, providerStatuses, requireProvider } from "../providers";
+import { createClient, defaultModel, providerStatuses, requireProvider, subscriptionAccounts } from "../providers";
 import { endpointRequest } from "../providers/chat-completions";
 import { testConnection } from "../providers/connection-test";
 import { runCli, type CliRunner } from "../providers/cli-process";
@@ -719,6 +719,10 @@ export class LocalWorkspace {
     await deleteSavedCredential(this.home, provider);
     this.modelCache.delete(provider);
     return this.getSettings();
+  }
+  /** Who the signed-in command-line providers are, for Settings only: returned as read, never written or logged. */
+  async providerAccounts() {
+    return subscriptionAccounts({ codex: this.outbound.cliRunner("account-check", runCli) });
   }
   async refreshProviders() {
     return providerStatuses(true, await readCredentials(this.home), (await this.getConfiguration()).customEndpoints ?? []);

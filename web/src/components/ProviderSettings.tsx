@@ -13,6 +13,8 @@ import {
   type CustomEndpoint,
   type ProviderModel,
   type ProviderRef,
+  type ProviderAccount,
+  type ProviderStatus,
 } from "../../../src/shared/providers";
 import { canSetContext } from "../../../src/shared/context";
 import type { ProviderHealthMap } from "../../../src/shared/fallback";
@@ -74,6 +76,16 @@ function setupHint(ref: ProviderRef, detail?: string): string {
   return detail !== undefined ? tServer(detail) : t("Add the endpoint's API key to use it.");
 }
 
+/** Who the provider is used as: a signed-in program's account and plan, or that a key is saved. A key has no account to show. */
+export function accountLine(account: ProviderAccount | undefined, status: ProviderStatus | undefined): string | undefined {
+  const email = account?.email;
+  const plan = account?.plan && account.plan.charAt(0).toUpperCase() + account.plan.slice(1);
+  if (email && plan) return t("Signed in as {email} · {plan} plan", { email, plan });
+  if (email) return t("Signed in as {email}", { email });
+  if (plan) return t("{plan} plan", { plan });
+  return account?.keySaved || status?.savedKeyConfigured ? t("Key saved") : undefined;
+}
+
 function describe(ref: ProviderRef): string {
   const description = (providerDefinitions as Record<string, { description: string }>)[ref]?.description;
   return description !== undefined ? t(description) : t("An OpenAI-compatible endpoint.");
@@ -105,6 +117,7 @@ const EFFORT_LABELS: Record<ReasoningEffort, string> = {
 export function ProviderSettings({
   settings,
   lists,
+  accounts,
   disabled,
   onDefault,
   onModel,
@@ -118,6 +131,8 @@ export function ProviderSettings({
   settings: SettingsView;
   lists: ModelLists;
   disabled: boolean;
+  /** Who the signed-in programs are signed in as. */
+  accounts?: readonly ProviderAccount[];
   /** The provider a new pentest starts with as its fallback ("" for none). Without it the menu is not shown. */
   onFallback?: (value: string) => void;
   /** What the engine's circuit breaker left each provider as in the last pentest run that used it. */
@@ -200,6 +215,7 @@ export function ProviderSettings({
         const status = settings.providers.find((item) => item.id === ref);
         const ready = !!status?.ready;
         const isDefault = settings.provider === ref && ready;
+        const account = accountLine(accounts?.find((item) => item.id === ref), status);
         const model = providerModel(settings, lists, ref);
         const open = expanded === ref;
         const endpoint = isCustomRef(ref) ? settings.customEndpoints?.find((e) => e.id === customRefId(ref)) : undefined;
@@ -227,6 +243,7 @@ export function ProviderSettings({
                   {canRunPentests(ref) && <span className="provider-badge" title={t("This provider can run pentests")}>{t("Pentests")}</span>}
                   {isDefault && <span className="provider-default">{t("Default")}</span>}
                 </span>
+                {ready && account && <span className="provider-account">{account}</span>}
               </span>
               <span className="provider-row-status">
                 {ready && badge && <span className={`provider-test-badge provider-test-${badge.tone}`} title={badge.title}>{badge.label}</span>}

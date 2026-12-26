@@ -109,6 +109,13 @@ export interface ProviderStatus {
   savedKeyConfigured?: boolean;
 }
 
+/**
+ * The account a connected Codex or Claude Code is signed in with, as its own program says it, for Settings only. It is never stored,
+ * logged or sent anywhere, and it is kept out of the provider status, which the Assistant's model and the doctor's report read.
+ */
+export interface ProviderAccount { id: ProviderId; email?: string; plan?: string; /** The program signs in with an API key: there is no account to show. */ keySaved?: boolean }
+export interface ProviderAccountsResponse { accounts: ProviderAccount[] }
+
 /** A model a provider offers; listed live from the API or the signed-in CLI. */
 export interface ProviderModel {
   /** The exact model ID passed to the provider. */

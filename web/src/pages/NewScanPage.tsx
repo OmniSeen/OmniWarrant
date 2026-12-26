@@ -2,49 +2,35 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { DirectoryPickResponse, Report, ScanResponse, SettingsResponse } from "../../../src/shared/contracts";
-import { customRefId, isCustomRef, providerLabel, type ProviderModel, type ProviderModelsResponse, type ProviderRef } from "../../../src/shared/providers";
+import { providerLabel } from "../../../src/shared/providers";
 import { ApiError, errorMessage, request } from "../api";
-import { Button, Input, Select } from "../components/controls";
+import { Button, Input } from "../components/controls";
 import { FolderPicker } from "../components/FolderPicker";
 import { ArrowLeft, Folder, Play } from "../components/icons";
-import { BrandMark, ProviderIcon } from "../components/provider-icons";
 import { ErrorBanner, relative } from "../components/ui";
 import { projectOptions } from "../project-options";
-import { presetForUrl } from "../provider-presets";
 import { hashParts } from "../url-state";
 import { useRequestGate } from "../use-request-gate";
-import { t, tServer } from "../i18n";
+import { t } from "../i18n";
 import { tRich } from "../i18n/rich";
 import "./settings.css";
 
 /** The radio value for a folder that has not been scanned before. */
 const OTHER = "";
 
-/**
- * The Run a scan page's address. `path`, `provider` and `model` prefill it:
- * a project's folder, or a whole earlier scan to run again.
- */
-export function newScanHash(prefill: { path?: string; provider?: string; model?: string; again?: boolean } = {}) {
+/** The Run a scan page's address. `path` prefills it: a project's folder, or an earlier scan's to run again. */
+export function newScanHash(prefill: { path?: string; again?: boolean } = {}) {
   const params = new URLSearchParams();
   if (prefill.path) params.set("path", prefill.path);
-  if (prefill.provider) params.set("provider", prefill.provider);
-  if (prefill.model) params.set("model", prefill.model);
   if (prefill.again) params.set("again", "1");
   const query = params.toString();
   return `#/scans/new${query ? `?${query}` : ""}`;
 }
 export const openNewScan = (prefill?: Parameters<typeof newScanHash>[0]) => { window.location.hash = newScanHash(prefill).slice(1); };
 
-/** A provider's logo: a hosted preset's brand for its saved endpoint, else the provider's own mark. */
-function ProviderMark({ refId, endpoints }: { refId: ProviderRef; endpoints: { id: string; baseUrl: string }[] }) {
-  const endpoint = isCustomRef(refId) ? endpoints.find((item) => item.id === customRefId(refId)) : undefined;
-  const brand = endpoint ? presetForUrl(endpoint.baseUrl)?.brand : undefined;
-  return brand ? <BrandMark brand={brand} size={14} aria-hidden="true" /> : <ProviderIcon provider={refId} size={14} aria-hidden="true" />;
-}
-
 /**
- * Run a scan, as a page: choose a project scanned before or another folder,
- * and the provider and model to scan it with.
+ * Run a scan, as a page: choose a project scanned before or another folder.
+ * The provider, model and effort are the defaults from Settings.
  */
 export function NewScanPage({ scans, onStarted, onCancel }: {
   scans: Report[];
@@ -56,7 +42,7 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
   // Read once: what the link that opened this page asked to prefill.
   const [prefill] = useState(() => {
     const { params } = hashParts();
-    return { path: params.get("path") ?? "", provider: (params.get("provider") ?? undefined) as ProviderRef | undefined, model: params.get("model") ?? undefined, again: params.get("again") === "1" };
+    return { path: params.get("path") ?? "", again: params.get("again") === "1" };
   });
   // Projects scanned before, most recently scanned first.
   const projects = projectOptions(scans).map((option) => {
@@ -78,38 +64,17 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
   const [choosing, setChoosing] = useState(false);
   const chooser = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Provider and model for this scan: the defaults from Settings, changeable here.
-  const [provider, setProvider] = useState<ProviderRef>();
-  const [model, setModel] = useState("");
-  const [models, setModels] = useState<Partial<Record<ProviderRef, ProviderModel[]>>>({});
-  const readyProviders = (settings?.providers ?? []).filter((item) => item.ready).map((item) => item.id as ProviderRef);
-  const prefillReady = !!prefill.provider && readyProviders.includes(prefill.provider);
-  const chosen = provider ?? (settings ? (prefillReady ? prefill.provider : readyProviders.includes(settings.provider as ProviderRef) ? (settings.provider as ProviderRef) : readyProviders[0] ?? (settings.provider as ProviderRef)) : undefined);
-  const savedModel = (ref: ProviderRef) => settings?.models?.[ref] ?? (ref === settings?.provider ? settings?.model : undefined);
-  const chosenModel = model || (chosen ? (prefillReady && chosen === prefill.provider && prefill.model ? prefill.model : savedModel(chosen) ?? models[chosen]?.[0]?.id ?? "") : "");
-  const providerName = settings && chosen ? providerLabel(chosen, settings.customEndpoints) : "";
-  const providerStatus = settings?.providers.find((item) => item.id === chosen);
-  useEffect(() => {
-    if (!chosen || models[chosen] || !providerStatus?.ready) return;
-    const controller = new AbortController();
-    void request<ProviderModelsResponse>(`/providers/${encodeURIComponent(chosen)}/models`, { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setModels((current) => ({ ...current, [chosen]: result.models })); })
-      .catch(() => { if (!controller.signal.aborted) setModels((current) => ({ ...current, [chosen]: [] })); });
-    return () => controller.abort();
-  }, [chosen, providerStatus?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const modelOptions = (() => {
-    const listed = (chosen && models[chosen]) || [];
-    const options = listed.map((item) => ({ value: item.id, label: item.label }));
-    // The saved model stays choosable even when the live list leaves it out or could not load.
-    if (chosenModel && !options.some((option) => option.value === chosenModel)) options.unshift({ value: chosenModel, label: chosenModel });
-    return options;
-  })();
+  // The default AI is the one the scan runs on; the banner above the page says when it is not connected.
+  const ready = !!settings?.providers.find((item) => item.id === settings.provider)?.ready;
   useEffect(() => {
     const controller = new AbortController();
-    void request<SettingsResponse>("/settings", { signal: controller.signal })
+    const load = () => void request<SettingsResponse>("/settings", { signal: controller.signal })
       .then((value) => { if (!controller.signal.aborted) setSettings(value.settings); })
       .catch((failure) => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
-    return () => controller.abort();
+    load();
+    // A sign-in done in another window is seen on the way back.
+    window.addEventListener("focus", load);
+    return () => { controller.abort(); window.removeEventListener("focus", load); };
   }, []);
   // Leaving this page aborts the request, which also closes the native folder chooser.
   useEffect(() => () => chooser.current?.abort(), []);
@@ -143,7 +108,7 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!settings || picking || choosing || busy) return;
+    if (!ready || picking || choosing || busy) return;
     if (!target || target.length > 4096) {
       setError(selected === OTHER ? t("Enter a project folder of up to 4,096 characters.") : t("Choose a project to scan."));
       if (selected === OTHER) input.current?.focus();
@@ -157,7 +122,7 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
       const result = await request<ScanResponse>("/scans", {
         method: "POST",
         signal,
-        body: JSON.stringify({ path: target, ...(chosen ? { provider: chosen } : {}), ...(chosenModel ? { model: chosenModel } : {}) }),
+        body: JSON.stringify({ path: target }),
       });
       if (action.owns(signal)) onStarted(result.scan);
     } catch (failure) {
@@ -235,52 +200,15 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
               </RadioGroup>
             ) : folder}
           </section>
-          <section className="settings-card">
-            <div className="settings-card-header">
-              <div>
-                <h2>{t("Model")}</h2>
-                <p>{tRich("The provider and model this scan uses. Your defaults are in {settings}.", { settings: <a href="#/settings">{t("Settings")}</a> })}</p>
-              </div>
-            </div>
-            {settings && readyProviders.length > 0 && (
-              <div className="new-scan-model">
-                <label className="field">
-                  <span className="field-label">{t("Provider")}</span>
-                  <Select
-                    aria-label={t("Provider")}
-                    value={chosen ?? ""}
-                    disabled={busy}
-                    onValueChange={(value) => { setProvider(value as ProviderRef); setModel(""); }}
-                    options={readyProviders.map((ref) => ({ value: ref, label: providerLabel(ref, settings.customEndpoints), icon: <ProviderMark refId={ref} endpoints={settings.customEndpoints ?? []} /> }))}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">{t("Model")}</span>
-                  <Select
-                    aria-label={t("Model")}
-                    value={chosenModel}
-                    disabled={busy || !modelOptions.length}
-                    onValueChange={setModel}
-                    options={modelOptions.length ? modelOptions : [{ value: "", label: t("Loading models…") }]}
-                  />
-                </label>
-              </div>
-            )}
-            {settings && readyProviders.length === 0 && (
-              <p className="helper new-scan-warning" role="status">
-                {t("No provider is connected yet.")} <a href="#/settings">{t("Connect one in Settings")}</a>
-              </p>
-            )}
-            {providerStatus && !providerStatus.ready && readyProviders.length > 0 && (
-              <p className="helper new-scan-warning" role="status">
-                {t("{provider} isn't ready: {detail}", { provider: providerName, detail: tServer(providerStatus.detail) })} <a href="#/settings">{t("Open Settings")}</a>
-              </p>
-            )}
-          </section>
+          {settings && (
+            <p className="helper new-scan-model">
+              {tRich("This scan uses {model} through {provider}. Change it in {settings}.", { model: settings.model, provider: providerLabel(settings.provider, settings.customEndpoints), settings: <a href="#/settings">{t("Settings")}</a> })}
+            </p>
+          )}
           <ErrorBanner id="new-scan-error" message={error} />
           <div className="settings-section-actions">
             <Button type="button" className="button" onClick={onCancel} disabled={busy}>{t("Cancel")}</Button>
-            <Button type="submit" className="button primary" disabled={busy || choosing || !settings || !target}>
+            <Button type="submit" className="button primary" disabled={busy || choosing || !ready || !target}>
               <Play size={12} />
               {busy ? t("Starting…") : t("Run scan")}
             </Button>

@@ -11,6 +11,8 @@ import { ProviderSettings, providerModel, type ModelLists } from "../components/
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import {
   providerLabel,
+  type ProviderAccount,
+  type ProviderAccountsResponse,
   type ProviderModelsResponse,
   type ProviderRef,
   type ProviderStatus,
@@ -149,6 +151,19 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
     return () => controller.abort();
   }, [readyKey, endpointKey, listVersion, strictKey]);
 
+  // Who each signed-in program is signed in as. Kept in this page's memory only.
+  const [accounts, setAccounts] = useState<ProviderAccount[]>([]);
+  const signedInKey = settings?.providers.filter((item) => item.ready && (item.id === "codex" || item.id === "claude-code")).map((item) => item.id).join(",") ?? "";
+  useEffect(() => {
+    setAccounts([]);
+    if (tab !== "provider" || !signedInKey) return;
+    const controller = new AbortController();
+    void request<ProviderAccountsResponse>("/providers/accounts", { signal: controller.signal, timeoutMs: 40_000 })
+      .then((result) => { if (!controller.signal.aborted) setAccounts(result.accounts); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [tab, signedInKey, listVersion, strictKey]);
+
   async function refreshAvailability() {
     const signal = action.begin();
     if (!signal) return;
@@ -209,6 +224,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                   <ProviderSettings
                     settings={settings}
                     lists={lists}
+                    accounts={accounts}
                     disabled={refreshing}
                     onDefault={setDefault}
                     onModel={setModel}

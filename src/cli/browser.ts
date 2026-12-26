@@ -4,7 +4,8 @@ export function openBrowser(url: string): Promise<void> {
     : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] as const
     : ["xdg-open", [url]] as const;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, [...args], {stdio: "ignore", shell: false});
+    // Not hidden: rundll32 hands the flag on to the browser it opens, and none of these programs has a console window.
+    const child = spawn(command, [...args], {stdio: "ignore", shell: false, windowsHide: false});
     child.once("error", reject);
     child.once("exit", code => code === 0 ? resolve() : reject(new Error("Could not open your browser.")));
   });

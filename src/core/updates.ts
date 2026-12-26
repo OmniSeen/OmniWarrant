@@ -486,7 +486,7 @@ async function extract(archive: string, member: string, destination: string, zip
   const file = await open(destination, "wx", 0o600);
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn("tar", ["-xOzf", archive, member], { stdio: ["ignore", file.fd, "ignore"] });
+      const child = spawn("tar", ["-xOzf", archive, member], { stdio: ["ignore", file.fd, "ignore"], windowsHide: true });
       child.once("error", () => reject(new Error("OmniWarrant needs the tar command to update.")));
       child.once("exit", code => code === 0 ? resolve() : reject(new Error("The release download is missing a file.")));
     });
@@ -496,7 +496,7 @@ async function extract(archive: string, member: string, destination: string, zip
 
 function run(command: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs, windowsHide: true });
     let output = "";
     child.stdout.on("data", chunk => { if (output.length < 4096) output += String(chunk); });
     child.once("error", () => reject(new Error("The downloaded OmniWarrant did not start on this system.")));

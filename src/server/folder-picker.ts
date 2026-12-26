@@ -16,7 +16,8 @@ interface Outcome { code: number; stdout: string; stderr: string }
 
 async function run({ argv, env }: Attempt, signal: AbortSignal): Promise<Outcome> {
   const child = Bun.spawn(argv, {
-    stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    // No console window behind the chooser. The dialog itself still shows (checked on Windows 11).
+    stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true,
     env: env ? { ...process.env, ...env } : undefined,
   });
   let timedOut = false;

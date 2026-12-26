@@ -28,7 +28,8 @@ export function electronProgram(directory: string): string | undefined {
 }
 
 const launchDetached = (program: string, args: string[], env: NodeJS.ProcessEnv) => new Promise<void>((done, failed) => {
-  const child = spawn(program, args, { detached: true, stdio: "ignore", env });
+  // windowsHide would hide the window itself: Electron is not a console program, so it opens no black window.
+  const child = spawn(program, args, { detached: true, stdio: "ignore", env, windowsHide: false });
   child.once("error", failed);
   child.once("spawn", () => { child.unref(); done(); });
 });

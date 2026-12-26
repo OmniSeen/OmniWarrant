@@ -47,7 +47,7 @@ export function ScansPage({
   const [status, setStatus] = useUrlState("status", "all");
   const [project, setProject] = useUrlState("project", "all");
   // An audit of a public repository goes back through its form, which downloads it again.
-  const rerun = (scan: Report) => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, provider: scan.provider, model: scan.model, again: true });
+  const rerun = (scan: Report) => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, again: true });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {

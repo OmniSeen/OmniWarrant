@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { needsPentestProvider, noPentestProviderReady, noProviderReady, showsProviderNotice } from "../../web/src/provider-notice";
+import { needsPentestProvider, noPentestProviderReady, noProviderReady, providerNotice, showsProviderNotice } from "../../web/src/provider-notice";
 
 const web = join(import.meta.dir, "../../web/src");
 
@@ -41,6 +41,18 @@ describe("the notice that no AI is connected", () => {
     expect(noPentestProviderReady(undefined)).toBe(false);
     const banner = readFileSync(join(web, "components/NoProviderBanner.tsx"), "utf8");
     expect(banner).toContain('t("Pentests and benchmarks need an AI connected with an API key.")');
+  });
+
+  test("says on each page whether the connected AI can do that page's job", () => {
+    const providers = [{ id: "claude-code", ready: true }, { id: "openai", ready: false }];
+    const other = { provider: "openai", providers };
+    for (const page of ["scans", "github"]) expect(providerNotice(page, other)).toBe("default");
+    for (const page of ["home", "dashboard", "findings", "projects", "scope"]) expect(providerNotice(page, other)).toBeUndefined();
+    for (const page of ["pentests", "benchmarks"]) expect(providerNotice(page, other)).toBe("pentest");
+    expect(providerNotice("home", { ...other, strictOffline: true })).toBe("strict");
+    expect(providerNotice("scans", { provider: "claude-code", providers })).toBeUndefined();
+    expect(providerNotice("scans", { provider: "openai", providers: [] })).toBe("none");
+    expect(providerNotice("scans", undefined)).toBeUndefined();
   });
 
   test("is drawn by the app shell above every page, and points at the Settings page", () => {

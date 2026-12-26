@@ -302,7 +302,7 @@ async function launchDetached(home: string, port: number, entrypoint?: string, o
     if (process.platform !== "win32") await log.chmod(0o600);
     const launcher = standalone && !entrypoint ? [] : [resolve(script!)];
     child = spawn(process.execPath, [...launcher, "dashboard", "--port", String(port), "--home", home, "--no-open"], {
-      detached: true, stdio: ["ignore", log.fd, log.fd], env: process.env,
+      detached: true, stdio: ["ignore", log.fd, log.fd], env: process.env, windowsHide: true,
     });
     if (onExit) child.once("exit", onExit);
     const spawned = child;

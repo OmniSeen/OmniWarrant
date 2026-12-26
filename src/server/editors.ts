@@ -102,12 +102,12 @@ async function discover() {
     join(homedir(), ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"].filter(isAbsolute);
   if (process.platform === "darwin") {
     try {
-      const result = await exec("/usr/bin/osascript", ["-l", "JavaScript", "-e", macQuery, ...adapters.flatMap(a => a.bundle ?? [])], { timeout: 4000, maxBuffer: 2 ** 20 });
+      const result = await exec("/usr/bin/osascript", ["-l", "JavaScript", "-e", macQuery, ...adapters.flatMap(a => a.bundle ?? [])], { timeout: 4000, maxBuffer: 2 ** 20, windowsHide: true });
       ({ apps, preferred } = JSON.parse(result.stdout));
     } catch { /* CLI detection still works without Launch Services. */ }
   } else if (linux) {
     const mime = which("xdg-mime");
-    if (mime) preferred = await exec(mime, ["query","default","text/plain"], { timeout: 1500 })
+    if (mime) preferred = await exec(mime, ["query","default","text/plain"], { timeout: 1500, windowsHide: true })
       .then(result => result.stdout.trim().replace(/\.desktop$/, "")).catch(() => undefined);
   }
   const installed: Installed[] = [];
@@ -168,7 +168,8 @@ export async function openFindingSource(finding: FindingRecord, selected?: strin
     throw new Error("The detected editor launcher is inside the scanned project. Choose another editor in Settings.");
   }
   const child = spawn(editor.executable, [...editor.prefix, ...lineArguments(editor.adapter.style, file, finding.line)], {
-    cwd: homedir(), stdio: "ignore", detached: true, shell: false,
+    // The editor window the person asked to open: windowsHide would hide it.
+    cwd: homedir(), stdio: "ignore", detached: true, shell: false, windowsHide: false,
   });
   await new Promise<void>((ok, fail) => {
     child.once("error", () => fail(new Error("The editor could not start.")));

@@ -533,7 +533,7 @@ export function ScanDetail({
             )
           )}
           {scan.state !== "running" && (
-            <Button className="button" disabled={busy} onClick={() => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, provider, model: scan.model, again: true })}>
+            <Button className="button" disabled={busy} onClick={() => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, again: true })}>
               <RefreshCw size={12} />
               {t("Run again")}
             </Button>

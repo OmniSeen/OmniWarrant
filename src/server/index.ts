@@ -59,6 +59,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; practiceStatus?: LocalWorkspace["practiceStatus"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
+  providerAccounts?: LocalWorkspace["providerAccounts"];
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
   scopes?: DashboardLibrary;
   /** The Benchmarks page (src/server/bench.ts). */
@@ -750,6 +751,11 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             if (failure instanceof SecretsLockedError) throw new HttpError(409, failure.message);
             throw new HttpError(500, "Could not turn on encryption. Run omniwarrant secrets enable in a terminal to see why.");
           }
+        }
+        if (path === "/api/providers/accounts") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          // A demonstration shows nobody's real account.
+          return json({ accounts: options.demo ? [] : await workspace.providerAccounts?.() ?? [] });
         }
         if (path === "/api/providers/refresh") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");

@@ -27,6 +27,24 @@ export function noPentestProviderReady(settings: { readonly providers: readonly 
 }
 
 /**
+ * The pages whose job only the default AI from Settings can do: a new scan and a GitHub analysis use it and no other. Strict offline
+ * mode holds the Assistant to it too (the Assistant otherwise answers with any connected AI, and a pentest with any that can run one).
+ */
+export function needsDefaultProvider(page: string, strictOffline = false): boolean {
+  return page === "scans" || page === "github" || (strictOffline && page === "home");
+}
+
+/** What the notice says on a page: nothing, that no AI can do the page's job, or that the default AI, which the job needs, is not connected. */
+export type ProviderNotice = "none" | "pentest" | "default" | "strict" | undefined;
+
+export function providerNotice(page: string, settings: { readonly provider: string; readonly strictOffline?: boolean; readonly providers: readonly { readonly id: string; readonly ready: boolean }[] } | undefined): ProviderNotice {
+  if (needsPentestProvider(page)) return noPentestProviderReady(settings) ? "pentest" : undefined;
+  if (noProviderReady(settings)) return "none";
+  if (!settings || !needsDefaultProvider(page, settings.strictOffline) || settings.providers.some((provider) => provider.id === settings.provider && provider.ready)) return undefined;
+  return page === "home" ? "strict" : "default";
+}
+
+/**
  * Whether the notice is drawn on a page. It is not on the Settings tab where a provider is connected (the first tab, which
  * is what a bare `#/settings` opens): that page says it itself, and the banner would only point at where the person is.
  */

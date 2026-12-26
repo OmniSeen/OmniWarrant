@@ -254,6 +254,13 @@
   flex-shrink: 0;
   min-width: 0;
 }
+.provider-account {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .provider-name {
   display: flex;
   align-items: center;

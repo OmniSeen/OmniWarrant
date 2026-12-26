@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { version } from "../../package.json";
 import { readJsonLimited } from "../providers/bounded-json";
+import { askCodex } from "../providers/codex-app-server";
 import { runCli, subscriptionEnvironment, type CliRequest, type CliRunner } from "../providers/cli-process";
 import { claudeIsolation, probeSubscriptionLogin } from "../providers/subscription";
 import type { Settings } from "../shared/contracts";
@@ -146,27 +146,6 @@ export function codexReading(result: unknown): Reading | undefined {
   };
 }
 
-/** Speaks to `codex app-server`: the handshake, one question, and the program is stopped on the answer. */
-async function askCodex(run: CliRunner, request: Omit<CliRequest, "command" | "args">): Promise<unknown> {
-  const line = (message: object) => `${JSON.stringify(message)}\n`;
-  let answer: unknown;
-  await run({
-    ...request, command: "codex", args: ["app-server"],
-    input: line({ id: 1, method: "initialize", params: { clientInfo: { name: "omniwarrant", title: "OmniWarrant", version } } }),
-    converse(text) {
-      let message: { id?: unknown; method?: unknown; result?: unknown; error?: unknown };
-      try { message = JSON.parse(text); } catch { return undefined; }
-      // A line with a method is the server's own notice or request, not an answer to ours.
-      if (!message || message.method !== undefined) return undefined;
-      if (message.id === 1) return message.error ? true : line({ method: "initialized" }) + line({ id: 2, method: "account/rateLimits/read" });
-      if (message.id !== 2) return undefined;
-      answer = message.result;
-      return true;
-    },
-  });
-  return answer;
-}
-
 /* ── Providers asked over https ─────────────────────────────────────────── */
 
 const usd = (kind: QuotaBalance["kind"], amount: number, limit?: number): QuotaBalance => ({ kind, amount, currency: "USD", ...(limit === undefined ? {} : { limit }) });
@@ -270,7 +249,7 @@ async function targets(deps: QuotaDeps, settings: Settings, strict: boolean, onl
       provider: ref, name: name(ref), asks,
       read: ref === "codex"
         ? async () => {
-            const reading = codexReading(await isolated(request => askCodex(run, request)).catch(() => undefined));
+            const reading = codexReading(await isolated(request => askCodex(run, request, "account/rateLimits/read")).catch(() => undefined));
             if (!reading) throw new QuotaError(quotaText.codex);
             return reading;
           }
