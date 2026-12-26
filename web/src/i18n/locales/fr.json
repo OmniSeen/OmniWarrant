@@ -1783,7 +1783,7 @@
   "Never": "Jamais",
   "Never attacked": "Jamais attaquées",
   "Never test": "Ne jamais tester",
-  "Never tick a server that reads files or runs commands on this computer. The tester may call every tool of a ticked server, without asking, and text from the target can steer it.": "Ne cochez jamais un serveur qui lit des fichiers ou exécute des commandes sur cet ordinateur. Le testeur peut appeler tous les outils d'un serveur coché, sans demander, et un texte venu de la cible peut l'orienter.",
+  "Never tick a server that reads files, runs commands or opens web pages. The tester may call every tool of a ticked server, without asking, text from the target can steer it, and a disguised address could get past the filter.": "Ne cochez jamais un serveur qui lit des fichiers, lance des commandes ou ouvre des pages web. Le testeur peut appeler tous les outils d'un serveur coché sans demander, un texte venu de la cible peut le manipuler, et une adresse déguisée pourrait passer le filtre.",
   "New benchmark": "Nouveau banc",
   "New capability": "Nouvelle capacité",
   "New chat": "Nouvelle conversation",

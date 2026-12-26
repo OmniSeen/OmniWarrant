@@ -1783,7 +1783,7 @@
   "Never": "Nunca",
   "Never attacked": "Nunca atacadas",
   "Never test": "No probar nunca",
-  "Never tick a server that reads files or runs commands on this computer. The tester may call every tool of a ticked server, without asking, and text from the target can steer it.": "No marque nunca un servidor que lea archivos o ejecute comandos en este equipo. El probador puede llamar a todas las herramientas de un servidor marcado, sin preguntar, y un texto del objetivo puede dirigirlo.",
+  "Never tick a server that reads files, runs commands or opens web pages. The tester may call every tool of a ticked server, without asking, text from the target can steer it, and a disguised address could get past the filter.": "Nunca marque un servidor que lea archivos, ejecute comandos o abra páginas web. El evaluador puede llamar a todas las herramientas de un servidor marcado sin preguntar, un texto del objetivo puede dirigirlo y una dirección disfrazada podría pasar el filtro.",
   "New benchmark": "Nuevo banco de pruebas",
   "New capability": "Nueva capacidad",
   "New chat": "Nuevo chat",

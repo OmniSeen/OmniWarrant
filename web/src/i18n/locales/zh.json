@@ -1783,7 +1783,7 @@
   "Never": "从不",
   "Never attacked": "从未受攻击",
   "Never test": "绝不测试",
-  "Never tick a server that reads files or runs commands on this computer. The tester may call every tool of a ticked server, without asking, and text from the target can steer it.": "切勿勾选会在本机读取文件或运行命令的服务器。测试者可以不经询问调用所勾选服务器的任何工具，而来自目标的文本可能左右它。",
+  "Never tick a server that reads files, runs commands or opens web pages. The tester may call every tool of a ticked server, without asking, text from the target can steer it, and a disguised address could get past the filter.": "切勿勾选会读取文件、运行命令或打开网页的服务器。测试器可以不经询问调用所勾选服务器的所有工具，来自目标的文本可能操纵它，伪装过的地址也可能绕过过滤器。",
   "New benchmark": "新建基准测试",
   "New capability": "新能力",
   "New chat": "新对话",
