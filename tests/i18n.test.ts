@@ -191,7 +191,7 @@ describe("the French dictionary", () => {
       // Words French writes as English does, on their own or counted.
       "1 client", "1 mutation", "1 occurrence", "1 pentest", "1 route", "1 type", "{count} agent", "{count} agents", "{count} clients", "{count} min", "{count} minute", "{count} minutes",
       "{count} mutations", "{count} occurrences", "{count} passes", "{count} pentests", "{count} routes", "{count} types",
-      "Actions", "Agents", "Budget", "Cache", "Clients", "Compaction", "Cross-site scripting", "Destination", "Docker buildx", "Format", "Instructions", "Journal", "Message", "Minimal",
+      "Actions", "Agents", "Budget", "Cache", "Clients", "Compaction", "Conditions", "Cross-site scripting", "Date", "Destination", "Source", "Docker buildx", "Format", "Instructions", "Journal", "Message", "Minimal",
       "Mutations", "Navigation", "OK", "Pages", "Pause", "Phase", "Route", "Routes", "Signature", "Source map", "Trace", "Types", "Verdict", "info", "ok", "tls",
       // Nothing but values and punctuation, or a name.
       "{confidence} ({note}).", "{window}, {compaction}.", "{role} (2FA)",

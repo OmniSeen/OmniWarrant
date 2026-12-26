@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCredentials } from "../src/core/credentials";
+import { performCard, prepareCard } from "../src/core/chat-approvals";
+import { runChatTool, type ChatActions } from "../src/core/chat-tools";
 import { GitHubError, cloneArguments, gitEnvironment, type GitRequest, type GitRunner } from "../src/core/github";
 import { LocalWorkspace, type WorkspaceOptions } from "../src/core/workspace";
 import { startDashboard } from "../src/server";
@@ -88,7 +90,8 @@ async function everyFile(folder: string): Promise<{ path: string; text: string }
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) found.push(...await everyFile(path));
-    else found.push({ path, text: await readFile(path, "utf8") });
+    // A lock of the outbound record may vanish between the listing and the read: there is nothing in it to look at.
+    else found.push({ path, text: await readFile(path, "utf8").catch(error => { if (error.code === "ENOENT") return ""; throw error; }) });
   }
   return found;
 }
@@ -427,4 +430,65 @@ test("what counts as an app's client ID and name", () => {
   expect(isAppClientId("Ov23liAnOAuthApp0000")).toBe(false);
   expect(appSlug("https://github.com/apps/my-app/")).toBe("my-app");
   expect(appSlug("https://github.com/settings/apps/my-app")).toBeUndefined();
+});
+
+/* ── The login Git saved on this computer ───────────────────────────────── */
+
+const COMPUTER_TOKEN = "gho_fakeComputerToken01";
+
+/** A GitHub that knows this computer's token and lists the account's own repositories. */
+function computerGitHub() {
+  const seen: { url: string; authorization: string | null }[] = [];
+  const send = async (input: string | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    seen.push({ url: url.href, authorization: new Headers(init.headers).get("authorization") });
+    if (url.pathname === "/user") return Response.json({ login: "octocat" });
+    if (url.pathname === "/user/repos") return Response.json([{ full_name: "octocat/mine", private: true, pushed_at: "2026-02-01T00:00:00Z" }]);
+    return new Response("not found", { status: 404 });
+  };
+  return { seen, send };
+}
+
+test("this computer's login is used only when asked, is never written down, and disconnecting forgets it", async () => {
+  const fake = computerGitHub();
+  let asked = 0;
+  const { home, workspace } = await start({ github: { send: fake.send, login: async () => { asked++; return COMPUTER_TOKEN; } } });
+  // Off until the person asks: reading the status does not even ask Git.
+  expect((await workspace.github.status()).connected).toBe(false);
+  expect(asked).toBe(0);
+  expect(fake.seen).toHaveLength(0);
+
+  const status = await workspace.github.connectFromComputer();
+  expect(status).toMatchObject({ connected: true, source: "computer", login: "octocat" });
+  const list = await workspace.github.repositories();
+  expect(list.repositories.map(item => item.fullName)).toEqual(["octocat/mine"]);
+  expect(fake.seen.every(request => request.authorization === `Bearer ${COMPUTER_TOKEN}`)).toBe(true);
+  expect((await everyFile(home)).filter(file => file.text.includes(COMPUTER_TOKEN))).toEqual([]);
+
+  const after = await workspace.github.disconnect();
+  expect(after.connected).toBe(false);
+  expect(after.source).toBeUndefined();
+});
+
+test("without a saved login on this computer, nothing is connected and nothing is sent", async () => {
+  const fake = computerGitHub();
+  const { workspace } = await start({ github: { send: fake.send, login: async () => undefined } });
+  await expect(workspace.github.connectFromComputer()).rejects.toBeInstanceOf(GitHubError);
+  expect((await workspace.github.status()).connected).toBe(false);
+  expect(fake.seen).toHaveLength(0);
+});
+
+test("the Assistant connects and scans a repository only from a card", async () => {
+  const fake = computerGitHub();
+  const { workspace } = await start({ github: { send: fake.send, login: async () => COMPUTER_TOKEN } });
+  const actions = (workspace as unknown as { chats: { deps: { actions: ChatActions } } }).chats.deps.actions;
+  await expect(runChatTool(actions, "connect_github", { method: "this_computer" })).rejects.toThrow("Run / Cancel card");
+  const card = await prepareCard(actions, "connect_github", { method: "this_computer" });
+  expect(card.detail.join(" ")).toContain("can usually change your repositories");
+  expect((await workspace.github.status()).connected).toBe(false);
+  expect((await performCard(actions, card)).result).toBe("Connected GitHub as octocat with this computer's login.");
+  expect((await runChatTool(actions, "list_github_repositories", { query: "mine", limit: 10 })).result).toMatchObject({ total: 1 });
+  await expect(runChatTool(actions, "scan_github_repository", { repository: "octocat/mine" })).rejects.toThrow("Run / Cancel card");
+  await expect(prepareCard(actions, "scan_github_repository", { repository: "https://gitlab.com/a/b" })).rejects.toThrow("owner/name");
+  expect((await prepareCard(actions, "scan_github_repository", { repository: "octocat/mine" })).detail.join(" ")).toContain("Source excerpts are sent to");
 });

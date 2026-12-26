@@ -15,6 +15,7 @@ export const GITHUB_MESSAGES = {
   declined: msg("The request was declined on GitHub. Nothing was connected."),
   codeExpired: msg("The code expired before it was accepted. Press Connect GitHub for a new one."),
   notConnected: msg("Connect your GitHub account first."),
+  noComputerLogin: msg("Git has no GitHub login saved on this computer. Sign in once with Git or GitHub Desktop, or use your own GitHub App."),
   expired: msg("Your GitHub connection expired. Connect GitHub again."),
   revoked: msg("GitHub no longer accepts this connection. Disconnect, then connect again."),
   refused: msg("GitHub refused the request. Check the app's permissions, or try again in a few minutes."),
@@ -43,8 +44,13 @@ export interface GitHubPending {
   intervalSeconds: number;
 }
 
+/** Said wherever the login of this computer's Git can be chosen: what it is, and what it could do. */
+export const COMPUTER_LOGIN_NOTE = msg("This uses the login Git saved on this computer. That login can usually change your repositories: OmniWarrant only reads them with it and keeps no copy of it.");
+
 export interface GitHubStatus {
   connected: boolean;
+  /** Set when the connection is the login Git saved on this computer, and not the person's GitHub App. */
+  source?: "computer";
   login?: string;
   /** The GitHub App's public client ID in use; empty until one is supplied. */
   clientId: string;

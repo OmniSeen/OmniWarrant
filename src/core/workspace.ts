@@ -184,6 +184,9 @@ export class LocalWorkspace {
         refreshProviders: () => this.refreshProviders(),
         listModels: provider => this.listModels(provider),
         pentests: this.pentests,
+        github: this.github,
+        analyzeRepository: repository => this.analyzeRepository(repository),
+        auditRepository: link => this.auditPublicRepository({ link }),
       },
       // The Assistant does not start an answer while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),

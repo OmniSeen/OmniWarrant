@@ -4,7 +4,7 @@ import type { LocalWorkspace } from "../core/workspace";
 import { SecretsLockedError } from "../core/secrets";
 
 /** What the dashboard asks of the GitHub connection the workspace holds (src/core/github.ts). */
-export type DashboardGitHub = Pick<GitHubConnection, "status" | "connect" | "poll" | "disconnect" | "repositories">;
+export type DashboardGitHub = Pick<GitHubConnection, "status" | "connect" | "connectFromComputer" | "poll" | "disconnect" | "repositories">;
 
 const emptySchema = z.object({}).strict();
 const connectSchema = z.object({ clientId: z.string().trim().max(80).optional(), appLink: z.string().trim().max(200).optional() }).strict();
@@ -26,7 +26,7 @@ interface RouteContext {
 
 /**
  * The GitHub page's routes. `GET /api/github` looks at this machine only. Everything that reaches GitHub is a POST the
- * person's click makes: connect, poll (while a code waits), repositories, analyze (their own repository) and audit (a
+ * person's click makes: connect, computer (the login Git saved on this computer), poll (while a code waits), repositories, analyze (their own repository) and audit (a
  * public one, named by its link). No route returns a token.
  * Returns undefined when the path is not one of these.
  */
@@ -42,7 +42,7 @@ export async function githubRoute(context: RouteContext): Promise<Response | und
       if (method !== "DELETE") return refuse(405, "Method not allowed.");
       return await empty() ? json({ github: await github.disconnect() }) : refuse(400, "Disconnecting expects an empty JSON object.");
     }
-    if (!["/api/github/connect", "/api/github/connect/poll", "/api/github/repositories", "/api/github/analyze", "/api/github/audit"].includes(path)) return refuse(404, "API route not found.");
+    if (!["/api/github/connect", "/api/github/connect/poll", "/api/github/computer", "/api/github/repositories", "/api/github/analyze", "/api/github/audit"].includes(path)) return refuse(404, "API route not found.");
     if (method !== "POST") return refuse(405, "Method not allowed.");
     if (path === "/api/github/connect") {
       const input = connectSchema.safeParse(await context.body(request));
@@ -64,6 +64,7 @@ export async function githubRoute(context: RouteContext): Promise<Response | und
     }
     if (!await empty()) return refuse(400, "This request expects an empty JSON object.");
     if (path === "/api/github/repositories") return json(await github.repositories());
+    if (path === "/api/github/computer") return json({ github: await github.connectFromComputer() });
     return json({ github: await github.poll() });
   } catch (error) {
     // Both carry only OmniWarrant's own sentences.

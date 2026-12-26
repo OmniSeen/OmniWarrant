@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { ScanResponse, SettingsResponse } from "../../../src/shared/contracts";
-import { GITHUB_MESSAGES, appSlug, installUrl, repositoryLink, type GitHubRepositoriesResponse, type GitHubStatus, type GitHubStatusResponse } from "../../../src/shared/github";
+import { COMPUTER_LOGIN_NOTE, GITHUB_MESSAGES, appSlug, installUrl, repositoryLink, type GitHubRepositoriesResponse, type GitHubStatus, type GitHubStatusResponse } from "../../../src/shared/github";
 import { providerLabel } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
@@ -148,6 +148,15 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
         <span>{t("Connect your GitHub account")}</span>
         <Button className="button primary" onClick={() => connect()} disabled={busy || !!status.pending}>{t("Connect GitHub")}</Button>
       </div>
+      <section className="settings-card">
+        <div className="settings-card-header">
+          <div>
+            <h2>{t("Already signed in to GitHub with Git on this computer?")}</h2>
+            <p>{t(COMPUTER_LOGIN_NOTE)}</p>
+          </div>
+          <Button className="button" onClick={() => void change("/github/computer", "POST", {})} disabled={busy || !!status.pending}>{t("Use this computer's login")}</Button>
+        </div>
+      </section>
       {status.pending && (
         <section className="settings-card" role="status">
           <div className="settings-card-header">
@@ -162,7 +171,7 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
         </section>
       )}
       <section className="settings-card">
-        <p className="helper">{t("No password and no token to paste. OmniWarrant can read the repositories you choose and cannot change them. Nothing is sent to GitHub until you press Connect GitHub.")}</p>
+        <p className="helper">{t("With your own GitHub App there is no password and no token to paste: OmniWarrant can read the repositories you choose and cannot change them. Nothing is sent to GitHub until you press a button.")}</p>
         <details className="github-setup" ref={setup} open={!status.clientId}>
           <summary>{t("One-time setup: your GitHub App")}</summary>
           <ol>
@@ -208,14 +217,14 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
             <li>{tRich("Open {link}.", { link: <Outside href={NEW_REPOSITORY}>github.com/new</Outside> })}</li>
             <li>{t("Give it a name, choose Private or Public, then press Create repository.")}</li>
             <li>{t("Add your code to it: GitHub shows the commands to type on the next page, or press “uploading an existing file”.")}</li>
-            <li>{t("Let your GitHub App read it, then press Refresh.")}</li>
+            {status?.source !== "computer" && <li>{t("Let your GitHub App read it, then press Refresh.")}</li>}
           </ol>
-          <p>
+          {status?.source !== "computer" && <p>
             {list.installed ? t("Already have repositories? Choose which ones your GitHub App may read.") : t("Your GitHub App is not installed on your account yet.")}{" "}
             {list.installUrl
               ? <Outside href={list.installUrl}>{list.installed ? t("Choose repositories") : t("Install the app")}</Outside>
               : <Outside href={YOUR_APPS}>{t("Open your GitHub Apps, then press Install App")}</Outside>}
-          </p>
+          </p>}
         </div>
       ) : (
         <>
@@ -252,7 +261,7 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
       <div className="pagebar">
         <div className="page-title">
           <h1>GitHub</h1>
-          {status?.connected && <span className="muted">{status.login ? t("Connected as {login}", { login: status.login }) : t("Connected")}</span>}
+          {status?.connected && <span className="muted">{status.source === "computer" ? t("Connected as {login} with this computer's login", { login: status.login ?? "?" }) : status.login ? t("Connected as {login}", { login: status.login }) : t("Connected")}</span>}
         </div>
         {status?.connected && (
           <div className="actions">

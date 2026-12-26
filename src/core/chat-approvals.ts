@@ -7,6 +7,7 @@ import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
 import { canRunPentests, customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
+import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/github";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
@@ -50,6 +51,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "knowledge_lookup",
   // The four tools of this file and the pentest cards return states and the person's own words.
   "start_scan", "update_settings", "update_finding", "start_docker",
+  // The GitHub connection's state and its cards: the account's own name and states.
+  "get_github", "connect_github", "scan_github_repository",
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
 ]);
 
@@ -59,7 +62,7 @@ const READ_KINDS: Readonly<Record<string, string>> = {
   read_file: "project files", search: "project files", list_files: "project files", graph_neighbors: "project files",
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
-  list_folders: "folder names", list_models: "model lists",
+  list_folders: "folder names", list_models: "model lists", list_github_repositories: "repository names and descriptions",
 };
 
 /**
@@ -111,7 +114,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository"]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -134,6 +137,8 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "cancel_scan": return prepareCancelScan(actions, a, scope);
     case "cancel_pentest_run": return prepareCancelRun(actions, a, scope);
     case "prepare_pentest_sandbox": return prepareSandbox(actions, scope);
+    case "connect_github": return prepareGitHubConnection(actions, a, scope);
+    case "scan_github_repository": return prepareRepositoryScan(actions, a, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
@@ -148,6 +153,8 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "cancel_scan": return performCancelScan(actions, action.payload);
     case "cancel_pentest_run": return performCancelRun(actions, action.payload);
     case "prepare_pentest_sandbox": return performSandbox(actions);
+    case "connect_github": return performGitHubConnection(actions, action.payload);
+    case "scan_github_repository": return performRepositoryScan(actions, action.payload);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }
@@ -526,4 +533,75 @@ async function prepareSandbox(actions: ChatActions, scope?: ChatScope): Promise<
 async function performSandbox(actions: ChatActions): Promise<{ result: string; link: string }> {
   void actions.pentests.prepare().catch(() => {});
   return { result: "Started preparing the pentest sandbox. Its progress shows in the pentest setup.", link: "#/pentests" };
+}
+
+/* ── GitHub ─────────────────────────────────────────────────────────────── */
+
+const connectionPayloadSchema = z.object({ method: z.enum(["this_computer", "own_app", "disconnect"]) }).strict();
+
+async function prepareGitHubConnection(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw outsideScope(scope);
+  if (!actions.github) throw new Error("GitHub is not available here.");
+  const { method } = connectionPayloadSchema.parse({ method: a.method });
+  const { connected, login } = await actions.github.status();
+  const card = (title: string, ...detail: string[]): PreparedAction => ({ tool: "connect_github", title, detail, payload: { method } });
+  if (method === "disconnect") {
+    if (!connected) throw new Error("No GitHub account is connected.");
+    return card("Disconnect GitHub", `Removes the connection${login ? ` of ${login}` : ""} from OmniWarrant.`, "The login Git saved on this computer is not touched.");
+  }
+  if (method === "this_computer") {
+    return card("Connect GitHub with this computer's login", COMPUTER_LOGIN_NOTE, "Contacts github.com to check which account it is.");
+  }
+  return card("Connect GitHub with your GitHub App", "Asks github.com for a code that you approve on github.com. No password is typed here.");
+}
+
+async function performGitHubConnection(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { method } = connectionPayloadSchema.parse(payload);
+  if (!actions.github) throw new Error("GitHub is not available here.");
+  const link = "#/github";
+  if (method === "disconnect") {
+    await actions.github.disconnect();
+    return { result: "Disconnected GitHub.", link };
+  }
+  if (method === "this_computer") {
+    const { login } = await actions.github.connectFromComputer();
+    return { result: `Connected GitHub${login ? ` as ${login}` : ""} with this computer's login.`, link };
+  }
+  const { pending } = await actions.github.connect();
+  return { result: pending ? `Enter the code ${pending.userCode} at ${pending.verificationUri}, then open the GitHub page to finish.` : "Open the GitHub page to finish connecting.", link };
+}
+
+const repositoryPayloadSchema = z.object({ repository: z.string().min(1).max(300), public: z.boolean(), provider: z.string(), model: z.string() }).strict();
+
+async function prepareRepositoryScan(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw outsideScope(scope);
+  const repository = String(a.repository).trim();
+  const own = !!repositoryName(repository);
+  if (!own && !repositoryLink(repository)) throw new Error("Name one of your repositories as owner/name, or paste the link of a public repository on github.com.");
+  if (own ? !actions.analyzeRepository : !actions.auditRepository) throw new Error("GitHub is not available here.");
+  if (own && !(await actions.github?.status())?.connected) throw new Error("Connect your GitHub account first, or paste the link of a public repository.");
+  const settings = await actions.getSettings();
+  const label = providerLabel(settings.provider, settings.customEndpoints);
+  return {
+    tool: "scan_github_repository", title: `Scan the GitHub repository ${repository}`,
+    detail: [
+      own ? "Your repository, downloaded with your GitHub connection." : "A public repository, downloaded without any account.",
+      "Its code is copied into OmniWarrant's data folder.",
+      `Provider and model: ${label} · ${settings.model}`,
+      `Source excerpts are sent to ${label}. The code is read, never run.`,
+      ...(settings.providers.find(item => item.id === settings.provider)?.ready === false ? [`${label} is not connected yet, so the scan will not start until you connect it in Settings.`] : []),
+    ],
+    payload: { repository, public: !own, provider: settings.provider, model: settings.model },
+  };
+}
+
+async function performRepositoryScan(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const input = repositoryPayloadSchema.parse(payload);
+  const settings = await actions.getSettings();
+  // The card named the AI that would see the source: the same one still, or it is asked again.
+  if (settings.provider !== input.provider || settings.model !== input.model) throw changedSinceShown("The default provider or model");
+  const start = input.public ? actions.auditRepository : actions.analyzeRepository;
+  if (!start) throw new Error("GitHub is not available here.");
+  const scan = await start(input.repository);
+  return { result: `Downloaded ${input.repository} and started a scan.`, link: scanLink(scan.id) };
 }

@@ -39,6 +39,8 @@ export interface GitHubOptions {
   send?: Fetcher;
   /** What runs git; tests give it a fake. */
   git?: GitRunner;
+  /** What asks Git for this computer's GitHub login; tests give it a fake. */
+  login?: () => Promise<string | undefined>;
   now?: () => number;
   /** The app built into this copy (src/shared/identity.ts); tests replace it. */
   clientId?: string;
@@ -57,7 +59,7 @@ const CLONE_TIMEOUT = 10 * 60_000;
 const MAX_INSTALLATIONS = 10;
 const MAX_PAGES = 5;
 
-const savedSchema = z.object({ clientId: z.string().max(80), appSlug: z.string().max(80), login: z.string().max(64), expiresAt: z.number() }).partial();
+const savedSchema = z.object({ clientId: z.string().max(80), appSlug: z.string().max(80), login: z.string().max(64), expiresAt: z.number(), source: z.literal("computer") }).partial();
 type Saved = z.infer<typeof savedSchema>;
 const codeSchema = z.object({
   device_code: z.string().min(1).max(200), user_code: z.string().min(1).max(40), verification_uri: z.string().max(200).optional(),
@@ -137,6 +139,30 @@ export const runGit: GitRunner = request => new Promise((resolve, reject) => {
   child.on("close", exitCode => { request.signal.removeEventListener("abort", stop); resolve({ exitCode: exitCode ?? 1, stderr }); });
 });
 
+/**
+ * The environment Git is asked for this computer's login in: the person's own settings (the login is found through them),
+ * without the variables that would redirect or trace the question, and with every prompt off: no login is an answer.
+ */
+export function credentialEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (/^GIT_EXEC_PATH$/i.test(key) || !/^(?:GIT_|GCM_|SSH_ASKPASS$)/i.test(key)) env[key] = value;
+  }
+  return { ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+}
+
+/** The token Git saved for github.com, or nothing. It is read into memory only: never printed, logged or written down. */
+export const readComputerLogin = (cwd: string): Promise<string | undefined> => new Promise(resolve => {
+  const child = spawn("git", ["-c", "core.askPass=", "credential", "fill"], { cwd, env: credentialEnvironment(process.env), shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, timeout: 15_000 });
+  let out = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", chunk => { if (out.length < 16_000) out += chunk; });
+  child.stdin.on("error", () => {});
+  child.on("error", () => resolve(undefined));
+  child.on("close", code => resolve(code === 0 ? /^password=(.+)$/m.exec(out)?.[1]?.trim() : undefined));
+  child.stdin.end("protocol=https\nhost=github.com\n\n");
+});
+
 /** Puts `incoming` where `destination` is, keeping the earlier folder if that does not work. */
 async function replaceFolder(destination: string, incoming: string, aside: string): Promise<void> {
   const before = await lstat(destination).catch(error => { if (isMissing(error)) return undefined; throw error; });
@@ -147,6 +173,15 @@ async function replaceFolder(destination: string, incoming: string, aside: strin
     catch (error) { if (before) await rename(aside, destination); throw error; }
   } catch { throw new GitHubError(409, SAY.cannotReplace); }
 }
+
+/** Adds one repository of GitHub's answer to the list, when its name can be used. */
+function keepRepository(found: Map<string, GitHubRepository>, item: unknown): void {
+  const repository = repositorySchema.safeParse(item);
+  if (!repository.success || !repositoryName(repository.data.full_name)) return;
+  const { full_name: fullName, description, pushed_at: updatedAt } = repository.data;
+  found.set(fullName, { fullName, private: repository.data.private, ...(description ? { description: spellHiddenCharacters(description.slice(0, 300)) } : {}), ...(updatedAt ? { updatedAt } : {}) });
+}
+const newestFirst = (found: Map<string, GitHubRepository>): GitHubRepository[] => [...found.values()].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
 
 export class GitHubConnection {
   private readonly home: string;
@@ -168,8 +203,9 @@ export class GitHubConnection {
     if (this.pending && this.now() >= this.pending.expiresAt) this.end(SAY.codeExpired);
     const slug = saved.appSlug ?? this.options.appSlug ?? GITHUB_APP_SLUG;
     const pending = this.pending;
+    const computer = saved.source === "computer", connected = computer || !!access;
     return {
-      connected: !!access, ...(access && saved.login ? { login: saved.login } : {}), clientId: saved.clientId ?? this.builtInClientId ?? "",
+      connected, ...(computer ? { source: "computer" as const } : {}), ...(connected && saved.login ? { login: saved.login } : {}), clientId: saved.clientId ?? this.builtInClientId ?? "",
       ...(slug ? { installUrl: installUrl(slug) } : {}), ...(this.problem ? { problem: this.problem } : {}),
       ...(pending ? { pending: { userCode: pending.userCode, verificationUri: pending.verificationUri, expiresAt: new Date(pending.expiresAt).toISOString(), intervalSeconds: pending.interval } } : {}),
     };
@@ -199,6 +235,29 @@ export class GitHubConnection {
     return this.status();
   }
 
+  /**
+   * Uses the GitHub login Git already has on this computer, because the person asked for it. Unlike their app's token it can
+   * usually change repositories; OmniWarrant only lists and copies with it, and keeps no copy: Git is asked again each time.
+   */
+  async connectFromComputer(): Promise<GitHubStatus> {
+    const token = await this.computerToken();
+    const account = accountSchema.safeParse(await this.api(token, "/user", "github-sign-in"));
+    if (!account.success) throw new GitHubError(502, SAY.unreachable);
+    this.pending = undefined;
+    this.problem = undefined;
+    await removeGitHubTokens(this.home);
+    const { expiresAt: _expired, ...saved } = await this.saved();
+    await this.write({ ...saved, source: "computer", login: account.data.login });
+    return this.status();
+  }
+
+  private async computerToken(): Promise<string> {
+    await privateDirectory(this.home);
+    const token = await (this.options.login ?? (() => readComputerLogin(this.home)))();
+    if (!token) throw new GitHubError(409, SAY.noComputerLogin);
+    return token;
+  }
+
   /** Looks whether the code was approved, no more often than GitHub asks. The page calls it while it waits. */
   async poll(): Promise<GitHubStatus> {
     const mine = this.pending;
@@ -220,9 +279,10 @@ export class GitHubConnection {
     return this.status();
   }
 
-  /** The repositories the app was installed on, newest push first. */
+  /** The repositories the app was installed on (or that this computer's login sees), newest push first. */
   async repositories(): Promise<GitHubRepositoryList> {
     const token = await this.token();
+    if ((await this.saved()).source === "computer") return this.ownRepositories(token);
     const installations = installationsSchema.safeParse(await this.api(token, "/user/installations?per_page=100"));
     if (!installations.success) throw new GitHubError(502, SAY.unreachable);
     const found = new Map<string, GitHubRepository>();
@@ -231,12 +291,7 @@ export class GitHubConnection {
       for (let page = 1; ; page++) {
         const answer = pageSchema.safeParse(await this.api(token, `/user/installations/${installation.id}/repositories?per_page=100&page=${page}`));
         if (!answer.success) throw new GitHubError(502, SAY.unreachable);
-        for (const item of answer.data.repositories) {
-          const repository = repositorySchema.safeParse(item);
-          if (!repository.success || !repositoryName(repository.data.full_name)) continue;
-          const { full_name: fullName, description, pushed_at: updatedAt } = repository.data;
-          found.set(fullName, { fullName, private: repository.data.private, ...(description ? { description: spellHiddenCharacters(description.slice(0, 300)) } : {}), ...(updatedAt ? { updatedAt } : {}) });
-        }
+        for (const item of answer.data.repositories) keepRepository(found, item);
         if (answer.data.repositories.length < 100) break;
         if (page === MAX_PAGES) { truncated = true; break; }
       }
@@ -247,9 +302,23 @@ export class GitHubConnection {
     if (named && !saved.appSlug) await this.write({ ...saved, appSlug: named });
     const { installUrl: link } = await this.status();
     return {
-      repositories: [...found.values()].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")),
+      repositories: newestFirst(found),
       truncated, installed: installations.data.installations.length > 0, ...(link ? { installUrl: link } : {}),
     };
+  }
+
+  /** What this computer's login sees: it belongs to no app, so there is no installation to go through. */
+  private async ownRepositories(token: string): Promise<GitHubRepositoryList> {
+    const found = new Map<string, GitHubRepository>();
+    let truncated = false;
+    for (let page = 1; ; page++) {
+      const answer = z.array(z.unknown()).safeParse(await this.api(token, `/user/repos?sort=pushed&per_page=100&page=${page}`));
+      if (!answer.success) throw new GitHubError(502, SAY.unreachable);
+      for (const item of answer.data) keepRepository(found, item);
+      if (answer.data.length < 100) break;
+      if (page === MAX_PAGES) { truncated = true; break; }
+    }
+    return { repositories: newestFirst(found), truncated, installed: true };
   }
 
   /**
@@ -341,6 +410,7 @@ export class GitHubConnection {
 
   /** The token to use now, renewed first when the app's tokens expire and this one has. */
   private async token(): Promise<string> {
+    if ((await this.saved()).source === "computer") return this.computerToken();
     const { access, refresh } = await readGitHubTokens(this.home);
     if (!access) throw new GitHubError(409, SAY.notConnected);
     const { expiresAt, clientId } = await this.saved();
@@ -364,14 +434,14 @@ export class GitHubConnection {
 
   private async save(grant: Grant, login?: string): Promise<void> {
     await saveGitHubTokens(this.home, { access: grant.access_token, ...(grant.refresh_token ? { refresh: grant.refresh_token } : {}) });
-    const { expiresAt: _expired, login: before, ...saved } = await this.saved();
+    const { expiresAt: _expired, login: before, source: _source, ...saved } = await this.saved();
     const name = login ?? before;
     await this.write({ ...saved, ...(name ? { login: name } : {}), ...(grant.expires_in ? { expiresAt: this.now() + grant.expires_in * 1000 } : {}) });
   }
 
   private async forget(): Promise<void> {
     await removeGitHubTokens(this.home);
-    const { login: _login, expiresAt: _expires, ...saved } = await this.saved();
+    const { login: _login, expiresAt: _expires, source: _source, ...saved } = await this.saved();
     await this.write(saved);
   }
 

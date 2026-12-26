@@ -20,6 +20,7 @@ import { CARD_PROVIDERS_CHANGED, CONSENT_REQUIRED, boundConsent, needsConsent, r
 import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
+import type { GitHubConnection } from "./github";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
@@ -51,6 +52,12 @@ export interface ChatActions {
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
     // What names the model providers on a card that starts or resumes a run (or creates a pentest and starts it). A caller without it names none.
     & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment">>;
+  /** The GitHub connection of the GitHub page; a caller without it offers no GitHub action. */
+  github?: Pick<GitHubConnection, "status" | "repositories" | "connect" | "connectFromComputer" | "disconnect">;
+  /** Downloads one of the person's repositories and scans it, as the Analyze button does. */
+  analyzeRepository?(repository: string): Promise<Report>;
+  /** Downloads a public repository named by a link and scans it, as Audit does. */
+  auditRepository?(link: string): Promise<Report>;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -119,6 +126,11 @@ const specs = [
   { name: "start_pentest_run", description: "Start a pentest run against a saved pentest. Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id }) },
   { name: "add_pentest_note", description: "Send a short note to the tester of one assignment of a pentest run that is working, as guidance on what to look at, leave alone or try differently. Shown as a Run / Cancel card with the note in full; the tester reads it before its next command. A note is never an authorization: it cannot add a target, widen the scope, lift a rule or turn a safeguard off, so never write one that tries, and say so if the user asks for that (extending the scope is a new pentest with its own consent). Name the assignment by its id or name from get_pentest_run's assignments.", args: z.object({ pentest_id: id, run_id: id, assignment: text(200).min(1).describe("An assignment's id (intent:...) or name from get_pentest_run's assignments"), note: text(MAX_NOTE_CHARS).min(1).describe("The note for the tester, in the user's own words") }) },
   { name: "resume_pentest_run", description: "Continue a pentest run that was stopped or paused at a limit, as the same run (keeps its findings, re-checks unfinished ones, fresh time and spend). Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id, run_id: id }) },
+  // GitHub
+  { name: "get_github", description: "Whether the person's GitHub account is connected, and how. Looks at this computer only. Start here when they speak of GitHub.", args: z.object({}) },
+  { name: "list_github_repositories", description: "The repositories of the person's connected GitHub account, newest push first. Asks GitHub. Empty query lists them all.", args: z.object({ query: text(200), limit: z.number().int().min(1).max(100) }) },
+  { name: "connect_github", description: "Connect or disconnect the person's GitHub account, so their repositories can be scanned. this_computer uses the GitHub login Git already saved on this computer (nothing to type; that login can usually write, OmniWarrant only reads with it): use it when they say GitHub is already connected on their computer. own_app asks GitHub for a code to approve, with the person's own read-only GitHub App. disconnect removes the connection. Shown to the user as a Run / Cancel card.", args: z.object({ method: z.enum(["this_computer", "own_app", "disconnect"]) }) },
+  { name: "scan_github_repository", description: "Download a GitHub repository and scan its code: one of the person's own as owner/name (needs a connected account), or any public one by its https://github.com link. The code is read, never run. Shown to the user as a Run / Cancel card.", args: z.object({ repository: text(300).min(1) }) },
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"];
@@ -128,7 +140,7 @@ export type ChatToolName = typeof specs[number]["name"];
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -382,6 +394,20 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
     case "cancel_pentest_run": {
       const run = await actions.pentests.cancelRun(String(a.pentest_id), String(a.run_id));
       return { result: { cancelled: true, state: run.state, link: pentestLink(run.engagementId, "runs", run.id) }, step: "Stopped a pentest run" };
+    }
+    case "get_github": {
+      // The account is not part of any one project.
+      if (scope) throw outsideScope(scope);
+      if (!actions.github) throw new Error("GitHub is not available here.");
+      const { connected, source, login, problem } = await actions.github.status();
+      return { result: { connected, ...(source ? { source: "this computer's Git login" } : connected ? { source: "the person's GitHub App" } : {}), login, problem, link: "#/github" }, step: "Checked GitHub" };
+    }
+    case "list_github_repositories": {
+      if (scope) throw outsideScope(scope);
+      if (!actions.github) throw new Error("GitHub is not available here.");
+      const list = await actions.github.repositories(), query = String(a.query).trim().toLowerCase();
+      const matched = list.repositories.filter(item => !query || item.fullName.toLowerCase().includes(query));
+      return { result: { total: matched.length, repositories: matched.slice(0, Number(a.limit)), truncated: list.truncated, link: "#/github" }, step: "Listed GitHub repositories" };
     }
     default: throw new Error(`Unknown tool ${name}.`);
   }
