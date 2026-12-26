@@ -420,7 +420,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const { events, report, ...rest } = run;
       return {
         // The run's assignments, so that a note can be sent to one by its id (add_pentest_note).
-        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), assignments: assignmentViews(events), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
+        result: { ...rest, link: pentestLink(run.engagementId, "runs", run.id), assignments: assignmentViews(events), stopReason: report?.stop_reason, ...(rest.stopCause ? { stopExplanation: rest.stopCause === "cancelled" && rest.error ? rest.error : STOP_EXPLANATIONS[rest.stopCause] } : {}), findings: (report?.findings ?? []).map(f => ({ key: `${run.engagementId}:${run.id}:${f.id}`, title: f.title, severity: f.severity, endpoint: f.endpoint, validation: f.validation, link: findingLink(`${run.engagementId}:${run.id}:${f.id}`) })) },
         step: "Opened a pentest run",
       };
     }

@@ -2072,6 +2072,7 @@
   "Not compared": "未比较",
   "Not configured": "未配置",
   "Not confirmed": "未确认",
+  "Not confirmed, listed below: {count}": "未确认（列于下方）：{count}",
   "Not connected": "未连接",
   "Not counted as findings": "不计为发现项",
   "Not documented": "无文档",

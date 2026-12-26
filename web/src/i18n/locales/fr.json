@@ -2072,6 +2072,7 @@
   "Not compared": "Non comparés",
   "Not configured": "Non configuré",
   "Not confirmed": "Non confirmés",
+  "Not confirmed, listed below: {count}": "Non confirmés, listés ci-dessous : {count}",
   "Not connected": "Non connecté",
   "Not counted as findings": "Non comptés comme constats",
   "Not documented": "Non documenté",

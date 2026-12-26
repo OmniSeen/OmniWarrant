@@ -13,6 +13,8 @@ How to keep it up to date:
 
 ## [Unreleased]
 
+- Fixed: a pentest stopped by a plan's usage limit, by hand or by a crash lost the flaws its testers had already confirmed. A tester now records each one as it confirms it; it is written to this computer at once and, until OmniWarrant replays it, listed as not confirmed. The run page and report name the usage limit when that is what stopped the run.
+
 - **A temporary callback address for real targets**, without a server of your own: in Settings, Tools, "Create a temporary address" uses a Cloudflare Quick Tunnel. It is off until you ask. `cloudflared` is downloaded only after you confirm its source, file name and size, and checked against its published checksum; the address opens only for a consented run and closes with it; what the target sends to it passes through Cloudflare. The same card now gives setup steps for Gmail and for the callback receiver.
 - The Assistant can switch the callback receiver on or off, set up the temporary address and fill in the mailbox form, each on an approval card. It never takes the mailbox password: you type it yourself.
 - Security: a published callback listener only notes calls; listing them is on a separate listener of this computer. Calls noted are limited per minute. A pentest stopped while its callback channels are being opened no longer starts.
