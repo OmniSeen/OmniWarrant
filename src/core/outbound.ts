@@ -68,6 +68,8 @@ export const OUTBOUND_LOCK = "outbound.lock";
 const LOCK_WAIT_MS = 10_000;
 const MAX_BYTES = 1024 * 1024;
 const KEEP_ENTRIES = 3000;
+/** The live check of the practice sites writes a line per address per minute: only its newest ones outlive a cut, so that it never pushes the rest of the record out. */
+const KEEP_CHECKS = 200;
 /** The most that is read back, a few times what the file is allowed to grow to. */
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const RECENT = 100;
@@ -319,7 +321,9 @@ export class Outbound {
    */
   private async trim(): Promise<void> {
     const lines = (await readRegular(this.path, MAX_READ_BYTES)).split("\n").filter(line => line.trim() && !line.startsWith(`{"${TRIMMED}"`));
-    const text = `${JSON.stringify({ [TRIMMED]: this.now().toISOString() })}\n${lines.slice(-this.keep).join("\n")}\n`;
+    let checks = 0;
+    const kept = lines.reverse().filter(line => !line.includes('"reason":"practice-check"') || ++checks <= KEEP_CHECKS).reverse();
+    const text = `${JSON.stringify({ [TRIMMED]: this.now().toISOString() })}\n${kept.slice(-this.keep).join("\n")}\n`;
     // Only ever a regular file of ours: a link something put there is refused, never written through.
     await atomicText(this.path, text);
   }

@@ -5,9 +5,9 @@ import { msg } from "./i18n-mark";
  * public sites whose owner publishes that they may be scanned, and labs a person runs on their own machine.
  *
  * The hosts written here are only addresses to propose. OmniWarrant contacts one only if the person picks it as a target of their own
- * pentest, and it starts no lab itself: a lab's command is text to copy. Picking one is never consent (see practice-use.ts).
+ * pentest or turns on the live availability check (src/core/practice-status.ts, off by default), and it starts no lab itself: a lab's command is text to copy. Picking one is never consent (see practice-use.ts).
  *
- * The list was compiled on 2026-12-26 from published pages and project documentation; nothing checks it again at run time.
+ * The list was compiled on 2026-12-26 from published pages and project documentation; whether a site answers today is never written here.
  * Rules for adding a hosted site: its owner says it may be scanned by automated tools (a site for hand practice only is never listed),
  * every address is written out (no wildcard), and `verified` is true only when that permission was read on the owner's own page
  * and the site answered with a valid certificate.
@@ -123,9 +123,6 @@ const PENTEST_GROUND = {
 } as const;
 
 const PLAIN_HTTP = msg("It only speaks plain HTTP: what you send and receive can be read on the way.");
-// What the list's last check found: the site is kept, and the person is told before picking it.
-const NO_ANSWER = msg("It did not answer on 2026-12-26: it may be down.");
-const SERVER_ERROR = msg("It did not answer on 2026-12-26 as it should: it returned a server error (HTTP 500).");
 const INVICTI = {
   kind: "hosted", policyUrl: "https://docs.invicti.com/ip/authorized-target-scanning-policy", verified: false, requestsPerSecond: 2,
   policy: msg("Invicti lists its public test sites as targets that may be scanned."),
@@ -174,10 +171,10 @@ export const HOSTED_PRACTICE_TARGETS: readonly HostedPracticeTarget[] = [
   { ...INVICTI, id: "testinvicti-python", name: "testinvicti: Python", owner: "Invicti", urls: ["http://python.testinvicti.com/"], categories: ["xss", "xxe"] },
   { ...INVICTI, id: "testinvicti-graphql", name: "testinvicti: GraphQL", owner: "Invicti", urls: ["http://graphql.testinvicti.com/"], categories: ["graphql"] },
   { ...INVICTI, id: "testinvicti-rest", name: "testinvicti: REST", owner: "Invicti", urls: ["http://rest.testinvicti.com/"], categories: ["api"] },
-  { ...INVICTI, id: "vulnweb-php", name: "Vulnweb: Acuart (PHP)", owner: "Invicti (Acunetix)", urls: ["http://testphp.vulnweb.com/"], categories: ["sqli", "xss", "csrf"], warnings: [PLAIN_HTTP, NO_ANSWER] },
-  { ...INVICTI, id: "vulnweb-asp", name: "Vulnweb: Acuforum (ASP)", owner: "Invicti (Acunetix)", urls: ["http://testasp.vulnweb.com/"], categories: ["sqli", "file-inclusion"], warnings: [PLAIN_HTTP, SERVER_ERROR] },
-  { ...INVICTI, id: "vulnweb-aspnet", name: "Vulnweb: Acublog (ASP.NET)", owner: "Invicti (Acunetix)", urls: ["http://testaspnet.vulnweb.com/"], categories: ["sqli", "xss"], warnings: [PLAIN_HTTP, SERVER_ERROR] },
-  { ...INVICTI, id: "vulnweb-html5", name: "Vulnweb: SecurityTweets (HTML5)", owner: "Invicti (Acunetix)", urls: ["http://testhtml5.vulnweb.com/"], categories: ["xss", "xxe"], warnings: [PLAIN_HTTP, NO_ANSWER] },
+  { ...INVICTI, id: "vulnweb-php", name: "Vulnweb: Acuart (PHP)", owner: "Invicti (Acunetix)", urls: ["http://testphp.vulnweb.com/"], categories: ["sqli", "xss", "csrf"] },
+  { ...INVICTI, id: "vulnweb-asp", name: "Vulnweb: Acuforum (ASP)", owner: "Invicti (Acunetix)", urls: ["http://testasp.vulnweb.com/"], categories: ["sqli", "file-inclusion"] },
+  { ...INVICTI, id: "vulnweb-aspnet", name: "Vulnweb: Acublog (ASP.NET)", owner: "Invicti (Acunetix)", urls: ["http://testaspnet.vulnweb.com/"], categories: ["sqli", "xss"] },
+  { ...INVICTI, id: "vulnweb-html5", name: "Vulnweb: SecurityTweets (HTML5)", owner: "Invicti (Acunetix)", urls: ["http://testhtml5.vulnweb.com/"], categories: ["xss", "xxe"] },
   { ...INVICTI, id: "vulnweb-rest", name: "Vulnweb: REST", owner: "Invicti (Acunetix)", urls: ["http://rest.vulnweb.com/"], categories: ["api"] },
 ];
 

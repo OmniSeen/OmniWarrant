@@ -28,7 +28,9 @@ import { ScopeLibrary } from "./scope-library";
 import { DataBackups, type BackupOptions } from "./backup";
 import { GitHubConnection, GitHubError, type GitHubOptions } from "./github";
 import { GITHUB_MESSAGES, publicAuditSchema } from "../shared/github";
-import { Outbound, type NameLookup } from "./outbound";
+import { Outbound, type Fetcher, type NameLookup } from "./outbound";
+import { practiceChecker } from "./practice-status";
+import type { PracticeStatusView } from "../shared/practice-status";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
@@ -68,6 +70,8 @@ export interface WorkspaceOptions {
   lookup?: NameLookup;
   /** The GitHub connection's way out and its git; tests give it a fake GitHub and a fake git. */
   github?: Partial<Omit<GitHubOptions, "home" | "outbound">>;
+  /** What the live check of the practice sites connects with, for tests; the runtime's own fetch when absent. */
+  practiceFetch?: Fetcher;
 }
 interface ActiveScan { report: Report; abort: AbortController; control: ScanControl; done: Promise<Report> }
 
@@ -83,6 +87,7 @@ export class LocalWorkspace {
   private closing = false;
   /** Every connection OmniWarrant itself makes goes through this: recorded, and refused in strict offline mode. */
   readonly outbound: Outbound;
+  private readonly practiceSites: ReturnType<typeof practiceChecker>;
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0) + (this.bench?.active ? 1 : 0); }
   /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
@@ -118,6 +123,7 @@ export class LocalWorkspace {
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
     this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy(), ...(options.lookup ? { lookup: options.lookup } : {}) });
+    this.practiceSites = practiceChecker(this.outbound.fetch("practice-check", options.practiceFetch));
     this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
@@ -373,6 +379,14 @@ export class LocalWorkspace {
   private chatPrice(settings: Settings): Promise<PriceView> {
     return this.priceViewFor(settings, settings.provider, settings.model, false);
   }
+  /** Whether the hosted practice sites answer. Off unless the person turned the check on: nothing is then sent to them. */
+  async practiceStatus(): Promise<PracticeStatusView> {
+    const settings = await this.getConfiguration();
+    if (settings.practiceLiveCheck !== true) return { enabled: false, sites: [] };
+    if (settings.strictOffline === true) return { enabled: true, blocked: true, sites: [] };
+    return { enabled: true, sites: await this.practiceSites() };
+  }
+
   /** What strict offline mode allows right now: read from Settings at each connection, so a change applies at once, in any process. */
   private async outboundPolicy(): Promise<OutboundPolicy> {
     const settings = await this.getConfiguration();
@@ -395,7 +409,7 @@ export class LocalWorkspace {
     const github = await this.github.status().then(status => status.connected, () => false);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true }),
       ...await this.outbound.log(),
     };
   }

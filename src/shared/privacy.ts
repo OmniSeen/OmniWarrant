@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "github" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "github" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -35,6 +35,8 @@ export interface ChannelInput {
   fallback?: boolean;
   /** A GitHub account is connected (src/core/github.ts). Off until the person connects one on the GitHub page. */
   github?: boolean;
+  /** The live availability check of the practice sites is on. Off until the person turns it on in the list of practice targets. */
+  practiceLiveCheck?: boolean;
 }
 
 /** What the model line says in setup, before a provider has been chosen. */
@@ -69,6 +71,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     updates,
     { id: "sandbox", title: msg("Pentest sandbox images"), line: msg("Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line."), note: msg("Nothing of yours is sent."), state: "used", stateLabel: msg("Once, before your first pentest"), reasons: ["image-pull", "image-build"] },
     { id: "targets", title: msg("Pentest traffic"), line: msg("The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log. The consent dialog asks this computer's DNS resolver for the addresses of the hosts it lists only when you press Look up addresses, and each ask is recorded."), note: msg("Strict offline mode does not block them: they are the test itself. It does refuse the address lookups."), state: "used", stateLabel: msg("When you run a pentest"), reasons: ["target-lookup"] },
+    {
+      id: "practice-check", title: msg("Practice site availability"),
+      line: msg("Only while Check availability live is on and the list of practice targets is open, asks the front page of each hosted practice site listed there whether it answers, about once a minute."),
+      note: msg("Nothing of yours is sent: no source code, finding, target or key, and not the name of OmniWarrant. Each site sees your IP address, as with any visit. Strict offline mode refuses these requests."),
+      state: input.practiceLiveCheck ? "on" : "off", stateLabel: input.practiceLiveCheck ? msg("While the list is open") : msg("Off until you turn it on"), reasons: ["practice-check"],
+    },
     {
       id: "github", title: "GitHub",
       line: msg("Only when you ask on the GitHub page. Connecting sends the public client ID of a GitHub App to github.com; listing your repositories sends your GitHub token to api.github.com; Analyze has git download the chosen repository from github.com, with the token in a request header. Auditing a public repository from its link has git download it from github.com with no token and no account."),

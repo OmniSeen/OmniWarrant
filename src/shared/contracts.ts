@@ -56,6 +56,8 @@ export const settingsSchema = z.object({
   port: z.number().int().min(1).max(65535),
   /** Whether OmniWarrant checks for a newer version on its own. Unset means no: it asks only when the person does. */
   updateCheck: z.boolean().optional(),
+  /** Whether the list of practice targets asks its hosted sites if they answer (src/core/practice-status.ts). Unset means no. */
+  practiceLiveCheck: z.boolean().optional(),
   /**
    * Strict offline mode: OmniWarrant connects only to the model provider chosen above (and this machine) and refuses every other
    * host. Unset means off; it is a choice the person makes on the Privacy screen, never a default.
@@ -95,7 +97,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, strictOffline: true, contextSizes: true, skillsOff: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, practiceLiveCheck: true, strictOffline: true, contextSizes: true, skillsOff: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export { bulkTriagePatchSchema, triagePatchSchema } from "./triage";
 export type { BulkTriagePatch, DisclosureState, TriagePatch, TriageStatus } from "./triage";

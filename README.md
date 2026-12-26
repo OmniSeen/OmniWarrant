@@ -277,6 +277,7 @@ OmniWarrant has no telemetry, no usage events, no account and no automatic updat
 - requests to the AI provider you chose: source excerpts for scans, and target data for pentests (the consent screen names the provider, and a fallback provider only if you chose one);
 - the requests a pentest sends to the targets in its scope, through its egress proxy;
 - downloads you ask for: the packages and sandbox images a pentest needs, and an update when you request one.
+- if you turn on **Check availability live** in the list of practice targets, one short request to each hosted practice site listed there, about once a minute while the list is open.
 
 Every connection OmniWarrant makes itself through its own network gate (the model provider, downloads, updates) is written to a local record, `~/.omniwarrant/outbound.jsonl`: the host, why, when and how many bytes, never a path, a header, a key or any content. A program it starts that connects on its own (a model command line, Docker, the pentest engine) cannot be measured, so the record only notes that work was handed over; a pentest's requests to its targets go through the egress proxy and are kept in the run's own traffic record. Settings → Privacy lists every way out in one line each, shows that record, and has **strict offline mode** (`omniwarrant config set strictOffline on`), which makes OmniWarrant connect to nothing but the chosen model provider. Strict offline mode does not block the requests of a pentest to its targets: they are the test, and the proxy keeps them in scope.
 
