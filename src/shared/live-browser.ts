@@ -47,6 +47,8 @@ export interface LiveBrowserReply {
   title?: string;
   /** A JPEG of the page, in base64. */
   image?: string;
+  /** Where the tester last clicked or typed, in the picture's pixels; `here` is false once the page has changed since. */
+  mark?: { x: number; y: number; kind: "click" | "type"; here: boolean };
   /** What was held back while the person drove: dialogs, new tabs, deletions not sent. */
   notes?: string[];
 }
