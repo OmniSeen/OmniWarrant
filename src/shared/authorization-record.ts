@@ -171,7 +171,7 @@ export interface RecordSummary {
   reference: string;
   targets: string[];
   excluded: string[];
-  consents: { action: "start" | "resume"; at: string; via: "dashboard" | "assistant"; authorizedBy: string }[];
+  consents: { action: "start" | "resume"; at: string; via: "dashboard" | "assistant" | "bench"; authorizedBy: string }[];
   journalLines: number;
   journalHead: string;
   /** How many of the run's own files the record fingerprints; 0 while the run works. */

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Results of `bun run bench` (docs/BENCHMARKS.md)
+bench-results/
 .env
 .env.*
 !.env.example

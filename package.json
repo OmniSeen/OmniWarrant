@@ -39,6 +39,7 @@
     "lint": "biome ci .",
     "lint:staged": "biome check --staged --no-errors-on-unmatched",
     "verify": "bun scripts/verify.ts",
+    "bench": "bun scripts/bench.ts",
     "prepack": "bun run build",
     "test:package": "bun scripts/test-package.ts"
   },
