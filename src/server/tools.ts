@@ -9,7 +9,7 @@ import { isOutboundRefusal } from "../shared/outbound";
 import { callbackPatchSchema, mailboxPatchSchema } from "../shared/receivers";
 
 /** What Settings > Tools asks of the workspace. */
-export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey" | "analysers" | "buildAnalyser" | "receiversView" | "saveReceiver">;
+export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey" | "analysers" | "buildAnalyser" | "receiversView" | "saveReceiver" | "tunnelProgram" | "enableTunnel">;
 export type DashboardMcp = Pick<McpRegistry, "list" | "add" | "setEnabled" | "remove" | "test">;
 
 interface RouteContext {
@@ -25,6 +25,7 @@ interface RouteContext {
 
 const keySchema = z.object({ key: z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9-]+$/) }).strict();
 const buildSchema = z.object({ tool: z.enum(codeTools) }).strict();
+const tunnelSchema = z.object({ file: z.string().min(1).max(100) }).strict();
 const enabledSchema = z.object({ enabled: z.boolean() }).strict();
 const emptySchema = z.object({}).strict();
 const SERVER_PATH = /^\/api\/mcp\/([a-f0-9-]{36})(\/test)?$/;
@@ -50,6 +51,14 @@ export async function toolsRoute(context: RouteContext): Promise<Response | unde
         const asked = buildSchema.safeParse(await context.body(request));
         if (!asked.success) return refuse(400, "Name the tool whose image is to be built.");
         return json(await tools.buildAnalyser(asked.data.tool), 202);
+      }
+      // The temporary address: what its program is, and switching it on for the file the person confirmed.
+      if (path === "/api/tools/receivers/tunnel") {
+        if (method === "GET") return json(await tools.tunnelProgram());
+        if (method !== "POST") return refuse(405, "Method not allowed.");
+        const parsed = tunnelSchema.safeParse(await context.body(request));
+        if (!parsed.success) return refuse(400, "Name the file whose download you confirm.");
+        return json({ receivers: await tools.enableTunnel(parsed.data.file) });
       }
       // The password and the token go in and never come back: only the view is answered.
       const [, kind] = /^\/api\/tools\/receivers(?:\/(mailbox|callback))?$/.exec(path) ?? [];

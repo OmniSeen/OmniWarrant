@@ -13,6 +13,7 @@ import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/g
 import { LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 import { scopeInputSchema } from "../shared/scope-library";
 import { BENCH_SUITE_IDS, BENCH_SUITE_LIST } from "../shared/bench";
+import { mailboxDraftSchema } from "../shared/receivers";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
@@ -55,6 +56,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "get_quota",
   // What these return is a state and a link; the card that stands in front of them once the answer has read outside text is what the person decides on.
   "cancel_scan", "resume_scan", "cancel_pentest_run", "prepare_pentest_sandbox",
+  // The mailbox and callback cards return a state and a link.
+  "set_callbacks", "fill_mailbox",
   // The CWE and testing guide catalogues are embedded in OmniWarrant: nothing in them was written by a project or a target.
   "knowledge_lookup",
   // The four tools of this file and the pentest cards return states and the person's own words.
@@ -129,7 +132,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", ...manageTools]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "set_callbacks", "fill_mailbox", ...manageTools]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -158,6 +161,7 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "save_scope": return prepareSaveScope(actions, a, scope);
     case "delete_scope": return prepareDeleteScope(actions, a, scope);
     case "set_online_checks": return prepareOnlineChecks(actions, a, scope);
+    case "set_callbacks": case "fill_mailbox": return prepareReceivers(actions, name, a, scope);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return prepareUpkeep(actions, name, a, scope);
     case "use_mcp_tool": return prepareMcpCall(actions, a, scope);
     case "restore_backup": case "set_skills": case "set_appearance": case "manage_test_account": case "set_attack_plan": return prepareManage(actions, name, a, scope);
@@ -181,6 +185,7 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "save_scope": return performSaveScope(actions, action.payload);
     case "delete_scope": return performDeleteScope(actions, action.payload);
     case "set_online_checks": return performOnlineChecks(actions, action.payload);
+    case "set_callbacks": case "fill_mailbox": return performReceivers(actions, action.tool, action.payload);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return performUpkeep(actions, action.tool, action.payload);
     case "use_mcp_tool": return performMcpCall(actions, action.payload);
     case "restore_backup": case "set_skills": case "set_appearance": case "manage_test_account": case "set_attack_plan": return performManage(actions, action.tool, action.payload, secrets);
@@ -778,6 +783,55 @@ async function prepareOnlineChecks(actions: ChatActions, a: Record<string, unkno
 async function performOnlineChecks(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
   await actions.updateSettings(onlinePayloadSchema.parse(payload));
   return { result: "Updated the online checks.", link: "#/settings/privacy" };
+}
+
+/* ── Mailbox and callback receiver ──────────────────────────────────────── */
+
+const callbacksPayloadSchema = z.object({ lab: z.boolean().optional(), tunnel: z.boolean().optional(), file: z.string().optional() }).strict();
+const RECEIVERS_LINK = "#/settings/tools/receivers";
+
+async function prepareReceivers(actions: ChatActions, name: "set_callbacks" | "fill_mailbox", a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw settingsOutside(scope);
+  const receivers = actions.receivers;
+  if (!receivers) throw new Error("The mailbox and callback settings are not available here.");
+  if (name === "fill_mailbox") {
+    // Only these four are taken: a password, were one sent along, goes nowhere.
+    const payload = mailboxDraftSchema.parse({ host: a.host, port: a.port, user: a.user, address: a.address });
+    return { tool: name, title: "Fill in the mailbox form", payload, detail: [`IMAP server: ${payload.host}, port ${payload.port}`, `User name: ${payload.user}`, `Address: ${payload.address}`, "No password: you type it yourself in Settings > Tools, then save. The mailbox is not used until you do."] };
+  }
+  const { callback } = await receivers.view();
+  const payload: z.infer<typeof callbacksPayloadSchema> = {}, lines: string[] = [];
+  if ((a.lab_receiver === "on" || a.lab_receiver === "off") && callback.lab !== (a.lab_receiver === "on")) {
+    payload.lab = a.lab_receiver === "on";
+    lines.push(payload.lab ? "Callback receiver for labs on: it listens on this computer only, in consented runs." : "Callback receiver for labs off.");
+  }
+  if (a.temporary_address === "off" && callback.tunnel) { payload.tunnel = false; lines.push("Temporary address off."); }
+  if (a.temporary_address === "on" && !callback.tunnel) {
+    const program = await receivers.tunnelProgram();
+    if (!program) throw new Error("A temporary address is not available on this computer.");
+    payload.tunnel = true;
+    payload.file = program.file;
+    lines.push(
+      `Temporary address on: cloudflared ${program.version} is ${program.installed ? "already on this computer" : "downloaded now, and its checksum checked"}.`,
+      `File: ${program.file}, ${(program.size / 1_000_000).toFixed(1)} MB, from ${program.url}`,
+      "An address is opened only for a consented run and closes with it. What the target sends there passes through Cloudflare, whose terms and privacy policy apply.",
+    );
+  }
+  if (!lines.length) throw new Error("Nothing to change: the callback receiver is already set that way.");
+  return { tool: name, title: "Change the callback receiver", detail: lines, payload };
+}
+
+async function performReceivers(actions: ChatActions, name: string, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const receivers = actions.receivers;
+  if (!receivers) throw new Error("The mailbox and callback settings are not available here.");
+  if (name === "fill_mailbox") {
+    await receivers.draft(mailboxDraftSchema.parse(payload));
+    return { result: "Filled in the mailbox form. Open the card, type the password there yourself and save. Never send a password in this chat.", link: RECEIVERS_LINK };
+  }
+  const { lab, tunnel, file } = callbacksPayloadSchema.parse(payload);
+  if (lab !== undefined || tunnel === false) await receivers.save("callback", { ...(lab === undefined ? {} : { lab }), ...(tunnel === false ? { tunnel } : {}) });
+  if (tunnel && file) await receivers.enableTunnel(file);
+  return { result: "Updated the callback receiver.", link: RECEIVERS_LINK };
 }
 
 /* ── Benchmarks and backups ─────────────────────────────────────────────── */

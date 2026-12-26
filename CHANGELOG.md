@@ -13,6 +13,10 @@ How to keep it up to date:
 
 ## [Unreleased]
 
+- **A temporary callback address for real targets**, without a server of your own: in Settings, Tools, "Create a temporary address" uses a Cloudflare Quick Tunnel. It is off until you ask. `cloudflared` is downloaded only after you confirm its source, file name and size, and checked against its published checksum; the address opens only for a consented run and closes with it; what the target sends to it passes through Cloudflare. The same card now gives setup steps for Gmail and for the callback receiver.
+- The Assistant can switch the callback receiver on or off, set up the temporary address and fill in the mailbox form, each on an approval card. It never takes the mailbox password: you type it yourself.
+- Security: a published callback listener only notes calls; listing them is on a separate listener of this computer. Calls noted are limited per minute. A pentest stopped while its callback channels are being opened no longer starts.
+
 - The reasoning effort can now be chosen for many more key providers (Groq, Mistral, xAI, Moonshot, Cerebras, SiliconFlow, Z.AI, MiniMax, Gemini, Alibaba and others, listed in `NOTICE.md`), for scans, the Assistant and pentests with their side calls. On a model that only switches thinking on or off, the choice is "None". Where a model has no such setting, Settings and the Assistant's model menu say so instead of showing nothing. Answers that Mistral returns as thinking and text chunks are read correctly.
 
 - Test accounts are checked before a pentest's access control counts as tested: at least two different accounts must be seen to sign in during the run, otherwise the report and the run's Access tab say access control could not be tested. Each account can name its organisation, and an account with the role admin is optional.

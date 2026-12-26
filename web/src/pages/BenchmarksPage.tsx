@@ -279,6 +279,7 @@ export function BenchmarksPage({ run, challenge }: { run?: string; challenge?: s
         targets={[...BENCH_TARGETS]}
         destructive
         providers={found?.providers}
+        usesReceivers={false}
         action={msg("Start benchmark")}
         note={consentNote()}
         onCancel={() => setConsent(false)}

@@ -26,6 +26,7 @@ import { disclosureStates, severityLevels, statusLabel, triageStatuses } from ".
 import { lookupKnowledge } from "./knowledge";
 import type { GitHubConnection } from "./github";
 import type { ScopeLibrary } from "./scope-library";
+import type { ReceiverPatch, ReceiversView, TunnelProgram } from "../shared/receivers";
 import type { BenchService } from "../harnesses/pentest/bench/service";
 import { BENCH_SUITE_IDS, BENCH_SUITE_LIST, BENCH_TARGETS, BENCH_DEFAULT_CHALLENGES, benchStartSchema } from "../shared/bench";
 import type { LabView } from "../shared/labs";
@@ -79,6 +80,14 @@ export interface ChatActions {
   scopes?: Pick<ScopeLibrary, "list" | "createClient" | "createScope" | "removeScope">;
   /** The Benchmarks page's service. */
   bench?: Pick<BenchService, "state" | "check" | "start" | "stop" | "download">;
+  /** The mailbox and callback receiver of Settings > Tools. Nothing here reads or takes the mailbox password. */
+  receivers?: {
+    view(): Promise<ReceiversView>;
+    save(kind: "mailbox" | "callback", patch: ReceiverPatch): Promise<unknown>;
+    draft(draft: unknown): Promise<unknown>;
+    tunnelProgram(): Promise<TunnelProgram | null>;
+    enableTunnel(file: string): Promise<unknown>;
+  };
   /** A backup of the data folder, as Settings > Data makes one. */
   createBackup?(): Promise<unknown>;
   /** The backup folder of Settings > Data: a backup is only ever named, never located. */
@@ -168,6 +177,9 @@ const specs = [
   { name: "save_scope", description: "Save a new authorization scope on the Scope page, from what the person said. Never invent who authorized it, the date or the hosts: ask. Empty client_name saves it under no client; a new name creates that client. Dates are YYYY-MM-DD; empty valid_until means no end. Shown to the user as a Run / Cancel card.", args: z.object({ name: text(120).min(1), client_name: text(120), authorized_by: text(200).min(1), authorized_on: text(10).min(1), valid_until: text(10), reference: text(200), hosts: text(4000).min(1), excluded_hosts: text(4000), notes: text(2000) }) },
   { name: "delete_scope", description: "Erase one entry of that page (list_scopes gives its id). Pentests already set up from it keep what they were given. Shown to the user as a Run / Cancel card.", args: z.object({ scope_id: id }) },
   { name: "set_online_checks", description: "Turn on or off the two optional checks that reach the internet: live availability of the hosted practice sites, and looking for a new version of OmniWarrant. Both are off unless the person asks. Shown to the user as a Run / Cancel card.", args: z.object({ practice_live_check: z.enum(["unchanged", "on", "off"]), update_check: z.enum(["unchanged", "on", "off"]) }) },
+  // The mailbox and callback receiver of pentests (confirmed on a card)
+  { name: "set_callbacks", description: "Turn the callback receiver for lab targets on or off, or set up or remove the temporary address (a Cloudflare Quick Tunnel) that receives calls from real targets. Shown to the user as a Run / Cancel card, which names any download.", args: z.object({ lab_receiver: z.enum(["unchanged", "on", "off"]), temporary_address: z.enum(["unchanged", "on", "off"]) }) },
+  { name: "fill_mailbox", description: "Fill in the pentest mailbox form of Settings > Tools: IMAP server, port, user name and address. Never ask for a password, and never accept or repeat one: the person types it in that form and saves it themselves. Gmail: imap.gmail.com, port 993, with an app password the person creates. Shown to the user as a Run / Cancel card.", args: z.object({ host: z.string().max(253), port: z.number().int().min(1).max(65535), user: z.string().max(254), address: z.string().max(254) }) },
   // Benchmarks and data
   { name: "list_benchmarks", description: "The Benchmarks page: the suites, which are downloaded, the one running and past results. A benchmark measures OmniWarrant on applications made vulnerable on purpose.", args: z.object({}) },
   { name: "download_benchmark", description: "Download or update one suite's challenges. Shown to the user as a Run / Cancel card.", args: z.object({ suite: z.enum(BENCH_SUITE_IDS) }) },
@@ -191,7 +203,7 @@ export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup" | "web_s
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "restore_backup", "set_skills", "set_appearance", "manage_test_account", "set_attack_plan"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "restore_backup", "set_skills", "set_appearance", "manage_test_account", "set_attack_plan", "set_callbacks", "fill_mailbox"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 

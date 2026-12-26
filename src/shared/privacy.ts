@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback" | "tunnel";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -44,6 +44,8 @@ export interface ChannelInput {
   /** A mailbox or a callback receiver is set up (src/core/receivers.ts). The mailbox is off by default, the lab receiver on. */
   mailbox?: boolean;
   callback?: boolean;
+  /** A temporary address for callbacks is switched on. Off until the person asks. */
+  tunnel?: boolean;
   /** At least one MCP server is switched on. Off until the person adds one. */
   mcp?: boolean;
 }
@@ -136,9 +138,15 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     },
     {
       id: "callback", title: msg("Callback receiver for pentests"),
-      line: msg("Only in a run whose consent named it: the target is asked to call a receiver, and the pentest engine reads what arrived there. The one on this computer, for labs, is on unless you switch it off in Settings, Tools. A real target gets none until you enter one you run yourself."),
-      note: msg("No public third-party service is used. The sandbox never reads the receiver, and its scope does not change."),
+      line: msg("Only in a run whose consent named it: the target is asked to call a receiver, and the pentest engine reads what arrived there. The one on this computer, for labs, is on unless you switch it off in Settings, Tools. A real target gets none until you enter one you run yourself or ask for a temporary address."),
+      note: msg("No third-party service is used, except the temporary address below when you ask for it. The sandbox never reads the receiver, and its scope does not change."),
       state: input.callback ? "on" : "off", stateLabel: input.callback ? msg("On") : msg("Off"), reasons: ["callback"],
+    },
+    {
+      id: "tunnel", title: msg("Temporary address for callbacks (Cloudflare)"),
+      line: msg("Only once you ask for it, and only in a run on a real target whose consent named it: the program cloudflared opens a random trycloudflare.com address to this computer and closes it with the run. What the target sends to that address passes through Cloudflare: the caller's address, headers, path and contents, which may hold data from the target."),
+      note: msg("cloudflared is downloaded from Cloudflare's release on GitHub only after you confirm it. Cloudflare's terms and privacy policy apply."),
+      state: input.tunnel ? "on" : "off", stateLabel: input.tunnel ? msg("On") : msg("Off until you ask for it"), reasons: ["tunnel", "tunnel-download"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];

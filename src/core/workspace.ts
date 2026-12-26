@@ -48,8 +48,8 @@ import type { PracticeStatusView } from "../shared/practice-status";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
-import type { ReceiverPatch, ReceiversView } from "../shared/receivers";
-import { receiversView, saveReceiver } from "./receivers";
+import type { ReceiverPatch, ReceiversView, TunnelProgramResponse } from "../shared/receivers";
+import { draftMailbox, enableTunnel, receiversView, saveReceiver, tunnelProgram } from "./receivers";
 import { pruneProviderContexts, runContext } from "../shared/context";
 import type { ProviderHealthMap } from "../shared/fallback";
 import { readProviderHealthFile } from "./provider-health";
@@ -252,6 +252,10 @@ export class LocalWorkspace {
         scopes: this.scopes,
         bench: this.bench,
         createBackup: () => this.backups.create(),
+        receivers: {
+          view: () => this.receiversView(), save: (kind, patch) => this.saveReceiver(kind, patch), draft: draft => draftMailbox(this.home, draft),
+          tunnelProgram: async () => (await this.tunnelProgram()).program, enableTunnel: file => this.enableTunnel(file),
+        },
         backups: {
           list: () => this.backups.list(),
           inspect: async name => this.backups.inspect(await this.backups.named(name)),
@@ -540,7 +544,7 @@ export class LocalWorkspace {
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
       channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true,
-        mailbox: !!(receivers?.mailbox.imap || receivers?.mailbox.trapUrl), callback: !!(receivers?.callback.lab || receivers?.callback.own),
+        mailbox: !!(receivers?.mailbox.imap || receivers?.mailbox.trapUrl), callback: !!(receivers?.callback.lab || receivers?.callback.own), tunnel: !!receivers?.callback.tunnel,
         // A servers file that cannot be read says so where the servers are listed; here it only means none is used.
         mcp: (await this.mcp.enabled().catch(() => [])).length > 0 }),
       ...await this.outbound.log(),
@@ -736,6 +740,15 @@ export class LocalWorkspace {
 
   async saveReceiver(kind: "mailbox" | "callback", patch: ReceiverPatch): Promise<ReceiversView> {
     return saveReceiver(this.home, kind, patch);
+  }
+
+  /** What a temporary callback address needs on this computer, for the confirmation before its download. */
+  async tunnelProgram(): Promise<TunnelProgramResponse> {
+    return { program: await tunnelProgram(this.home) };
+  }
+  /** Switches the temporary address on: only on the person's confirmation of the file, downloaded then if it is not here. */
+  async enableTunnel(file: string): Promise<ReceiversView> {
+    return enableTunnel(this.home, file, this.outbound.fetch("tunnel-download"));
   }
 
   async saveNvdKey(key: string): Promise<ToolsView> {
