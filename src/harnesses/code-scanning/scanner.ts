@@ -191,7 +191,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     project = snapshot;
     execution.sourceHash = sourceHash;
     for (const path of report.readFiles) if (project.files.has(path)) project.readFiles.add(path);
-    report.inventory = { files: project.files.size, bytes: project.bytes, skipped: project.skipped, limited: project.limited, omissions: project.omissions };
+    report.inventory = { files: project.files.size, bytes: project.bytes, skipped: project.skipped, limited: project.limited, omissions: project.omissions, unread: project.unread };
     if (!project.files.size) throw new Error("No supported source files found in this directory.");
     report.state = "running"; report.error = undefined; report.finishedAt = undefined;
     const rejudged = new Set(execution.tasks.filter(t => ["advocate", "validator"].includes(t.role) && t.state !== "complete").map(t => t.candidate));
@@ -207,7 +207,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     for (const finding of report.findings) if (rejudged.has(finding.id)) {
       finding.validation = "pending"; finding.validationReason = "Waiting for retried independent review and a fresh judgment."; finding.verdicts = undefined;
     }
-    event("coordinator", `Snapshot: ${project.files.size} source files · ${project.skipped} excluded · ${execution.workers} worker slots${project.limited ? " · inventory limits reached" : ""}.`);
+    event("coordinator", `Snapshot: ${project.files.size} source files · ${project.skipped} excluded · ${execution.workers} worker slots${project.limited ? " · some files were not read" : ""}.`);
     if (execution.reviewVersion === undefined) {
       // Reviews already recorded keep their form; only the reviews made from here on carry gates and citations.
       execution.reviewVersion = 1;
@@ -615,7 +615,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       report.phase = report.state === "partial" ? "Review finished · some agents failed" : "Scan needs attention";
       report.error = `${failed?.trace.findLast(e => e.tone === "danger")?.text ?? "One or more agents failed."} ${unfinishedAgentsMessage}`;
       event("coordinator", report.error, report.state === "partial" ? "warning" : "danger");
-    } else if (coverage.reasons.length) {
+    } else if (coverage.incomplete) {
       report.state = "partial"; report.phase = "Review stopped · incomplete coverage"; report.error = coverage.reasons.join(" ");
       event("coordinator", report.error, "warning");
     } else {
@@ -642,7 +642,9 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       signal.throwIfAborted();
       report.findings = applyGroups(report.findings, groups, protectedIds);
       event("coordinator", `Consolidated ${before - report.findings.length} duplicate reports; original evidence retained.`);
-      report.state = "complete"; report.phase = "Source assignments complete";
+      // All that can remain here is a note that some file types were not read.
+      report.state = coverage.reasons.length ? "partial" : "complete"; report.phase = "Source assignments complete";
+      if (coverage.reasons.length) { report.error = coverage.reasons.join(" "); event("coordinator", report.error, "warning"); }
       // Every candidate that was filed is confirmed, eliminated or downgraded, and the count says so, or says what does not add up.
       reconcileSweeps(report.findings);
       const tally = scanTally(report);

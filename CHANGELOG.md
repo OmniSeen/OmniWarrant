@@ -80,6 +80,7 @@ How to keep it up to date:
 
 ### Fixed
 
+- Code scans now read view and template files (ERB, EJS, JSP, Razor, ASPX, Twig, Handlebars, Pug, Nunjucks, Liquid, FreeMarker, Astro and others), Java `.properties` files and SVG files that carry script; pentests rank the same templates, and both rank what they write without escaping. A file type that could hold code and is still not read (including minified scripts and code in a folder or file named `credentials`) now makes the scan partial and is named. A scan interrupted before this change, in a project holding such files, has to be started again.
 - **The reasoning effort list follows the model.** It now offers only what the chosen provider and model accept, including Max for Claude and the newest GPT models. A saved effort a model does not accept is lowered to the nearest one it does, or left to the model's default.
 - A new pentest's step taller than the window (the practice targets list open) no longer gets cut off with its Continue button: the page scrolls.
 - The record of outbound connections waits 10s, not 1s, for its lock before writing without it, so a busy machine no longer makes it drop lines; `bun run test` exits with 0 when every test passes.

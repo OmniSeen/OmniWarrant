@@ -87,7 +87,7 @@ test("the reading order does not depend on the order the files were listed in", 
 test("the plan keeps every character of every file, once, whatever the order", () => {
   const long = (word: string) => `${word}\n`.repeat(6000);   // far above the 16,000 character segment size
   const files: [string, string][] = [["src/a.ts", "export {};\n"], ["src/b.ts", long("child_process")], ["src/c.ts", long("bcrypt")], ["package.json", "{}\n"], ["tests/d.test.ts", long("axios")]];
-  const snapshot = { ...project(files), root: "/x", bytes: 0, skipped: 0, limited: false, omissions: [], readFiles: new Set<string>() } as Project;
+  const snapshot = { ...project(files), root: "/x", bytes: 0, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set<string>() } as Project;
   const ranking = rankSource(snapshot), plan = planSource(snapshot, ranking), segments = plan.flat();
   expect(orderedPaths(snapshot, ranking)).toEqual([...ranking.order]);
   for (const [path, source] of snapshot.files) {

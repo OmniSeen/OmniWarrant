@@ -120,7 +120,7 @@ function coverage(scan: Report): string | undefined {
   if (scan.state === "failed") return t("This scan failed before it finished, so its results have partial coverage.");
   if (scan.state === "cancelled") return t("This scan was stopped before it finished, so its results have partial coverage.");
   if (scan.state === "partial") return t("Some analysis did not complete, so these results have partial coverage.");
-  if (scan.inventory.limited) return t("The project was larger than the file limit, so some files were not reviewed.");
+  if (scan.inventory.limited) return scan.inventory.unread?.length ? t("Source inventory was limited; coverage is partial.") : t("The project was larger than the file limit, so some files were not reviewed.");
   return undefined;
 }
 

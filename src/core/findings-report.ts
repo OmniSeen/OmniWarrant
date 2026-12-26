@@ -1,4 +1,5 @@
 import { findingMarkdown, flatLine, inert, oneLine, pentestFindingMarkdown, plainText } from "../../web/src/agent-markdown";
+import { unreadSentence } from "../harnesses/code-scanning/coverage";
 import type { FindingRecord, Report } from "../shared/contracts";
 import { isPentestRecord, severityCounts, type ExportableFinding } from "../shared/findings-export";
 import type { PentestFindingRecord } from "../shared/pentest";
@@ -221,7 +222,7 @@ export function scanReport(scan: Report, findings: readonly FindingRecord[], con
     `- **Scan:** \`${scan.id}\`, ${SCAN_STATE[scan.state]}${scan.phase ? ` (${oneLine(scan.phase)})` : ""}`,
     `- **Started:** ${utcStamp(scan.startedAt)}${scan.finishedAt ? `, finished ${utcStamp(scan.finishedAt)}${length ? ` (${length})` : ""}` : ""}`,
     `- **Model:** ${providerLabel((scan.provider ?? "openai") as ProviderRef)}, ${scan.model}`,
-    `- **Source:** ${plural(scan.inventory.files, "file")} in the project${read ? `, ${read} read` : ""}${scan.inventory.skipped ? `, ${scan.inventory.skipped} skipped` : ""}${scan.inventory.limited ? ". The inventory was limited, so the coverage is partial" : ""}`,
+    `- **Source:** ${plural(scan.inventory.files, "file")} in the project${read ? `, ${read} read` : ""}${scan.inventory.skipped ? `, ${scan.inventory.skipped} skipped` : ""}${scan.inventory.limited ? ". The inventory was limited, so the coverage is partial" : ""}${scan.inventory.unread?.length ? `. ${oneLine(unreadSentence(scan.inventory.unread)).replace(/\.$/, "")}` : ""}`,
     `- **Candidates:** ${tallyLine(scanTally(scan))}`,
   ];
   const recon = scan.recon;

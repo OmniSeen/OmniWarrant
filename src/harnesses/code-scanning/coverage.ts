@@ -115,6 +115,14 @@ export function segmentPrompt(project: Project, segments: SourceSegment[]): stri
   }).join("\n\n");
 }
 
+/** Names the file types that could hold code and were not read; empty when there is none. */
+export function unreadSentence(unread: Report["inventory"]["unread"]): string {
+  if (!unread?.length) return "";
+  const types = [...unread].sort((a, b) => b.count - a.count || compareNames(a.type, b.type));
+  const named = types.slice(0, 12).map(u => `${u.type} (${u.count}: ${u.examples.join(", ")}${u.count > u.examples.length ? ", …" : ""})`);
+  return `Files that may hold code were not read: ${named.join("; ")}${types.length > named.length ? `; and ${types.length - named.length} more types` : ""}.`;
+}
+
 export function coverageSummary(report: Report) {
   const e = report.execution;
   // Recovery agents own their parent's remaining objectives. Counting both the
@@ -127,12 +135,16 @@ export function coverageSummary(report: Report) {
   const assignments = e?.tasks.filter(t => t.role === "research" && t.segments?.length && !t.recoveryOf) ?? [];
   const planned = assignments.length, completed = assignments.filter(t => t.state === "complete").length;
   const reasons: string[] = [];
-  if (report.inventory.limited) reasons.push("Source snapshot is incomplete." + (report.inventory.omissions?.length ? " Omitted: " + report.inventory.omissions.slice(0,3).map(o => `${o.path} (${o.reason})`).join("; ") : " A size/file limit or unreadable source caused omissions."));
+  const unread = unreadSentence(report.inventory.unread);
+  if (report.inventory.limited && (report.inventory.omissions?.length || !unread)) reasons.push("Source snapshot is incomplete." + (report.inventory.omissions?.length ? " Omitted: " + report.inventory.omissions.slice(0,3).map(o => `${o.path} (${o.reason})`).join("; ") : " A size/file limit or unreadable source caused omissions."));
   const budgetLimited = leaves.filter(hitBudget).length;
   if (budgetLimited) reasons.push(`${budgetLimited} agent(s) reached the tool-round limit; their review is incomplete.`);
   if (limited > budgetLimited) reasons.push(`${limited - budgetLimited} agent(s) left source objectives unreviewed.`);
   if (e?.planVersion === 2 && planned && completed < planned) reasons.push(`${completed}/${planned} source assignments completed.`);
   if (e?.planVersion !== 2 && report.state === "complete" && report.readFiles.length < report.inventory.files) reasons.push(`Legacy scan opened only ${report.readFiles.length}/${report.inventory.files} files and had no repository-wide coverage plan.`);
+  // Unread file types leave the review itself whole: the findings can still be compared before the scan says it is partial.
+  const incomplete = reasons.length > 0;
+  if (unread) reasons.push(unread);
   const partial = report.state === "partial" || (report.state === "complete" && reasons.length > 0);
-  return { planned, completed, limited, partial, reasons };
+  return { planned, completed, limited, partial, incomplete, reasons };
 }

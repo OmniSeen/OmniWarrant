@@ -20,7 +20,7 @@ test("confirmation requires actionable severity consensus", () => {
 
 test("evidence anchoring repairs only a unique exact source block", () => {
   const source = "first\n  const bounded = await response.text();\nif (bounded.length > limit) throw new Error();\nlast";
-  const project = {root: "/fixture", files: new Map([["app.ts", source]]), bytes: source.length, skipped: 0, limited: false, omissions: [], readFiles: new Set<string>()};
+  const project = {root: "/fixture", files: new Map([["app.ts", source]]), bytes: source.length, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set<string>()};
   const candidate = {title: "Late size check", severity: "medium" as const, cwe: "CWE-400", file: "app.ts", line: 1, endLine: 2, summary: "fixture", evidence: "const bounded = await response.text();\nif (bounded.length > limit) throw new Error();", dataFlow: "fixture", impact: "fixture", remediation: "fixture"};
   expect(canonicalizeEvidence(candidate, project)).toMatchObject({line: 2, endLine: 3, evidence: "  const bounded = await response.text();\nif (bounded.length > limit) throw new Error();"});
   const ambiguous = {...candidate, evidence: "last", line: 1, endLine: 1};

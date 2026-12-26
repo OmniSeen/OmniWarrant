@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createToolSet, scanToolArgumentSchemas, scanTools, type ToolSet } from "../harnesses/code-scanning/tools";
 import type { Report } from "../harnesses/code-scanning/types";
+import { unreadSentence } from "../harnesses/code-scanning/coverage";
 import type { LocalPentests } from "../harnesses/pentest/pentests";
 import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
@@ -203,7 +204,9 @@ function scanView(scan: Report, numbers: Map<string, number>) {
 function coverageWarning(scan: Report): string | undefined {
   if (scan.state === "running") return "This scan is still running; findings are not final.";
   if (scan.state === "failed" || scan.state === "cancelled") return `This scan ${scan.state === "failed" ? "failed" : "was stopped"} before it finished. Results have partial coverage; resume it to finish.`;
-  if (scan.state === "partial") return "Some analysis did not complete. These results have partial coverage.";
+  const unread = unreadSentence(scan.inventory.unread);
+  if (scan.state === "partial") return ["Some analysis did not complete. These results have partial coverage.", unread].filter(Boolean).join(" ");
+  if (unread) return `These results have partial coverage. ${unread}`;
   if (scan.inventory.limited) return "The project was larger than the scan's file limit, so some files were not reviewed.";
   if (scan.execution?.tasks.some(task => task.state === "limited" || task.state === "failed")) return "Some review tasks hit their limits or failed, so coverage is partial.";
   return undefined;

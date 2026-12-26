@@ -6,19 +6,35 @@ import { hasHiddenCharacters, spellHiddenCharacters } from "../../shared/hidden-
 import { readSnapshotBytes } from "./source-reader";
 
 const excludedDirs = new Set([".git", ".omniwarrant", ".codex", ".claude", ".ssh", ".aws", ".azure", ".gnupg", "node_modules", "vendor", ".next", "dist", "build", "out", "coverage", ".venv", "venv", "__pycache__", ".cache", ".terraform"]);
-const extensions = new Set(".ts .tsx .js .jsx .mjs .cjs .py .go .rs .rb .php .java .kt .kts .cs .c .h .cpp .hpp .swift .scala .ex .exs .erl .sh .bash .zsh .sql .prisma .graphql .gql .vue .svelte .html .json .yaml .yml .toml .xml .tf .md .conf .config .ini .gradle .r .dart .lua .pl".split(" "));
+// View and template files are source: what a page writes without escaping is decided in them. The pentest ranks the
+// same ones (CODE in source_hints.py).
+export const TEMPLATE_EXTENSIONS: readonly string[] = ".erb .ejs .jsp .jspx .jspf .tag .tagx .cshtml .vbhtml .razor .aspx .ascx .master .ashx .asmx .asax .asp .cfm .cfml .twig .hbs .handlebars .mustache .pug .jade .haml .slim .njk .nunjucks .jinja .jinja2 .j2 .liquid .ftl .ftlh .ftlx .vm .heex .eex .leex .gohtml .gotmpl .tmpl .tpl .marko .latte .mako .gsp .astro .htm .xhtml .phtml .xsl .xslt".split(" ");
+const extensions = new Set([...TEMPLATE_EXTENSIONS, ...".mts .cts .properties .jsonc .json5 .ts .tsx .js .jsx .mjs .cjs .py .go .rs .rb .php .java .kt .kts .cs .c .h .cpp .hpp .swift .scala .ex .exs .erl .sh .bash .zsh .sql .prisma .graphql .gql .vue .svelte .html .json .yaml .yml .toml .xml .tf .md .conf .config .ini .gradle .r .dart .lua .pl".split(" ")]);
+const namedSources = new Set(["Dockerfile", "Makefile", "Gemfile", "Procfile", "CMakeLists.txt"]);
+// What cannot hold code: leaving one unread says nothing about coverage. Any other type left unread is named, and the
+// snapshot is then incomplete, so a type nobody thought of is reported rather than passed over.
+const notCode = new Set("png jpg jpeg gif webp avif bmp ico icns tif tiff heic psd ai eps woff woff2 ttf otf eot mp3 mp4 m4a aac wav ogg flac webm mov avi mkv pdf doc docx xls xlsx ppt pptx odt ods odp rtf txt rst adoc csv tsv jsonl ndjson geojson webmanifest po pot mo xlf xliff resx strings arb css scss sass less styl map lock sum mod log snap db sqlite sqlite3 crt cer csr pub asc gpg sig enc typed".split(" "));
+const notCodeName = /^(licen[sc]e|copying|notice|authors|contributors|changelog|readme|codeowners|version|\.git|\..*ignore|\.gitattributes|\.gitmodules|\.gitkeep|\.keep|\.mailmap|\.editorconfig|\.nvmrc|\.(ruby|node|python)-version|\.tool-versions|\.browserslistrc|\.prettierrc|\.eslintrc|\.babelrc|\.stylelintrc|\.ds_store|\.terraform\.lock\.hcl)$/i;
+const couldHoldCode = (name: string) => !notCodeName.test(name) && !notCode.has(extname(name).slice(1).toLowerCase());
+const minified = /\.min\.[cm]?js$/i;
+// A file named like a secret store is never read; one of these types is configuration, any other is code left unread.
+const secretData = /\.(json|ya?ml|toml|xml|ini|conf|config|properties|md)$/i;
+// An SVG is a picture unless it carries script, and then it is read like other source.
+const scriptedSvg = /<script|javascript:|\son[a-z]+\s*=/i;
+/** A file type that could hold code and was not read: how many files, and the first few. */
+export interface UnreadType { type: string; count: number; examples: string[] }
 const secretName = /^(\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|credentials(?:\..*)?|id_(rsa|ed25519|ecdsa)(?:\..*)?)$/i;
 const secretExt = /\.(pem|key|p12|pfx|keystore)$/i;
 const lockName = /^(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|cargo\.lock)$/i;
 type Rule = { dir: string; matcher: Ignore };
 export interface Project {
-  root: string; files: Map<string, string>; bytes: number; skipped: number; limited: boolean; omissions: { path: string; reason: string }[]; readFiles: Set<string>;
+  root: string; files: Map<string, string>; bytes: number; skipped: number; limited: boolean; omissions: { path: string; reason: string }[]; unread: UnreadType[]; readFiles: Set<string>;
 }
 
 // Snapshot once: model tools never reopen paths supplied by the model.
 export async function inventory(path: string, signal?: AbortSignal): Promise<Project> {
   const root = await realpath(resolve(path));
-  const project: Project = { root, files: new Map(), bytes: 0, skipped: 0, limited: false, omissions: [], readFiles: new Set() };
+  const project: Project = { root, files: new Map(), bytes: 0, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set() };
   async function safeRead(full: string, max: number) {
     const target = await realpath(full), relativeTarget = relative(root, target);
     if (!relativeTarget || relativeTarget === ".." || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) throw new Error("Outside project");
@@ -38,8 +54,16 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
       catch { throw new Error("Source is not valid UTF-8"); }
     } finally { await handle.close(); }
   }
+  function noteUnread(path: string) {
+    const file = basename(path), type = spellHiddenCharacters(minified.test(file) ? ".min.js" : extname(file).toLowerCase() || "no extension").slice(0, 24);
+    let entry = project.unread.find(u => u.type === type) ?? (project.unread.length < 40 ? undefined : project.unread.find(u => u.type === "other types"));
+    if (!entry) project.unread.push(entry = { type: project.unread.length < 40 ? type : "other types", count: 0, examples: [] });
+    entry.count++; project.limited = true;
+    if (entry.examples.length < 3) entry.examples.push(spellHiddenCharacters(path).slice(0, 160));
+  }
   let visited = 0, traversalLimited = false;
-  async function walk(dir: string, inherited: Rule[], depth = 0) {
+  // `namesOnly`: inside a folder named like a secret store, nothing is read, but code found there is named.
+  async function walk(dir: string, inherited: Rule[], depth = 0, namesOnly = false) {
     signal?.throwIfAborted();
     if (traversalLimited) return;
     if (depth > 128) { project.limited = true; project.omissions.push({path: relative(root, dir), reason: "Directory depth limit"}); return; }
@@ -70,19 +94,34 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
         if (match.ignored) ignored = true;
         else if (match.unignored) ignored = false;
       }
-      if (entry.isSymbolicLink() || excludedDirs.has(entry.name) || secretName.test(entry.name) || secretExt.test(entry.name) || lockName.test(entry.name) || /\.min\.[cm]?js$/i.test(entry.name) || ignored) {
+      if (entry.isSymbolicLink() || excludedDirs.has(entry.name) || secretExt.test(entry.name) || lockName.test(entry.name) || ignored) {
         project.skipped++; continue;
+      }
+      if (secretName.test(entry.name)) {
+        project.skipped++;
+        if (/^credentials/i.test(entry.name)) {
+          if (entry.isDirectory() && !hasHiddenCharacters(entry.name)) await walk(full, rules, depth + 1, true);
+          else if (entry.isFile() && couldHoldCode(entry.name) && !secretData.test(entry.name)) noteUnread(name);
+        }
+        continue;
       }
       // A name is the repository author's text, and it is written into prompts and reports: a line break in it could end a source packet and
       // start a forged one, a direction override could make a name read as another. Such a name is named as an omission, spelled out, never read.
       const unsafeName = hasHiddenCharacters(entry.name);
       const omitUnsafeName = () => { project.skipped++; project.limited = true; project.omissions.push({path: spellHiddenCharacters(name), reason: "File name with control or hidden characters"}); };
-      if (entry.isDirectory()) { if (unsafeName) omitUnsafeName(); else await walk(full, rules, depth + 1); continue; }
-      if (!entry.isFile() || (!extensions.has(extname(entry.name).toLowerCase()) && !["Dockerfile", "Makefile", "Gemfile", "Procfile"].includes(basename(full)))) { project.skipped++; continue; }
+      if (entry.isDirectory()) { if (unsafeName) omitUnsafeName(); else await walk(full, rules, depth + 1, namesOnly); continue; }
+      if (!entry.isFile()) { project.skipped++; continue; }
+      const extension = extname(entry.name).toLowerCase(), svg = extension === ".svg";
+      if (namesOnly || minified.test(entry.name) || (!svg && !extensions.has(extension) && !namedSources.has(entry.name))) {
+        project.skipped++;
+        if (couldHoldCode(entry.name) && !(namesOnly && secretData.test(entry.name))) noteUnread(name);
+        continue;
+      }
       if (unsafeName) { omitUnsafeName(); continue; }
       if (project.files.size >= 5000 || project.bytes >= 64_000_000) { project.skipped++; project.limited = true; project.omissions.push({path:name,reason:"Snapshot file or byte limit"}); continue; }
       try {
         const source = await safeRead(full, 256_000), size = Buffer.byteLength(source);
+        if (svg && !scriptedSvg.test(source)) { project.skipped++; continue; }
         if (project.bytes + size > 64_000_000) { project.skipped++; project.limited = true; project.omissions.push({path:name,reason:"Snapshot file or byte limit"}); continue; }
         project.files.set(name, source); project.bytes += size;
       } catch (error) { signal?.throwIfAborted(); project.skipped++; project.limited = true; project.omissions.push({path:name,reason:error instanceof Error && ["Outside project", "File too large or not regular", "File exceeds source size limit", "Source changed while being read", "Binary source", "Source is not valid UTF-8"].includes(error.message) ? error.message : "Unreadable source"}); }

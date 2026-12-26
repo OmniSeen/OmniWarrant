@@ -52,6 +52,9 @@ export const FAMILY_PATTERNS: Readonly<Record<string, readonly string[]>> = {
     "redirect\\(|res\\.redirect|location\\.href|window\\.location|redirect_to|returnUrl|next=|url=",
     "Access-Control-Allow-Origin|cors\\(|CORS|origin", "csrf|xsrf|SameSite|samesite",
     "postMessage|addEventListener\\(\\s*['\\\"]message|localStorage|sessionStorage",
+    // What view templates write without escaping.
+    "escapeXml\\s*=\\s*['\\\"]false|<%=\\s*request\\b|<%-|\\{\\{\\{|\\{\\{&|!\\{|\\n[ \\t]*[\\w.#-]*!=[ \\t]|\\|\\s*raw\\b|" +
+    "\\?no_esc\\b|<#noescape|autoescape[\\s=]+(?:false|off)|set:html|MarkupString|HtmlString|template\\.HTML\\(",
   ],
   "business logic": [
     "\\bprice\\b|\\btotal\\b|\\bamount\\b|\\bquantity\\b|\\bqty\\b|\\bbalance\\b|subtotal",

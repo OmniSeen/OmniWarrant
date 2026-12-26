@@ -232,7 +232,7 @@ export const reportSchema = z.object({
    * model's price is not known, so its spend cannot be measured) and on scans saved before it was kept.
    */
   budget: z.object({ spendUsd: z.number().positive(), spentUsd: z.number().nonnegative() }).optional(),
-  inventory: z.object({ files: z.number(), bytes: z.number(), skipped: z.number(), limited: z.boolean(), omissions: z.array(z.object({path:z.string(),reason:z.string()})).optional() }),
+  inventory: z.object({ files: z.number(), bytes: z.number(), skipped: z.number(), limited: z.boolean(), unread: z.array(z.object({type:z.string(),count:z.number(),examples:z.array(z.string())})).optional(), omissions: z.array(z.object({path:z.string(),reason:z.string()})).optional() }),
   readFiles: z.array(z.string()), recon: reconSchema.optional(), findings: z.array(findingSchema),
   /**
    * `costUsd` is the estimated model spend across every run of this scan, from the
