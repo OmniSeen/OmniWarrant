@@ -48,6 +48,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   // The overview and the project and scan lists are not here: a project's name is the name of its folder, which the project's author chose,
   // and a scan's error text can quote what the provider said (they read as "project names").
   "get_settings", "get_pentest_setup", "refresh_providers",
+  // The providers' own counts of the person's account: numbers, dates and OmniWarrant's sentences.
+  "get_quota",
   // What these return is a state and a link; the card that stands in front of them once the answer has read outside text is what the person decides on.
   "cancel_scan", "resume_scan", "cancel_pentest_run", "prepare_pentest_sandbox",
   // The CWE and testing guide catalogues are embedded in OmniWarrant: nothing in them was written by a project or a target.

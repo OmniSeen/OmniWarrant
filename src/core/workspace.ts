@@ -1,5 +1,7 @@
 import { meterPrice, UsageMeter } from "./chat-usage";
 import { realpath, stat } from "node:fs/promises";
+import { readQuotas, type QuotaDeps } from "./quota";
+import type { ProviderQuota } from "../shared/quota";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
@@ -74,6 +76,8 @@ export interface WorkspaceOptions {
   github?: Partial<Omit<GitHubOptions, "home" | "outbound">>;
   /** What the live check of the practice sites connects with, for tests; the runtime's own fetch when absent. */
   practiceFetch?: Fetcher;
+  /** How provider quotas are read (src/core/quota.ts): tests give it a fake runner and a fake fetch. */
+  quota?: Pick<QuotaDeps, "runner" | "send" | "now">;
 }
 interface ActiveScan { report: Report; abort: AbortController; control: ScanControl; done: Promise<Report> }
 
@@ -90,6 +94,7 @@ export class LocalWorkspace {
   /** Every connection OmniWarrant itself makes goes through this: recorded, and refused in strict offline mode. */
   readonly outbound: Outbound;
   private readonly practiceSites: ReturnType<typeof practiceChecker>;
+  private readonly quotaOptions: WorkspaceOptions["quota"];
 
   get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0) + (this.bench?.active ? 1 : 0); }
   /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
@@ -128,6 +133,7 @@ export class LocalWorkspace {
     this.home = dataHome(options.home);
     this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy(), ...(options.lookup ? { lookup: options.lookup } : {}) });
     this.practiceSites = practiceChecker(this.outbound.fetch("practice-check", options.practiceFetch));
+    this.quotaOptions = options.quota;
     this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
@@ -183,6 +189,7 @@ export class LocalWorkspace {
         updateSettings: patch => this.updateSettings(patch),
         refreshProviders: () => this.refreshProviders(),
         listModels: provider => this.listModels(provider),
+        quota: provider => this.quota(provider),
         pentests: this.pentests,
         github: this.github,
         analyzeRepository: repository => this.analyzeRepository(repository),
@@ -445,6 +452,14 @@ export class LocalWorkspace {
       channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true }),
       ...await this.outbound.log(),
     };
+  }
+  /** What each connected provider says is left of the account (src/core/quota.ts). Only asked when the person asks. */
+  async quota(provider?: ProviderRef): Promise<ProviderQuota[]> {
+    if (this.closing) throw new Error("The scanner is shutting down.");
+    return readQuotas({
+      outbound: this.outbound, settings: () => this.getConfiguration(),
+      credentials: async () => effectiveCredentials(await readCredentials(this.home)), ...this.quotaOptions,
+    }, provider);
   }
   listChats() { return this.chats.list(); }
   getChat(id: string) { return this.chats.get(id); }

@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "quota", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);
@@ -33,6 +33,14 @@ test("GitHub is off until the person connects an account, and the screen says wh
   expect(note).toContain("No source code, finding or target data is sent to GitHub");
   expect(note).toContain("Strict offline mode refuses all of it");
   expect(reasonLabel("github-download")).toBe("GitHub repository download");
+});
+
+test("the provider quota is off until asked, and the screen says who is asked and with what", () => {
+  expect(channel({}, "quota")).toMatchObject({ state: "off", stateLabel: "Only when you ask", reasons: ["quota-check"] });
+  expect(channel({}, "quota").line).toContain("Only when you press Show my quota");
+  expect(channel({}, "quota").line).toContain("with your key for them");
+  expect(channel({}, "quota").note).toContain("Strict offline mode refuses it");
+  expect(reasonLabel("quota-check")).toBe("Provider quota check");
 });
 
 test("a fallback model provider is off until the person chooses one, and the screen says what it would be sent", () => {

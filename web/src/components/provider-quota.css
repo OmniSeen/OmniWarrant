@@ -1,0 +1,61 @@
+/* What each provider says is left of the account: on Model usage, under a chat's cost line and on a scan's details. */
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fg-2);
+}
+.quota p {
+  margin: 0;
+}
+.quota-page {
+  padding: 12px 24px 0;
+  max-height: 40%;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.quota-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quota-title {
+  font-weight: 500;
+}
+.quota-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.quota-provider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.quota-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.quota-bar {
+  width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.quota-fill {
+  display: block;
+  height: 100%;
+  background: var(--fg-4);
+}
+.quota-fill[data-high] {
+  background: var(--fg-2);
+}
+.quota-note {
+  color: var(--fg-3);
+}

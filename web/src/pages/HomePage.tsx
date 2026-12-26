@@ -19,6 +19,7 @@ import { ProviderIcon } from "../components/provider-icons";
 import { cardState, consentButton, consentGiven, decisionBody, runLabel, validUntil } from "../chat-consent";
 import { costLine, summarySeparator } from "../chat-notes";
 import { PentestConsentDialog } from "./pentests/PentestConsent";
+import { ProviderQuota } from "../components/ProviderQuota";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
 import { dateLocale, msg, t, tServer } from "../i18n";
@@ -32,7 +33,7 @@ const ASSISTANT_STATUS_LINES: readonly string[] = [
   msg("Checked the overview"), msg("Listed projects"), msg("Listed scans"), msg("Opened scan of {project}"), msg("Listed findings"), msg("Listed pentests"),
   msg("Opened pentest {name}"), msg("Opened a pentest run"), msg("Compared two recorded exchanges"), msg("Checked pentest setup"), msg("Checked settings"),
   msg("Listed models for {provider}"), msg("Searched {source} for “{query}”"), msg("the CWE catalogue"), msg("the OWASP testing guide"),
-  msg("Stopped the scan of {project}"), msg("Resumed the scan of {project}"), msg("Re-checked providers"), msg("Started Docker"),
+  msg("Stopped the scan of {project}"), msg("Resumed the scan of {project}"), msg("Re-checked providers"), msg("Checked provider quotas"), msg("Started Docker"),
   msg("Started preparing the pentest sandbox"), msg("Stopped a pentest run"), msg("Searched for “{query}”"), msg("Listed files"), msg("Listed files matching “{filter}”"),
   msg("Followed imports of {path}"), msg("The request was longer than the model's context window: asking again with the older messages shortened."),
   msg("The dashboard stopped before this answer finished. Ask again to retry."), msg("Stopped by the user."),
@@ -342,6 +343,7 @@ function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: C
   // Where the Assistant stops reading the conversation word for word, and what it has used so far.
   const separator = chat ? summarySeparator(chat) : undefined;
   const cost = chat ? costLine(chat) : undefined;
+  const chatProvider = chat?.messages.findLast(message => message.provider)?.provider as ProviderRef | undefined;
   return (
     <div className="home-transcript" aria-live="polite">
       <div className="home-messages">
@@ -356,6 +358,7 @@ function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: C
           </Fragment>
         ))}
         {cost && <CostNote line={cost} />}
+        {chatProvider && <ProviderQuota provider={chatProvider} />}
         <div ref={end} />
       </div>
     </div>

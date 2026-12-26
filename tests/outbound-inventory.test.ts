@@ -209,6 +209,8 @@ const HOSTS: Record<string, string> = {
   "pwning.owasp-juice.shop": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "www.itsecgames.com": "A link to a practice lab's documentation (bWAPP), shown to the person. Never fetched.",
   "a.com": "A placeholder in a form.",
+  "platform.openai.com": "A link to OpenAI's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",
+  "platform.claude.com": "A link to Anthropic's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",
 };
 /** Names that cannot reach anyone: this machine, and the names reserved for examples and tests. */
 const HARMLESS = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|www\.w3\.org)$|(?:^|\.)example\.(?:com|net|org|test)\.?$|\.test$|\.invalid$/;
@@ -271,6 +273,10 @@ test("what builds a client, a list or an updater gives it the gate, so its reque
   expect(callsIn(workspace, "new GitHubConnection(")[0]).toContain("outbound: this.outbound");
   expect(callsIn("src/core/github.ts", ".outbound.fetch(")).toHaveLength(1);
   expect(callsIn("src/core/github.ts", ".handOver(")[0]).toContain('"github-download"');
+  // A quota check sends and runs everything through the gate, under its own reason.
+  expect(callsIn(workspace, "readQuotas(")[0]).toContain("outbound: this.outbound");
+  expect(callsIn("src/core/quota.ts", ".outbound.fetch(").map(call => call.includes('"quota-check"'))).toEqual([true]);
+  expect(callsIn("src/core/quota.ts", ".outbound.cliRunner(").map(call => call.includes('"quota-check"'))).toEqual([true]);
   expect(callsIn("src/harnesses/pentest/pentests.ts", "prepareImages(")[0]).toContain("outbound");
   expect(callsIn("src/harnesses/pentest/pentests.ts", ".handOver(")[0]).toContain('"pentest-model"');
   expect(callsIn("src/harnesses/pentest/images.ts", ".handOver(").map(call => call.match(/"image-(?:pull|build)"/)?.[0])).toEqual(['"image-pull"', '"image-build"']);

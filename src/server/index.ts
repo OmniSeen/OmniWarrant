@@ -47,6 +47,7 @@ import { labRoute, type DashboardLabs } from "./labs";
 import { githubRoute, type DashboardGitHub } from "./github";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
 import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
+import { quotaRequestSchema, type QuotaResponse } from "../shared/quota";
 
 export type DashboardWorkspace = Pick<LocalWorkspace,
   "getSettings" | "updateSettings" | "listScans" | "getScan" | "listFindings" | "listScanFindings" |
@@ -68,6 +69,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
 }
   // The Test connection button on a provider (src/providers/connection-test.ts).
   & { testProvider?: LocalWorkspace["testProvider"] }
+  & { quota?: LocalWorkspace["quota"] }
   // What the engine's circuit breaker said of each provider in the last run that used it (src/core/provider-health.ts).
   & { providerHealth?: LocalWorkspace["providerHealth"] };
 
@@ -747,6 +749,15 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");
           if (!emptyBodySchema.safeParse(await body(request)).success) throw new HttpError(400, "Provider refresh expects an empty JSON object.");
           return json({ providers: await workspace.refreshProviders() });
+        }
+        // What each connected provider says is left of the account (src/core/quota.ts). A POST: it contacts providers, so only the person's press does it.
+        if (path === "/api/quota") {
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.quota) throw new HttpError(404, "API route not found.");
+          const input = quotaRequestSchema.safeParse(await body(request));
+          if (!input.success) throw new HttpError(400, "A quota check expects a JSON object with, at most, a provider.");
+          server.timeout(request, 0);
+          return json({ quotas: await workspace.quota(input.data.provider as ProviderRef | undefined) } satisfies QuotaResponse);
         }
         // The state each provider was left in by the last run that used it: Healthy, Degraded or Tripped (src/shared/fallback.ts).
         if (path === "/api/providers/health") {

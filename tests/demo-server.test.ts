@@ -166,6 +166,7 @@ describe("a demonstration refuses everything that is not a plain read", () => {
     ["DELETE", "/api/providers/openai/credentials", {}],
     ["POST", "/api/providers/openai/test", {}],
     ["POST", "/api/providers/refresh", {}],
+    ["POST", "/api/quota", {}],
     ["POST", "/api/chats", { message: "hello" }],
     ["POST", "/api/directories/pick", {}],
     ["POST", "/api/directories/list", { path: "/" }],

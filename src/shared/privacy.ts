@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -94,6 +94,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       line: msg("Only when you ask on the GitHub page. Connecting sends the public client ID of a GitHub App to github.com; listing your repositories sends your GitHub token to api.github.com; Analyze has git download the chosen repository from github.com, with the token in a request header. Auditing a public repository from its link has git download it from github.com with no token and no account."),
       note: msg("No source code, finding or target data is sent to GitHub. Strict offline mode refuses all of it, and Disconnect erases the token."),
       state: input.github ? "used" : "off", stateLabel: input.github ? msg("When you use the GitHub page") : msg("Off until you connect"), reasons: ["github-sign-in", "github-list", "github-download"],
+    },
+    {
+      id: "quota", title: msg("Provider quota"),
+      line: msg("Only when you press Show my quota, then each time a page that shows it opens, or when you ask the Assistant: asks your connected providers what is left of your account. Claude Code and Codex are run on this computer to answer; OpenRouter, DeepSeek, Moonshot AI, SiliconFlow and Morph are asked with your key for them."),
+      note: msg("No source code, finding or target data is sent, and each key goes only to its own provider. Strict offline mode refuses it."),
+      state: "off", stateLabel: msg("Only when you ask"), reasons: ["quota-check"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];

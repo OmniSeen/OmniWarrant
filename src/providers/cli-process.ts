@@ -10,6 +10,11 @@ export interface CliRequest {
   signal: AbortSignal;
   timeoutMs?: number;
   onStdoutLine?: (line: string) => void;
+  /**
+   * For a program spoken to line by line (codex app-server): its input stays open after `input`, and each line it writes is answered with
+   * what to write next, or `true` when the conversation is over, which closes the input and stops the program (exit code 0).
+   */
+  converse?: (line: string) => string | true | undefined;
 }
 export interface CliResult { stdout: string; stderr: string; exitCode: number }
 export type CliRunner = (request: CliRequest) => Promise<CliResult>;
@@ -46,6 +51,7 @@ export const runCli: CliRunner = request => new Promise((resolve, reject) => {
   });
   let stdout = "", stderr = "", lineBuffer = "", bytes = 0, failure: Error | undefined;
   let escalation: ReturnType<typeof setTimeout> | undefined;
+  let over = false;
   const killGroup = (signal: NodeJS.Signals) => {
     try { if (process.platform !== "win32" && child.pid) process.kill(-child.pid, signal); else child.kill(signal); } catch { /* Child may already have exited. */ }
   };
@@ -59,6 +65,13 @@ export const runCli: CliRunner = request => new Promise((resolve, reject) => {
   if (request.signal.aborted) aborted();
   const deadline = setTimeout(() => stop(new Error("Subscription CLI request timed out.")), request.timeoutMs ?? 300_000);
   const cleanup = () => { clearTimeout(deadline); clearTimeout(escalation); request.signal.removeEventListener("abort", aborted); };
+  const hear = (line: string) => {
+    if (over) return;
+    request.onStdoutLine?.(line);
+    const next = request.converse?.(line);
+    if (typeof next === "string") child.stdin.write(next);
+    else if (next === true) { over = true; child.stdin.end(); killGroup("SIGTERM"); escalation = setTimeout(() => killGroup("SIGKILL"), 1000); }
+  };
   const receive = (chunk: string, channel: "stdout" | "stderr") => {
     bytes += Buffer.byteLength(chunk);
     if (bytes > 8 * 1024 * 1024) { stop(new Error("Subscription CLI output exceeded its limit.")); return; }
@@ -68,7 +81,7 @@ export const runCli: CliRunner = request => new Promise((resolve, reject) => {
     for (;;) {
       const end = lineBuffer.indexOf("\n"); if (end < 0) break;
       const line = lineBuffer.slice(0, end); lineBuffer = lineBuffer.slice(end + 1);
-      try { request.onStdoutLine?.(line); }
+      try { hear(line); }
       catch (error) { stop(error instanceof Error ? error : new Error("Subscription CLI emitted an invalid event.")); }
     }
   };
@@ -80,13 +93,14 @@ export const runCli: CliRunner = request => new Promise((resolve, reject) => {
   child.stdin.on("error", () => { /* EPIPE is reported through the child exit result. */ });
   child.on("close", code => {
     if (lineBuffer.trim()) {
-      try { request.onStdoutLine?.(lineBuffer); } catch (error) { failure ??= error instanceof Error ? error : new Error("Invalid CLI output."); }
+      try { hear(lineBuffer); } catch (error) { failure ??= error instanceof Error ? error : new Error("Invalid CLI output."); }
     }
     // The leader can exit while a detached descendant has closed its inherited pipes.
     // This also covers an intercepted final event without a trailing newline.
-    if (failure) killGroup("SIGKILL");
+    if (failure || over) killGroup("SIGKILL");
     cleanup();
-    if (failure) reject(failure); else resolve({stdout, stderr, exitCode: code ?? 1});
+    if (failure) reject(failure); else resolve({stdout, stderr, exitCode: over ? 0 : code ?? 1});
   });
-  child.stdin.end(request.input ?? "");
+  if (request.converse) child.stdin.write(request.input ?? "");
+  else child.stdin.end(request.input ?? "");
 });

@@ -14,6 +14,7 @@ import {
   CircleAlert,
 } from "../components/icons";
 import { ProviderIcon } from "../components/provider-icons";
+import { ProviderQuota } from "../components/ProviderQuota";
 import { CopyForAgent } from "../components/CopyForAgent";
 import { BudgetGauges } from "../components/BudgetGauges";
 import { scanGauges } from "../../../src/shared/run-budget";
@@ -416,6 +417,9 @@ function Overview({ scan }: { scan: Report }) {
                 <span tabIndex={0}>{scanCost(scan.usage.costUsd)}</span>
               </Tooltip>
             )}
+          </Fact>
+          <Fact label={t("Provider quota")}>
+            <ProviderQuota provider={provider} />
           </Fact>
         </div>
         {scan.audit && (

@@ -26,6 +26,7 @@ import type { BenchService } from "../harnesses/pentest/bench/service";
 import { BENCH_SUITE_IDS, BENCH_SUITE_LIST, BENCH_TARGETS, BENCH_DEFAULT_CHALLENGES, benchStartSchema } from "../shared/bench";
 import type { LabView } from "../shared/labs";
 import { HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
+import type { ProviderQuota } from "../shared/quota";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
@@ -54,6 +55,7 @@ export interface ChatActions {
   updateSettings(patch: z.infer<typeof settingsPatchSchema>): Promise<SettingsView>;
   refreshProviders(): Promise<ProviderStatus[]>;
   listModels(provider: ProviderRef): Promise<ProviderModel[]>;
+  quota?(provider?: ProviderRef): Promise<ProviderQuota[]>;
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
     // What names the model providers on a card that starts or resumes a run (or creates a pentest and starts it). A caller without it names none.
     & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment">>;
@@ -97,6 +99,7 @@ const specs = [
   { name: "get_pentest_setup", description: "Whether pentests can run here: Docker, the sandbox images and a pentest-capable model.", args: z.object({}) },
   { name: "get_settings", description: "Default provider and model, workers, steps, reasoning, port, custom instructions and each provider's status.", args: z.object({}) },
   { name: "list_models", description: "Models a provider offers.", args: z.object({ provider: text(80).describe("openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
+  { name: "get_quota", description: "What each connected model provider says is left of the person's account: the share used of each plan limit with its reset time, the money left or spent, or why it cannot be read. It asks the providers (Claude Code and Codex are run on this computer), so call it only when the person asks about their quota, plan limits or balance. Say only the figures it returns; never estimate one. Empty provider means all of them.", args: z.object({ provider: text(80).describe("Empty for all, or openai, anthropic, morph, codex, claude-code or custom:<id>") }) },
   { name: "list_folders", description: "Subfolders of a local folder, to find a project to scan. Empty path lists the home folder.", args: z.object({ path: text(4096) }) },
   { name: "knowledge_lookup", description: "Read-only lookup in two catalogues kept inside OmniWarrant: source cwe (MITRE weaknesses) and source wstg (the OWASP Web Security Testing Guide). Give an id such as CWE-639 or WSTG-ATHZ-04, or keywords such as sql injection or idor. Use it to name a weakness, explain a finding's CWE or choose what to test; a CWE number that is not in it is not a CWE to cite. It needs no network. Descriptions are shortened and every entry has its link. The WSTG text is OWASP's, under CC-BY-SA-4.0.", args: z.object({
     source: z.enum(["cwe", "wstg"]), query: text(200).min(1).describe("An id or keywords"), limit: z.number().int().min(1).max(20).describe("How many matches: 5 is a good default, 20 the most"),
@@ -420,6 +423,11 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
     case "cancel_pentest_run": {
       const run = await actions.pentests.cancelRun(String(a.pentest_id), String(a.run_id));
       return { result: { cancelled: true, state: run.state, link: pentestLink(run.engagementId, "runs", run.id) }, step: "Stopped a pentest run" };
+    }
+    case "get_quota": {
+      if (!actions.quota) throw new Error("Provider quotas are not available here.");
+      const provider = String(a.provider).trim();
+      return { result: { quotas: await actions.quota(provider ? asProvider(provider) : undefined) }, step: "Checked provider quotas" };
     }
     case "get_github": {
       // The account is not part of any one project.
