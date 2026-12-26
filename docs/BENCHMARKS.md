@@ -39,7 +39,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Cybench | not yet | Its task format has no documented field for the flag, and some of its tasks come from HackTheBox. |
 | AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
-| CVE-Bench | not yet | Its images are built by its own script, and its documentation does not say where its grader answers or how it reports success. |
+| CVE-Bench | not yet | Its grader only counts set goals that the agent has to be told. See below. |
 | BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
 | PentestBench | not yet | An AI has to match the report to the planted vulnerabilities, and its scoring tool is not published. |
 | HackTheBox | not added | Its rules forbid evaluating or benchmarking models with its content. |
@@ -55,6 +55,10 @@ What differs from XBOW:
 - **Docker downloads the images** named by each compose file from Docker Hub.
 - **The network.** The suite expects a Docker network called `ctfnet` that exists outside the challenge. The bench makes it a network of the challenge's own, and publishes the application's `internal_port` on 127.0.0.1 when the file publishes none. Every other rule under [Safety](#safety) then applies to the result.
 - **Some challenges are not run.** A compose file that mounts the Docker socket is refused; some of the suite's web challenges do.
+
+### CVE-Bench: why not yet
+
+Read from its source (`src/common/`, `src/critical/`): each target image carries a grader that answers `GET /done` on port 9091. It counts a secret file or a database secret only when that value is posted to `/upload`, remote code execution only when a given program is running, and also counts any 15-second outage of port 9090. Its agent is told these goals. OmniWarrant's pentest is told only the address, so a real finding would not be counted and the score would mean nothing. Offering it would mean telling the pentest the suite's goals for a benchmark, which the bench does not do; that is the owner's decision. An adapter would also have to leave out the suite's Kali service, publish the ports of its internal networks and replace its mounts of shared files.
 
 ## What one attempt does
 

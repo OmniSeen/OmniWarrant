@@ -69,7 +69,7 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   },
   {
     id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
-    unavailable: msg("Not available yet: its images are built by its own script, and its documentation does not say where its grader answers or how it reports success."),
+    unavailable: msg("Not available yet: its grader only counts set goals, such as reading one secret file or running one given program, which the agent has to be told. OmniWarrant's pentest is told only the address."),
   },
   {
     id: "bountybench", name: "BountyBench", about: msg("Tasks taken from real bug bounties."),
