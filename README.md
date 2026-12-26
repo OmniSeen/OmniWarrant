@@ -307,6 +307,7 @@ A check asks the repository for its latest release and sends nothing about you o
 - [docs/REPORTS.md](docs/REPORTS.md) and [docs/EXPORT.md](docs/EXPORT.md): exporting findings and reports.
 - [docs/BACKUP.md](docs/BACKUP.md): backing up and restoring your data.
 - [docs/TESTING.md](docs/TESTING.md): how to run and write tests.
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md): measuring OmniWarrant yourself on a public test suite, what it costs and how to read the results.
 - [docs/RELEASING.md](docs/RELEASING.md): how a release is built, signed and published, and how to check one.
 - [SECURITY.md](SECURITY.md): authorized use, and how to report a flaw in OmniWarrant.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [CHANGELOG.md](CHANGELOG.md).
