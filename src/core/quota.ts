@@ -53,7 +53,7 @@ const limitWindow = (label: string, usedPercent: number, resetsAt: unknown): Quo
 /* ── Claude Code ────────────────────────────────────────────────────────── */
 
 const claudeReport = z.object({ rate_limits: z.object({
-  limits: z.array(z.object({ kind: z.string(), group: z.string().nullish(), percent: z.number().finite(), resets_at: z.string().nullish(), scope: z.unknown() })).max(30),
+  limits: z.array(z.object({ kind: z.string(), group: z.string().nullish(), percent: z.number().finite(), resets_at: z.string().nullish(), scope: z.unknown() })).max(30).nullish(),
   extra_usage: z.object({ is_enabled: z.boolean(), utilization: z.number().finite().nullish() }).nullish().catch(undefined),
 }) });
 
@@ -64,20 +64,49 @@ function scopeName(scope: unknown): string | undefined {
   return shortName(item.display_name) ?? shortName(item.name) ?? (item.model ? scopeName(item.model) : undefined);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "resets Dec 30, 3pm (Europe/Paris)" in this computer's time zone; nothing for any other wording or zone. */
+function textReset(text: string, now: Date): string | undefined {
+  const match = /resets ([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm) \(([^)]+)\)/.exec(text);
+  const month = match ? MONTHS.indexOf(match[1]!) : -1;
+  if (!match || month < 0 || match[6] !== Intl.DateTimeFormat().resolvedOptions().timeZone) return undefined;
+  const hour = Number(match[3]) % 12 + (match[5] === "pm" ? 12 : 0);
+  const date = new Date(now.getFullYear(), month, Number(match[2]), hour, Number(match[4] ?? 0));
+  // A reset is ahead: one that reads as long past belongs to next year.
+  if (date.getTime() < now.getTime() - 86_400_000) date.setFullYear(date.getFullYear() + 1);
+  return date.toISOString();
+}
+
+/** Claude Code's own sentences, read when its structured report carries no limits (seen with 2.1.356). */
+function textWindows(text: string, now: Date): QuotaWindow[] {
+  return text.split("\n").slice(0, 40).flatMap(line => {
+    const match = /^Current (session|week)(?: \(([^)]{1,60})\))?: (\d{1,3}(?:\.\d+)?)% used\b(.*)$/.exec(line.trim());
+    if (!match) return [];
+    const [, kind, scope, percent, rest] = match;
+    const model = scope && scope !== "all models" ? shortName(scope) : undefined;
+    if (scope && scope !== "all models" && !model) return [];
+    const label = model ? fill(kind === "session" ? quotaText.sessionModel : quotaText.weeklyModel, { model }) : kind === "session" ? quotaText.session : quotaText.weeklyAll;
+    return [limitWindow(label, Number(percent), textReset(rest!, now))];
+  });
+}
+
 /** The limits in `claude -p /usage`'s event stream, or undefined when this Claude Code reports none or answered with a model. */
-export function claudeWindows(stdout: string): QuotaWindow[] | undefined {
-  let report: z.infer<typeof claudeReport> | undefined;
+export function claudeWindows(stdout: string, now = new Date()): QuotaWindow[] | undefined {
+  let report: z.infer<typeof claudeReport> | undefined, text = "";
   for (const line of stdout.split("\n")) {
-    let event: { type?: unknown; num_turns?: unknown; usage_report?: unknown; message?: { usage_report?: unknown } };
+    let event: { type?: unknown; num_turns?: unknown; result?: unknown; usage_report?: unknown; message?: { usage_report?: unknown } };
     try { event = JSON.parse(line); } catch { continue; }
     if (event?.type === "result" && typeof event.num_turns === "number" && event.num_turns > 0) return undefined;
+    // Only a text no model wrote is read.
+    if (event?.type === "result" && event.num_turns === 0 && typeof event.result === "string") text = event.result;
     if (event?.type !== "assistant") continue;
     const parsed = claudeReport.safeParse(event.usage_report ?? event.message?.usage_report);
     if (parsed.success) report = parsed.data;
   }
   if (!report) return undefined;
   const { limits, extra_usage: extra } = report.rate_limits;
-  const windows = limits.map(limit => {
+  const windows = !limits?.length ? textWindows(text, now) : limits.map(limit => {
     const model = scopeName(limit.scope);
     const session = limit.kind === "session" || limit.group === "session", weekly = limit.kind.startsWith("weekly") || limit.group === "weekly";
     const label = model ? fill(session ? quotaText.sessionModel : weekly ? quotaText.weeklyModel : quotaText.otherModel, { model })
@@ -85,7 +114,7 @@ export function claudeWindows(stdout: string): QuotaWindow[] | undefined {
     return limitWindow(label, limit.percent, limit.resets_at);
   });
   if (extra?.is_enabled && typeof extra.utilization === "number") windows.push(limitWindow(quotaText.extra, extra.utilization, undefined));
-  return windows;
+  return windows.length ? windows : undefined;
 }
 
 /* ── Codex ──────────────────────────────────────────────────────────────── */

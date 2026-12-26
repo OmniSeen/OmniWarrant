@@ -273,3 +273,15 @@ test("a program spoken to line by line keeps its input open and is stopped on th
   expect(heard).toEqual(["got one", "then two"]);
   expect(result.exitCode).toBe(0);
 });
+
+test("reads Claude Code's own sentences when its report carries no limits, and never a model's answer", async () => {
+  const { claudeWindows } = await import("../src/core/quota");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, now = new Date(2026, 11, 26, 14, 0);
+  const run = (turns: number, place = zone) => claudeWindows([
+    JSON.stringify({ type: "assistant", usage_report: { rate_limits: { limits: null } } }),
+    JSON.stringify({ type: "result", num_turns: turns, result: `You are currently using your subscription\n\nCurrent session: 1% used · 3m of 5h · resets Dec 26, 6:40pm (${place})\nCurrent week (all models): 12% used · day 3 of 7 · resets Jan 2, 3pm (${place})` }),
+  ].join("\n"), now);
+  expect(run(0)?.map(item => [item.usedPercent, item.resetsAt])).toEqual([[1, new Date(2026, 11, 26, 18, 40).toISOString()], [12, new Date(2027, 0, 2, 15, 0).toISOString()]]);
+  expect(run(0, "Nowhere/Else")?.map(item => item.resetsAt)).toEqual([undefined, undefined]);
+  expect(run(1)).toBeUndefined();
+});
