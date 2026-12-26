@@ -3,7 +3,7 @@
  * screen so a test can reach the rules.
  */
 
-import { canRunPentests } from "../../src/shared/providers";
+import { canRunPentests, isCliProgram } from "../../src/shared/providers";
 
 /** What the notice reads of the settings answer: only whether each provider is ready (an API key saved, or a signed-in CLI). */
 export type ProviderReadiness = { readonly providers: readonly { readonly ready: boolean }[] };
@@ -16,14 +16,17 @@ export function noProviderReady(settings: ProviderReadiness | undefined): boolea
   return !!settings && !settings.providers.some((provider) => provider.ready);
 }
 
-/** The pages where only an AI that can run pentests helps: a signed-in Claude Code or Codex cannot run a pentest or a benchmark. */
+/** The pages where only an AI that can run pentests helps. */
 export function needsPentestProvider(page: string): boolean {
   return page === "pentests" || page === "benchmarks";
 }
 
-/** True when the settings were read and no ready provider can run pentests (OpenAI, Anthropic, Morph or a custom endpoint). */
-export function noPentestProviderReady(settings: { readonly providers: readonly { readonly id: string; readonly ready: boolean }[] } | undefined): boolean {
-  return !!settings && !settings.providers.some((provider) => provider.ready && canRunPentests(provider.id));
+/**
+ * True when the settings were read and no ready provider can do the page's job: a pentest, or a benchmark, which also needs a
+ * price per token to keep its spend limit, so a plan (Claude Code, Codex) does not do for it.
+ */
+export function noPentestProviderReady(settings: { readonly providers: readonly { readonly id: string; readonly ready: boolean }[] } | undefined, page = "pentests"): boolean {
+  return !!settings && !settings.providers.some((provider) => provider.ready && canRunPentests(provider.id) && !(page === "benchmarks" && isCliProgram(provider.id)));
 }
 
 /**
@@ -38,7 +41,7 @@ export function needsDefaultProvider(page: string, strictOffline = false): boole
 export type ProviderNotice = "none" | "pentest" | "default" | "strict" | undefined;
 
 export function providerNotice(page: string, settings: { readonly provider: string; readonly strictOffline?: boolean; readonly providers: readonly { readonly id: string; readonly ready: boolean }[] } | undefined): ProviderNotice {
-  if (needsPentestProvider(page)) return noPentestProviderReady(settings) ? "pentest" : undefined;
+  if (needsPentestProvider(page)) return noPentestProviderReady(settings, page) ? "pentest" : undefined;
   if (noProviderReady(settings)) return "none";
   if (!settings || !needsDefaultProvider(page, settings.strictOffline) || settings.providers.some((provider) => provider.id === settings.provider && provider.ready)) return undefined;
   return page === "home" ? "strict" : "default";

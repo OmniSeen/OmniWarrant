@@ -9,7 +9,7 @@ It is run by you, from the dashboard: **Benchmarks** in the sidebar, or **Benchm
 ## What you need
 
 - Docker Desktop, running, on Windows or macOS, with Docker Compose 2.17 or later. Docker Engine on Linux does not work: a port published only on 127.0.0.1 cannot be reached from the pentest's sandbox, and the benchmark refuses to start.
-- A model connected with an API key, which can run pentests, **with a known price**. A signed-in Claude Code or Codex cannot run a pentest. Without a price a spend limit cannot be kept, so the benchmark refuses: enter it in Settings, under Provider.
+- A model connected with an API key, which can run pentests, **with a known price**. A signed-in Claude Code or Codex has no price per token, so it cannot run a benchmark. Without a price a spend limit cannot be kept, so the benchmark refuses: enter it in Settings, under Provider.
 - Git, installed and on the PATH, for **Download**.
 - The challenges. OmniWarrant holds no copy of any: they are downloaded when you ask.
 

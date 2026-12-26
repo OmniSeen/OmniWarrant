@@ -28,6 +28,8 @@ How to keep it up to date:
 
 ### Added
 
+- Pentests can now run on your own signed-in Claude Code or Codex. The program answers on your computer with no tool, MCP server or file access of its own; every command still runs in the sandbox, and no login or token enters a container. The consent dialog names it and says what it costs you: a lot of your plan's limits, and your provider's conditions on the use of a subscription by third-party software. A usage limit stops the run so you can resume it (or your fallback takes over). Screenshots are not sent to these programs. Benchmarks still need an API key. Codex pentests are untested.
+
 - **Watch and take over the tester's browser.** On a running pentest's overview you can see the tester's browser, take it over to sign in by hand or pass a captcha or a one-time code, and hand it back. The run goes on meanwhile; a forgotten take-over ends by itself after 5 minutes without input (30 at most).
 - **The code audit now checks three things by rule, without a model**, and lists them as leads apart from the findings. Components: lockfiles and manifests (npm, pnpm, Yarn, Bun, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Maven, Gradle, RubyGems) are read on this computer, and their exact versions are checked against OSV with CISA KEV flags, only while vulnerability lookups are on; packages from a private or local source are not sent. Committed secrets: found by their shape, their values removed before any model sees the code and never written in a report. GitHub Actions workflows: event text inserted into scripts, `write-all`, missing permissions, unpinned actions, `pull_request_target`.
 - The audit report, the scan page, the command line and the Assistant say what an audit checked and what it did not.
@@ -137,6 +139,8 @@ How to keep it up to date:
 - `omniwarrant help` no longer says there is no automatic update check without saying that an optional one exists and is off until you turn it on, as the README and `config` already did.
 
 ### Security
+
+- Consent: the dialog names Claude Code or Codex as where the target's data goes, with a line on the plan's limits and the vendor's conditions. Scope, pacing, the traffic marker, the sandbox and the non-destructive default are unchanged.
 
 - Take-over of the tester's browser (the record, scope and marker unchanged): the browser stays behind the same proxy, pace, marker and non-destructive blocking while you drive it; the tester's browser calls are refused; what you type is not logged, stored or sent to the model, and the proxy records no body, header or query meanwhile; each take-over is in the run's record.
 - The tester's browser now runs as its own user in the sandbox, started by the harness, so that the tester's commands can neither change it, stand in for it nor use the take-over's requests.

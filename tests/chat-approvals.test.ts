@@ -296,12 +296,12 @@ test("changing the provider shows where source goes next, what it resets, and ru
   expect(h.calls.updateSettings).toHaveLength(1);
 });
 
-test("a provider card says that pentests without a model of their own follow the default provider, and only when that provider can run pentests", async () => {
+test("a provider card says that pentests without a model of their own follow the default provider", async () => {
   const h = await harness();
   const chat = await h.ask("Switch to Codex", [["update_settings", settingsArgs({ provider: "codex" })]]);
   const [card] = h.cards(chat);
-  // Codex cannot run a pentest: nothing about pentests changes, so the card does not talk about them.
-  expect(card!.detail.some(line => line.toLowerCase().includes("pentest"))).toBe(false);
+  // Codex can run a pentest: the card says where the target's data would go.
+  expect(card!.detail.some(line => line.startsWith("Pentests that have no model of their own") && line.includes("Codex"))).toBe(true);
   // OpenAI to Anthropic: a pentest started without a model of its own now sends the target's data to Anthropic, and the card says it.
   const other = await h.ask("Switch to Anthropic", [["update_settings", settingsArgs({ provider: "anthropic" })]]);
   expect(h.cards(other)[0]!.detail.filter(line => line.includes("pentest") || line.includes("Pentest"))).toEqual(["Pentests that have no model of their own send the target's data to Anthropic API too."]);

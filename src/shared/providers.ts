@@ -8,8 +8,8 @@ export const providerDefinitions: Record<ProviderId, {label: string; defaultMode
   openai: {label: "OpenAI API", defaultModel: "gpt-5-mini", description: msg("Uses your OpenAI API key. Billed to your OpenAI API account."), pentests: true},
   anthropic: {label: "Anthropic API", defaultModel: "claude-sonnet-4-6", description: msg("Uses your Anthropic API key. Billed to your Anthropic API account."), pentests: true},
   morph: {label: "Morph", defaultModel: "morph-glm53-744b", description: msg("Uses your Morph API key. Open models served by Morph, billed to your Morph account."), pentests: true},
-  codex: {label: "Codex", defaultModel: "gpt-6-sol", description: msg("Uses your installed Codex CLI and its existing login. ChatGPT plan limits or API billing apply based on that login."), pentests: false},
-  "claude-code": {label: "Claude Code", defaultModel: "claude-opus-4-8", description: msg("Uses your installed Claude Code CLI (the \"Claude Agent\" of other tools) and its Claude login. Your plan's usage limits apply."), pentests: false},
+  codex: {label: "Codex", defaultModel: "gpt-6-sol", description: msg("Uses your installed Codex CLI and its existing login. ChatGPT plan limits or API billing apply based on that login."), pentests: true},
+  "claude-code": {label: "Claude Code", defaultModel: "claude-opus-4-8", description: msg("Uses your installed Claude Code CLI (the \"Claude Agent\" of other tools) and its Claude login. Your plan's usage limits apply."), pentests: true},
 };
 
 /** Morph's OpenAI-compatible API. */
@@ -21,10 +21,20 @@ export const OPENAI_BASE_URL = "https://api.openai.com/v1";
 /** Anthropic's API, which the pentest engine reaches for Claude (its Messages API, through engine/src/ph4/anthropic_compat.py). */
 export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
-/** The API a pentest speaks to a provider's model: the OpenAI Responses API, Chat Completions, or Anthropic's Messages API. */
-export type PentestApi = "responses" | "chat_completions" | "anthropic_messages";
+/**
+ * The API a pentest speaks to a provider's model: the OpenAI Responses API, Chat Completions, Anthropic's Messages API, or "cli":
+ * the person's own Claude Code or Codex program, which answers on this computer (src/harnesses/pentest/cli-bridge.ts).
+ */
+export type PentestApi = "responses" | "chat_completions" | "anthropic_messages" | "cli";
 
-/** Whether a provider can run a pentest: OpenAI, Anthropic, Morph and every custom endpoint. The command-line providers cannot. */
+/** The providers that are a program of the person's computer, signed in with their own account. */
+export type CliProgram = "codex" | "claude-code";
+export const isCliProgram = (ref: string): ref is CliProgram => ref === "codex" || ref === "claude-code";
+
+/** What a run stopped by a plan's usage limit says (harnesses/pentest/pentests.ts). */
+export const USAGE_LIMIT_STOPPED = msg("{program} reached your plan's usage limit, so the pentest was stopped. Resume it once the limit resets.");
+
+/** Whether a provider can run a pentest: every built-in provider and every custom endpoint. */
 export function canRunPentests(ref: string): boolean {
   return ref.startsWith("custom:") || (providerDefinitions as Record<string, { pentests: boolean }>)[ref]?.pentests === true;
 }

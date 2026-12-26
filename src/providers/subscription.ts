@@ -47,6 +47,18 @@ export async function probeSubscriptionLogin(provider: SubscriptionProvider, opt
   } finally { await rm(directory, {recursive: true, force: true}); }
 }
 
+/** One Codex turn with every native feature off, a read-only sandbox and no configuration of the person's own. It reads stdin. */
+export function codexArgs(model: string, reasoning: string | undefined, schemaFile: string, instructionsFile: string, authentication: SubscriptionReadiness["authentication"]): string[] {
+  return ["--no-daemon", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", ...(model === "default" ? [] : ["--model", model]), "--output-schema", schemaFile, "--json", "--color", "never",
+    ...codexDisabledFeatures.flatMap(feature => ["--disable", feature]),
+    ...["model_provider=\"openai\"", ...(authentication === "chatgpt" ? ["forced_login_method=\"chatgpt\""] : []), "approval_policy=\"never\"", "web_search=\"disabled\"", "project_doc_max_bytes=0", "mcp_servers={}", "notify=[]", `model_instructions_file=${JSON.stringify(instructionsFile)}`, ...(reasoning ? [`model_reasoning_effort=${JSON.stringify(reasoning)}`] : [])].flatMap(setting => ["--config", setting]), "-"];
+}
+
+/** One Claude Code turn with no native tool, no MCP server and no settings of the person's own. It reads stdin. */
+export function claudeArgs(model: string, reasoning: string | undefined, schema: string, system: ["--system-prompt" | "--system-prompt-file", string]): string[] {
+  return [...claudeIsolation, ...system, "--print", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-session-persistence", "--no-chrome", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose", "--json-schema", schema, "--model", model, ...(reasoning ? ["--effort", reasoning] : [])];
+}
+
 abstract class SubscriptionClient implements AgentClient {
   protected abstract provider: SubscriptionProvider;
   private readonly runner: CliRunner;
@@ -178,9 +190,7 @@ export class CodexClient extends SubscriptionClient {
   }
   protected provider = "codex" as const;
   protected args(schemaFile: string, _schema: string, instructionsFile: string, readiness: SubscriptionReadiness): string[] {
-    return ["--no-daemon", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", ...(this.model === "default" ? [] : ["--model", this.model]), "--output-schema", schemaFile, "--json", "--color", "never",
-      ...codexDisabledFeatures.flatMap(feature => ["--disable", feature]),
-      ...["model_provider=\"openai\"", ...(readiness.authentication === "chatgpt" ? ["forced_login_method=\"chatgpt\""] : []), "approval_policy=\"never\"", "web_search=\"disabled\"", "project_doc_max_bytes=0", "mcp_servers={}", "notify=[]", `model_instructions_file=${JSON.stringify(instructionsFile)}`, ...(this.reasoning ? [`model_reasoning_effort=${JSON.stringify(this.reasoning)}`] : [])].flatMap(setting => ["--config", setting]), "-"];
+    return codexArgs(this.model, this.reasoning, schemaFile, instructionsFile, readiness.authentication);
   }
 }
 export class ClaudeCodeClient extends SubscriptionClient {
@@ -190,6 +200,6 @@ export class ClaudeCodeClient extends SubscriptionClient {
     if (reasoning && !["low", "medium", "high", "xhigh", "max"].includes(reasoning)) throw new Error("Claude Code reasoning must be low, medium, high, xhigh, or max.");
   }
   protected args(_schemaFile: string, schema: string, _instructionsFile: string, _readiness: SubscriptionReadiness, instructions: string): string[] {
-    return [...claudeIsolation, "--system-prompt", instructions, "--print", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-session-persistence", "--no-chrome", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose", "--json-schema", schema, "--model", this.model, ...(this.reasoning ? ["--effort", this.reasoning] : [])];
+    return claudeArgs(this.model, this.reasoning, schema, ["--system-prompt", instructions]);
   }
 }

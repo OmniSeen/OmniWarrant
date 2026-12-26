@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fill, formatNumber, msg, say } from "./i18n-mark";
-import { canRunPentests, customRefId, isCustomRef, providerIds, type CustomEndpoint, type PentestApi, type ProviderRef } from "./providers";
+import { canRunPentests, customRefId, isCliProgram, isCustomRef, providerIds, type CustomEndpoint, type PentestApi, type ProviderRef } from "./providers";
 
 /**
  * How much conversation a pentest's model takes, and whether the conversation is shortened when it nears that size.
@@ -44,7 +44,9 @@ export type ProviderContexts = z.infer<typeof providerContextsSchema>;
  * or a model on this machine supports.
  */
 export function contextDefaults(ref: ProviderRef): { windowK?: number; compaction: CompactionChoice } {
-  return ref === "openai" ? { windowK: 400, compaction: "auto" } : { compaction: "off" };
+  if (ref === "openai") return { windowK: 400, compaction: "auto" };
+  // Claude Code and Codex run on a plan: a long conversation sent again at each request uses its limits fast, so it is shortened.
+  return isCliProgram(ref) ? { windowK: 200, compaction: "auto" } : { compaction: "off" };
 }
 
 /** What a run on this provider asks the engine for. */
@@ -133,12 +135,13 @@ export function providerApi(ref: ProviderRef, endpoints: readonly Pick<CustomEnd
   if (ref === "openai") return "responses";
   if (ref === "anthropic") return "anthropic_messages";
   if (ref === "morph") return "chat_completions";
+  if (isCliProgram(ref)) return "cli";
   return isCustomRef(ref) ? endpoints.find(endpoint => endpoint.id === customRefId(ref))?.api : undefined;
 }
 
 /** Who shortens the conversation: the provider's own API (Responses), OmniWarrant (clearing old command outputs, then summarizing the earlier part), or nobody (Anthropic). */
 export function compactionMethod(api: PentestApi): "provider" | "local" | "none" {
-  return api === "responses" ? "provider" : api === "chat_completions" ? "local" : "none";
+  return api === "responses" ? "provider" : api === "chat_completions" || api === "cli" ? "local" : "none";
 }
 
 /** The window and the compaction a run on this provider will use, in words, saying which are the provider's defaults. */
@@ -163,7 +166,8 @@ export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<Custom
   if (!resolved.compaction) return say("Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.");
   const percent = Math.round(COMPACTION_RATIO * 100);
   const clearing = Math.round(CLEARING_RATIO * 100);
-  return providerApi(ref, endpoints) === "chat_completions"
+  const api = providerApi(ref, endpoints);
+  return api !== undefined && compactionMethod(api) === "local"
     ? say("This endpoint has no compaction of its own, so OmniWarrant clears the oldest command outputs from what it sends once the conversation reaches {clearing}% of the window, and from {percent}% it also replaces the earlier part of the conversation with a summary. The scope, the rules and the test accounts are written again from the engagement before every request, so a summary never holds them. A request the endpoint refuses as too long is shortened and sent once more. The outputs are cleared only from what is sent: the run's record keeps them in full.", { clearing, percent })
     : say("The provider shortens the conversation itself once it reaches {percent}% of the window. If it refuses the request, the run goes on without compaction and says so.", { percent });
 }

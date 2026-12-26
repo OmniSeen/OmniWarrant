@@ -44,8 +44,8 @@ export function NoProviderBanner({ page, tab, href }: { page: string; tab: strin
   const provider = providerLabel(settings.provider, settings.customEndpoints);
   // Something is connected, but by subscription: say so, or the notice reads as "no AI connected".
   const signedIn = notice === "pentest" ? settings.providers.find((item) => item.id === settings.provider && item.ready) ?? settings.providers.find((item) => item.ready) : undefined;
-  const said = signedIn ? t("{provider} is connected and runs scans and the Assistant. Pentests and benchmarks also need an API key.", { provider: providerLabel(signedIn.id, settings.customEndpoints) })
-    : notice === "pentest" ? t("Pentests and benchmarks need an AI connected with an API key.")
+  const said = signedIn ? t("{provider} is connected and runs scans, pentests and the Assistant. Benchmarks also need an API key.", { provider: providerLabel(signedIn.id, settings.customEndpoints) })
+    : notice === "pentest" ? (page === "benchmarks" ? t("Benchmarks need an AI connected with an API key.") : t("Pentests need an AI: connect an API key, or sign in to Claude Code or Codex."))
     : notice === "none" ? t("No AI is connected. Scans, pentests and the Assistant need one.")
     : notice === "strict" ? t("Strict offline mode allows only your default AI, {provider}, which is not connected.", { provider })
     : t("Scans use your default AI, {provider}, which is not connected.", { provider });
