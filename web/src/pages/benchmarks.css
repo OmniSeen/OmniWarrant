@@ -161,3 +161,8 @@
     padding: 0 16px 24px;
   }
 }
+
+.bench-folder .button[data-chosen] {
+  border-color: currentColor;
+  font-weight: 600;
+}

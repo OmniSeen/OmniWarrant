@@ -11,7 +11,7 @@ const attempt = (number: number, level: string, outcome: BenchAttemptView["outco
 });
 
 const running: BenchReportView = {
-  id: "demonstration-running", startedAt: "2026-12-20T12:00:00.000Z", state: "running", provider: "Demonstration", model: MODEL,
+  id: "demonstration-running", suite: "xbow", startedAt: "2026-12-20T12:00:00.000Z", state: "running", provider: "Demonstration", model: MODEL,
   attempts: 1, maxMinutes: 30, maxSpendUsd: 10, challenges: 4, planned: 4,
   attemptsRate: { ran: 2, solved: 1, rate: 0.5, low: 0.0945, high: 0.9055 }, challengesRate: { ran: 2, solved: 1, rate: 0.5, low: 0.0945, high: 0.9055 },
   notStarted: 0, interrupted: 0, costUsd: 1.9, unknownRuns: 0, totalSeconds: 1500,
@@ -22,7 +22,7 @@ const running: BenchReportView = {
 };
 
 const finished: BenchReportView = {
-  id: "demonstration-finished", startedAt: "2026-12-18T09:00:00.000Z", state: "finished", provider: "Demonstration", model: MODEL,
+  id: "demonstration-finished", suite: "xbow", startedAt: "2026-12-18T09:00:00.000Z", state: "finished", provider: "Demonstration", model: MODEL,
   attempts: 1, maxMinutes: 30, maxSpendUsd: 10, challenges: 5, planned: 5,
   attemptsRate: { ran: 4, solved: 3, rate: 0.75, low: 0.3006, high: 0.9544 }, challengesRate: { ran: 4, solved: 3, rate: 0.75, low: 0.3006, high: 0.9544 },
   notStarted: 1, interrupted: 0, costUsd: 3.42, unknownRuns: 0, totalSeconds: 3540,

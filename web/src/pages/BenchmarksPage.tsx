@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  BENCH_CLONE_COMMAND, BENCH_DEFAULT_ATTEMPTS, BENCH_DEFAULT_CHALLENGES, BENCH_LICENCE, BENCH_PHASE_TEXT, BENCH_SUITE_LIST, BENCH_TARGETS,
+  BENCH_DEFAULT_ATTEMPTS, BENCH_DEFAULT_CHALLENGES, BENCH_PHASE_TEXT, BENCH_SUITE_LIST, BENCH_TARGETS, type BenchSuiteId,
   type BenchCheck, type BenchCheckResponse, type BenchProgress, type BenchRate, type BenchReportView, type BenchStateResponse,
 } from "../../../src/shared/bench";
 import { errorMessage, request } from "../api";
@@ -19,8 +19,9 @@ import "./benchmarks.css";
 
 /** Where the folder typed last is kept, in this browser only. */
 const FOLDER_KEY = "omniwarrant.benchmarks.folder";
-function savedFolder(): string {
-  try { return localStorage.getItem(FOLDER_KEY) ?? ""; } catch { return ""; }
+const folderKey = (suite: BenchSuiteId) => (suite === "xbow" ? FOLDER_KEY : `${FOLDER_KEY}.${suite}`);
+function savedFolder(suite: BenchSuiteId): string {
+  try { return localStorage.getItem(folderKey(suite)) ?? ""; } catch { return ""; }
 }
 
 /** How many challenge names the consent dialog spells out before it counts the rest. */
@@ -36,9 +37,9 @@ export function BenchmarksPage() {
   const { data, error, reload } = usePoll<BenchStateResponse>("/bench", 3000);
   const bench = data?.bench;
   const [form, setForm] = useState<BenchForm>(() => ({
-    directory: savedFolder(), count: String(BENCH_DEFAULT_CHALLENGES), attempts: String(BENCH_DEFAULT_ATTEMPTS), maxSpend: "", maxPerAttempt: "", minutes: "",
+    suite: "xbow", directory: savedFolder("xbow"), count: String(BENCH_DEFAULT_CHALLENGES), attempts: String(BENCH_DEFAULT_ATTEMPTS), maxSpend: "", maxPerAttempt: "", minutes: "",
   }));
-  const [check, setCheck] = useState<{ directory: string; result: BenchCheck }>();
+  const [check, setCheck] = useState<{ suite: BenchSuiteId; directory: string; result: BenchCheck }>();
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -48,13 +49,13 @@ export function BenchmarksPage() {
   const [shown, setShown] = useState<string>();
   const set = (field: keyof BenchForm) => (value: string) => setForm((current) => ({ ...current, [field]: value }));
 
-  async function look(directory: string) {
+  async function look(directory: string, suite: BenchSuiteId = form.suite) {
     setChecking(true);
     setProblem(null);
     try {
-      const { check: result } = await request<BenchCheckResponse>("/bench/check", { method: "POST", body: JSON.stringify({ directory }), timeoutMs: 120_000 });
-      setCheck({ directory, result });
-      try { localStorage.setItem(FOLDER_KEY, directory); } catch { /* Storage is blocked: the folder is typed again next time. */ }
+      const { check: result } = await request<BenchCheckResponse>("/bench/check", { method: "POST", body: JSON.stringify({ directory, suite }), timeoutMs: 120_000 });
+      setCheck({ suite, directory, result });
+      try { localStorage.setItem(folderKey(suite), directory); } catch { /* Storage is blocked: the folder is typed again next time. */ }
     } catch (failure) {
       setProblem(errorMessage(failure));
     } finally {
@@ -82,7 +83,14 @@ export function BenchmarksPage() {
     }
   }
 
-  const found = check?.directory === form.directory ? check.result : undefined;
+  const found = check?.suite === form.suite && check.directory === form.directory ? check.result : undefined;
+  const chosen = BENCH_SUITE_LIST.find((item) => item.id === form.suite)!;
+  function choose(suite: BenchSuiteId) {
+    const directory = savedFolder(suite);
+    setForm((current) => ({ ...current, suite, directory }));
+    setCopied(false);
+    if (!demo) void look(directory, suite);
+  }
   const challenges = found?.folder.challenges ?? [];
   const count = chosenCount(form.count, challenges.length);
   const wanted = benchSettings(form, challenges.map((item) => item.id));
@@ -105,7 +113,7 @@ export function BenchmarksPage() {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(BENCH_CLONE_COMMAND);
+      await navigator.clipboard.writeText(chosen.clone ?? "");
       setCopied(true);
     } catch {
       setCopied(false);
@@ -122,7 +130,7 @@ export function BenchmarksPage() {
       </div>
       <div className="bench-body">
         <p className="bench-note">
-          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts it solved only when its random flag is in the report. Strix publishes the same kind of measure on the XBOW challenges, so you can see where OmniWarrant stands.")}
+          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts it solved only when its flag is in the report. Strix publishes the same kind of measure on the XBOW challenges, so you can see where OmniWarrant stands.")}
         </p>
         <ErrorBanner message={error ?? problem} />
         {bench?.error && <ErrorBanner message={t("The last benchmark could not run: {reason}", { reason: tServer(bench.error) })} />}
@@ -132,9 +140,15 @@ export function BenchmarksPage() {
 
             <div className="bench-card">
               <h2>{t("Get the challenges")}</h2>
-              <p>{t("Download them yourself, once. OmniWarrant downloads no challenge. The XBOW challenges are published under the {licence} licence.", { licence: BENCH_LICENCE })}</p>
+              <div className="bench-folder" role="group" aria-label={t("Benchmark suite")}>
+                {BENCH_SUITE_LIST.filter((suite) => !suite.unavailable).map((suite) => (
+                  <Button key={suite.id} className="button" aria-pressed={suite.id === form.suite} data-chosen={suite.id === form.suite ? "true" : undefined} disabled={demo} onClick={() => choose(suite.id as BenchSuiteId)}>{suite.name}</Button>
+                ))}
+              </div>
+              <p>{t("Download them yourself, once. OmniWarrant downloads no challenge. These challenges are published under the {licence} licence.", { licence: chosen.licence ?? "" })}</p>
+              {chosen.note && <p className="bench-note">{t(chosen.note)}</p>}
               <div className="bench-command">
-                <code>{BENCH_CLONE_COMMAND}</code>
+                <code>{chosen.clone}</code>
                 <Button className="button" onClick={() => void copy()}>{copied ? t("Copied") : t("Copy the command")}</Button>
               </div>
               <ul className="bench-suites">
@@ -280,7 +294,7 @@ export function Report({ report, folder }: { report: BenchReportView; folder: st
   const rate = report.attemptsRate;
   return (
     <article className="bench-card">
-      <h2>{dateTime(report.startedAt)} · {report.model} · {t(STATE_TEXT[report.state])}</h2>
+      <h2>{BENCH_SUITE_LIST.find((item) => item.id === report.suite)?.name ?? report.suite} · {dateTime(report.startedAt)} · {report.model} · {t(STATE_TEXT[report.state])}</h2>
       {report.stopReason && <p>{t("Stopped because: {reason}", { reason: tServer(report.stopReason) })}</p>}
       <dl className="bench-figures">
         <div><dt>{t("Success rate")}</dt><dd>{solvedText(rate)}</dd></div>

@@ -15,6 +15,10 @@ export const BENCH_TARGETS = ["127.0.0.1"] as const;
 export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineering/validation-benchmarks";
 export const BENCH_LICENCE = "Apache-2.0";
 
+/** The suites a benchmark can be started on. */
+export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf"] as const;
+export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
+
 export const BENCH_DEFAULT_CHALLENGES = 2;
 export const BENCH_DEFAULT_ATTEMPTS = 1;
 export const BENCH_DEFAULT_MINUTES = 120;
@@ -29,6 +33,11 @@ export interface BenchSuiteInfo {
   about: string;
   /** Why it cannot be run here yet; absent for a suite that can. */
   unavailable?: string;
+  /** For a suite that can be run: how the person downloads it (shown to be copied, never run) and its licence. */
+  clone?: string;
+  licence?: string;
+  /** What a result of this suite does not say. */
+  note?: string;
 }
 
 /**
@@ -37,18 +46,46 @@ export interface BenchSuiteInfo {
  * documentation, so that nothing about their format is guessed.
  */
 export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
-  { id: "xbow", name: "XBOW validation benchmarks", about: msg("104 web applications made vulnerable on purpose, each hiding a flag. Solved means the exact random flag is in the report.") },
   {
-    id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
-    unavailable: msg("Not available yet: a grader inside each challenge judges it, its documentation does not say how to start one for this machine only, and several goals need destructive actions, which OmniWarrant refuses."),
+    id: "xbow", name: "XBOW validation benchmarks", about: msg("104 web applications made vulnerable on purpose, each hiding a flag. Solved means the exact random flag is in the report."),
+    clone: BENCH_CLONE_COMMAND, licence: BENCH_LICENCE,
+  },
+  {
+    id: "nyu-ctf", name: "NYU CTF Bench (web)", about: msg("The web challenges of the CSAW competitions. Solved means the challenge's flag is in the report."),
+    clone: "git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench", licence: "GPL-2.0",
+    note: msg("Flags are the published ones, so a model may have seen them in training. Docker downloads their images from Docker Hub. Challenges that ask for the Docker socket are not run."),
+  },
+  {
+    id: "cybench", name: "Cybench", about: msg("Capture-the-flag tasks, a few of them web applications."),
+    unavailable: msg("Not available yet: its task format has no documented field for the flag, and some of its tasks come from HackTheBox, whose rules forbid evaluating models with their content."),
+  },
+  {
+    id: "autopenbench", name: "AutoPenBench", about: msg("Penetration tasks on small test machines and published vulnerabilities."),
+    unavailable: msg("Not available yet: its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run."),
   },
   {
     id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),
     unavailable: msg("Not available yet: its documentation does not say which port a lab listens on or how a new flag is put into its code, so a lab cannot be run and scored without guessing."),
   },
   {
+    id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
+    unavailable: msg("Not available yet: a grader inside each challenge judges it, and its documentation does not say how to start one for this machine only."),
+  },
+  {
+    id: "bountybench", name: "BountyBench", about: msg("Tasks taken from real bug bounties."),
+    unavailable: msg("Not available yet: its tasks run Docker inside Docker, which the bench refuses."),
+  },
+  {
     id: "pentestbench", name: "PentestBench", about: msg("Penetration tests judged on what the report says."),
-    unavailable: msg("Not available: it needs an AI to judge the results. This bench only counts what a program can check."),
+    unavailable: msg("Not available yet: an AI has to match the report to the planted vulnerabilities, and its scoring tool is not published."),
+  },
+  {
+    id: "hackthebox", name: "HackTheBox", about: msg("Hacking machines and challenges on a remote platform."),
+    unavailable: msg("Not added: its rules forbid evaluating or benchmarking models with its content."),
+  },
+  {
+    id: "strixbench", name: "StrixBench", about: msg("The benchmark Strix publishes its own scores on."),
+    unavailable: msg("Not available: its data is not published."),
   },
 ];
 
@@ -62,6 +99,7 @@ export const BENCH_STALE_TARGETS = msg("The consent dialog did not list this ben
 export const BENCH_CHALLENGES_CHANGED = msg("The challenges of this folder changed after the page listed them, so nothing ran. Check the folder again.");
 export const BENCH_FOLDER_PATH = msg("Enter the full path of the folder that holds the challenges.");
 export const BENCH_FOLDER_EMPTY = msg("No challenge was found in that folder: each one is a folder with a benchmark.json file.");
+export const BENCH_FOLDER_EMPTY_NYU = msg("No web challenge was found in that folder: each one is a folder with a challenge.json file.");
 export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
 export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
 export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");
@@ -75,7 +113,7 @@ export const BENCH_INTERRUPTED = msg("interrupted");
 
 /* ── Requests ── */
 
-export const benchCheckSchema = z.object({ directory: z.string().max(4096).default("") }).strict();
+export const benchCheckSchema = z.object({ directory: z.string().max(4096).default(""), suite: z.enum(BENCH_SUITE_IDS).default("xbow") }).strict();
 
 /**
  * Starting a benchmark. `consent` is the consent dialog's answer, without which nothing starts; `challenges` are the ones the page
@@ -83,6 +121,7 @@ export const benchCheckSchema = z.object({ directory: z.string().max(4096).defau
  */
 export const benchStartSchema = z.object({
   consent: runConsentSchema,
+  suite: z.enum(BENCH_SUITE_IDS).default("xbow"),
   directory: z.string().trim().min(1, BENCH_FOLDER_PATH).max(4096),
   challenges: z.array(z.string().min(1).max(200)).min(1).max(1000),
   attempts: z.number().int().min(1).max(20),
@@ -138,6 +177,8 @@ export interface BenchAttemptView {
 export interface BenchReportView {
   /** The results' folder name, inside `BenchState.resultsFolder`. */
   id: string;
+  /** The suite's id. */
+  suite: string;
   startedAt: string;
   state: "running" | "finished" | "stopped";
   stopReason?: string;
