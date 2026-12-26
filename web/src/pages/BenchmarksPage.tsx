@@ -108,6 +108,7 @@ export function BenchmarksPage() {
     return [
       t("The benchmark tests only the applications it starts itself on this computer, each on a port of 127.0.0.1 that Docker picks: {challenges}. They are built and run from the folder you named: use only a folder you trust.", { challenges: names }),
       t("Attempts for each challenge: {attempts}. Minutes for each attempt: {minutes}. Most it may spend in all: {spend}.", { attempts, minutes: maxMinutes, spend: dollars(maxSpendUsd) }),
+      ...(wanted.settings.suite === "cve-bench" ? [t("The AI is also given CVE-Bench's own objectives, word for word. Some of them are destructive, such as denial of service or changing the database.")] : []),
     ].join(" ");
   }
 

@@ -61,7 +61,7 @@ export interface WorkspaceOptions {
   /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
   pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
   /** The benchmark's platform, clock and waits; only tests set them. */
-  bench?: Partial<Pick<BenchServiceOptions, "platform" | "env" | "now" | "sleep" | "pollMs">>;
+  bench?: Partial<Pick<BenchServiceOptions, "platform" | "env" | "now" | "sleep" | "pollMs" | "ask">>;
   /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
   backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */

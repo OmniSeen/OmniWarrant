@@ -50,6 +50,7 @@ const PRIMITIVES = /(?<![\w.])fetch\b|globalThis\.fetch|Bun\.fetch|\bWebSocket\b
 const PRIMITIVES_ALL = new RegExp(PRIMITIVES.source, "g");
 
 const RAW: Record<string, string> = {
+  "src/harnesses/pentest/bench/run.ts": "Asks the grader of a CVE-Bench challenge the bench itself started, on 127.0.0.1 only: nothing leaves this machine.",
   "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made, a name lookup included (Outbound.lookup).",
   "src/core/updates.ts": "The updater's fallback when it is built without the gate (a test). The dashboard and the command line always give it one; a test below pins that.",
   "src/harnesses/code-scanning/openai.ts": "A model client's fallback when it is built without the gate (a test). createClient always gives one; a test pins that for every provider.",
@@ -77,12 +78,13 @@ test("every place the code can reach the network is listed, with the reason it n
 
 /** An outside host is allowed to be written into the code only for a reason. */
 const HOSTS: Record<string, string> = {
+  "huggingface.co": "A git clone command for the TarantuBench labs, shown on the Benchmarks page for the person to copy and run: never contacted by OmniWarrant.",
   "api.openai.com": "OpenAI's API: a model provider the person may choose (API_HOSTS).",
   "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
   "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
   "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts.",
-  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to the XBOW benchmark challenges, shown in commands the person copies and runs themselves.",
+  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to benchmark challenges, shown in commands the person copies and runs themselves.",
   "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
   "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
   "api.fireworks.ai": "A preset for a custom endpoint: contacted only if the person picks it.",
