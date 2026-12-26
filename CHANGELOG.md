@@ -18,6 +18,7 @@ How to keep it up to date:
 - Test accounts are checked before a pentest's access control counts as tested: at least two different accounts must be seen to sign in during the run, otherwise the report and the run's Access tab say access control could not be tested. Each account can name its organisation, and an account with the role admin is optional.
 
 - The code audit now follows the links between files in Python, Ruby (Rails class names included), PHP, Java, Kotlin and Go too, so a reviewer can reach the check that sits in another file.
+- **See every agent at work.** A new Agents tab on the run page draws one lane per agent: its assignment, what it is doing now, and the latest things it used (browser action and page, CVE lookup, web search, port scan, command, finding), live. What was typed into a page is never part of that view.
 
 - **Two optional analysis tools for the code audit**, off until you turn them on in Settings, under Tools, where each image is built only when you press its button (its size is shown first). Opengrep applies rules written for OmniWarrant to the source; Ghidra reads the imports, strings, risky calls and short decompiled excerpts of compiled binaries found in the audited folder. Both run in a container with no network and the folder mounted read-only. What they report are leads that the reviewers are given to check, never findings. Without Docker or the image the audit works as before and says what was not run.
 
