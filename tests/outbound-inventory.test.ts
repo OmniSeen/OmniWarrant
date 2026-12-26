@@ -20,7 +20,7 @@ import { MORPH_BASE_URL } from "../src/shared/providers";
 
 const root = resolve(import.meta.dir, "..");
 /** Where code lives that ships or runs; tests are not looked at. web/public holds the scripts the dashboard's page loads as they are (the theme boot script). */
-const SCANNED = ["src", "web/src", "web/public", "scripts", "bin"];
+const SCANNED = ["src", "web/src", "web/public", "scripts", "bin", "desktop"];
 const SKIPPED = new Set(["node_modules", "dist", ".git", "engine", "__pycache__"]);
 const EXTENSIONS = /\.(?:ts|tsx|js|mjs|cjs)$/;
 

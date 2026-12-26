@@ -1,0 +1,13 @@
+{
+  "name": "omniwarrant-desktop",
+  "productName": "OmniWarrant",
+  "version": "2.1.1",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "The OmniWarrant dashboard in a window of its own. Installed only by a `bun install` inside this folder: the project's own install downloads nothing for it.",
+  "type": "module",
+  "main": "src/main.ts",
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

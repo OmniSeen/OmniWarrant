@@ -18,8 +18,8 @@ export const FR_PATH = join(LOCALES_DIR, "fr.json");
 /** The languages that may be left empty until someone translates them; French may not. */
 export const OTHER_LANGUAGES = ["es", "de", "zh"] as const;
 
-/** The folders whose .ts and .tsx files hold sentences: the dashboard's own code, and the shared code it displays. */
-const SOURCE_DIRS = ["web/src", "src/shared"];
+/** The folders whose .ts and .tsx files hold sentences: the dashboard's own code, the shared code it displays, and the desktop app. */
+const SOURCE_DIRS = ["web/src", "src/shared", "desktop/src"];
 /** Not scanned: the translation layer itself, whose comments talk about `t()` without being sentences. */
 const SKIPPED = ["web/src/i18n/"];
 
