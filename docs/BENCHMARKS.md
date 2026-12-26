@@ -18,7 +18,7 @@ The challenges are published by XBOW under the Apache-2.0 licence. Read their re
 
 ## Run it
 
-1. Open **Benchmarks**. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
+1. Open **Benchmarks** and choose the suite. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
 2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
 3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it.
 
