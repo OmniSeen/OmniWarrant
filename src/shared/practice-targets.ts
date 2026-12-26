@@ -94,10 +94,17 @@ export interface LocalPracticeLab {
   kind: "local";
   id: string;
   name: string;
-  /** The commands that start it, one per line, written for a Unix shell. Shown to be copied, never run. Absent: only the documentation is linked. */
-  dockerCommand?: string;
-  /** The commands expect the project's files and do not fetch them: they are run from its folder. */
-  inProjectFolder?: boolean;
+  /**
+   * The commands that start it, one per line, each pasted as it is into PowerShell or a macOS or Linux shell: no "&&", no script of the
+   * project's, no Unix-only tool or folder. A command that builds or composes comes after the clone of the project's repository, which
+   * keeps its line endings (core.autocrlf), since Git on Windows would otherwise break the scripts copied into a container.
+   * Shown to be copied, never run.
+   */
+  dockerCommand: string;
+  /** Who published the image the command pulls, when it is not the lab's own project. */
+  imagePublisher?: string;
+  /** What else the person needs, or has to do once, for the lab to work. */
+  note?: string;
   /** Absent when no address is documented: the entry adds no target, and the person types the address. */
   localUrl?: string;
   categories: readonly PracticeCategory[];
@@ -115,11 +122,14 @@ const PENTEST_GROUND = {
   warnings: [msg("It is redeployed every 30 minutes, so it can reset in the middle of a run.")],
 } as const;
 
-const INVICTI_WARNING = msg("It only speaks plain HTTP, and could not be opened when this list was made: it may be down.");
+const PLAIN_HTTP = msg("It only speaks plain HTTP: what you send and receive can be read on the way.");
+// What the list's last check found: the site is kept, and the person is told before picking it.
+const NO_ANSWER = msg("It did not answer on 2026-12-26: it may be down.");
+const SERVER_ERROR = msg("It did not answer on 2026-12-26 as it should: it returned a server error (HTTP 500).");
 const INVICTI = {
   kind: "hosted", policyUrl: "https://docs.invicti.com/ip/authorized-target-scanning-policy", verified: false, requestsPerSecond: 2,
   policy: msg("Invicti lists its public test sites as targets that may be scanned."),
-  warnings: [INVICTI_WARNING],
+  warnings: [PLAIN_HTTP],
 } as const;
 
 export const HOSTED_PRACTICE_TARGETS: readonly HostedPracticeTarget[] = [
@@ -133,7 +143,7 @@ export const HOSTED_PRACTICE_TARGETS: readonly HostedPracticeTarget[] = [
   { ...PENTEST_GROUND, id: "pentest-ground-dvga", name: "Pentest-Ground: DVGA", urls: ["https://pentest-ground.com:5013/"], categories: ["graphql", "command-injection", "xss", "sqli"] },
   { ...PENTEST_GROUND, id: "pentest-ground-restflaw", name: "Pentest-Ground: RestFlaw", urls: ["https://pentest-ground.com:9000/"], categories: ["api", "sqli", "code-injection", "xxe"] },
   { ...PENTEST_GROUND, id: "pentest-ground-guardianleaks", name: "Pentest-Ground: GuardianLeaks", urls: ["https://pentest-ground.com:81/"], categories: ["xss", "ssrf", "code-injection"] },
-  { ...PENTEST_GROUND, id: "pentest-ground-shadowlogic", name: "Pentest-Ground: ShadowLogic (WebLogic)", urls: ["https://pentest-ground.com:7001/"], categories: ["vulnerable-components"] },
+  { ...PENTEST_GROUND, id: "pentest-ground-shadowlogic", name: "Pentest-Ground: ShadowLogic (WebLogic)", urls: ["https://pentest-ground.com:7001/console/login/LoginForm.jsp"], categories: ["vulnerable-components"] },
   {
     kind: "hosted", id: "duck-store", name: "Duck Store", owner: "Escape", urls: ["https://duck-store.escape.tech/"],
     categories: ["business-logic", "access-control", "xss", "sqli", "ssrf", "jwt", "api"],
@@ -164,10 +174,10 @@ export const HOSTED_PRACTICE_TARGETS: readonly HostedPracticeTarget[] = [
   { ...INVICTI, id: "testinvicti-python", name: "testinvicti: Python", owner: "Invicti", urls: ["http://python.testinvicti.com/"], categories: ["xss", "xxe"] },
   { ...INVICTI, id: "testinvicti-graphql", name: "testinvicti: GraphQL", owner: "Invicti", urls: ["http://graphql.testinvicti.com/"], categories: ["graphql"] },
   { ...INVICTI, id: "testinvicti-rest", name: "testinvicti: REST", owner: "Invicti", urls: ["http://rest.testinvicti.com/"], categories: ["api"] },
-  { ...INVICTI, id: "vulnweb-php", name: "Vulnweb: Acuart (PHP)", owner: "Invicti (Acunetix)", urls: ["http://testphp.vulnweb.com/"], categories: ["sqli", "xss", "csrf"] },
-  { ...INVICTI, id: "vulnweb-asp", name: "Vulnweb: Acuforum (ASP)", owner: "Invicti (Acunetix)", urls: ["http://testasp.vulnweb.com/"], categories: ["sqli", "file-inclusion"] },
-  { ...INVICTI, id: "vulnweb-aspnet", name: "Vulnweb: Acublog (ASP.NET)", owner: "Invicti (Acunetix)", urls: ["http://testaspnet.vulnweb.com/"], categories: ["sqli", "xss"] },
-  { ...INVICTI, id: "vulnweb-html5", name: "Vulnweb: SecurityTweets (HTML5)", owner: "Invicti (Acunetix)", urls: ["http://testhtml5.vulnweb.com/"], categories: ["xss", "xxe"] },
+  { ...INVICTI, id: "vulnweb-php", name: "Vulnweb: Acuart (PHP)", owner: "Invicti (Acunetix)", urls: ["http://testphp.vulnweb.com/"], categories: ["sqli", "xss", "csrf"], warnings: [PLAIN_HTTP, NO_ANSWER] },
+  { ...INVICTI, id: "vulnweb-asp", name: "Vulnweb: Acuforum (ASP)", owner: "Invicti (Acunetix)", urls: ["http://testasp.vulnweb.com/"], categories: ["sqli", "file-inclusion"], warnings: [PLAIN_HTTP, SERVER_ERROR] },
+  { ...INVICTI, id: "vulnweb-aspnet", name: "Vulnweb: Acublog (ASP.NET)", owner: "Invicti (Acunetix)", urls: ["http://testaspnet.vulnweb.com/"], categories: ["sqli", "xss"], warnings: [PLAIN_HTTP, SERVER_ERROR] },
+  { ...INVICTI, id: "vulnweb-html5", name: "Vulnweb: SecurityTweets (HTML5)", owner: "Invicti (Acunetix)", urls: ["http://testhtml5.vulnweb.com/"], categories: ["xss", "xxe"], warnings: [PLAIN_HTTP, NO_ANSWER] },
   { ...INVICTI, id: "vulnweb-rest", name: "Vulnweb: REST", owner: "Invicti (Acunetix)", urls: ["http://rest.vulnweb.com/"], categories: ["api"] },
 ];
 
@@ -175,7 +185,7 @@ export const HOSTED_PRACTICE_TARGETS: readonly HostedPracticeTarget[] = [
 export const LOCAL_PRACTICE_LABS: readonly LocalPracticeLab[] = [
   {
     kind: "local", id: "dvwa", name: "DVWA", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/digininja/DVWA.git\ncd DVWA\ndocker compose up -d",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/digininja/DVWA.git\ncd DVWA\ndocker compose up -d",
     localUrl: "http://localhost:4280", docsUrl: "https://github.com/digininja/DVWA",
     categories: ["sqli", "command-injection", "xss", "csrf", "access-control", "authentication", "sessions", "file-inclusion", "file-upload", "open-redirect", "weak-crypto", "api", "captcha", "csp-bypass", "client-side-js", "ai-llm"],
   },
@@ -193,13 +203,13 @@ export const LOCAL_PRACTICE_LABS: readonly LocalPracticeLab[] = [
   },
   {
     kind: "local", id: "mutillidae", name: "Mutillidae II", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/webpwnized/mutillidae-docker.git\ncd mutillidae-docker\ndocker compose -f .build/docker-compose.yml up --build --detach",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/webpwnized/mutillidae-docker.git\ncd mutillidae-docker\ndocker compose -f .build/docker-compose.yml up --build --detach",
     localUrl: "http://127.0.0.1/", docsUrl: "https://github.com/webpwnized/mutillidae-docker",
     categories: ["sqli", "command-injection", "xss", "csrf", "access-control", "authentication", "jwt", "cors", "ssrf", "xxe", "file-inclusion", "file-upload", "open-redirect", "clickjacking", "misconfiguration", "info-disclosure", "ldap-injection", "xpath-injection", "parameter-pollution", "buffer-overflow"],
   },
   {
     kind: "local", id: "crapi", name: "OWASP crAPI", loopbackOnly: false, maintained: true,
-    dockerCommand: "curl -L -o /tmp/crapi.zip https://github.com/OWASP/crAPI/archive/refs/heads/main.zip\nunzip /tmp/crapi.zip\ncd crAPI-main/deploy/docker\ndocker compose pull\ndocker compose -f docker-compose.yml --compatibility up -d",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/OWASP/crAPI.git\ncd crAPI/deploy/docker\ndocker compose pull\ndocker compose -f docker-compose.yml --compatibility up -d",
     localUrl: "http://localhost:8888", docsUrl: "https://github.com/OWASP/crAPI",
     categories: ["api", "access-control", "authentication", "info-disclosure", "rate-limiting", "mass-assignment", "ssrf", "nosqli", "sqli", "jwt", "ai-llm"],
   },
@@ -217,19 +227,19 @@ export const LOCAL_PRACTICE_LABS: readonly LocalPracticeLab[] = [
   },
   {
     kind: "local", id: "dvws-node", name: "DVWS-node", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/snoopysecurity/dvws-node.git\ncd dvws-node\ndocker compose up --build",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/snoopysecurity/dvws-node.git\ncd dvws-node\ndocker compose up --build",
     localUrl: "http://localhost", docsUrl: "https://github.com/snoopysecurity/dvws-node",
     categories: ["sqli", "nosqli", "command-injection", "xpath-injection", "ldap-injection", "xxe", "deserialization", "ssti", "jwt", "authentication", "access-control", "ssrf", "file-inclusion", "file-upload", "xss", "csrf", "cors", "open-redirect", "graphql", "api", "info-disclosure"],
   },
   {
     kind: "local", id: "vapi", name: "vAPI", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/roottusk/vapi.git\ncd vapi\ndocker compose up -d --build",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/roottusk/vapi.git\ncd vapi\ndocker compose up -d --build",
     localUrl: "http://localhost:8888/vapi", docsUrl: "https://github.com/roottusk/vapi",
     categories: ["api", "authentication", "jwt", "ssrf", "xss", "cors"],
   },
   {
     kind: "local", id: "nodegoat", name: "OWASP NodeGoat", loopbackOnly: false, maintained: false,
-    dockerCommand: "git clone https://github.com/OWASP/NodeGoat.git\ncd NodeGoat\ndocker-compose build\ndocker-compose up",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/OWASP/NodeGoat.git\ncd NodeGoat\ndocker compose build\ndocker compose up",
     localUrl: "http://localhost:4000/", docsUrl: "https://github.com/OWASP/NodeGoat",
     categories: ["injection", "authentication", "xss", "access-control", "misconfiguration", "info-disclosure", "csrf", "vulnerable-components", "open-redirect", "denial-of-service", "ssrf"],
   },
@@ -252,84 +262,90 @@ export const LOCAL_PRACTICE_LABS: readonly LocalPracticeLab[] = [
     categories: ["info-disclosure"],
   },
   {
-    kind: "local", id: "bwapp", name: "bWAPP", loopbackOnly: false, maintained: false,
-    docsUrl: "http://www.itsecgames.com/bugs.htm",
+    kind: "local", id: "bwapp", name: "bWAPP", loopbackOnly: true, maintained: false,
+    dockerCommand: "docker run --rm -p 127.0.0.1:8081:80 raesene/bwapp", imagePublisher: "raesene",
+    note: msg("Once it runs, open /install.php one time to create its database."),
+    localUrl: "http://127.0.0.1:8081/", docsUrl: "http://www.itsecgames.com/bugs.htm",
     categories: ["sqli", "command-injection", "xss", "csrf", "ldap-injection", "xpath-injection", "xxe", "ssrf", "authentication", "sessions", "access-control", "file-upload", "file-inclusion", "misconfiguration", "info-disclosure", "clickjacking", "cors", "vulnerable-components"],
   },
   {
-    kind: "local", id: "xvwa", name: "XVWA", loopbackOnly: false, maintained: false,
-    localUrl: "http://localhost/xvwa/", docsUrl: "https://github.com/s4n7h0/xvwa",
+    kind: "local", id: "xvwa", name: "XVWA", loopbackOnly: true, maintained: false,
+    dockerCommand: "docker run --rm -p 127.0.0.1:8082:80 santosomar/xvwa", imagePublisher: "santosomar",
+    note: msg("Once it runs, open /xvwa/setup/ one time to create its database."),
+    localUrl: "http://127.0.0.1:8082/xvwa/", docsUrl: "https://github.com/s4n7h0/xvwa",
     categories: ["sqli", "command-injection", "xpath-injection", "formula-injection", "xss", "csrf", "ssrf", "file-inclusion", "file-upload", "deserialization", "sessions", "access-control", "weak-crypto", "open-redirect", "ssti"],
   },
   {
     kind: "local", id: "security-shepherd", name: "OWASP Security Shepherd", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/OWASP/SecurityShepherd.git\ncd SecurityShepherd\nmvn -Pdocker clean package -DskipTests\ndocker compose up -d --build",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/OWASP/SecurityShepherd.git\ncd SecurityShepherd\nmvn -Pdocker clean package -DskipTests\ndocker compose up -d --build",
+    note: msg("Also needs Maven and a Java Development Kit (JDK) on this machine."),
     localUrl: "https://localhost", docsUrl: "https://github.com/OWASP/SecurityShepherd",
     categories: ["sqli", "xss", "csrf", "access-control", "sessions", "weak-crypto", "misconfiguration", "open-redirect", "input-validation"],
   },
   {
-    kind: "local", id: "hackazon", name: "Hackazon", loopbackOnly: false, maintained: false,
-    docsUrl: "https://github.com/rapid7/hackazon",
+    kind: "local", id: "hackazon", name: "Hackazon", loopbackOnly: true, maintained: false,
+    dockerCommand: "docker run --rm -p 127.0.0.1:8083:80 ianwijaya/hackazon", imagePublisher: "ianwijaya",
+    localUrl: "http://127.0.0.1:8083/", docsUrl: "https://github.com/rapid7/hackazon",
     categories: ["xss", "csrf", "sqli", "command-injection", "file-upload", "file-inclusion", "xxe"],
   },
   {
     kind: "local", id: "vulnerableapp", name: "OWASP VulnerableApp", loopbackOnly: false, maintained: true,
-    dockerCommand: "docker-compose pull && docker-compose up", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/SasanLabs/VulnerableApp.git\ncd VulnerableApp\ndocker compose pull\ndocker compose up",
     localUrl: "http://localhost", docsUrl: "https://github.com/SasanLabs/VulnerableApp",
     categories: ["jwt", "command-injection", "weak-crypto", "file-upload", "file-inclusion", "sqli", "xss", "xxe", "open-redirect", "ssrf", "access-control", "clickjacking", "ldap-injection", "authentication", "deserialization", "sessions", "cache-poisoning"],
   },
   {
     kind: "local", id: "dv-restaurant", name: "Damn Vulnerable RESTaurant API", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game.git\ncd Damn-Vulnerable-RESTaurant-API-Game\n./start_app.sh",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game.git\ncd Damn-Vulnerable-RESTaurant-API-Game\nmkdir postgres_data\ndocker compose up -d",
     localUrl: "http://localhost:8091", docsUrl: "https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game",
     categories: ["api"],
   },
   {
     kind: "local", id: "brokencrystals-local", name: "Broken Crystals", loopbackOnly: false, maintained: true,
-    dockerCommand: "docker compose --file=compose.local.yml up -d", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/NeuraLegion/brokencrystals.git\ncd brokencrystals\ndocker compose --file=compose.local.yml up -d",
     localUrl: "http://localhost:3000", docsUrl: "https://github.com/NeuraLegion/brokencrystals",
     categories: ["jwt", "authentication", "sessions", "csrf", "xss", "file-upload", "file-inclusion", "ssrf", "info-disclosure", "sqli", "ldap-injection", "xpath-injection", "command-injection", "ssti", "xxe", "open-redirect", "access-control", "business-logic", "prototype-pollution", "api", "ai-llm"],
   },
   {
     kind: "local", id: "vuln-bank", name: "Vuln Bank", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/Commando-X/vuln-bank.git\ncd vuln-bank\ndocker-compose up -d --build",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/Commando-X/vuln-bank.git\ncd vuln-bank\ndocker compose up -d --build",
     localUrl: "http://localhost:5000", docsUrl: "https://github.com/Commando-X/vuln-bank",
     categories: ["sqli", "xss", "csrf", "ssrf", "jwt", "authentication", "sessions", "access-control", "file-upload", "file-inclusion", "info-disclosure", "business-logic", "graphql", "api", "ai-llm"],
   },
   {
     // The project gives port 8000 of lvh.me, a public name for 127.0.0.1: the address is written here, so that no outside name is used.
     kind: "local", id: "pygoat", name: "PyGoat", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/adeyosemanputra/pygoat.git\ncd pygoat\ndocker compose up -d",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/adeyosemanputra/pygoat.git\ncd pygoat\ndocker compose up -d",
     localUrl: "http://127.0.0.1:8000", docsUrl: "https://github.com/adeyosemanputra/pygoat",
     categories: ["not-documented"],
   },
   {
     kind: "local", id: "railsgoat", name: "OWASP RailsGoat", loopbackOnly: false, maintained: true,
-    dockerCommand: "docker-compose build\ndocker-compose run web rails db:setup\ndocker-compose up", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/OWASP/railsgoat.git\ncd railsgoat\ndocker compose build\ndocker compose run web rails db:setup\ndocker compose up",
     localUrl: "http://localhost:3000", docsUrl: "https://github.com/OWASP/railsgoat",
     categories: ["sqli", "xss", "authentication", "access-control"],
   },
   {
     kind: "local", id: "wavsep", name: "WAVSEP (ZAP fork)", loopbackOnly: true, maintained: true,
-    dockerCommand: "docker build -t zaproxy/wavsep .\ndocker run --rm -it -p 127.0.0.1:8080:8080 -p 127.0.0.1:3306:3306 zaproxy/wavsep", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/zaproxy/wavsep.git\ncd wavsep\ndocker build -t zaproxy/wavsep .\ndocker run --rm -it -p 127.0.0.1:8080:8080 -p 127.0.0.1:3306:3306 zaproxy/wavsep",
     localUrl: "http://localhost:8080/wavsep/", docsUrl: "https://github.com/zaproxy/wavsep",
     categories: ["command-injection", "xxe"],
   },
   {
     kind: "local", id: "dsvw", name: "Damn Small Vulnerable Web (DSVW)", loopbackOnly: true, maintained: true,
-    dockerCommand: "docker build . -t dsvw && docker run -p 127.0.0.1:65412:65412 dsvw", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/stamparm/DSVW.git\ncd DSVW\ndocker build . -t dsvw\ndocker run -p 127.0.0.1:65412:65412 dsvw",
     localUrl: "http://127.0.0.1:65412/", docsUrl: "https://github.com/stamparm/DSVW",
     categories: ["xss", "xxe", "xpath-injection", "sqli"],
   },
   {
     kind: "local", id: "javaspringvulny", name: "Java Spring Vulny (StackHawk)", loopbackOnly: false, maintained: true,
-    dockerCommand: "docker compose build\ndocker compose up -d", inProjectFolder: true,
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/kaakaww/javaspringvulny.git\ncd javaspringvulny\ndocker compose build\ndocker compose up -d",
     localUrl: "https://localhost:9000", docsUrl: "https://github.com/kaakaww/javaspringvulny",
     categories: ["sqli", "xss"],
   },
   {
     kind: "local", id: "hypejab", name: "HypeJab (Astra)", loopbackOnly: false, maintained: true,
-    dockerCommand: "git clone https://github.com/ricekot/hypejab.git\ncd hypejab\ndocker-compose up",
+    dockerCommand: "git clone -c core.autocrlf=input https://github.com/ricekot/hypejab.git\ncd hypejab\ndocker compose up",
     docsUrl: "https://github.com/getastra/hypejab",
     categories: ["xxe", "ssrf", "xss", "sqli", "ssti", "file-inclusion", "authentication", "graphql", "api", "info-disclosure", "vulnerable-components", "misconfiguration"],
   },
