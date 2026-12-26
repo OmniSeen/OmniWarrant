@@ -2608,7 +2608,7 @@
   "Scope": "Périmètre",
   "Scope boundaries": "Limites du périmètre",
   "Scope entries are host or host:port names.": "Les entrées du périmètre sont des noms d'hôte, ou hôte:port.",
-  "Score": "Score",
+  "Score": "Note",
   "Scored": "Noté",
   "Script output": "Sortie du script",
   "Scripts read (the routes and parameters they name)": "Scripts lus (les routes et paramètres qu'ils nomment)",

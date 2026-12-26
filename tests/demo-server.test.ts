@@ -105,12 +105,13 @@ describe("a demonstration answers the screens from made-up data", () => {
     expect((await report.text()).startsWith("# DEMONSTRATION")).toBe(true);
   });
 
-  test("benchmarks: a made-up one in progress and a made-up one finished, with their results", async () => {
+  test("benchmarks: a made-up pass in progress, followed step by step, and finished passes of several suites", async () => {
     const app = demonstration();
     const { bench } = await read<BenchStateResponse>(await app.get("/api/bench"));
-    expect(bench.running).toMatchObject({ phase: "testing", index: 3, total: 4, challenge: "DEMO-003 (made up)" });
-    expect(bench.history.map(report => report.state)).toEqual(["running", "finished"]);
-    expect(bench.history[1]!.results.length).toBeGreaterThan(3);
+    expect(bench.running).toMatchObject({ phase: "testing", index: 7, total: 12, challenge: "DEMO-07 (made up)" });
+    expect(bench.history[0]!.current!.steps.find(step => step.state === "running")!.id).toBe("pentest");
+    expect(bench.history.slice(1).every(report => report.state === "finished")).toBe(true);
+    expect(new Set(bench.history.map(report => report.suite))).toEqual(new Set(["xbow", "tarantubench", "cve-bench", "pentestbench"]));
     for (const report of bench.history) for (const result of report.results) expect(result.challenge).toContain("made up");
   });
 
