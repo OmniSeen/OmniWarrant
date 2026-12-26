@@ -60,8 +60,12 @@ export const OUTBOUND_FILE = "outbound.jsonl";
  * other one is cutting it (a line written between the cut's reading and its writing would be lost).
  */
 export const OUTBOUND_LOCK = "outbound.lock";
-/** How long a line waits for the lock before it is written without it. */
-const LOCK_WAIT_MS = 1000;
+/**
+ * How long a line waits for the lock before it is written without it. A holder lets go in milliseconds, but a busy machine (a full
+ * test run, an antivirus) can take seconds: with 1s the wait ran out under load, the record stopped locking for good and lines could
+ * be lost while another process cut the file.
+ */
+const LOCK_WAIT_MS = 10_000;
 const MAX_BYTES = 1024 * 1024;
 const KEEP_ENTRIES = 3000;
 /** The most that is read back, a few times what the file is allowed to grow to. */

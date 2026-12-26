@@ -46,13 +46,14 @@ async function data(root: string) {
 const stopped: BackupDependencies = { dashboard: async () => ({ state: "stopped", activeScans: 0 }) };
 /** Runs a command in this process and returns what it printed and the exit code it set. */
 async function run(args: string[], root: string, backup: BackupDependencies = stopped) {
+  // Restored with `?? 0` below: Bun ignores `process.exitCode = undefined`, and a code left by the command would make the whole run exit 1.
   const lines: string[] = [], log = console.log, exitCode = process.exitCode;
   console.log = (...parts: unknown[]) => { lines.push(parts.join(" ")); };
   process.exitCode = undefined;
   try {
     await runCli(args, new LocalWorkspace({ home: root }), { backup });
     return { out: lines.join("\n"), code: process.exitCode ?? 0 };
-  } finally { console.log = log; process.exitCode = exitCode; }
+  } finally { console.log = log; process.exitCode = exitCode ?? 0; }
 }
 const fails = (args: string[], root: string, backup?: BackupDependencies) => run(args, root, backup).then(() => undefined, (error: Error) => error.message);
 
