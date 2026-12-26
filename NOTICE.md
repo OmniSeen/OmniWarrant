@@ -271,4 +271,10 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 `src/shared/efforts.ts` adapts, for the Chat Completions services OmniWarrant offers, the `variants` rules of
 `packages/opencode/src/provider/transform.ts` from OpenCode (https://github.com/anomalyco/opencode), release v1.18.0,
 MIT License, Copyright (c) 2025 opencode. The rules were rewritten and narrowed to the values models.dev also lists.
+The rules for the other preset providers were written from each provider's own API documentation, read on 2026-12-26
+(Groq, Mistral, xAI, Cerebras, Moonshot, SiliconFlow, Z.AI and Zhipu, MiniMax, Google Gemini, Cohere, Hugging Face,
+DeepInfra, Nebius, NVIDIA, DigitalOcean, Alibaba Cloud Model Studio, Volcengine Ark, StepFun, Upstage, Sarvam,
+CoreWeave, Baseten, Friendli, Ollama, Requesty, Vercel AI Gateway, NanoGPT, LLM Gateway, ZenMux and Poe), with OpenCode's
+`transform.ts` and the models.dev list (https://models.dev, MIT License, Copyright (c) 2025 models.dev) as cross-checks.
+Where a document and a cross-check disagreed, the document was followed.
 

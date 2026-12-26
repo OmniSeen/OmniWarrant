@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
-import { acceptedEffort, effortsFor } from "../../src/shared/efforts";
+import { acceptedEffort, chatEffortFields, effortsFor } from "../../src/shared/efforts";
 import { createClient } from "../../src/providers";
 import { testConnection } from "../../src/providers/connection-test";
 
@@ -73,4 +73,54 @@ test("the provider test sends the effort it is given on Chat Completions", async
     send: async (_url, init) => { if (init.body) bodies.push(JSON.parse(String(init.body))); return Response.json({}, { status: 500 }); },
   });
   expect(bodies[0]).toMatchObject({ model: "openai/gpt-oss-120b", reasoning_effort: "high" });
+});
+
+test("each preset service takes the efforts its documentation gives, in its own fields", () => {
+  const off = { thinking: { type: "disabled" } };
+  const cases: [string, string, ReturnType<typeof effortsFor>, Record<string, unknown>?][] = [
+    ["https://api.groq.com/openai/v1", "qwen/qwen3.8-27b", ["none", "low", "medium", "high"], { reasoning_effort: "none" }],
+    ["https://api.mistral.ai/v1", "mistral-small-latest", ["none", "high"]],
+    ["https://api.x.ai/v1", "grok-4.3", ["none", "low", "medium"]],
+    ["https://api.x.ai/v1", "grok-4.20-multi-agent", []],
+    ["https://api.cerebras.ai/v1", "qwen-3.8-27b", ["none", "low", "medium", "high"]],
+    ["https://api.moonshot.ai/v1", "kimi-k3", ["low", "high", "max"]],
+    ["https://api.moonshot.cn/v1", "kimi-k2.6", ["none"], off],
+    ["https://api.moonshot.ai/v1", "kimi-k2.7-code", []],
+    ["https://api.z.ai/api/paas/v4", "glm-4.7", ["none"], off],
+    ["https://open.bigmodel.cn/api/paas/v4", "glm-5.3", ["low", "high", "max"]],
+    ["https://api.siliconflow.com/v1", "deepseek-ai/DeepSeek-V3.2", ["none"], { enable_thinking: false }],
+    ["https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V4-Flash", ["none", "high", "max"], { enable_thinking: false }],
+    ["https://api.minimax.io/v1", "MiniMax-M3", ["none"], off],
+    ["https://generativelanguage.googleapis.com/v1beta/openai", "models/gemini-2.5-flash", ["none", "low", "medium", "high"], { reasoning_effort: "none" }],
+    ["https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash-image", []],
+    ["https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.7-plus", ["none"], { enable_thinking: false }],
+    ["https://api.inference.wandb.ai/v1", "Qwen/Qwen3.8-27B", ["none"], { chat_template_kwargs: { enable_thinking: false } }],
+    ["https://ai-gateway.vercel.sh/v1", "openai/gpt-5-mini", ["minimal", "low", "medium", "high"]],
+    ["https://api.poe.com/v1", "claude-opus-4.8", []],
+    ["https://api.venice.ai/api/v1", "openai-gpt-56-sol", []],
+  ];
+  for (const [url, model, expected, none] of cases) {
+    const endpoints = [endpoint(url)];
+    expect([url, model, effortsFor(ref, model, endpoints)]).toEqual([url, model, expected]);
+    if (none) expect([url, chatEffortFields(ref, model, "none", endpoints)]).toEqual([url, none]);
+  }
+});
+
+test("a saved effort is never lowered into switching thinking off", () => {
+  const endpoints = [endpoint("https://api.moonshot.ai/v1")];
+  expect(chatEffortFields(ref, "kimi-k2.6", "high", endpoints)).toEqual({});
+  expect(acceptedEffort(ref, "kimi-k2.6", "none", endpoints)).toBe("none");
+  expect(acceptedEffort("openai", "gpt-5.4", "minimal")).toBeUndefined();
+});
+
+test("a Chat Completions answer given as chunks is read from its text", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({ choices: [{ message: { role: "assistant", content: [
+    { type: "thinking", thinking: [{ type: "text", text: "{\"a\":0}" }] }, { type: "text", text: "{\"a\":1}" },
+  ] }, finish_reason: "stop" }] })) as unknown as typeof fetch;
+  try {
+    const client = createClient({ provider: ref as `custom:${string}`, model: "mistral-small-latest", workers: 1, steps: 1, context: "", port: 6969, reasoning: "high", customEndpoints: [endpoint("https://api.mistral.ai/v1")] });
+    const answer = await client.run({ name: "T", prompt: "x", schema: z.object({ a: z.number() }), allowTools: false, steps: 1, signal: new AbortController().signal, onTool: () => null, onUsage: () => {}, onEvent: () => {} });
+    expect(answer).toMatchObject({ a: 1 });
+  } finally { globalThis.fetch = original; }
 });

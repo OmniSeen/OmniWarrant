@@ -206,7 +206,7 @@ function fromChat(value: unknown): Answer | undefined {
 }
 
 /** The API field the endpoint says it refused, only when it is one of OmniWarrant's own known names. Never the endpoint's message. */
-const KNOWN_PARAMETER = /^(model|input|messages|tools|tool_choice|reasoning(?:\.effort)?|store|text\.format(?:\.(?:name|schema|strict))?|response_format(?:\.json_schema)?|max_tokens|max_completion_tokens|max_output_tokens)$/;
+const KNOWN_PARAMETER = /^(model|input|messages|tools|tool_choice|reasoning(?:\.effort)?|reasoning_effort|thinking|enable_thinking|chat_template_kwargs|store|text\.format(?:\.(?:name|schema|strict))?|response_format(?:\.json_schema)?|max_tokens|max_completion_tokens|max_output_tokens)$/;
 async function refusedParameter(response: Response): Promise<string | undefined> {
   const value = await readJsonLimited(response, 64 * 1024).catch(() => undefined);
   const param = isRecord(value) && isRecord(value.error) ? value.error.param : undefined;

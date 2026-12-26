@@ -431,6 +431,8 @@ export class LocalWorkspace {
     // The effort chosen in Settings goes with the provider it was chosen for, to the engine and so to every sub-agent.
     const effort = provider === settings.provider ? acceptedEffort(provider, model, settings.reasoning, endpoints) : undefined;
     const chosenEffort = effort ? {reasoningEffort: effort} : {};
+    // Chat Completions services differ in the fields that carry it: the engine is handed them, from the one table.
+    const chosenChatEffort = effort ? {...chosenEffort, chatEffort: chatEffortFields(provider, model, settings.reasoning, endpoints)} : {};
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.
@@ -446,12 +448,12 @@ export class LocalWorkspace {
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
-      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...chosenEffort, ...priced};
+      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...chosenChatEffort, ...priced};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
       ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "", context,
-      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...chosenEffort, ...priced,
+      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...(endpoint.api === "chat_completions" ? chosenChatEffort : chosenEffort), ...priced,
     };
   }
   /**

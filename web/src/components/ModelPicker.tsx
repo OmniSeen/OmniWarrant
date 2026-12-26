@@ -22,7 +22,7 @@ export function ModelPicker({ groups, provider, model, onChange, efforts, effort
   provider: ProviderRef;
   model?: string;
   onChange: (provider: ProviderRef, model: string) => void;
-  /** The efforts the current model takes; empty hides the choice. */
+  /** The efforts the current model takes; empty says it has no such setting. */
   efforts: readonly ReasoningEffort[];
   /** undefined is the model's own default. */
   effort?: ReasoningEffort;
@@ -75,6 +75,7 @@ export function ModelPicker({ groups, provider, model, onChange, efforts, effort
                 </Menu.SubmenuRoot>
               );
             })}
+            {!efforts.length && model && <div className="model-picker-note">{t("This model has no reasoning effort setting.")}</div>}
             {efforts.length > 0 && (
               <Menu.SubmenuRoot>
                 <Menu.SubmenuTrigger className="select-item model-picker-provider model-picker-effort-row">

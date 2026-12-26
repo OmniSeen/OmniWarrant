@@ -264,7 +264,7 @@ export function ProviderSettings({
                 {priceModel && isPricedProvider(ref) && (
                   <ModelPriceEditor provider={ref} model={priceModel} focused={linked} onSaved={onMetadata} />
                 )}
-                {isDefault && onReasoning && (
+                {isDefault && onReasoning && (effortsFor(ref, model ?? "", settings.customEndpoints).length ? (
                   <label className="provider-field">
                     <span className="provider-field-label">{t("Reasoning effort")}</span>
                     <Select
@@ -275,7 +275,7 @@ export function ProviderSettings({
                       options={[{ value: "", label: t("Model default") }, ...effortsFor(ref, model ?? "", settings.customEndpoints).map((value) => ({ value, label: EFFORT_LABELS[value] }))]}
                     />
                   </label>
-                )}
+                ) : model && <p className="provider-field-hint">{t("This model has no reasoning effort setting.")}</p>)}
                 {ready && onContext && canSetContext(ref) && (
                   <ProviderContext refId={ref} settings={settings} disabled={disabled} onChange={(change) => onContext(ref, change)} />
                 )}

@@ -31,7 +31,9 @@ const completionSchema = z.object({
   choices: z.array(z.object({
     finish_reason: z.string().nullish(),
     message: z.object({
-      content: z.string().nullish(),
+      // Mistral's reasoning models answer with a list of chunks (thinking, then text): only the text is the answer.
+      content: z.union([z.string(), z.array(z.object({ type: z.string(), text: z.string().optional() }).passthrough())
+        .transform(chunks => chunks.map(chunk => chunk.type === "text" ? chunk.text ?? "" : "").join(""))]).nullish(),
       refusal: z.string().nullish(),
       tool_calls: z.array(z.object({ id: z.string(), function: z.object({ name: z.string(), arguments: z.string().nullish() }) }).passthrough()).nullish(),
     }).passthrough(),

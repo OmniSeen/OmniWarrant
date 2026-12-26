@@ -3647,6 +3647,7 @@
   "This lockfile format is not read; its components were not checked.": "Dieses Lockdatei-Format wird nicht gelesen; seine Komponenten wurden nicht geprüft.",
   "This machine": "Dieser Rechner",
   "This matrix is partial: the replay did not finish, so the rows at the end of the list were not replayed.": "Diese Matrix ist unvollständig: Die Wiederholung wurde nicht abgeschlossen, daher wurden die Zeilen am Ende der Liste nicht wiederholt.",
+  "This model has no reasoning effort setting.": "Dieses Modell hat keine Einstellung für den Denkaufwand.",
   "This page doesn't exist": "Diese Seite existiert nicht",
   "This part of OmniWarrant has no data in the demonstration (not found).": "Dieser Teil von OmniWarrant hat in der Demonstration keine Daten (nicht gefunden).",
   "This pentest already holds {max} imports, which is the most it keeps. Remove one of them first.": "Dieser Pentest hält bereits {max} Importe, die Höchstzahl. Entfernen Sie zuerst einen davon.",

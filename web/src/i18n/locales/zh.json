@@ -3647,6 +3647,7 @@
   "This lockfile format is not read; its components were not checked.": "不支持读取此锁文件格式；其中的组件未检查。",
   "This machine": "本机",
   "This matrix is partial: the replay did not finish, so the rows at the end of the list were not replayed.": "此矩阵不完整：重放未完成，因此列表末尾的行未重放。",
+  "This model has no reasoning effort setting.": "此模型没有推理强度设置。",
   "This page doesn't exist": "该页面不存在",
   "This part of OmniWarrant has no data in the demonstration (not found).": "OmniWarrant 的此部分在演示中没有数据（未找到）。",
   "This pentest already holds {max} imports, which is the most it keeps. Remove one of them first.": "该渗透测试已有 {max} 个导入（保留上限）。请先删除一个。",

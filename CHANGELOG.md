@@ -13,6 +13,8 @@ How to keep it up to date:
 
 ## [Unreleased]
 
+- The reasoning effort can now be chosen for many more key providers (Groq, Mistral, xAI, Moonshot, Cerebras, SiliconFlow, Z.AI, MiniMax, Gemini, Alibaba and others, listed in `NOTICE.md`), for scans, the Assistant and pentests with their side calls. On a model that only switches thinking on or off, the choice is "None". Where a model has no such setting, Settings and the Assistant's model menu say so instead of showing nothing. Answers that Mistral returns as thinking and text chunks are read correctly.
+
 - Test accounts are checked before a pentest's access control counts as tested: at least two different accounts must be seen to sign in during the run, otherwise the report and the run's Access tab say access control could not be tested. Each account can name its organisation, and an account with the role admin is optional.
 
 - The code audit now follows the links between files in Python, Ruby (Rails class names included), PHP, Java, Kotlin and Go too, so a reviewer can reach the check that sits in another file.
