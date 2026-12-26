@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UntrustedReads, confirmedAfterUntrustedRead, needsCard, ownDataTools, performCard, prepareCard, untrustedWarning } from "../src/core/chat-approvals";
+import { needsConsent } from "../src/core/chat-consent";
 import { chatToolSet, confirmedTools, runChatTool, type ChatActions } from "../src/core/chat-tools";
 import { LocalChats } from "../src/core/chats";
 import { LocalWorkspace } from "../src/core/workspace";
@@ -892,4 +893,22 @@ test("the Assistant saves a scope and changes an online check only from a card",
   expect(patches).toHaveLength(0);
   await performCard(actions, checks);
   expect(patches).toEqual([{ practiceLiveCheck: true }]);
+});
+
+test("the Assistant starts a benchmark only through the consent dialog, with what the dialog answered", async () => {
+  const started: unknown[] = [];
+  const actions = {
+    bench: {
+      state: async () => ({ running: null, history: [], defaultMinutes: 60, resultsFolder: "", downloads: [{ suite: "xbow", folder: "/b", installed: true }] }),
+      check: async () => ({ docker: { ok: true, detail: "" }, model: { ok: true, detail: "" }, providers: ["OpenAI"], folder: { ok: true, detail: "", challenges: [{ id: "A", name: "A", tags: [], compose: true }] } }),
+      start: async (request: unknown) => { started.push(request); return {}; }, stop: async () => ({}), download: async () => ({}),
+    },
+  } as unknown as Parameters<typeof prepareCard>[0];
+  const card = await prepareCard(actions, "start_benchmark", { suite: "xbow", challenges: "", count: 0, attempts: 1, max_spend_usd: 5, max_minutes: 0 });
+  expect(card.consent).toMatchObject({ kind: "start", targets: ["127.0.0.1"], destructive: true });
+  expect(needsConsent(card)).toBe(true);
+  await expect(performCard(actions, card)).rejects.toThrow("consent dialog");
+  expect(started).toHaveLength(0);
+  await performCard(actions, card, { at: "now", chat: "c", card: "a", targets: ["127.0.0.1"], providers: ["OpenAI"], authorizedBy: "Jane Doe", reference: "" });
+  expect(started[0]).toMatchObject({ suite: "xbow", challenges: ["A"], maxMinutes: 60, maxSpendUsd: 5, consent: { agreed: true, authorizedBy: "Jane Doe", targets: ["127.0.0.1"] } });
 });

@@ -25,7 +25,7 @@ export const CONSENT_NOT_CURRENT = "Nothing ran: the consent dialog did not list
 export const CONSENT_PROVIDERS_NOT_CURRENT = "Nothing ran: the consent dialog did not name the model providers this pentest would send its data to. Ask the Assistant again for a new card.";
 
 /** The tools whose cards always open the consent dialog: they create a pentest, or start or resume a run. */
-const alwaysAsk = new Set(["create_pentest", "start_pentest_run", "resume_pentest_run"]);
+const alwaysAsk = new Set(["create_pentest", "start_pentest_run", "resume_pentest_run", "start_benchmark"]);
 /** The edits that move what a test may reach or who authorized it; the dashboard asks for consent again for them too. */
 const moving = ["targetUrl", "scope", "deny", "authorization"];
 

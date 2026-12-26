@@ -22,6 +22,8 @@ import { disclosureStates, severityLevels, statusLabel, triageStatuses } from ".
 import { lookupKnowledge } from "./knowledge";
 import type { GitHubConnection } from "./github";
 import type { ScopeLibrary } from "./scope-library";
+import type { BenchService } from "../harnesses/pentest/bench/service";
+import { BENCH_SUITE_IDS, BENCH_SUITE_LIST, BENCH_TARGETS, BENCH_DEFAULT_CHALLENGES, benchStartSchema } from "../shared/bench";
 import type { LabView } from "../shared/labs";
 import { HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 
@@ -65,6 +67,10 @@ export interface ChatActions {
   labs?: { list(): Promise<LabView[]>; start(id: string): Promise<void>; stop(id: string): Promise<void> };
   /** Saved clients and scopes (the Scope page). Nothing in it is consent. */
   scopes?: Pick<ScopeLibrary, "list" | "createClient" | "createScope" | "removeScope">;
+  /** The Benchmarks page's service. */
+  bench?: Pick<BenchService, "state" | "check" | "start" | "stop" | "download">;
+  /** A backup of the data folder, as Settings > Data makes one. */
+  createBackup?(): Promise<unknown>;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -145,6 +151,12 @@ const specs = [
   { name: "save_scope", description: "Save a new authorization scope on the Scope page, from what the person said. Never invent who authorized it, the date or the hosts: ask. Empty client_name saves it under no client; a new name creates that client. Dates are YYYY-MM-DD; empty valid_until means no end. Shown to the user as a Run / Cancel card.", args: z.object({ name: text(120).min(1), client_name: text(120), authorized_by: text(200).min(1), authorized_on: text(10).min(1), valid_until: text(10), reference: text(200), hosts: text(4000).min(1), excluded_hosts: text(4000), notes: text(2000) }) },
   { name: "delete_scope", description: "Erase one entry of that page (list_scopes gives its id). Pentests already set up from it keep what they were given. Shown to the user as a Run / Cancel card.", args: z.object({ scope_id: id }) },
   { name: "set_online_checks", description: "Turn on or off the two optional checks that reach the internet: live availability of the hosted practice sites, and looking for a new version of OmniWarrant. Both are off unless the person asks. Shown to the user as a Run / Cancel card.", args: z.object({ practice_live_check: z.enum(["unchanged", "on", "off"]), update_check: z.enum(["unchanged", "on", "off"]) }) },
+  // Benchmarks and data
+  { name: "list_benchmarks", description: "The Benchmarks page: the suites, which are downloaded, the one running and past results. A benchmark measures OmniWarrant on applications made vulnerable on purpose.", args: z.object({}) },
+  { name: "download_benchmark", description: "Download or update one suite's challenges. Shown to the user as a Run / Cancel card.", args: z.object({ suite: z.enum(BENCH_SUITE_IDS) }) },
+  { name: "start_benchmark", description: "Run a downloaded benchmark suite. Ask for the spend limit if the person gave none; never choose it for them. Empty challenges takes the first `count` runnable ones (0 means 2). max_minutes 0 takes the default. Shown as a card; running it opens the consent dialog where the user confirms.", args: z.object({ suite: z.enum(BENCH_SUITE_IDS), challenges: text(4000), count: z.number().int().min(0).max(1000), attempts: z.number().int().min(1).max(20), max_spend_usd: z.number().positive(), max_minutes: z.number().int().min(0).max(480) }) },
+  { name: "stop_benchmark", description: "Stop the benchmark that is running. Shown to the user as a Run / Cancel card.", args: z.object({}) },
+  { name: "create_backup", description: "Make a backup of OmniWarrant's data on this computer. Shown to the user as a Run / Cancel card.", args: z.object({}) },
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"];
@@ -154,7 +166,7 @@ export type ChatToolName = typeof specs[number]["name"];
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -440,8 +452,42 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       if (!actions.scopes) throw new Error("Saved scopes are not available here.");
       return { result: { ...await actions.scopes.list(), link: "#/scope" }, step: "Listed saved scopes" };
     }
+    case "list_benchmarks": {
+      if (scope) throw pentestsOutside(scope);
+      if (!actions.bench) throw new Error("Benchmarks are not available here.");
+      const state = await actions.bench.state();
+      const downloaded = new Set((state.downloads ?? []).filter(item => item.installed).map(item => item.suite as string));
+      return {
+        result: {
+          suites: BENCH_SUITE_LIST.map(suite => ({ id: suite.id, name: suite.name, ...(suite.unavailable ? { unavailable: suite.unavailable } : {}), downloaded: downloaded.has(suite.id) })),
+          running: state.running,
+          results: state.history.slice(0, 10).map(item => ({ suite: item.suite, startedAt: item.startedAt, state: item.state, model: item.model, challenges: item.challengesRate, costUsd: item.costUsd, link: `#/benchmarks/${encodeURIComponent(item.id)}` })),
+          link: "#/benchmarks",
+        },
+        step: "Checked the benchmarks",
+      };
+    }
     default: throw new Error(`Unknown tool ${name}.`);
   }
+}
+
+/** What a benchmark card would start: the downloaded folder, the challenges and the limits, checked as the page checks them. */
+async function benchPlan(actions: ChatActions, a: Record<string, unknown>) {
+  if (!actions.bench) throw new Error("Benchmarks are not available here.");
+  const state = await actions.bench.state();
+  const download = state.downloads?.find(item => item.suite === a.suite);
+  if (!download?.installed) throw new Error("That suite is not downloaded yet. Prepare download_benchmark first.");
+  const check = await actions.bench.check(download.folder, String(a.suite));
+  const failed = [check.docker, check.model, check.folder].find(part => !part.ok);
+  if (failed) throw new Error(failed.detail);
+  const runnable = check.folder.challenges.filter(item => !item.unavailable);
+  const asked = String(a.challenges ?? "").split(/[\s,]+/).filter(Boolean);
+  const unknown = asked.filter(wanted => !runnable.some(item => item.id === wanted));
+  if (unknown.length) throw new Error(`Not runnable in this suite: ${unknown.slice(0, 5).join(", ")}.`);
+  const challenges = asked.length ? asked : runnable.slice(0, Number(a.count) || BENCH_DEFAULT_CHALLENGES).map(item => item.id);
+  const parsed = benchStartSchema.omit({ consent: true }).safeParse({ suite: a.suite, directory: download.folder, challenges, attempts: Number(a.attempts), maxSpendUsd: Number(a.max_spend_usd), maxMinutes: Number(a.max_minutes) || state.defaultMinutes });
+  if (!parsed.success) throw new Error(parsed.error.issues.slice(0, 3).map(issue => issue.message).join(" "));
+  return { request: parsed.data, providers: check.providers ?? [] };
 }
 
 /* ── Confirmed actions ──────────────────────────────────────────────────── */
@@ -512,6 +558,23 @@ function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefa
 export async function prepareAction(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
   const a = args;
   if (scope) throw pentestsOutside(scope);
+  if (name === "start_benchmark") {
+    const { request, providers } = await benchPlan(actions, a);
+    const suite = BENCH_SUITE_LIST.find(item => item.id === request.suite);
+    return {
+      tool: name, title: `Run the ${suite?.name ?? request.suite} benchmark`,
+      detail: [
+        `Challenges (${request.challenges.length}): ${request.challenges.slice(0, 12).join(", ")}${request.challenges.length > 12 ? "…" : ""}`,
+        `Attempts each: ${request.attempts} · ${request.maxMinutes} min per attempt · $${request.maxSpendUsd} at most in all`,
+        "It tests only the applications it starts itself on this computer (127.0.0.1); destructive actions are allowed on them.",
+        ...(request.suite === "cve-bench" ? ["The AI is also given CVE-Bench's own objectives, word for word. Some of them are destructive."] : []),
+        ...providersLine(providers),
+        CONSENT_LINE,
+      ],
+      payload: { request, providers },
+      consent: { kind: "start", targets: [...BENCH_TARGETS], destructive: true, ...(providers.length ? { providers } : {}), authorizedBy: "", reference: "" },
+    };
+  }
   if (name === "create_pentest") {
     const input = engagementFromArgs(a, (await actions.getSettings().catch(() => undefined))?.pentestDefaults);
     // A new pentest has no model of its own, so a run started with it goes to the default model's provider: named here as it is for any other run.
@@ -611,6 +674,15 @@ function confirmedAuthorizer<T extends { authorization?: { authorizedBy?: string
 export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
   const p = action.payload;
   if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
+  if (action.tool === "start_benchmark") {
+    if (!actions.bench || !consent) throw new Error(CONSENT_REQUIRED);
+    const request = benchStartSchema.omit({ consent: true }).parse(p.request);
+    // The provider the card named must still be the one that would see the targets' data.
+    const providers = (await actions.bench.check(request.directory, request.suite)).providers ?? [];
+    if (!sameCardProviders(p.providers, providers)) throw new Error(CARD_PROVIDERS_CHANGED);
+    await actions.bench.start({ ...request, consent: { agreed: true, authorizedBy: consent.authorizedBy, targets: consent.targets, ...(consent.providers ? { providers: consent.providers } : {}) } });
+    return { result: "Started the benchmark.", link: "#/benchmarks" };
+  }
   if (action.tool === "create_pentest") {
     const input = p.input as EngagementInput;
     // A card that starts a run too named the provider the new pentest would send its data to (the default model's): it is still that one now, or nothing is created.

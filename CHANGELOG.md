@@ -8,6 +8,11 @@ How to keep it up to date:
 
 - Add each change under `## [Unreleased]
 
+### Added
+
+- The Assistant now works much more of the dashboard: GitHub (connect, list repositories, download and scan one), the practice labs, saved scopes, benchmarks (list, download, run, stop), the two optional online checks and backups. It asks for what is missing and guides a pentest step by step. Every action that changes something still waits for a click on its card, and starting a pentest or a benchmark still goes through the consent dialog.
+- GitHub can be connected with the login Git already saved on this computer, only when asked. That login can usually change repositories; OmniWarrant only reads with it and keeps no copy.
+
 ### Changed
 
 - The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.

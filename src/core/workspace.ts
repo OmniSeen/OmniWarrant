@@ -189,6 +189,8 @@ export class LocalWorkspace {
         auditRepository: link => this.auditPublicRepository({ link }),
         labs: { list: () => this.labs.list(), start: id => this.labs.start(id), stop: id => this.labs.stop(id) },
         scopes: this.scopes,
+        bench: this.bench,
+        createBackup: () => this.backups.create(),
       },
       // The Assistant does not start an answer while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),

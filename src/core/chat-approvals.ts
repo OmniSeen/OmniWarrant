@@ -10,6 +10,7 @@ import type { CardConsent } from "./chat-consent";
 import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/github";
 import { LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 import { scopeInputSchema } from "../shared/scope-library";
+import { BENCH_SUITE_IDS, BENCH_SUITE_LIST } from "../shared/bench";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
@@ -57,6 +58,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "get_github", "connect_github", "scan_github_repository",
   // The built-in practice list, and the scopes the person typed.
   "list_practice", "control_lab", "list_scopes", "save_scope", "delete_scope", "set_online_checks",
+  // Benchmark counts and states, and the cards that act on them.
+  "list_benchmarks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup",
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
 ]);
 
@@ -118,7 +121,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup"]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -147,6 +150,7 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "save_scope": return prepareSaveScope(actions, a, scope);
     case "delete_scope": return prepareDeleteScope(actions, a, scope);
     case "set_online_checks": return prepareOnlineChecks(actions, a, scope);
+    case "download_benchmark": case "stop_benchmark": case "create_backup": return prepareUpkeep(actions, name, a, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
@@ -167,6 +171,7 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "save_scope": return performSaveScope(actions, action.payload);
     case "delete_scope": return performDeleteScope(actions, action.payload);
     case "set_online_checks": return performOnlineChecks(actions, action.payload);
+    case "download_benchmark": case "stop_benchmark": case "create_backup": return performUpkeep(actions, action.tool, action.payload);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }
@@ -719,4 +724,39 @@ async function prepareOnlineChecks(actions: ChatActions, a: Record<string, unkno
 async function performOnlineChecks(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
   await actions.updateSettings(onlinePayloadSchema.parse(payload));
   return { result: "Updated the online checks.", link: "#/settings/privacy" };
+}
+
+/* ── Benchmarks and backups ─────────────────────────────────────────────── */
+
+const suitePayloadSchema = z.object({ suite: z.enum(BENCH_SUITE_IDS) }).strict();
+
+async function prepareUpkeep(actions: ChatActions, name: string, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw settingsOutside(scope);
+  if (name === "create_backup") {
+    if (!actions.createBackup) throw new Error("Backups are not available here.");
+    return { tool: name, title: "Back up OmniWarrant's data", detail: ["Writes an archive of the data folder on this computer (Settings > Data). Nothing is sent anywhere."], payload: {} };
+  }
+  if (!actions.bench) throw new Error("Benchmarks are not available here.");
+  if (name === "stop_benchmark") {
+    if (!(await actions.bench.state()).running) throw new Error("No benchmark is running.");
+    return { tool: name, title: "Stop the running benchmark", detail: ["The step in progress ends first, then the challenges' containers are removed."], payload: {} };
+  }
+  const { suite } = suitePayloadSchema.parse({ suite: a.suite });
+  const label = BENCH_SUITE_LIST.find(item => item.id === suite)?.name ?? suite;
+  return { tool: name, title: `Download the ${label} challenges`, detail: ["Downloads them from their fixed public address into OmniWarrant's data folder. The size can be large."], payload: { suite } };
+}
+
+async function performUpkeep(actions: ChatActions, tool: string, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  if (tool === "create_backup") {
+    if (!actions.createBackup) throw new Error("Backups are not available here.");
+    await actions.createBackup();
+    return { result: "Made a backup.", link: "#/settings/data" };
+  }
+  if (!actions.bench) throw new Error("Benchmarks are not available here.");
+  if (tool === "stop_benchmark") {
+    await actions.bench.stop();
+    return { result: "Stopping the benchmark.", link: "#/benchmarks" };
+  }
+  await actions.bench.download(suitePayloadSchema.parse(payload).suite);
+  return { result: "Started the download. The Benchmarks page shows its progress.", link: "#/benchmarks" };
 }
