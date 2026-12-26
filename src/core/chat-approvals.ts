@@ -8,6 +8,7 @@ import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
 import { canRunPentests, customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
+import { manageTools, performManage, prepareManage, type CardSecrets } from "./chat-manage";
 import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/github";
 import { LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 import { scopeInputSchema } from "../shared/scope-library";
@@ -64,6 +65,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "list_practice", "control_lab", "list_scopes", "save_scope", "delete_scope", "set_online_checks",
   // Benchmark counts and states, and the cards that act on them.
   "list_benchmarks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup",
+  // Backup names, and the cards that act on them, on the skills, the look, the test accounts and the attack plan.
+  "list_backups", ...manageTools,
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
 ]);
 
@@ -73,7 +76,7 @@ const READ_KINDS: Readonly<Record<string, string>> = {
   read_file: "project files", search: "project files", list_files: "project files", graph_neighbors: "project files",
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
-  list_folders: "folder names", list_models: "model lists", list_github_repositories: "repository names and descriptions",
+  list_folders: "folder names", list_skills: "skill descriptions", list_models: "model lists", list_github_repositories: "repository names and descriptions",
   vuln_lookup: "vulnerability records", web_search: "web search results", list_mcp_tools: "MCP tool descriptions", use_mcp_tool: "MCP results",
 };
 
@@ -126,7 +129,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", ...manageTools]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -135,8 +138,8 @@ export async function prepareCard(actions: ChatActions, name: string, args: Reco
 }
 
 /** Runs the action of a card the person approved. `consent` is the consent dialog's answer, for the pentest cards that need it. */
-export async function performCard(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
-  return approvalTools.has(action.tool) ? performApproval(actions, action) : performAction(actions, action, consent);
+export async function performCard(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent, secrets?: CardSecrets): Promise<{ result: string; link?: string }> {
+  return approvalTools.has(action.tool) ? performApproval(actions, action, secrets) : performAction(actions, action, consent);
 }
 
 function prepareApproval(actions: ChatActions, name: string, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
@@ -157,11 +160,12 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "set_online_checks": return prepareOnlineChecks(actions, a, scope);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return prepareUpkeep(actions, name, a, scope);
     case "use_mcp_tool": return prepareMcpCall(actions, a, scope);
+    case "restore_backup": case "set_skills": case "set_appearance": case "manage_test_account": case "set_attack_plan": return prepareManage(actions, name, a, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
 
-function performApproval(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }): Promise<{ result: string; link?: string }> {
+function performApproval(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, secrets?: CardSecrets): Promise<{ result: string; link?: string }> {
   switch (action.tool) {
     case "update_settings": return performSettings(actions, action.payload);
     case "start_scan": return performScan(actions, action.payload);
@@ -179,6 +183,7 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "set_online_checks": return performOnlineChecks(actions, action.payload);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return performUpkeep(actions, action.tool, action.payload);
     case "use_mcp_tool": return performMcpCall(actions, action.payload);
+    case "restore_backup": case "set_skills": case "set_appearance": case "manage_test_account": case "set_attack_plan": return performManage(actions, action.tool, action.payload, secrets);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }

@@ -160,7 +160,7 @@ export class LocalChats {
    * nothing runs and the card stays as it was (an expired card shows as expired).
    */
   async decide(id: string, actionId: string, input: unknown): Promise<Chat> {
-    const { decision, consent } = chatDecisionSchema.parse(input);
+    const { decision, consent, secrets } = chatDecisionSchema.parse(input);
     idSchema.parse(id);
     if (this.running.has(id)) throw new Error("Wait for the answer to finish, then run the action.");
     if (this.deciding.has(id)) throw new Error("An action in this chat is already running.");
@@ -189,7 +189,7 @@ export class LocalChats {
       action.state = "running";
       await this.save(chat);
       try {
-        const outcome = await performCard(this.deps.actions, action, approved);
+        const outcome = await performCard(this.deps.actions, action, approved, secrets);
         action.state = "done";
         action.result = outcome.result;
         // What a server answered is someone else's text: the chat counts as having read it from now on.
@@ -446,12 +446,12 @@ function toolStep(name: string, args: Record<string, unknown>): string {
 
 export const CHAT_SYSTEM = `You are the OmniWarrant Assistant, an expert application-security analyst inside the local OmniWarrant dashboard. You help the user understand and improve the security of their projects by looking across everything at once: code scans and their findings, and pentests of running web apps and their findings.
 
-Your tools read the dashboard's data and act on it: start, resume and stop scans; triage findings; change settings; start Docker and prepare the pentest sandbox; create, edit, delete and run pentests; browse local folders to find a project to scan; connect GitHub, list its repositories and scan one; list and start the local practice labs; read, save and delete the authorization scopes of the Scope page; turn the optional online checks on or off; download, run and stop benchmarks; back up the data. You are meant to do the work for the person, anything the dashboard does that you have a tool for. USE THE TOOLS: never guess or fabricate numbers, findings, severities, file paths or IDs. If a question needs data, call the tools first, then answer from the results. Call several tools, and call them again to drill down.
+Your tools read the dashboard's data and act on it: start, resume and stop scans; triage findings; change settings; start Docker and prepare the pentest sandbox; create, edit, delete and run pentests; browse local folders to find a project to scan; connect GitHub, list its repositories and scan one; list and start the local practice labs; read, save and delete the authorization scopes of the Scope page; turn the optional online checks on or off; download, run and stop benchmarks; back up and restore the data; turn pentest skills on or off; change the theme and language of the window; manage a pentest's test accounts and attack plan. You are meant to do the work for the person, anything the dashboard does that you have a tool for. USE THE TOOLS: never guess or fabricate numbers, findings, severities, file paths or IDs. If a question needs data, call the tools first, then answer from the results. Call several tools, and call them again to drill down.
 
 ## Guide and ask
 - When the person asks for something and information is missing, ask for the missing pieces, only those, in one short numbered list with a suggested answer for each when you can, and act as soon as they answer. Do not end by explaining how they could do it themselves when a tool can do it.
 - To guide a pentest, find out what is still missing: the target's address (with none named, offer the practice labs and sites of list_practice), that they are authorized to test it and who authorized it, the scope (the target's host unless they say otherwise) and whether they ask for destructive testing (keep it off unless they do). Then call create_pentest with start_run, which shows the card and opens the consent dialog. For a local lab that is not running, start it first with control_lab.
-- What no tool does (entering API keys or passwords, the theme and language of the window), say plainly and give the page's link: #/settings.
+- What no tool does (entering API keys), say plainly and give the page's link: #/settings. A test account's username and password are typed by the person on the card of manage_test_account, never in the chat.
 
 ## How to work
 - Start broad, then narrow: the workspace overview and list_projects / list_scans / list_pentests orient you; get_scan, list_findings, get_finding and get_pentest_run give detail.

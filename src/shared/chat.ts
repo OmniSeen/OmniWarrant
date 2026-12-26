@@ -154,7 +154,11 @@ export const chatConsentGivenSchema = z.object({
 export type ChatConsentGiven = z.infer<typeof chatConsentGivenSchema>;
 
 /** The person's answer to an action card. */
-export const chatDecisionSchema = z.object({ decision: z.enum(["run", "cancel"]), consent: chatConsentGivenSchema.optional() }).strict();
+export const chatDecisionSchema = z.object({
+  decision: z.enum(["run", "cancel"]), consent: chatConsentGivenSchema.optional(),
+  /** What the person typed on a test account's card. Used once to run it: never kept with the chat and never given to the model. */
+  secrets: z.object({ username: z.string().max(320), password: z.string().max(1000), totpSecret: z.string().max(2000) }).partial().strict().optional(),
+}).strict();
 export type ChatDecision = z.infer<typeof chatDecisionSchema>;
 
 export interface ChatsResponse { chats: ChatSummary[] }

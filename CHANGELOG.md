@@ -13,6 +13,8 @@ How to keep it up to date:
 
 ## [Unreleased]
 
+- The Assistant can now restore a backup, turn pentest skills on or off, change the theme and language of the window, add, edit and remove a pentest's test accounts, and change its attack plan. Each change waits on a Run / Cancel card. A test account's username, password and authenticator secret are typed on the card and never reach the model or the chat.
+
 ### Added
 
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.

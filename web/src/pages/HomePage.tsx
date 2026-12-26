@@ -6,6 +6,7 @@ import type { PentestFindingRecord, PentestsResponse } from "../../../src/shared
 import { providerLabel, type ProviderModel, type ProviderModelsResponse, type ProviderRef } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
 import { navigate, routeHash } from "../App";
+import { Input } from "../components/controls/Input";
 import { Select } from "../components/controls/Select";
 import { ChatMarkdown, type ChatLinks } from "../components/ChatMarkdown";
 import { CostNote, SummaryDivider } from "../components/ChatNotes";
@@ -23,6 +24,8 @@ import { ProviderQuota } from "../components/ProviderQuota";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
 import { dateLocale, msg, t, tServer } from "../i18n";
+import { LOCALE_STORAGE_KEY } from "../i18n/translate";
+import { THEME_STORAGE_KEY } from "../theme";
 import "./home.css";
 
 /**
@@ -182,14 +185,16 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
 
   const links: ChatLinks = useMemo(() => ({ findings, scans, pentests, open: (entry: SheetEntry) => setSheet([entry]) }), [findings, scans, pentests]);
 
-  async function decide(action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven) {
+  async function decide(action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven, secrets?: Record<string, string>) {
     if (!chat || deciding) return;
     setDeciding(action.id);
     setError(null);
     try {
-      const result = await request<ChatResponse>(`/chats/${encodeURIComponent(chat.id)}/actions/${encodeURIComponent(action.id)}`, { method: "POST", body: decisionBody(decision, consent) });
+      const result = await request<ChatResponse>(`/chats/${encodeURIComponent(chat.id)}/actions/${encodeURIComponent(action.id)}`, { method: "POST", body: decisionBody(decision, consent, secrets) });
       if (result.chat.id === chatId) setChat(result.chat);
       if (decision === "run") { loadPentests(); void refresh(); }
+      // The theme and the language are kept in this browser, so the window that ran the card is the one that applies them.
+      if (result.chat.messages.some((message) => message.actions?.some((item) => item.id === action.id && item.tool === "set_appearance" && item.state === "done"))) applyAppearance(action.payload);
     } catch (failure) {
       setError(errorMessage(failure));
       // A refusal can change the card (one that expired shows as expired): read the chat as the server has it now.
@@ -293,7 +298,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
             </a>
           </div>
         </header>
-        <Transcript chat={chat} links={links} deciding={deciding} onDecide={(action, decision, consent) => void decide(action, decision, consent)} />
+        <Transcript chat={chat} links={links} deciding={deciding} onDecide={(action, decision, consent, secrets) => void decide(action, decision, consent, secrets)} />
         <div className="home-chat-composer">
           {error && <p className="home-error" role="alert">{error}</p>}
           {composer("chat")}
@@ -333,7 +338,22 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
 }
 
 /** A card's Run or Cancel. A run that needs the consent dialog carries the dialog's answer. */
-type DecideAction = (action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven) => void;
+type DecideAction = (action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven, secrets?: Record<string, string>) => void;
+
+function applyAppearance({ theme, language }: ChatAction["payload"]) {
+  try {
+    if (typeof theme === "string") localStorage.setItem(THEME_STORAGE_KEY, theme);
+    if (typeof language === "string") localStorage.setItem(LOCALE_STORAGE_KEY, language);
+  } catch { return; }
+  window.location.reload();
+}
+
+/** What a test account's card asks the person to type: sent with Run, and kept nowhere in the chat. */
+const SECRET_FIELDS: Record<string, { label: string; type: string }> = {
+  username: { label: msg("Username or email"), type: "text" },
+  password: { label: msg("Password"), type: "password" },
+  totpSecret: { label: msg("Authenticator secret"), type: "password" },
+};
 
 function Transcript({ chat, links, deciding, onDecide }: { chat?: Chat; links: ChatLinks; deciding?: string; onDecide: DecideAction }) {
   const end = useRef<HTMLDivElement>(null);
@@ -432,6 +452,9 @@ function WorkLog({ steps, live, startedAt, finishedAt }: { steps: string[]; live
  */
 function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; busy: boolean; blocked: boolean; onDecide: DecideAction }) {
   const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const fields = action.tool === "manage_test_account" && Array.isArray(action.payload.fields) ? (action.payload.fields as string[]).filter((field) => field in SECRET_FIELDS) : [];
+  const unfilled = fields.some((field) => !typed[field]?.trim());
   const state = busy ? "running" : cardState(action, Date.now());
   const consent = action.consent;
   const until = validUntil(action, Date.now(), (date) => new Intl.DateTimeFormat(dateLocale, { hour: "numeric", minute: "2-digit" }).format(date));
@@ -451,6 +474,10 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
           {action.detail.map((line) => <li key={line}>{written(line)}</li>)}
         </ul>
       )}
+      {state === "pending" && fields.map((field) => (
+        <Input key={field} aria-label={t(SECRET_FIELDS[field]!.label)} placeholder={t(SECRET_FIELDS[field]!.label)} type={SECRET_FIELDS[field]!.type} autoComplete="off" spellCheck={false}
+          value={typed[field] ?? ""} onChange={(event) => setTyped((current) => ({ ...current, [field]: event.target.value }))} />
+      ))}
       {until && state === "pending" && <p className="action-card-note">{until}</p>}
       {(state === "done" || state === "failed" || state === "expired") && (action.result || state === "expired") && (
         <p className={state === "failed" ? "action-card-result action-card-failed" : "action-card-result"}>
@@ -462,7 +489,7 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
       )}
       {(state === "pending" || state === "running") && (
         <div className="action-card-actions">
-          <button type="button" className="button primary" disabled={blocked || busy} aria-busy={busy || undefined} onClick={() => (consent ? setAsking(true) : onDecide(action, "run"))}>
+          <button type="button" className="button primary" disabled={blocked || busy || unfilled} aria-busy={busy || undefined} onClick={() => (consent ? setAsking(true) : onDecide(action, "run", undefined, fields.length ? typed : undefined))}>
             {busy && <Spinner size={12} />}
             {t(runLabel(action))}
           </button>

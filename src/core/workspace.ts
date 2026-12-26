@@ -238,6 +238,11 @@ export class LocalWorkspace {
         scopes: this.scopes,
         bench: this.bench,
         createBackup: () => this.backups.create(),
+        backups: {
+          list: () => this.backups.list(),
+          inspect: async name => this.backups.inspect(await this.backups.named(name)),
+          restore: async name => this.backups.restore(await this.backups.named(name)),
+        },
         intel: this.intel,
         mcp: this.mcp,
       },

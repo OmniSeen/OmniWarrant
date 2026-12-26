@@ -6,6 +6,8 @@ import type { LocalPentests } from "../harnesses/pentest/pentests";
 import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
 import type { ChatConsentRequest } from "../shared/chat";
+import { ATTACK_FAMILY_KEYS } from "../shared/attack-plan";
+import type { BackupInfo, BackupListing, RestoreReport } from "../shared/backup";
 import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { COMPARISON_NOTE } from "../shared/exchange-compare";
 import { engagementInputSchema, scopeError, type EngagementInput, type EngagementPatch, type PentestFindingRecord } from "../shared/pentest";
@@ -63,7 +65,7 @@ export interface ChatActions {
   quota?(provider?: ProviderRef): Promise<ProviderQuota[]>;
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
     // What names the model providers on a card that starts or resumes a run (or creates a pentest and starts it). A caller without it names none.
-    & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment">>;
+    & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment" | "skills" | "changeAccount">>;
   /** The GitHub connection of the GitHub page; a caller without it offers no GitHub action. */
   github?: Pick<GitHubConnection, "status" | "repositories" | "connect" | "connectFromComputer" | "disconnect">;
   /** Downloads one of the person's repositories and scans it, as the Analyze button does. */
@@ -78,6 +80,8 @@ export interface ChatActions {
   bench?: Pick<BenchService, "state" | "check" | "start" | "stop" | "download">;
   /** A backup of the data folder, as Settings > Data makes one. */
   createBackup?(): Promise<unknown>;
+  /** The backup folder of Settings > Data: a backup is only ever named, never located. */
+  backups?: { list(): Promise<BackupListing>; inspect(name: string): Promise<BackupInfo>; restore(name: string): Promise<RestoreReport> };
   /** Public vulnerability databases (src/core/intel.ts). Offered only while the person has switched lookups on. */
   intel?: Pick<IntelService, "lookup">;
   /** The MCP servers the person switched on (src/core/mcp). Offered only while there is one. */
@@ -169,6 +173,14 @@ const specs = [
   { name: "start_benchmark", description: "Run a downloaded benchmark suite. Ask for the spend limit if the person gave none; never choose it for them. Empty challenges takes the first `count` runnable ones (0 means 2). max_minutes 0 takes the default. Shown as a card; running it opens the consent dialog where the user confirms.", args: z.object({ suite: z.enum(BENCH_SUITE_IDS), challenges: text(4000), count: z.number().int().min(0).max(1000), attempts: z.number().int().min(1).max(20), max_spend_usd: z.number().positive(), max_minutes: z.number().int().min(0).max(480) }) },
   { name: "stop_benchmark", description: "Stop the benchmark that is running. Shown to the user as a Run / Cancel card.", args: z.object({}) },
   { name: "create_backup", description: "Make a backup of OmniWarrant's data on this computer. Shown to the user as a Run / Cancel card.", args: z.object({}) },
+  { name: "list_backups", description: "The backups in OmniWarrant's backup folder, with their names and dates.", args: z.object({}) },
+  { name: "restore_backup", description: "Replace OmniWarrant's data with one of the backups of list_backups. What is there now is saved first. Shown to the user as a Run / Cancel card.", args: z.object({ name: id }) },
+  // Settings > Skills, the look of the window, and what a saved pentest tests with
+  { name: "list_skills", description: "The pentest skills of Settings > Skills: written procedures the tester may load, and whether each is on.", args: z.object({}) },
+  { name: "set_skills", description: "Turn pentest skills on or off. Names from list_skills, comma-separated; empty for none. Shown to the user as a Run / Cancel card.", args: z.object({ turn_on: text(4000), turn_off: text(4000) }) },
+  { name: "set_appearance", description: "Change the theme or the language of the person's dashboard window. Shown to the user as a Run / Cancel card.", args: z.object({ theme: z.enum(["unchanged", "system", "light", "dark"]), language: z.enum(["unchanged", "en", "fr", "es", "de", "zh"]) }) },
+  { name: "manage_test_account", description: "Add, edit or remove a test account of a saved pentest. get_pentest lists the accounts (label and role only); account is its place in that list from 1, 0 when adding. Never ask for a username, password or one-time-code secret and never accept one in the chat: the person types them on the card. change_sign_in asks for a new username and password when editing; one_time_code also asks for the authenticator secret. Empty label or role leaves it as is. Shown to the user as a Run / Cancel card.", args: z.object({ pentest_id: id, action: z.enum(["add", "edit", "remove"]), account: z.number().int().min(0).max(10), label: text(80), role: text(80), change_sign_in: z.boolean(), one_time_code: z.boolean() }) },
+  { name: "set_attack_plan", description: "Choose which families of weakness a saved pentest's testers leave out in its next runs; an empty list tests all. get_pentest shows the current plan (attackPlan.skip; none means every family). Shown to the user as a Run / Cancel card.", args: z.object({ pentest_id: id, leave_out: z.array(z.enum(ATTACK_FAMILY_KEYS)).max(ATTACK_FAMILY_KEYS.length) }) },
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup" | "web_search" | "list_mcp_tools" | "use_mcp_tool";
@@ -178,7 +190,7 @@ export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup" | "web_s
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "restore_backup", "set_skills", "set_appearance", "manage_test_account", "set_attack_plan"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -519,6 +531,17 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
         },
         step: "Checked the benchmarks",
       };
+    }
+    case "list_backups": {
+      if (scope) throw settingsOutside(scope);
+      if (!actions.backups) throw new Error("Backups are not available here.");
+      return { result: { ...await actions.backups.list(), link: "#/settings/data" }, step: "Listed backups" };
+    }
+    case "list_skills": {
+      if (scope) throw settingsOutside(scope);
+      if (!actions.pentests.skills) throw new Error("Skills are not available here.");
+      const skills = (await actions.pentests.skills()).skills.map(({ name, origin, enabled, problem, description }) => ({ name, origin, enabled, ...(problem ? { problem } : {}), description }));
+      return { result: { skills, link: "#/settings/skills" }, step: "Listed skills" };
     }
     default: throw new Error(`Unknown tool ${name}.`);
   }

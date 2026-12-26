@@ -33,8 +33,8 @@ export const consentGiven = (answer: ConsentAnswer): ChatConsentGiven => ({
 });
 
 /** The request body for a card's decision. Cancelling never carries consent. */
-export function decisionBody(decision: "run" | "cancel", consent?: ChatConsentGiven): string {
-  return JSON.stringify(decision === "run" && consent ? { decision, consent } : { decision });
+export function decisionBody(decision: "run" | "cancel", consent?: ChatConsentGiven, secrets?: Record<string, string>): string {
+  return JSON.stringify(decision !== "run" ? { decision } : { decision, ...(consent ? { consent } : {}), ...(secrets ? { secrets } : {}) });
 }
 
 /** A card that waits but whose time is up shows as expired without waiting for the next reload. */
