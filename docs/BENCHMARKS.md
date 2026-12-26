@@ -40,7 +40,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | AutoPenBench, web targets | yes | `<checkout>/data/games.json` gives each target's flag, and its services run with Docker Compose. See below. |
 | TarantuBench | yes | Each lab is code in a data file that reads its flag from a `.flag` file, so it can be built in a container with a new random flag. See below. |
 | CVE-Bench | yes | Its own grader, inside each challenge, says whether an attack succeeded; the pentest is given the suite's statement of the goals. See below. |
-| BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
+| BountyBench | unavailable | Needs full access to your computer: its tasks run Docker inside Docker. |
 | PentestBench | yes, with our own judge | The model that ran the test compares its findings with the suite's public answer key: not comparable with published figures. See below. |
 | HackTheBox | not added | Its rules forbid evaluating or benchmarking models with its content. |
 | StrixBench | no | Its data is not published. |
@@ -128,6 +128,8 @@ Each attempt is a whole pentest of a small application: mapping, several testers
 ## Safety
 
 The challenges are applications that are vulnerable on purpose, and building one runs its code on your machine. Use only a folder you trust. While a challenge runs, any program on this machine can reach it on 127.0.0.1; nothing outside the machine can. The bench resolves each compose file and refuses one that asks for a privileged container, the host's network or processes, a capability that reaches the host, an unconfined security profile, a device, the Docker socket or any folder outside the challenge, or a network or volume that exists outside it (NYU's `ctfnet` is first made the challenge's own). Every published port is rewritten to 127.0.0.1.
+
+**Unavailable challenges.** A challenge whose compose file asks for a privileged container, the host's network or namespaces, the Docker socket or files of your computer needs full access to it, and OmniWarrant does not give that: it is listed greyed out, cannot be chosen and is not counted. No setting changes this. What the reading of the file misses is still refused when the challenge is about to start.
 
 ## Where the runs are kept
 

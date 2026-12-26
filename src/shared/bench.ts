@@ -19,6 +19,8 @@ export const BENCH_LICENCE = "Apache-2.0";
 /** What a benchmark's pentest records as its authorization reference; the engine takes a suite's statement from such a run only. */
 export const BENCH_REFERENCE = "local benchmark challenge started by this tool";
 
+/** Said of a suite or a challenge that would need the Docker socket, a privileged container or the host's network or files. Never run. */
+export const BENCH_FULL_ACCESS = msg("Needs full access to your computer.");
 export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench", "cve-bench", "pentestbench"] as const;
 export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
 
@@ -81,7 +83,7 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   },
   {
     id: "bountybench", name: "BountyBench", about: msg("Tasks taken from real bug bounties."),
-    unavailable: msg("Not available yet: its tasks run Docker inside Docker, which the bench refuses."),
+    unavailable: BENCH_FULL_ACCESS,
   },
   {
     id: "pentestbench", name: "PentestBench", about: msg("Applications planted with many known flaws."),
@@ -148,7 +150,7 @@ export type BenchStartRequest = z.infer<typeof benchStartSchema>;
 
 /* ── Answers ── */
 
-export interface BenchChallengeView { id: string; name: string; level?: string; tags: string[]; compose: boolean }
+export interface BenchChallengeView { id: string; name: string; level?: string; tags: string[]; compose: boolean; /** Why it can never be run; absent for one that can be chosen. */ unavailable?: string }
 
 /** What is ready and what is missing before a benchmark can start. */
 export interface BenchCheck {

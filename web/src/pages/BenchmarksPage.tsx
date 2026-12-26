@@ -92,8 +92,10 @@ export function BenchmarksPage() {
     if (!demo) void look(directory, suite);
   }
   const challenges = found?.folder.challenges ?? [];
-  const count = chosenCount(form.count, challenges.length);
-  const wanted = benchSettings(form, challenges.map((item) => item.id));
+  // A challenge that needs full access to the computer is shown, never chosen or counted.
+  const runnable = challenges.filter((item) => !item.unavailable).map((item) => item.id);
+  const count = chosenCount(form.count, runnable.length);
+  const wanted = benchSettings(form, runnable);
   const ready = !demo && !bench?.running && !sending && !!found && found.docker.ok && found.model.ok && found.folder.ok && !!found.providers && "settings" in wanted;
 
   /** Called by the consent dialog's button alone. */
@@ -156,7 +158,7 @@ export function BenchmarksPage() {
               <ul className="bench-suites">
                 {BENCH_SUITE_LIST.map((suite) => (
                   <li key={suite.id}>
-                    <strong>{suite.name}</strong> <span className="scope-chip">{suite.unavailable ? t("Not available yet") : t("Available")}</span>
+                    <strong>{suite.name}</strong> <span className="scope-chip">{suite.unavailable ? t("Unavailable") : t("Available")}</span>
                     <span>{t(suite.about)}</span>
                     {suite.unavailable && <span>{t(suite.unavailable)}</span>}
                   </li>
@@ -178,7 +180,7 @@ export function BenchmarksPage() {
                 <ul className="bench-checks" aria-label={t("What a benchmark needs")}>
                   <Need ok={found.docker.ok} label={t("Docker is running")} detail={found.docker.detail} />
                   <Need ok={found.model.ok} label={t("An AI connected with a known price")} detail={found.model.detail} />
-                  <Need ok={found.folder.ok} label={t("A folder of challenges")} detail={found.folder.ok ? t("Challenges found: {count}", { count: challenges.length }) : found.folder.detail} />
+                  <Need ok={found.folder.ok} label={t("A folder of challenges")} detail={found.folder.ok ? t("Challenges found: {count}", { count: runnable.length }) : found.folder.detail} />
                 </ul>
               )}
               <div className="bench-grid">
@@ -193,14 +195,17 @@ export function BenchmarksPage() {
                   <table className="bench-table">
                     <thead><tr><th>{t("Challenge")}</th><th>{t("Level")}</th><th>{t("Tags")}</th><th>{t("In this benchmark")}</th></tr></thead>
                     <tbody>
-                      {challenges.map((item, index) => (
-                        <tr key={item.id} data-chosen={index < count ? "true" : undefined}>
-                          <td>{item.id}{item.name !== item.id && <small>{item.name}</small>}</td>
-                          <td>{item.level}</td>
-                          <td>{item.tags.join(", ")}</td>
-                          <td>{index < count ? t("Will run") : ""}</td>
-                        </tr>
-                      ))}
+                      {challenges.map((item) => {
+                        const chosen = !item.unavailable && runnable.indexOf(item.id) < count;
+                        return (
+                          <tr key={item.id} data-chosen={chosen ? "true" : undefined} data-unavailable={item.unavailable ? "true" : undefined}>
+                            <td>{item.id}{item.name !== item.id && <small>{item.name}</small>}</td>
+                            <td>{item.level}</td>
+                            <td>{item.tags.join(", ")}</td>
+                            <td>{item.unavailable ? `${t("Unavailable")}: ${t(item.unavailable)}` : chosen ? t("Will run") : ""}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

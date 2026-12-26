@@ -111,6 +111,10 @@
   text-align: left;
   vertical-align: top;
 }
+.bench-table tr[data-unavailable] {
+  opacity: 0.55;
+}
+
 .bench-table th {
   color: var(--fg-3);
   font-size: 12px;
