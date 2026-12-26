@@ -21,9 +21,10 @@ import { runSecrets } from "./secrets";
 import { runSigning } from "./signing";
 import { runPentest, type PentestCliDependencies } from "./pentest";
 import { VerifyUsageError, runVerify } from "./verify";
+import { openDesktopApp, type DesktopDependencies } from "./app";
 
 /** What a test can replace in a command: Docker and the machine `doctor` looks at. */
-export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies; pentest?: PentestCliDependencies }
+export interface CliDependencies { doctor?: DoctorDependencies; backup?: BackupDependencies; pentest?: PentestCliDependencies; desktop?: DesktopDependencies }
 
 export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace, dependencies: CliDependencies = {}) {
   // `verify` ends with a status of its own: a mistake in how it was written is status 2, apart from a check that failed.
@@ -43,6 +44,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   if (command === "version") return console.log(version);
   // Looking at an archive needs no data folder: nothing is read from, converted in or written to it.
   if (command === "verify") return runVerify(positionals, values);
+  // The window starts the dashboard itself, which reads the data folder then.
+  if (command === "app") return openDesktopApp(values, dependencies.desktop);
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
   // Before anything reads the data folder: bring it to this version, or refuse data from a newer one. Exempt are `update`
   // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads

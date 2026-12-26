@@ -24,6 +24,8 @@
     "dev:demo": "bun scripts/dev.ts --demo",
     "start": "bun src/cli/index.ts",
     "dashboard": "bun src/cli/index.ts dashboard",
+    "desktop": "bun src/cli/index.ts app",
+    "desktop:setup": "cd desktop && bun install --frozen-lockfile && bun node_modules/electron/install.js",
     "build": "bun scripts/build.ts",
     "build:standalone": "bun scripts/build.ts --standalone",
     "build:all": "bun scripts/build.ts --all-targets",
