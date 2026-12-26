@@ -17,10 +17,10 @@ How to keep it up to date:
 
 ### Added
 
+- **Watch and take over the tester's browser.** On a running pentest's overview you can see the tester's browser, take it over to sign in by hand or pass a captcha or a one-time code, and hand it back. The run goes on meanwhile; a forgotten take-over ends by itself after 5 minutes without input (30 at most).
 - **The code audit now checks three things by rule, without a model**, and lists them as leads apart from the findings. Components: lockfiles and manifests (npm, pnpm, Yarn, Bun, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Maven, Gradle, RubyGems) are read on this computer, and their exact versions are checked against OSV with CISA KEV flags, only while vulnerability lookups are on; packages from a private or local source are not sent. Committed secrets: found by their shape, their values removed before any model sees the code and never written in a report. GitHub Actions workflows: event text inserted into scripts, `write-all`, missing permissions, unpinned actions, `pull_request_target`.
 - The audit report, the scan page, the command line and the Assistant say what an audit checked and what it did not.
 - Review questions for race conditions, model calls, second-order flows, the Host header and caches, single sign-on, ORM filters and prototype pollution, SSRF and cloud metadata, Terraform and native code, asked where the code has that shape.
-
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
 - A memory between pentests, kept on this computer: what was mapped, tried, found and refused on a target, with the sites and servers seen, is given to the next pentest of that same address, never to another's; general lessons (confirmed weakness types and your own notes) name no target. Settings, under Memory, shows, edits, deletes and switches it off (on by default); backups include it.
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
@@ -126,6 +126,8 @@ How to keep it up to date:
 
 ### Security
 
+- Take-over of the tester's browser (the record, scope and marker unchanged): the browser stays behind the same proxy, pace, marker and non-destructive blocking while you drive it; the tester's browser calls are refused; what you type is not logged, stored or sent to the model, and the proxy records no body, header or query meanwhile; each take-over is in the run's record.
+- The tester's browser now runs as its own user in the sandbox, started by the harness, so that the tester's commands can neither change it, stand in for it nor use the take-over's requests.
 - Consent: the consent screen says that a run reuses the memory. What is read back is framed as untrusted data and changes neither the scope, the non-destructive default nor the consent; secrets are masked before it is written. Benchmarks neither read nor write it, and no longer use vulnerability lookups.
 - Consent: while web search is on, the consent dialog names it beside the model provider and says in red that the tester writes search words that may hold data from the target and that the provider searches with them. A run searches only if the consent given for it named the search; the words are refused if they hold a secret, an address or a host of the engagement. The sandbox's scope and proxy are unchanged.
 - **Traffic marker: one exception, approved by the owner.** nmap's TCP port probes cannot carry `X-OmniWarrant-Engagement`. Before each scan a marked request is sent to the target's web origin through the proxy, and if it cannot be delivered there is no scan; only the harness can run nmap, as a connect scan through the proxy (scope and pacing unchanged), written in the run's record.

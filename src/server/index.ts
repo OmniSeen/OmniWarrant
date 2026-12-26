@@ -11,6 +11,7 @@ import { isOutboundRefusal } from "../shared/outbound";
 import type { ProviderHealthResponse } from "../shared/fallback";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, providerTestInputSchema, type ProviderTestResponse } from "../shared/provider-test";
 import { engagementInputSchema, engagementPatchSchema, pentestTriagePatchSchema, type EngagementInput, type EngagementPatch, type PentestSetup } from "../shared/pentest";
+import { LiveBrowserError, liveBrowserRequestSchema, type LiveBrowserResponse } from "../shared/live-browser";
 import { AssignmentControlError, cancelRequestSchema, noteRequestSchema, pauseRequestSchema, type AssignmentControlRequest, type AssignmentControlResponse } from "../shared/assignment-control";
 import { isNamedAuthorizer } from "../shared/authorizer";
 import { AUTHORIZER_REQUIRED, resumeRequestSchema, runRequestSchema, type RunConsent } from "../shared/pentest-consent";
@@ -85,7 +86,7 @@ export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
   "findings" | "updateFinding" | "setup" | "startDocker" | "prepare" | "runActivity" | "reportMarkdown" | "runFindings" | "resumeRun" | "runUsage" | "usageOverview" | "lookupAddresses" | "runRecord" | "reportBundle" |
   "runTraffic" | "runExchange" | "runExchanges" | "compareRunExchanges" | "runHar" | "runCoverage" | "runAccessMatrix"
-> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory" | "checkScanImport" | "importScan" | "scanImports" | "removeScanImport">>;
+> & Partial<Pick<LocalPentests, "consentProviders" | "controlAssignment" | "liveBrowser" | "scanLeadsOffer" | "skills" | "skill" | "retestIssue" | "retestHistory" | "checkScanImport" | "importScan" | "scanImports" | "removeScanImport">>;
 
 /** Pentest forms show the first validation message, which names the field to fix. */
 function pentestInput<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -178,6 +179,7 @@ function errorStatus(error: Error): number {
   if (error instanceof FolderPickerError) return error.status;
   if (error instanceof BackupError) return backupStatus(error);
   if (error instanceof AssignmentControlError) return error.status;
+  if (error instanceof LiveBrowserError) return error.status;
   // A limit that cannot be raised that way: the reason is the message, and the person can change the request.
   if (error instanceof ExtensionRefused) return 400;
   // Sealed secrets that cannot be opened: a conflict the person can fix (restore the key), with a message that says how.
@@ -606,6 +608,17 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
             const [, id = "", runId = ""] = coverageMatch;
             if (method !== "GET") throw new HttpError(405, "Method not allowed.");
             return json({ coverage: await pentests.runCoverage(id, runId) });
+          }
+          // Watching the tester's browser and taking it over (src/shared/live-browser.ts). A POST even to look, so that it carries the same
+          // protections as a change. What is typed goes to the browser alone: a refusal here says nothing of what was sent.
+          const browserMatch = path.match(/^\/api\/pentests\/([a-f0-9-]{36})\/runs\/([a-f0-9-]{36})\/browser$/);
+          if (browserMatch) {
+            const [, id = "", runId = ""] = browserMatch;
+            if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+            if (!pentests.liveBrowser) throw new HttpError(404, "The live browser is not available in this install.");
+            const asked = liveBrowserRequestSchema.safeParse(await body(request));
+            if (!asked.success) throw new HttpError(400, "Invalid browser request.");
+            return json({ browser: await pentests.liveBrowser(id, runId, asked.data) } satisfies LiveBrowserResponse);
           }
           // The owner's hand on one assignment of a run that is working: pause, resume, cancel with a reason, or a note for its tester (src/shared/assignment-control.ts).
           // None of them can name a target or touch a rule. A resume is a way of letting a run go on, so it carries the consent dialog's answer like the run's own resume.
