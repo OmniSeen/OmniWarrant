@@ -49,10 +49,10 @@ export async function probeSubscriptionLogin(provider: SubscriptionProvider, opt
 }
 
 /** One Codex turn with every native feature off, a read-only sandbox and no configuration of the person's own. It reads stdin. */
-export function codexArgs(model: string, reasoning: string | undefined, schemaFile: string, instructionsFile: string, authentication: SubscriptionReadiness["authentication"]): string[] {
+export function codexArgs(model: string, reasoning: string | undefined, schemaFile: string, instructionsFile: string, authentication: SubscriptionReadiness["authentication"], contextWindow?: number): string[] {
   return ["--no-daemon", "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", ...(model === "default" ? [] : ["--model", model]), "--output-schema", schemaFile, "--json", "--color", "never",
     ...codexDisabledFeatures.flatMap(feature => ["--disable", feature]),
-    ...["model_provider=\"openai\"", ...(authentication === "chatgpt" ? ["forced_login_method=\"chatgpt\""] : []), "approval_policy=\"never\"", "web_search=\"disabled\"", "project_doc_max_bytes=0", "mcp_servers={}", "notify=[]", `model_instructions_file=${JSON.stringify(instructionsFile)}`, ...(reasoning ? [`model_reasoning_effort=${JSON.stringify(reasoning)}`] : [])].flatMap(setting => ["--config", setting]), "-"];
+    ...["model_provider=\"openai\"", ...(authentication === "chatgpt" ? ["forced_login_method=\"chatgpt\""] : []), "approval_policy=\"never\"", "web_search=\"disabled\"", "project_doc_max_bytes=0", "mcp_servers={}", "notify=[]", `model_instructions_file=${JSON.stringify(instructionsFile)}`, ...(reasoning ? [`model_reasoning_effort=${JSON.stringify(reasoning)}`] : []), ...(contextWindow ? [`model_context_window=${Math.floor(contextWindow)}`] : [])].flatMap(setting => ["--config", setting]), "-"];
 }
 
 /** One Claude Code turn with no native tool, no MCP server and no settings of the person's own. It reads stdin. */

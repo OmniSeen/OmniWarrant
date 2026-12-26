@@ -3,7 +3,7 @@ import { stat, mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { CodexClient, ClaudeCodeClient, probeSubscriptionLogin } from "../../src/providers/subscription";
+import { CodexClient, ClaudeCodeClient, codexArgs, probeSubscriptionLogin } from "../../src/providers/subscription";
 import { subscriptionEnvironment, runCli, type CliRequest, type CliRunner } from "../../src/providers/cli-process";
 import { parseAnswer, inspectEvent, createClaudeProtocolMonitor, ClaudeSourceRequest, ClaudeSourceCorrection } from "../../src/providers/cli-protocol";
 import { scanTools, parseScanToolArguments, type ScanToolName, type ScanToolCall } from "../../src/harnesses/code-scanning/tools";
@@ -590,4 +590,12 @@ test("max reaches the Claude Code command line as --effort max", async () => {
   await new ClaudeCodeClient("sonnet", "max", {runner: runner([claudeOutput(envelope({summary: "Checked"}))], "claude", requests)}).run(options());
   const args = requests.at(-1)!.args;
   expect(args.slice(args.indexOf("--effort"), args.indexOf("--effort") + 2)).toEqual(["--effort", "max"]);
+});
+
+test("Codex is told of a window only when one above its model's usual one was chosen", () => {
+  const plain = codexArgs("gpt-test", "high", "schema.json", "instructions.md", "chatgpt");
+  expect(plain.join(" ")).not.toContain("model_context_window");
+  const wider = codexArgs("gpt-test", "high", "schema.json", "instructions.md", "chatgpt", 872_000);
+  expect(wider).toContain("model_context_window=872000");
+  expect(wider.at(-1)).toBe("-");
 });

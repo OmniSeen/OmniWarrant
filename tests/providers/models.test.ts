@@ -97,6 +97,18 @@ test("Claude Code lists the signed-in account's model picker with exact IDs, new
   ]);
 });
 
+test("Claude Code and Codex models carry the window the program reports, and none when it reports nothing", async () => {
+  const stdout = JSON.stringify({ models: [{ slug: "wide", context_window: 272_000, max_context_window: 872_000 }, { slug: "silent", context_window: "lots" }] });
+  const runner = async () => ({ exitCode: 0, stderr: "", stdout });
+  expect(await listProviderModels("codex", { runner })).toEqual([{ id: "wide", label: "wide", contextWindow: 272_000, maxContextWindow: 872_000 }, { id: "silent", label: "silent" }]);
+  const config = await mkdtemp(join(tmpdir(), "omniwarrant-claude-config-"));
+  directories.push(config);
+  const catalog = join(config, "cache", "model-catalog");
+  await mkdir(catalog, { recursive: true });
+  await writeFile(join(catalog, "org-account-cc.json"), JSON.stringify({ catalog: { config: { models: [{ id: "claude-sonnet-5-6", name: "Sonnet 5.6", runtime: { max_input_tokens: 1_000_000 } }] } } }));
+  expect(await listProviderModels("claude-code", { runner, claudeConfigDir: config })).toEqual([{ id: "claude-sonnet-5-6", label: "Sonnet 5.6", contextWindow: 1_000_000, maxContextWindow: 1_000_000 }]);
+});
+
 test("each provider keeps its own model; the default provider's model follows the switch", async () => {
   const home = await mkdtemp(join(tmpdir(), "omniwarrant-models-settings-"));
   directories.push(home);

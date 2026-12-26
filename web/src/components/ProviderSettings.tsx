@@ -259,6 +259,8 @@ export function ProviderSettings({
                     ? (endpoint && lists[ref]?.error ? `${endpoint.baseUrl} · ${lists[ref]!.error}` : lists[ref]?.error ?? (status?.detail !== undefined ? statusLine(status.detail, endpoint) : describe(ref)))
                     : setupHint(ref, status?.detail)}
                 </p>
+                {/* The sign-in and its accounts come first: adding one is not looked for under the model's settings. */}
+                {(ref === "claude-code" || ref === "codex") && <SubscriptionAccounts id={ref} ready={ready} disabled={disabled} onSignedIn={onRefresh} />}
                 {ready && (
                   <label className="provider-field">
                     <span className="provider-field-label">{t("Model")}</span>
@@ -281,10 +283,9 @@ export function ProviderSettings({
                   </label>
                 ) : model && <p className="provider-field-hint">{t("This model has no reasoning effort setting.")}</p>)}
                 {ready && onContext && canSetContext(ref) && (
-                  <ProviderContext refId={ref} settings={settings} disabled={disabled} onChange={(change) => onContext(ref, change)} />
+                  <ProviderContext refId={ref} settings={settings} model={lists[ref]?.models?.find((item) => item.id === model)} disabled={disabled} onChange={(change) => onContext(ref, change)} />
                 )}
                 {ready && seen && <p className="provider-field-hint provider-health-line">{healthLine(seen)}</p>}
-                {(ref === "claude-code" || ref === "codex") && <SubscriptionAccounts id={ref} ready={ready} disabled={disabled} onSignedIn={onRefresh} />}
                 {ready && canTestProvider(ref) && <ProviderTest provider={ref} model={model} disabled={disabled} />}
                 <div className="provider-row-actions">
                   {ready && !isDefault && model && (

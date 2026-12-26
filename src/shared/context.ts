@@ -18,6 +18,8 @@ export const ENGINE_WINDOW_TOKENS = 1_050_000;
 export const COMPACTION_RATIO = 0.85;
 /** Where the engine's own compaction begins, on an endpoint with none: old command outputs are cleared from this share of the window (context.py CLEAR_RATIO). */
 export const CLEARING_RATIO = 0.6;
+/** The window of a Claude Code or Codex model whose program does not say it. */
+export const CLI_WINDOW_K = 200;
 
 export const compactionChoices = ["auto", "off"] as const;
 export type CompactionChoice = (typeof compactionChoices)[number];
@@ -43,10 +45,15 @@ export type ProviderContexts = z.infer<typeof providerContextsSchema>;
  * did: no compaction, and the engine's own window (nothing is sent), because OmniWarrant cannot know what a gateway
  * or a model on this machine supports.
  */
-export function contextDefaults(ref: ProviderRef): { windowK?: number; compaction: CompactionChoice } {
+export function contextDefaults(ref: ProviderRef, modelWindow?: number): { windowK?: number; compaction: CompactionChoice } {
   if (ref === "openai") return { windowK: 400, compaction: "auto" };
-  // Claude Code and Codex run on a plan: a long conversation sent again at each request uses its limits fast, so it is shortened.
-  return isCliProgram(ref) ? { windowK: 200, compaction: "auto" } : { compaction: "off" };
+  // Claude Code and Codex say what each model takes: that is the default, and 200K only when the program does not say.
+  return isCliProgram(ref) ? { windowK: modelWindow ? windowKOf(modelWindow) : CLI_WINDOW_K, compaction: "auto" } : { compaction: "off" };
+}
+
+/** A model's window in thousands, inside what a person may enter. */
+export function windowKOf(tokens: number): number {
+  return Math.min(MAX_CONTEXT_WINDOW_K, Math.max(MIN_CONTEXT_WINDOW_K, Math.floor(tokens / 1000)));
 }
 
 /** What a run on this provider asks the engine for. */
@@ -56,9 +63,9 @@ export interface RunContext {
   compaction: boolean;
 }
 
-export function runContext(ref: ProviderRef, contexts: ProviderContexts | undefined): RunContext {
+export function runContext(ref: ProviderRef, contexts: ProviderContexts | undefined, modelWindow?: number): RunContext {
   const saved = contexts?.[ref];
-  const defaults = contextDefaults(ref);
+  const defaults = contextDefaults(ref, modelWindow);
   const windowK = saved?.windowK ?? defaults.windowK;
   return {
     ...(windowK !== undefined ? { windowTokens: windowK * 1000 } : {}),
@@ -145,9 +152,9 @@ export function compactionMethod(api: PentestApi): "provider" | "local" | "none"
 }
 
 /** The window and the compaction a run on this provider will use, in words, saying which are the provider's defaults. */
-export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | undefined): string {
+export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | undefined, modelWindow?: number): string {
   const saved = contexts?.[ref];
-  const resolved = runContext(ref, contexts);
+  const resolved = runContext(ref, contexts, modelWindow);
   const window = resolved.windowTokens === undefined
     ? say("Context window {size} (the engine's default)", { size: windowLabel(ENGINE_WINDOW_TOKENS) })
     : saved?.windowK === undefined
@@ -160,9 +167,9 @@ export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | un
 }
 
 /** What compaction does for this provider, in a sentence, so the person knows who shortens the conversation and when. */
-export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[], contexts: ProviderContexts | undefined): string {
+export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[], contexts: ProviderContexts | undefined, modelWindow?: number): string {
   if (!canCompact(ref)) return say("Compaction is not available on Anthropic's API: the conversation is never shortened, because Claude's earlier thinking is only valid in a conversation that is left as it was. A smaller window still lowers how much one command's output may carry.");
-  const resolved = runContext(ref, contexts);
+  const resolved = runContext(ref, contexts, modelWindow);
   if (!resolved.compaction) return say("Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.");
   const percent = Math.round(COMPACTION_RATIO * 100);
   const clearing = Math.round(CLEARING_RATIO * 100);
@@ -176,7 +183,9 @@ export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<Custom
  * A warning when the settings would start compaction too late: it is on, but no window is set, so it would start at 85% of the
  * engine's own window, far above what most models take. Undefined when there is nothing to say.
  */
-export function contextWarning(ref: ProviderRef, contexts: ProviderContexts | undefined): string | undefined {
+export function contextWarning(ref: ProviderRef, contexts: ProviderContexts | undefined, maxWindow?: number): string | undefined {
+  const typed = contexts?.[ref]?.windowK;
+  if (typed !== undefined && maxWindow !== undefined && typed * 1000 > maxWindow) return say("This model takes at most {max}K: a larger window would make its requests be refused.", { max: formatNumber(windowKOf(maxWindow)) });
   const resolved = runContext(ref, contexts);
   if (!resolved.compaction || resolved.windowTokens !== undefined) return undefined;
   return say("No window is set, so compaction would start only at {tokens} tokens. Enter your model's own window so it starts in time.", { tokens: formatNumber(Math.floor(ENGINE_WINDOW_TOKENS * COMPACTION_RATIO)) });

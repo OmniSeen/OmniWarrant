@@ -169,6 +169,10 @@ export interface ProviderModel {
   id: string;
   /** Display name ("Opus 5.5"); the ID when the provider gives none. */
   label: string;
+  /** Claude Code and Codex say how much conversation each model takes by default, in tokens. */
+  contextWindow?: number;
+  /** The most the program allows for this model, in tokens. */
+  maxContextWindow?: number;
 }
 export interface ProviderModelsResponse { models: ProviderModel[] }
 

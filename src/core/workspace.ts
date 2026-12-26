@@ -53,7 +53,7 @@ import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
 import type { ReceiverPatch, ReceiversView, TunnelProgramResponse } from "../shared/receivers";
 import { draftMailbox, enableTunnel, receiversView, saveReceiver, tunnelProgram } from "./receivers";
-import { pruneProviderContexts, runContext } from "../shared/context";
+import { pruneProviderContexts, CLI_WINDOW_K, runContext } from "../shared/context";
 import type { ProviderHealthMap } from "../shared/fallback";
 import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
@@ -448,8 +448,10 @@ export class LocalWorkspace {
       model = settings.models?.[provider] ?? (provider === settings.provider ? settings.model : undefined) ?? await this.defaultModelFor(provider, settings);
     }
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
-    // The provider's own context window and compaction (Settings, Provider), or what it starts with when none was chosen.
-    const context = runContext(provider, settings.providerContext);
+    // The provider's own context window and compaction (Settings, Provider), or what it starts with when none was chosen:
+    // Claude Code and Codex say what each of their models takes. A list that cannot be read never stops the run.
+    const modelWindow = isCliProgram(provider) ? (await this.listModels(provider, false, settings).catch(() => [])).find(item => item.id === model)?.contextWindow : undefined;
+    const context = runContext(provider, settings.providerContext, modelWindow);
     // A price the person entered, or one the provider publishes, goes to the engine with the run; the built-in list the engine reads itself.
     const price = await this.priceViewFor(settings, provider, model);
     const priced = (price.source === "entered" || price.source === "published") && price.prices
@@ -461,7 +463,9 @@ export class LocalWorkspace {
     const chosenChatEffort = effort ? {...chosenEffort, chatEffort: chatEffortFields(provider, model, settings.reasoning, endpoints)} : {};
     if (isCliProgram(provider)) {
       // The person's own program answers on this computer (src/harnesses/pentest/cli-bridge.ts): no address and no key.
-      return {ok: true, label: providerLabel(provider), ref: provider, model, api: "cli", program: provider, key: "", noAuth: true, reasoningEffort: effort ?? "high", context};
+      // Codex keeps to its model's usual window unless told otherwise: a larger one chosen here is passed on to it.
+      const wider = provider === "codex" && (context.windowTokens ?? 0) > (modelWindow ?? CLI_WINDOW_K * 1000) ? {programWindow: context.windowTokens} : {};
+      return {ok: true, label: providerLabel(provider), ref: provider, model, api: "cli", program: provider, key: "", noAuth: true, reasoningEffort: effort ?? "high", context, ...wider};
     }
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit

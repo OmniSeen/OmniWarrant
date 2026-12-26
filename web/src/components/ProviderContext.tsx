@@ -11,7 +11,7 @@ import {
   windowEdit,
   type CompactionChoice,
 } from "../../../src/shared/context";
-import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
+import { isCliProgram, providerLabel, type ProviderModel, type ProviderRef } from "../../../src/shared/providers";
 import { Input } from "./controls/Input";
 import { Select } from "./controls/Select";
 import { t } from "../i18n";
@@ -27,16 +27,19 @@ export interface ContextChange {
  * 32 to 1000) and whether the conversation is shortened when it nears that size. A pentest reads them when it starts, and the
  * run's progress says which it used. The window is saved when the field is left, never while it is being typed.
  */
-export function ProviderContext({ refId, settings, disabled, onChange }: {
+export function ProviderContext({ refId, settings, model, disabled, onChange }: {
   refId: ProviderRef;
   settings: SettingsView;
+  /** The chosen model as the program lists it, with the window it takes. */
+  model?: ProviderModel;
   disabled: boolean;
   onChange: (change: ContextChange) => void;
 }) {
   const saved = settings.providerContext?.[refId];
-  const defaults = contextDefaults(refId);
+  const modelWindow = isCliProgram(refId) ? model?.contextWindow : undefined;
+  const defaults = contextDefaults(refId, modelWindow);
   const name = providerLabel(refId, settings.customEndpoints);
-  const warning = contextWarning(refId, settings.providerContext);
+  const warning = contextWarning(refId, settings.providerContext, isCliProgram(refId) ? model?.maxContextWindow : undefined);
   return (
     <div className="provider-context">
       <WindowField
@@ -66,7 +69,8 @@ export function ProviderContext({ refId, settings, disabled, onChange }: {
         </label>
       )}
       <p className="provider-field-hint">
-        {contextSummary(refId, settings.providerContext)} {compactionNote(refId, settings.customEndpoints ?? [], settings.providerContext)}
+        {contextSummary(refId, settings.providerContext, modelWindow)} {compactionNote(refId, settings.customEndpoints ?? [], settings.providerContext, modelWindow)}
+        {isCliProgram(refId) && ` ${t("The default is what the chosen model takes. A larger window makes each request bigger and uses your plan's limits faster.")}`}
       </p>
       {warning && <p className="provider-field-hint provider-field-warning" role="status">{warning}</p>}
     </div>

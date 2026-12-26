@@ -21,6 +21,21 @@ const OTHER = "1c9a4d2f-6e3b-4a7c-8b4f-8d2e3f5a6b7c";
 const local = customRef(ID);
 const endpoint = (id: string, api: CustomEndpoint["api"]): CustomEndpoint => ({ id, name: "Local model", baseUrl: "http://127.0.0.1:11434/v1", api, auth: "none", header: "" });
 
+describe("Claude Code and Codex take their model's own window", () => {
+  test("it is the default, inside what a person may enter, and a choice still wins", () => {
+    expect(contextDefaults("codex", 272_000)).toEqual({ windowK: 272, compaction: "auto" });
+    expect(contextDefaults("claude-code", 1_000_000).windowK).toBe(MAX_CONTEXT_WINDOW_K);
+    expect(contextDefaults("claude-code").windowK).toBe(200);
+    expect(runContext("codex", { codex: { windowK: 150 } }, 272_000).windowTokens).toBe(150_000);
+    // Another provider's defaults do not follow a model's window.
+    expect(contextDefaults("morph", 1_000_000)).toEqual({ compaction: "off" });
+  });
+  test("a window above what the model takes is warned about", () => {
+    expect(contextWarning("codex", { codex: { windowK: 900 } }, 872_000)).toContain("872K");
+    expect(contextWarning("codex", { codex: { windowK: 872 } }, 872_000)).toBeUndefined();
+  });
+});
+
 describe("the numbers agree with the engine's", () => {
   test("the engine's own window and compaction share are the ones named here", () => {
     expect(python("loop.py")).toContain(`context_window_tokens: int = ${ENGINE_WINDOW_TOKENS.toLocaleString("en-US").replaceAll(",", "_")}`);

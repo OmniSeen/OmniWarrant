@@ -194,16 +194,20 @@ async function codexModels(runner: CliRunner, signal: AbortSignal): Promise<Prov
   if (result.exitCode !== 0) throw new Error("Codex could not list its models. Update Codex and check that it is signed in.");
   let parsed: unknown;
   try { parsed = JSON.parse(result.stdout); } catch { throw new Error("Codex returned a model list OmniWarrant could not read."); }
-  const catalog = z.object({ models: z.array(z.object({ slug: z.string(), display_name: z.string().optional(), visibility: z.string().optional(), priority: z.number().optional() }).passthrough()) }).safeParse(parsed);
+  const catalog = z.object({ models: z.array(z.object({ slug: z.string(), display_name: z.string().optional(), visibility: z.string().optional(), priority: z.number().optional(), context_window: tokenCount, max_context_window: tokenCount }).passthrough()) }).safeParse(parsed);
   if (!catalog.success) throw new Error("Codex returned a model list OmniWarrant could not read.");
   return catalog.data.models.filter(model => model.visibility === undefined || model.visibility === "list")
     .sort((a, b) => (a.priority ?? 1e9) - (b.priority ?? 1e9))
-    .map(model => ({ id: model.slug, label: model.display_name || model.slug }));
+    .map(model => ({ id: model.slug, label: model.display_name || model.slug, ...windows(model.context_window, model.max_context_window) }));
 }
+
+/** A window a program reports; anything else is left out rather than guessed. */
+const tokenCount = z.number().int().positive().max(100_000_000).optional().catch(undefined);
+const windows = (usual: number | undefined, most: number | undefined) => ({ ...(usual ? { contextWindow: usual } : {}), ...(most ?? usual ? { maxContextWindow: most ?? usual } : {}) });
 
 const claudeCatalogSchema = z.object({
   fetchedAt: z.number().optional(),
-  catalog: z.object({ config: z.object({ models: z.array(z.object({ id: z.string(), name: z.string().optional() }).passthrough()) }) }),
+  catalog: z.object({ config: z.object({ models: z.array(z.object({ id: z.string(), name: z.string().optional(), runtime: z.object({ max_input_tokens: z.number().int().positive().max(100_000_000).optional() }).passthrough().optional().catch(undefined) }).passthrough()) }) }),
 });
 
 /**
@@ -221,7 +225,7 @@ async function claudeCodeCatalog(configDir: string): Promise<ProviderModel[]> {
     if (file.size > 2 * 1024 * 1024) continue;
     const parsed = claudeCatalogSchema.safeParse(await file.json().catch(() => null));
     if (!parsed.success) continue;
-    const models = parsed.data.catalog.config.models.filter(model => /^claude-[a-z0-9.-]+$/.test(model.id)).map(model => ({ id: model.id, label: model.name || model.id }));
+    const models = parsed.data.catalog.config.models.filter(model => /^claude-[a-z0-9.-]+$/.test(model.id)).map(model => ({ id: model.id, label: model.name || model.id, ...windows(model.runtime?.max_input_tokens, undefined) }));
     const fetchedAt = parsed.data.fetchedAt ?? 0;
     if (models.length && (!best || fetchedAt > best.fetchedAt)) best = { fetchedAt, models };
   }

@@ -100,6 +100,7 @@ How to keep it up to date:
 
 ### Changed
 
+- Claude Code and Codex: the context window now defaults to what the chosen model takes, as the program reports it (200K only when it does not say), and can still be changed; a larger window than usual is passed on to Codex. The accounts moved to the top of each card.
 - **Vulnerability lookups and web search are now on by default**, at the owner's request; switch them off in Settings, under Tools. They send product and package names to the public vulnerability databases and search words to your model provider, which bills each search with an API key. An MCP server you add is switched on right away.
 - New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
 - New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).

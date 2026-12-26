@@ -10,7 +10,7 @@ import { dateTime, ErrorBanner, Spinner } from "./ui";
 /** Said once on each card. */
 export const ACCOUNTS_TERMS = msg("Using several accounts to get past usage limits may breach Anthropic's or OpenAI's terms and get your accounts suspended. Check their terms.");
 /** Said before every sign-in: the browser may already hold a session. */
-export const CHECK_ADDRESS = msg("The program's own sign-in opens in a terminal and your browser. Your browser may already be signed in: check the e-mail address it shows before you approve.");
+export const CHECK_ADDRESS = msg("The program's own sign-in opens in a terminal and your browser. Your browser may already be signed in: check the e-mail address it shows before you approve. To use another account, copy the address the terminal shows into a private window.");
 const COMPUTER_LOGIN = msg("The account signed in on this computer");
 
 /** The accounts the consent dialog names, read from what is stored: no program is started for it. */
