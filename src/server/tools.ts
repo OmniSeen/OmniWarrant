@@ -1,3 +1,4 @@
+import { codeTools } from "../shared/code-tools";
 import { z } from "zod";
 import { McpError } from "../core/mcp/client";
 import type { McpRegistry } from "../core/mcp/registry";
@@ -7,7 +8,7 @@ import { mcpServerInputSchema } from "../shared/mcp";
 import { isOutboundRefusal } from "../shared/outbound";
 
 /** What Settings > Tools asks of the workspace. */
-export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey">;
+export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey" | "analysers" | "buildAnalyser">;
 export type DashboardMcp = Pick<McpRegistry, "list" | "add" | "setEnabled" | "remove" | "test">;
 
 interface RouteContext {
@@ -22,6 +23,7 @@ interface RouteContext {
 }
 
 const keySchema = z.object({ key: z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9-]+$/) }).strict();
+const buildSchema = z.object({ tool: z.enum(codeTools) }).strict();
 const enabledSchema = z.object({ enabled: z.boolean() }).strict();
 const emptySchema = z.object({}).strict();
 const SERVER_PATH = /^\/api\/mcp\/([a-f0-9-]{36})(\/test)?$/;
@@ -40,6 +42,14 @@ export async function toolsRoute(context: RouteContext): Promise<Response | unde
     if (own) {
       if (!tools) return refuse(404, "These settings are not available in this install.");
       if (path === "/api/tools") return method === "GET" ? json({ tools: await tools.toolsView() }) : refuse(405, "Method not allowed.");
+      // Asked apart from the rest: it is what asks Docker.
+      if (path === "/api/tools/analysers") {
+        if (method === "GET") return json(await tools.analysers());
+        if (method !== "POST") return refuse(405, "Method not allowed.");
+        const asked = buildSchema.safeParse(await context.body(request));
+        if (!asked.success) return refuse(400, "Name the tool whose image is to be built.");
+        return json(await tools.buildAnalyser(asked.data.tool), 202);
+      }
       if (path !== "/api/tools/nvd-key") return refuse(404, "API route not found.");
       if (method !== "POST" && method !== "DELETE") return refuse(405, "Method not allowed.");
       const input = await context.body(request);

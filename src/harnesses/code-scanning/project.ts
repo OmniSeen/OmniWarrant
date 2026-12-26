@@ -34,15 +34,24 @@ type Rule = { dir: string; matcher: Ignore };
  * What the rule checks read and the reviewers never do: lockfiles, manifests and files named like a secret store.
  * It stays on this computer; no model tool reaches it.
  */
-export interface LocalFiles { manifests: Map<string, string>; secrets: Map<string, string>; keyStores: string[]; unread: { path: string; large: boolean }[] }
+export interface LocalFiles { manifests: Map<string, string>; secrets: Map<string, string>; keyStores: string[]; unread: { path: string; large: boolean }[]; /** Compiled programs, for the optional binary analysis. */ binaries?: string[] }
 export interface Project {
   root: string; files: Map<string, string>; bytes: number; skipped: number; limited: boolean; omissions: { path: string; reason: string }[]; unread: UnreadType[]; readFiles: Set<string>; local?: LocalFiles;
+}
+
+/** ELF, Windows (MZ), Mach-O and WebAssembly. A Java class shares a Mach-O number, and is told apart by the count after it. */
+export function isCompiled(head: Buffer): boolean {
+  const magic = head.readUInt32BE(0);
+  if ([0x7f454c46, 0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0x0061736d].includes(magic)) return true;
+  if (magic === 0xcafebabe) return head.readUInt32BE(4) < 20;
+  // "MZ" and then binary: a text file can start with the two letters.
+  return head[0] === 0x4d && head[1] === 0x5a && head.subarray(2, 8).includes(0);
 }
 
 // Snapshot once: model tools never reopen paths supplied by the model.
 export async function inventory(path: string, signal?: AbortSignal): Promise<Project> {
   const root = await realpath(resolve(path));
-  const local: LocalFiles = { manifests: new Map(), secrets: new Map(), keyStores: [], unread: [] };
+  const local: LocalFiles = { manifests: new Map(), secrets: new Map(), keyStores: [], unread: [], binaries: [] };
   const project: Project = { root, files: new Map(), bytes: 0, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set(), local };
   let manifestBytes = 0;
   /** Reads a file for the rule checks. A lockfile that cannot be read is named: its components go unchecked. */
@@ -76,6 +85,17 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
       try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
       catch { throw new Error("Source is not valid UTF-8"); }
     } finally { await handle.close(); }
+  }
+  /** Whether a file that is not source starts like a compiled program. Only its first bytes are read. */
+  async function compiled(full: string): Promise<boolean> {
+    try {
+      const handle = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const head = Buffer.alloc(8), info = await handle.stat();
+        if (!info.isFile() || info.size > 50_000_000 || (await handle.read(head, 0, 8, 0)).bytesRead < 8) return false;
+        return isCompiled(head);
+      } finally { await handle.close(); }
+    } catch { return false; }
   }
   function noteUnread(path: string) {
     const file = basename(path), type = spellHiddenCharacters(minified.test(file) ? ".min.js" : extname(file).toLowerCase() || "no extension").slice(0, 24);
@@ -144,6 +164,7 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
       if (manifest) await keep(full, name, "manifests");
       if (namesOnly || minified.test(entry.name) || (!svg && !extensions.has(extension) && !namedSources.has(entry.name))) {
         project.skipped++;
+        if (plain && !manifest && couldHoldCode(entry.name) && local.binaries!.length < 200 && await compiled(full)) local.binaries!.push(name);
         if (!manifest && couldHoldCode(entry.name) && !(namesOnly && secretData.test(entry.name))) noteUnread(name);
         continue;
       }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codeToolChecksSchema, codeToolStatement } from "./code-tools";
 import { say } from "./i18n-mark";
 
 /*
@@ -59,6 +60,8 @@ export const localChecksSchema = z.object({
     leads: z.array(z.object({ file: z.string(), line: z.number().int().positive(), rule: z.enum(ciRules), detail: z.string() })),
     more: z.number().int().nonnegative(),
   }),
+  /** The optional analysis tools, for those switched on (src/shared/code-tools.ts). */
+  tools: codeToolChecksSchema.optional(),
 });
 export type LocalChecks = z.infer<typeof localChecksSchema>;
 export type ComponentChecks = LocalChecks["components"];
@@ -134,5 +137,8 @@ export function coverageStatement(scan: { inventory: { files: number; skipped: n
   if (local.ci.workflows.length) checked.push(say("{count} GitHub Actions files were checked by rule.", { count: local.ci.workflows.length }));
   else notChecked.push(say("No GitHub Actions workflow was found, so no CI rule applied."));
   if (local.ci.other.length) notChecked.push(say("Other CI configuration was not checked by rule: {files}.", { files: local.ci.other.slice(0, 5).join(", ") }));
+  const tools = codeToolStatement(local.tools);
+  checked.push(...tools.checked);
+  notChecked.push(...tools.notChecked);
   return { checked, notChecked };
 }

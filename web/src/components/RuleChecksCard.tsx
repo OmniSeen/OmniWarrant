@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Report } from "../../../src/shared/contracts";
+import { ruleSentence } from "../../../src/shared/code-tools";
 import { ciSentence, coverageStatement, gapSentence, secretSentence } from "../../../src/shared/local-checks";
 import { t, tServer } from "../i18n";
 
@@ -47,6 +48,26 @@ export function RuleChecksCard({ scan }: { scan: Report }) {
             </li>
           ))}
           {local.ci.more > 0 && <li>{t("{count} more are not listed.", { count: local.ci.more })}</li>}
+        </Leads>
+      )}
+      {local?.tools?.static && local.tools.static.leads.length > 0 && (
+        <Leads title={t("Leads from the static analyser")} note={t("Reported by a tool and not verified. The reviewers were given them to check.")}>
+          {local.tools.static.leads.map((lead, index) => (
+            <li key={index}>
+              <code>{lead.file}:{lead.line}</code> {tServer(ruleSentence(lead.rule))}
+            </li>
+          ))}
+          {local.tools.static.more > 0 && <li>{t("{count} more are not listed.", { count: local.tools.static.more })}</li>}
+        </Leads>
+      )}
+      {local?.tools?.binaries && local.tools.binaries.files.length > 0 && (
+        <Leads title={t("Compiled binaries read by Ghidra")} note={t("Reported by a tool and not verified. The reviewers were given them to check.")}>
+          {local.tools.binaries.files.map((item) => (
+            <li key={item.file}>
+              <code>{item.file}</code> {item.format}
+              {item.calls.length > 0 && <> <code>{[...new Set(item.calls.map((call) => call.name))].join(", ")}</code></>}
+            </li>
+          ))}
         </Leads>
       )}
       {local && local.components.gaps.length + local.components.notes.length > 0 && (

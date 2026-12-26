@@ -4,6 +4,8 @@ import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { inventory, useTool, type Project } from "./project";
 import { checkComponents, checkSnapshot, type PackageLookup } from "./local-checks";
+import { addBinaryReadings } from "./analysers";
+import { codeToolStatement, ruleSentence, type CodeToolChecks } from "../../shared/code-tools";
 import { findSecrets, maskSecrets } from "./secrets";
 import { componentSentence } from "../../shared/local-checks";
 import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_SWEEP_SCAN, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Finding, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
@@ -137,7 +139,9 @@ export async function scan(options: { report: Report; store: Store; client: Agen
   /** Vulnerability lookups, given only while the person has switched them on (src/core/intel.ts). Offered to assignments that hold a dependency manifest. */
   lookup?: (input: Record<string, unknown>, signal: AbortSignal) => Promise<object>;
   /** The same switch, for every exact version in the lockfiles at once. */
-  packages?: PackageLookup }): Promise<Report> {
+  packages?: PackageLookup;
+  /** The optional analysis tools, given only while the person has switched one on (./analysers). */
+  analyse?: (project: Project, signal: AbortSignal) => Promise<CodeToolChecks> }): Promise<Report> {
   const { report, store, client, signal, onChange } = options;
   const execution = initializeExecution(report, options), control = options.control ?? new ScanControl();
   const limits = options.limits ?? {};
@@ -211,8 +215,14 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     // After the hash, which stays that of the files as they are: this removes committed secrets from the snapshot.
     const rules = checkSnapshot(project);
     for (const path of report.readFiles) if (project.files.has(path)) project.readFiles.add(path);
+    const components = await checkComponents(project, options.packages, signal);
+    // A resumed scan keeps what the tools said the first time: its assignments were planned on that text.
+    if (options.analyse && !report.local) event("coordinator", "Running the analysis tools you switched on, in containers with no network.");
+    const tools = report.local?.tools ?? (report.local ? undefined : await options.analyse?.(project, signal));
+    addBinaryReadings(project, tools?.binaries);
     report.inventory = { files: project.files.size, bytes: project.bytes, skipped: project.skipped, limited: project.limited, omissions: project.omissions, unread: project.unread };
-    report.local = { ...rules, components: await checkComponents(project, options.packages, signal) };
+    report.local = { ...rules, components, ...(tools ? { tools } : {}) };
+    for (const line of codeToolStatement(tools).notChecked) event("coordinator", line, "warning");
     event("coordinator", `Checked by rule: ${report.local.secrets.leads.length + report.local.secrets.more} secret lead(s), ${report.local.ci.leads.length + report.local.ci.more} CI lead(s), ${report.local.components.vulnerable.length} vulnerable component(s).`);
     event("coordinator", componentSentence(report.local.components), report.local.components.lookup === "done" ? undefined : "warning");
     if (!project.files.size) throw new Error("No supported source files found in this directory.");
@@ -280,6 +290,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       if (/(sql|database|\bdb\b|durable|transaction|insert|update|delete|cursor|checkpoint)/.test(source)) checks.push("Check atomicity, numeric/integrity constraints, stale state, cross-tenant scoping and whether failure can advance durable progress.");
       if (/(dockerfile|from |image:|package\.json|lockfile|install)/.test(source + segment.path.toLowerCase())) checks.push("Check mutable supply-chain inputs, unsafe install/build behavior and version or digest pinning.");
       checks.push(...extraReviewChecks(`${source}\n${segment.path.toLowerCase()}`));
+      const flagged = report.local?.tools?.static?.leads.filter(lead => lead.file === segment.path && lead.line >= segment.start && lead.line <= segment.end).slice(0, 20) ?? [];
+      if (flagged.length) checks.push(`Unverified leads from a static analyser, to check in the source and dismiss if they do not hold: ${flagged.map(lead => `line ${lead.line}: ${ruleSentence(lead.rule)}`).join(" ")}`);
       return `${segmentKey(segment)} (${segment.path}): ${checks.join(" ")}`;
     }).join("\n");
     const candidateSegment = (candidate: Candidate): SourceSegment[] => {
