@@ -62,6 +62,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
   providerAccounts?: LocalWorkspace["providerAccounts"];
+  subscriptionView?: LocalWorkspace["subscriptionView"];
+  subscriptionAction?: LocalWorkspace["subscriptionAction"];
   /** What pentests remember (src/server/pentest-memory.ts). */
   pentestMemory?: DashboardMemory;
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
@@ -151,6 +153,7 @@ const CODE_FINDING_KEY = /^[a-zA-Z0-9-]+:[a-zA-Z0-9-]+$/;
 const PENTEST_FINDING_KEY = /^[a-f0-9-]{36}:[a-f0-9-]{36}:[A-Za-z0-9_-]{1,40}$/;
 const resumeSchema = z.object({ steps: z.number().int().min(1).max(30).optional() }).strict();
 const credentialSchema = z.object({ key: z.string().trim().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/) }).strict();
+const subscriptionActionSchema = z.object({ action: z.enum(["install", "signin", "add", "remove", "move"]), account: z.string().regex(/^(current|[a-f0-9-]{36})$/).optional(), by: z.union([z.literal(-1), z.literal(1)]).optional() }).strict();
 const emptyBodySchema = z.object({}).strict();
 
 async function body(request: Request): Promise<unknown> {
@@ -775,6 +778,22 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method !== "GET") throw new HttpError(405, "Method not allowed.");
           // A demonstration shows nobody's real account.
           return json({ accounts: options.demo ? [] : await workspace.providerAccounts?.() ?? [] });
+        }
+        // The Claude Code and Codex accounts (src/providers/account-setup.ts). Each POST is a button of Settings.
+        if (path === "/api/providers/subscriptions") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          server.timeout(request, 0);
+          return json(options.demo || !workspace.subscriptionView ? { programs: [] } : await workspace.subscriptionView(new URL(request.url).searchParams.get("stored") === "1"));
+        }
+        const subscriptionRoute = path.match(/^\/api\/providers\/subscriptions\/(codex|claude-code)$/);
+        if (subscriptionRoute) {
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          if (options.demo || !workspace.subscriptionAction) throw new HttpError(404, "API route not found.");
+          const input = subscriptionActionSchema.safeParse(await body(request));
+          if (!input.success) throw new HttpError(400, "An account action expects a JSON object naming the action.");
+          server.timeout(request, 0);
+          try { return json(await workspace.subscriptionAction(subscriptionRoute[1] as "codex" | "claude-code", input.data)); }
+          catch (failure) { throw new HttpError(409, failure instanceof Error ? failure.message : "The account action could not be done."); }
         }
         if (path === "/api/providers/refresh") {
           if (method !== "POST") throw new HttpError(405, "Method not allowed.");

@@ -1,17 +1,14 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { z } from "zod";
 import { acceptedEffort, chatEffortFields } from "../shared/efforts";
 import { credentialVariables, effectiveCredentials, type ApiCredentials } from "../core/credentials";
 import type { Outbound } from "../core/outbound";
 import { OpenAIClient, type AgentClient } from "../harnesses/code-scanning/openai";
 import type { Settings } from "../shared/contracts";
-import { MORPH_BASE_URL, customKeyName, customRef, endpointAddress, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderAccount, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
+import { ACCOUNT_SENTENCES, MORPH_BASE_URL, customKeyName, customRef, endpointAddress, isCustomRef, customRefId, providerDefinitions, type CustomEndpoint, type ProviderAccount, type ProviderId, type ProviderRef, type ProviderStatus } from "../shared/providers";
 import { AnthropicClient } from "./anthropic";
 import { ChatCompletionsClient, endpointRequest } from "./chat-completions";
+import type { Accounts, AccountProgram } from "./accounts";
+import { codexIdentity } from "./account-setup";
 import { runCli, subscriptionEnvironment, type CliRunner } from "./cli-process";
-import { askCodex } from "./codex-app-server";
 import { ClaudeCodeClient, CodexClient, probeSubscriptionLogin, type SubscriptionReadiness } from "./subscription";
 
 export function defaultModel(provider: ProviderId): string {
@@ -25,10 +22,10 @@ export function defaultModel(provider: ProviderId): string {
  * The client a scan or the Assistant talks to its provider with. With `outbound`, every request it makes is recorded and checked
  * against strict offline mode; the Codex and Claude Code command lines are recorded as handed over, since they connect by themselves.
  */
-export function createClient(settings: Settings, saved: ApiCredentials = {}, outbound?: Outbound): AgentClient {
+export function createClient(settings: Settings, saved: ApiCredentials = {}, outbound?: Outbound, accounts?: Accounts): AgentClient {
   const credentials = effectiveCredentials(saved);
   const request = outbound?.fetch("model");
-  const cli = outbound ? { runner: outbound.cliRunner("model", runCli) } : {};
+  const cli = { ...(outbound ? { runner: outbound.cliRunner("model", runCli) } : {}), ...(accounts ? { accounts } : {}) };
   // A saved effort the model does not accept is lowered to one it does, or left to the model.
   const reasoning = acceptedEffort(settings.provider, settings.model, settings.reasoning, settings.customEndpoints);
   const chatEffort = chatEffortFields(settings.provider, settings.model, settings.reasoning, settings.customEndpoints);
@@ -81,11 +78,15 @@ function subscriptionLogins(refresh: boolean): Promise<Login[]> {
   }
   return loginCache.pending;
 }
+/** An added account that was seen signed in makes the provider usable when the computer's own login is not. */
+const hasAddedAccount = async (program: AccountProgram, accounts?: Accounts): Promise<boolean> =>
+  !!accounts && (await accounts.usable(program).catch(() => [])).some(entry => entry.id !== "current");
 /** Only these three fields: a login also knows the account, which a status never carries. */
-const subscriptionStatuses = async (refresh: boolean): Promise<ProviderStatus[]> =>
-  (await subscriptionLogins(refresh)).map(login => ({ id: login.id, ready: login.ready, detail: login.message }));
-
-const codexAccount = z.object({ account: z.object({ type: z.literal("chatgpt"), email: z.string().max(320).nullish(), planType: z.string().max(60).nullish() }) });
+const subscriptionStatuses = async (refresh: boolean, accounts?: Accounts): Promise<ProviderStatus[]> =>
+  Promise.all((await subscriptionLogins(refresh)).map(async login => {
+    const added = !login.ready && login.installed && await hasAddedAccount(login.id === "codex" ? "codex" : "claude", accounts);
+    return { id: login.id, ready: login.ready || added, detail: added ? ACCOUNT_SENTENCES.addedConnected : login.message };
+  }));
 
 /**
  * Who each connected subscription is signed in as, asked of the official programs: Claude Code says it with its login status, Codex
@@ -97,18 +98,13 @@ export async function subscriptionAccounts(options: { codex: CliRunner; status?:
   const found = await Promise.all(logins.filter(login => login.ready).map(async (login): Promise<ProviderAccount | undefined> => {
     if (login.authentication === "api-key") return { id: login.id, keySaved: true };
     if (login.id === "claude-code") return login.account && { id: login.id, ...login.account };
-    const cwd = await mkdtemp(join(tmpdir(), "omniwarrant-account-"));
-    try {
-      const answer = await askCodex(options.codex, { cwd, env: subscriptionEnvironment(), signal: new AbortController().signal, timeoutMs: 15_000 }, "account/read", { refreshToken: false });
-      const { email, planType } = codexAccount.parse(answer).account;
-      return { id: login.id, ...(email ? { email } : {}), ...(planType ? { plan: planType } : {}) };
-    } catch { return undefined; }
-    finally { await rm(cwd, { recursive: true, force: true }); }
+    try { return { id: login.id, ...await codexIdentity(options.codex, subscriptionEnvironment()) }; }
+    catch { return undefined; }
   }));
   return found.filter(account => account !== undefined);
 }
 
-export async function providerStatuses(refresh = false, saved: ApiCredentials = {}, customEndpoints: CustomEndpoint[] = []): Promise<ProviderStatus[]> {
+export async function providerStatuses(refresh = false, saved: ApiCredentials = {}, customEndpoints: CustomEndpoint[] = [], accounts?: Accounts): Promise<ProviderStatus[]> {
   const credentials = effectiveCredentials(saved);
   const apiStatus = (id: "openai" | "anthropic" | "morph"): ProviderStatus => {
     const variable = credentialVariables[id]!;
@@ -122,13 +118,13 @@ export async function providerStatuses(refresh = false, saved: ApiCredentials = 
     apiStatus("anthropic"),
     apiStatus("morph"),
     ...customStatuses(customEndpoints, credentials),
-    ...await subscriptionStatuses(refresh),
+    ...await subscriptionStatuses(refresh, accounts),
   ];
 }
 
 const API_NAMES: Record<"openai" | "anthropic" | "morph", string> = { openai: "an OpenAI", anthropic: "an Anthropic", morph: "a Morph" };
 
-export async function requireProvider(provider: ProviderRef, saved: ApiCredentials = {}, customEndpoints: CustomEndpoint[] = []): Promise<void> {
+export async function requireProvider(provider: ProviderRef, saved: ApiCredentials = {}, customEndpoints: CustomEndpoint[] = [], accounts?: Accounts): Promise<void> {
   if (provider === "openai" || provider === "anthropic" || provider === "morph") {
     if (!effectiveCredentials(saved)[provider]) throw new Error(`Connect ${API_NAMES[provider]} API key in OmniWarrant setup or set ${credentialVariables[provider]}.`);
     return;
@@ -139,6 +135,7 @@ export async function requireProvider(provider: ProviderRef, saved: ApiCredentia
     if (endpoint.auth !== "none" && !effectiveCredentials(saved)[customKeyName(endpoint.id)]) throw new Error(`Add the API key for ${endpoint.name} in Settings.`);
     return;
   }
-  const status = await probeSubscriptionLogin(provider === "codex" ? "codex" : "claude");
-  if (!status.ready) throw new Error(status.message);
+  const program = provider === "codex" ? "codex" : "claude";
+  const status = await probeSubscriptionLogin(program);
+  if (!status.ready && !(status.installed && await hasAddedAccount(program, accounts))) throw new Error(status.message);
 }

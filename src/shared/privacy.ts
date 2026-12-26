@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback" | "tunnel";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback" | "tunnel" | "accounts";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -77,6 +77,7 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       note: msg("Your key for it goes only to it. Nothing is sent to it while the first provider answers, and never after a provider declined a request on content grounds. Strict offline mode refuses a fallback on any provider but the chosen one."),
       state: input.fallback ? "on" : "off", stateLabel: input.fallback ? msg("Chosen in Settings") : msg("Off until you choose one"), reasons: ["pentest-model"],
     },
+    { id: "accounts", title: msg("Subscription accounts and programs"), line: msg("Sign in opens the official login of Claude Code or Codex. Install downloads the program's official package from registry.npmjs.org."), note: msg("With several accounts, your source code or your target's data may go through any account listed on the Claude Code and Codex cards in Settings."), state: "used", stateLabel: msg("Only when you press Sign in or Install"), reasons: ["account-login", "program-install"] },
     { id: "model-lists", title: msg("Model lists and key checks"), line: msg("Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list. Settings also asks a signed-in Codex, on this computer, which account it uses."), note: msg("No source code, finding or target data is sent."), state: "used", stateLabel: msg("When you open Settings or save a key"), reasons: ["model-list", "key-check", "account-check"] },
     { id: "connection-test", title: msg("Provider connection test"), line: msg("Sends the provider you press Test connection on a few short made-up requests, with your key: a stand-in bash tool, a small JSON schema and, except for OpenAI, a look at the model list for its context window."), note: msg("No source code, finding or target data is sent, and nothing the provider answers is kept. It usually costs a few hundred to a few thousand tokens. Strict offline mode allows it for the chosen provider only."), state: "used", stateLabel: msg("Only when you press Test connection"), reasons: ["connection-test"] },
     updates,

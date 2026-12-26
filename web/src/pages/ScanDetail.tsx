@@ -41,7 +41,7 @@ import { dateLocale, msg, t, tServer } from "../i18n";
 const SCANNER_STATUS_LINES: readonly string[] = [
   msg("Mapping project"), msg("Mapping trust boundaries"), msg("Hunting · validation · judging"), msg("Comparing findings"), msg("Source assignments complete"),
   msg("Finding comparison incomplete"), msg("Review stopped · incomplete coverage"), msg("Review finished · some agents failed"), msg("Scan needs attention"),
-  msg("Scan interrupted"), msg("Paused · spend limit reached"),
+  msg("Scan interrupted"), msg("Paused · spend limit reached"), msg("Paused · usage limit reached"),
   msg("Source review finished. Resume to retry the final duplicate comparison."), msg("Interrupted. Completed tasks and partial findings were saved."), msg("Scan failed."),
   msg("One or more agents failed."), msg("{detail} Partial findings are saved; resume retries unfinished tasks."),
   msg("Paused at this scan's ${limit} spend limit. Resume to continue from where it stopped."),

@@ -33,6 +33,18 @@ export const isCliProgram = (ref: string): ref is CliProgram => ref === "codex" 
 
 /** What a run stopped by a plan's usage limit says (harnesses/pentest/pentests.ts). */
 export const USAGE_LIMIT_STOPPED = msg("{program} reached your plan's usage limit, so the pentest was stopped. Resume it once the limit resets.");
+export const ALL_ACCOUNTS_LIMITED = msg("Every {program} account reached its usage limit, so the pentest was stopped. Resume it once one of them is available again.");
+/** What the server answers about subscription accounts, kept here so that the dashboard finds them again (tServer). */
+export const ACCOUNT_SENTENCES = {
+  addedConnected: msg("Connected through an added account."),
+  installed: msg("This program is already installed."),
+  installing: msg("This program is being installed."),
+  installFailed: msg("The installation did not finish. Check your connection and the free disk space, then try again."),
+  allLimited: msg("Every {program} account reached its usage limit."),
+  allLimitedUntil: msg("Every {program} account reached its usage limit. The first one comes back at {time} UTC."),
+  limited: msg("{program} reached the plan's usage limit."),
+  limitedUntil: msg("{program} reached the plan's usage limit. It is available again at {time} UTC."),
+};
 
 /** Whether a provider can run a pentest: every built-in provider and every custom endpoint. */
 export function canRunPentests(ref: string): boolean {
@@ -125,6 +137,31 @@ export interface ProviderStatus {
  */
 export interface ProviderAccount { id: ProviderId; email?: string; plan?: string; /** The program signs in with an API key: there is no account to show. */ keySaved?: boolean }
 export interface ProviderAccountsResponse { accounts: ProviderAccount[] }
+
+/** The two programs that can have several accounts (src/providers/account-setup.ts). */
+export type SubscriptionId = "codex" | "claude-code";
+export interface SubscriptionAccountView {
+  id: string;
+  /** Added in Settings, in a folder OmniWarrant made; false for the computer's own login. */
+  added: boolean;
+  signedIn: boolean;
+  email?: string;
+  plan?: string;
+  apiKey?: boolean;
+  limited?: boolean;
+  limitedUntil?: string;
+}
+export interface SubscriptionView {
+  id: SubscriptionId;
+  installed: boolean;
+  /** What Install would download. */
+  package: { name: string; version: string; sizeMb: number };
+  /** In the order they are tried. */
+  accounts: SubscriptionAccountView[];
+}
+export interface SubscriptionsResponse { programs: SubscriptionView[]; refused?: string }
+export interface SubscriptionActionInput { action: "install" | "signin" | "add" | "remove" | "move"; account?: string; by?: -1 | 1 }
+export interface SubscriptionActionResponse extends SubscriptionsResponse { login?: { opened: boolean; command: string } }
 
 /** A model a provider offers; listed live from the API or the signed-in CLI. */
 export interface ProviderModel {

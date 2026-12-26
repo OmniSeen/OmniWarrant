@@ -85,6 +85,7 @@ const HOSTS: Record<string, string> = {
   "pentestbench.com": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
   "cybench.github.io": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
   "huggingface.co": "A git clone command for the TarantuBench labs, shown on the Benchmarks page for the person to copy and run: never contacted by OmniWarrant.",
+  "registry.npmjs.org": "The npm registry: the official Claude Code or Codex package, only when the person presses Install on its card (src/providers/account-setup.ts), recorded as program-install.",
   "api.openai.com": "OpenAI's API: a model provider the person may choose (API_HOSTS).",
   "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",

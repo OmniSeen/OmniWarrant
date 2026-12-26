@@ -9,10 +9,11 @@ import { createEnvelopeSchema, inspectEvent, parseAnswer, parseToolArguments, cr
 import { anthropicOutputSchema } from "./anthropic";
 import { runCli, subscriptionEnvironment, type CliRunner } from "./cli-process";
 import { frameParts } from "./data-frame";
+import { AccountUnavailable, limitWatch, type Accounts } from "./accounts";
 
 export type SubscriptionProvider = "codex" | "claude";
 export interface SubscriptionReadiness { installed: boolean; authenticated: boolean; subscription: boolean; ready: boolean; authentication?: "chatgpt" | "api-key" | "claude-subscription"; message: string; /** Claude Code only, for Settings: see ProviderAccount. */ account?: { email?: string; plan?: string } }
-export interface SubscriptionOptions { runner?: CliRunner; timeoutMs?: number; signal?: AbortSignal }
+export interface SubscriptionOptions { runner?: CliRunner; timeoutMs?: number; signal?: AbortSignal; /** The account's environment (accounts.ts). */ env?: NodeJS.ProcessEnv; /** Several accounts: a usage limit goes on to the next one. */ accounts?: Accounts }
 export const claudeIsolation = ["--safe-mode", "--restricted", "--setting-sources", "", "--settings", JSON.stringify({disableAllHooks: true, apiKeyHelper: "", forceLoginMethod: "claudeai"})];
 const codexDisabledFeatures = ["shell_tool", "unified_exec", "code_mode", "code_mode_host", "hooks", "plugins", "remote_plugin", "apps", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "image_generation", "view_image", "multi_agent", "multi_agent_v2", "memories", "skill_search", "skill_mcp_dependency_install", "workspace_dependencies", "sleep_tool", "goals"];
 
@@ -20,7 +21,7 @@ const codexDisabledFeatures = ["shell_tool", "unified_exec", "code_mode", "code_
 export async function probeSubscriptionLogin(provider: SubscriptionProvider, options: SubscriptionOptions = {}): Promise<SubscriptionReadiness> {
   const runner = options.runner ?? runCli, directory = await mkdtemp(join(tmpdir(), "omniwarrant-login-"));
   try {
-    const result = await runner({command: provider, args: provider === "codex" ? ["--no-daemon", "login", "status"] : [...claudeIsolation, "auth", "status", "--json"], cwd: directory, env: subscriptionEnvironment(), signal: options.signal ?? new AbortController().signal, timeoutMs: 15_000});
+    const result = await runner({command: provider, args: provider === "codex" ? ["--no-daemon", "login", "status"] : [...claudeIsolation, "auth", "status", "--json"], cwd: directory, env: options.env ?? subscriptionEnvironment(), signal: options.signal ?? new AbortController().signal, timeoutMs: 15_000});
     if (provider === "codex") {
       const text = `${result.stdout}\n${result.stderr}`;
       const subscription = result.exitCode === 0 && /^Logged in using ChatGPT\b/im.test(text) && !/API\s*key/i.test(text);
@@ -62,21 +63,29 @@ export function claudeArgs(model: string, reasoning: string | undefined, schema:
 abstract class SubscriptionClient implements AgentClient {
   protected abstract provider: SubscriptionProvider;
   private readonly runner: CliRunner;
-  private readiness?: Promise<SubscriptionReadiness>;
+  private readonly readiness = new Map<string, Promise<SubscriptionReadiness>>();
   constructor(protected model: string, protected reasoning?: ReasoningEffort, private options: SubscriptionOptions = {}) {
     if (!model.trim() || model.length > 200) throw new Error("Select a valid subscription model.");
     this.runner = options.runner ?? runCli;
   }
   protected abstract args(schemaFile: string, schema: string, instructionsFile: string, readiness: SubscriptionReadiness, instructions: string): string[];
+  /** The login is asked of the program once for each account; one that is not ready is asked again the next time. */
+  private async login(account: string, env: NodeJS.ProcessEnv | undefined, signal: AbortSignal): Promise<SubscriptionReadiness> {
+    let asked = this.readiness.get(account);
+    if (!asked) this.readiness.set(account, asked = probeSubscriptionLogin(this.provider, {runner: this.runner, signal, env}));
+    const readiness = await asked;
+    if (!readiness.ready) this.readiness.delete(account);
+    return readiness;
+  }
   async run<T>(options: AgentOptions<T>): Promise<T> {
     const allowTools = options.allowTools !== false;
     options.signal.throwIfAborted();
-    this.readiness ??= probeSubscriptionLogin(this.provider, {runner: this.runner, signal: options.signal});
-    const readiness = await this.readiness;
-    if (!readiness.ready) this.readiness = undefined;
-    options.signal.throwIfAborted();
-    if (!readiness.ready) throw new Error(readiness.message);
-    options.signal.throwIfAborted();
+    const accounts = this.options.accounts;
+    if (!accounts) {
+      const readiness = await this.login("current", undefined, options.signal);
+      options.signal.throwIfAborted();
+      if (!readiness.ready) throw new Error(readiness.message);
+    }
     const directory = await mkdtemp(join(tmpdir(), "omniwarrant-subscription-"));
     try {
       const toolSet = options.tools ?? scanToolSet;
@@ -128,13 +137,28 @@ abstract class SubscriptionClient implements AgentClient {
           : `${instructions}\n\nSource-review transcript (task, requests, and untrusted tool data):\n${JSON.stringify(transcript)}\n\nCoordinator: ${options.steps - step} source-tool rounds remain. ${step === options.steps ? "Return your best final result now with no tool calls, marking unfinished work explicitly." : "Use only decisive source checks, then return the final structured result."}`;
         if (Buffer.byteLength(prompt) > 8 * 1024 * 1024) throw new Error("Subscription scan context exceeded its limit; this pass is incomplete.");
         let envelope: Envelope<T>;
-        try {
-          const onStdoutLine = this.provider === "claude" ? createClaudeProtocolMonitor(toolSet) : (line: string) => inspectEvent(this.provider, line);
-          const result = await this.runner({command: this.provider, args: this.args(schemaFile, schema, instructionsFile, readiness, instructions), cwd: directory, input: prompt, env: subscriptionEnvironment(), signal: options.signal, timeoutMs: this.options.timeoutMs, onStdoutLine});
-          if (result.exitCode !== 0 && /unexpected argument|unrecognized option|unknown (?:option|feature)|invalid value.*(?:flag|argument)/i.test(result.stderr)) throw new Error(`Update the official ${this.provider === "codex" ? "Codex" : "Claude Code"} CLI: required scanner isolation flags are unsupported.`);
-          if (result.exitCode !== 0) throw new Error(`${this.provider === "codex" ? "Codex" : "Claude Code"} exited before completing the request. Check subscription access and model availability.`);
+        const turn = async (account: string, env: NodeJS.ProcessEnv | undefined) => {
+          const readiness = await this.login(account, env, options.signal);
           options.signal.throwIfAborted();
-          envelope = parseAnswer(this.provider, result.stdout, options.schema, options.onUsage, toolSet).envelope;
+          if (!readiness.ready) throw new AccountUnavailable(new Error(readiness.message));
+          const monitor = this.provider === "claude" ? createClaudeProtocolMonitor(toolSet) : (line: string) => inspectEvent(this.provider, line);
+          const watch = limitWatch();
+          let result: Awaited<ReturnType<CliRunner>> | undefined;
+          try {
+            result = await this.runner({command: this.provider, args: this.args(schemaFile, schema, instructionsFile, readiness, instructions), cwd: directory, input: prompt, env: env ?? subscriptionEnvironment(), signal: options.signal, timeoutMs: this.options.timeoutMs, onStdoutLine: line => { watch.line(line); monitor(line); }});
+            if (result.exitCode !== 0 && /unexpected argument|unrecognized option|unknown (?:option|feature)|invalid value.*(?:flag|argument)/i.test(result.stderr)) throw new Error(`Update the official ${this.provider === "codex" ? "Codex" : "Claude Code"} CLI: required scanner isolation flags are unsupported.`);
+            if (result.exitCode !== 0) throw new Error(`${this.provider === "codex" ? "Codex" : "Claude Code"} exited before completing the request. Check subscription access and model availability.`);
+            options.signal.throwIfAborted();
+            return parseAnswer(this.provider, result.stdout, options.schema, options.onUsage, toolSet).envelope;
+          } catch (error) {
+            options.signal.throwIfAborted();
+            const limit = accounts && !(error instanceof ClaudeSourceRequest || error instanceof ClaudeSourceCorrection) ? watch.limited(result?.stderr) : undefined;
+            throw limit ?? error;
+          }
+        };
+        try {
+          try { envelope = accounts ? await accounts.run(this.provider, account => turn(account.id, account.env)) : await turn("current", undefined); }
+          catch (error) { throw error instanceof AccountUnavailable ? error.reason : error; }
         } catch (error) {
           options.signal.throwIfAborted();
           if (this.provider !== "claude" || !(error instanceof ClaudeSourceRequest || error instanceof ClaudeSourceCorrection)) throw error;

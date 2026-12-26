@@ -7,6 +7,11 @@ OmniWarrant starts from the upstream release 2.1.1 (see `NOTICE.md`). It has not
 How to keep it up to date:
 
 - Add each change under `## [Unreleased]`, in the same pull request that makes it.
+
+### Added
+
+- Claude Code and Codex: several accounts. Each card in Settings adds accounts (each in its own private folder of the data folder, signed in through the program's own login), shows their address and plan, orders and removes them. At a usage limit a scan, a pentest or the Assistant goes on with the next account, and stops (resumable) only when all are limited, saying when the first comes back. Using several accounts to get past limits may breach Anthropic's or OpenAI's terms.
+- Claude Code and Codex: Install (the official npm package, after confirmation) when the program is missing, and Sign in when it is signed out.
 - Use only these headings: Added, Changed, Deprecated, Removed, Fixed, Security.
 - Security is also where every change to a pentest safeguard goes (authorization, consent, traffic marker, scope and pacing, non-destructive default, the record), including a change that makes one stricter. Say which safeguard changed and how. A change that would weaken one is not accepted (see `docs/PENTEST-SAFEGUARDS.md`).
 - To publish a release, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` above it. The release notes are that section.

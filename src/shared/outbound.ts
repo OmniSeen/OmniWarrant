@@ -17,7 +17,7 @@ export { isLoopbackHost, normalizeHost };
 /** Why OmniWarrant connects somewhere. Every code is explained on the Privacy screen (src/shared/privacy.ts). */
 export const outboundReasons = [
   "model", "model-list", "key-check", "connection-test", "update-check", "update-download", "pentest-model", "image-pull", "image-build", "target-lookup",
-  "github-sign-in", "github-list", "github-download", "practice-check", "bench-download", "lab-download", "quota-check", "vuln-lookup", "web-search", "mcp", "account-check", "mailbox", "callback", "tunnel", "tunnel-download",
+  "github-sign-in", "github-list", "github-download", "practice-check", "bench-download", "lab-download", "quota-check", "vuln-lookup", "web-search", "mcp", "account-check", "mailbox", "callback", "tunnel", "tunnel-download", "account-login", "program-install",
 ] as const;
 export type OutboundReason = typeof outboundReasons[number];
 
@@ -41,6 +41,8 @@ export const reasonLabels: Record<OutboundReason, string> = {
   "web-search": msg("Web search by the model provider"),
   "mcp": msg("MCP server"),
   "account-check": msg("Signed-in account check"),
+  "account-login": msg("Sign-in to a subscription account"),
+  "program-install": msg("Program installation"),
   "mailbox": msg("Mailbox read by a pentest"),
   "callback": msg("Callback receiver read by a pentest"),
   "tunnel": msg("Temporary callback address opened by cloudflared"),

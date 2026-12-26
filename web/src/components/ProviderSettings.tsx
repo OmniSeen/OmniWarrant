@@ -30,6 +30,7 @@ import { ProviderCredentials } from "./ProviderCredentials";
 import { ProviderTest, ProviderTestBadge } from "./ProviderTest";
 import { CustomEndpointDialog } from "./CustomEndpointSettings";
 import { BrandMark, ProviderIcon } from "./provider-icons";
+import { SubscriptionAccounts } from "./SubscriptionAccounts";
 import { ChevronDown, Plus } from "./icons";
 import { Input } from "./controls/Input";
 import { ErrorBanner, SearchField } from "./ui";
@@ -122,6 +123,7 @@ export function ProviderSettings({
   onFallback,
   health,
   onMetadata,
+  onRefresh,
   priceFocus,
 }: {
   settings: SettingsView;
@@ -140,6 +142,8 @@ export function ProviderSettings({
   /** A change to the context window or the compaction of a provider that can run pentests. */
   onContext?: (ref: ProviderRef, change: ContextChange) => void;
   onMetadata: (settings: SettingsView) => void;
+  /** Ask the programs again, after an install or a sign-in. */
+  onRefresh?: () => void;
   /** A link to a model's price ("Cost unknown" on a run): opens this provider's row on that model's price. */
   priceFocus?: { provider: string; model?: string };
 }) {
@@ -280,6 +284,7 @@ export function ProviderSettings({
                   <ProviderContext refId={ref} settings={settings} disabled={disabled} onChange={(change) => onContext(ref, change)} />
                 )}
                 {ready && seen && <p className="provider-field-hint provider-health-line">{healthLine(seen)}</p>}
+                {(ref === "claude-code" || ref === "codex") && <SubscriptionAccounts id={ref} ready={ready} disabled={disabled} onSignedIn={onRefresh} />}
                 {ready && canTestProvider(ref) && <ProviderTest provider={ref} model={model} disabled={disabled} />}
                 <div className="provider-row-actions">
                   {ready && !isDefault && model && (

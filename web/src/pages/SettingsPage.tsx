@@ -232,6 +232,7 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
                     onModel={setModel}
                     onContext={setContext}
                     onFallback={setFallback}
+                    onRefresh={() => void refreshAvailability()}
                     health={health}
                     onReasoning={(effort) => {
                       setSettings({ ...settings, reasoning: (effort || undefined) as SettingsView["reasoning"] });

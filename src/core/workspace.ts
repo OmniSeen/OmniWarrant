@@ -10,6 +10,9 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
 import { createClient, defaultModel, providerStatuses, requireProvider, subscriptionAccounts } from "../providers";
+import { Accounts } from "../providers/accounts";
+import { SubscriptionService, useInstalledPrograms } from "../providers/account-setup";
+import type { SubscriptionActionInput, SubscriptionId } from "../shared/providers";
 import { endpointRequest } from "../providers/chat-completions";
 import { testConnection } from "../providers/connection-test";
 import { runCli, type CliRunner } from "../providers/cli-process";
@@ -77,6 +80,8 @@ export interface WorkspaceOptions {
   listModels?: typeof listProviderModels;
   /** Which providers are connected, for the choice of a pentest's model: a fake in tests, so that no login of this machine decides them. */
   providerStatuses?: typeof providerStatuses;
+  /** How the subscription cards reach the programs; tests pass fakes. */
+  subscriptions?: Partial<import("../providers/account-setup").SubscriptionServiceOptions>;
   /** Checks an endpoint key directly where its model list is public (OpenRouter). Off when listModels is faked. */
   checkEndpointKey?: typeof checkEndpointKey;
   /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
@@ -160,12 +165,20 @@ export class LocalWorkspace {
   /** The MCP servers the person added (src/core/mcp). Each is off until switched on. */
   readonly mcp: McpRegistry;
 
+  /** The person's Claude Code and Codex accounts, and what the Settings cards do with them. */
+  readonly accounts: Accounts;
+  private readonly subscriptions: SubscriptionService;
+
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
+    this.accounts = new Accounts(this.home);
+    // A program installed from Settings is found by every part of this process.
+    useInstalledPrograms(this.home);
     this.outbound = new Outbound({ home: this.home, policy: () => this.outboundPolicy(), ...(options.lookup ? { lookup: options.lookup } : {}) });
+    this.subscriptions = new SubscriptionService({ accounts: this.accounts, outbound: this.outbound, codex: this.outbound.cliRunner("account-check", runCli), ...options.subscriptions });
     this.practiceSites = practiceChecker(this.outbound.fetch("practice-check", options.practiceFetch));
     this.quotaOptions = options.quota;
-    this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
+    this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound, this.accounts));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
     this.connected = options.providerStatuses ?? providerStatuses;
@@ -204,6 +217,7 @@ export class LocalWorkspace {
       outbound: this.outbound,
       // The MCP servers: a run reaches only those ticked at its consent.
       mcp: this.mcp,
+      accounts: this.accounts,
       // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
       controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: servingPorts() }),
       ...options.pentests,
@@ -312,7 +326,7 @@ export class LocalWorkspace {
     const settings = settingsSchema.parse({...current, provider, model: chosen, ...(keepReasoning ? {} : {reasoning: undefined})});
     await this.allowProvider(settings);
     const credentials = await readCredentials(this.home);
-    if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
+    if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? [], this.accounts);
     return {client: this.clientFactory(settings, effectiveCredentials(credentials)), settings};
   }
   /** The benchmark's judge (bench/judge.ts): one request with no tools to the model that ran the test, through the same gate. */
@@ -506,7 +520,7 @@ export class LocalWorkspace {
     if (!searchesWeb(model.provider) || !(await on())) return undefined;
     const key = model.provider === "claude-code" ? undefined : effectiveCredentials(await readCredentials(this.home))[model.provider as "openai" | "anthropic"];
     const search = webSearcher({ provider: model.provider, model: model.model, ...(key ? { key } : {}),
-      send: this.outbound.fetch("web-search", this.searchOptions.searchFetch), runner: this.outbound.cliRunner("web-search", this.searchOptions.searchRunner ?? runCli) });
+      send: this.outbound.fetch("web-search", this.searchOptions.searchFetch), runner: this.outbound.cliRunner("web-search", this.searchOptions.searchRunner ?? runCli), accounts: this.accounts });
     return search && (async (words, signal) => {
       if (!(await on())) throw new Error("Web search is switched off.");
       return search(words, signal);
@@ -713,7 +727,7 @@ export class LocalWorkspace {
     const apiKeyConfigured = (settings.provider === "openai" || settings.provider === "anthropic" || settings.provider === "morph") && !!effective[settings.provider];
     // What Settings says about encryption never stops Settings from opening: a folder whose marker cannot be read shows no secrets line.
     const secrets = await secretsView(this.home).catch(() => undefined);
-    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? []), data: await dataVersionView(this.home), ...(secrets ? {secrets} : {})};
+    return {...settings, home: this.home, apiKeyConfigured, providers: await providerStatuses(false, credentials, settings.customEndpoints ?? [], this.accounts), data: await dataVersionView(this.home), ...(secrets ? {secrets} : {})};
   }
   /** Turns encryption of the saved secrets on, from Settings. Turning it off or changing the key is `omniwarrant secrets`: it is not offered over the dashboard's API. */
   async enableSecrets(): Promise<{ settings: SettingsView; change: SecretsChange }> {
@@ -784,11 +798,13 @@ export class LocalWorkspace {
     return this.getSettings();
   }
   /** Who the signed-in command-line providers are, for Settings only: returned as read, never written or logged. */
+  subscriptionView(stored = false) { return stored ? this.subscriptions.stored() : this.subscriptions.view(); }
+  subscriptionAction(id: SubscriptionId, input: SubscriptionActionInput) { return this.subscriptions.act(id, input); }
   async providerAccounts() {
     return subscriptionAccounts({ codex: this.outbound.cliRunner("account-check", runCli) });
   }
   async refreshProviders() {
-    return providerStatuses(true, await readCredentials(this.home), (await this.getConfiguration()).customEndpoints ?? []);
+    return providerStatuses(true, await readCredentials(this.home), (await this.getConfiguration()).customEndpoints ?? [], this.accounts);
   }
   private async visible(report: Report, store: Store): Promise<Report> {
     const local = this.active.get(report.id);
@@ -902,7 +918,7 @@ export class LocalWorkspace {
       const settings = settingsSchema.parse({...merged, reasoning: merged.reasoning ?? undefined});
       await this.allowProvider(settings);
       const credentials = await readCredentials(this.home);
-      if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
+      if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? [], this.accounts);
       const client = this.clientFactory(settings, effectiveCredentials(credentials));
       const report = newReport(root, settings.model);
       report.provider = settings.provider;
@@ -931,7 +947,7 @@ export class LocalWorkspace {
   private async readyToScan(): Promise<void> {
     await this.backups.refuseNewWork();
     const settings = await this.getConfiguration();
-    if (this.checkProvider) await requireProvider(settings.provider, await readCredentials(this.home), settings.customEndpoints ?? []);
+    if (this.checkProvider) await requireProvider(settings.provider, await readCredentials(this.home), settings.customEndpoints ?? [], this.accounts);
   }
   /** Whether a scan, in this process or another, is reading `root`. */
   private async scanning(root: string): Promise<boolean> {
@@ -952,7 +968,7 @@ export class LocalWorkspace {
       const settings = settingsSchema.parse({...await this.getConfiguration(), ...report.execution, provider: report.provider ?? "openai", model: report.model, reasoning: report.execution.reasoning, steps: valid.steps ?? report.execution.steps});
       await this.allowProvider(settings);
       const credentials = await readCredentials(this.home);
-      if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
+      if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? [], this.accounts);
       const client = this.clientFactory(settings, effectiveCredentials(credentials));
       report.execution.steps = settings.steps;
       report.state = "running"; report.phase = "Resuming scan"; report.finishedAt = undefined; report.error = undefined; report.paused = undefined;

@@ -1,4 +1,5 @@
 import { applyGroups, compareFindings } from "./consolidate";
+import { AllAccountsLimited } from "../../providers/accounts";
 import { hasReviewResults, unfinishedAgentsMessage } from "./outcome";
 import { basename } from "node:path";
 import { createHash } from "node:crypto";
@@ -480,7 +481,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
                 ? { status: "written", language: proof.language, script: proof.script, prerequisites: proof.prerequisites, expected: proof.expected, ...(warned.length ? { warnings: warned } : {}) }
                 : { status: "unavailable", reason: proof.reason.trim() || "This finding cannot be shown with a short script." };
             } catch (error) {
-              if (taskSignal.aborted || isRateLimit(error)) throw error;
+              if (taskSignal.aborted || isRateLimit(error) || error instanceof AllAccountsLimited) throw error;
               // The finding stands without it; the provider's error may quote source, so it is not kept.
               candidate.poc = { status: "unavailable", reason: "The model did not return a usable proof of concept." };
             }
@@ -509,7 +510,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
               for (const note of notes) event(task.id, note, "warning");
               event(task.id, `${candidate.id} · ${sweepSentence(sweep)}`);
             } catch (error) {
-              if (taskSignal.aborted || isRateLimit(error)) throw error;
+              if (taskSignal.aborted || isRateLimit(error) || error instanceof AllAccountsLimited) throw error;
               // The finding stands without it; the provider's error may quote source, so it is not kept.
               candidate.sweep = { status: "unavailable", pattern: "", queries: [], occurrences: [], unreviewed: 0, outOfScope: 0, reason: "The model did not return a usable sweep." };
               event(task.id, `${candidate.id} · no sweep`, "warning");
@@ -596,7 +597,11 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         if (++calm >= 3 && slots < ceiling) { slots += 1; calm = 0; }
       } catch (error) {
         const retries = rateRetries.get(task.id) ?? 0;
-        if (!taskSignal.aborted && isRateLimit(error) && retries < 4) {
+        if (!taskSignal.aborted && error instanceof AllAccountsLimited) {
+          limitStop = error;
+          task.state = "queued";
+          event(task.id, error.message, "warning");
+        } else if (!taskSignal.aborted && isRateLimit(error) && retries < 4) {
           // The provider is rate-limiting: retry this task later and run fewer agents at once.
           rateRetries.set(task.id, retries + 1);
           task.state = "queued";
@@ -616,6 +621,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     };
     const active = new Set<Promise<void>>();
     let fatal: unknown;
+    // Every subscription account is at its limit: nothing more is started, and what is left stays queued for a resume.
+    let limitStop: AllAccountsLimited | undefined;
     // A sweep goes last: it looks for more, and takes only the slots that the review of what is already found leaves free.
     const priority = { planner: 3, judge: 2, advocate: 1, validator: 1, proof: 1, research: 0, sweep: -1 };
     try {
@@ -623,7 +630,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
         await control.wait(signal);
         const queue = execution.tasks.filter(t => t.state === "queued").sort((a, b) => priority[b.role] - priority[a.role] ||
           (a.role === "research" && b.role === "research" ? Math.min(...a.scope.map(ranking.position)) - Math.min(...b.scope.map(ranking.position)) : 0));
-        while (queue.length && active.size < slots && !spendStop && Date.now() >= resumeAt && !signal.aborted && !control.paused) {
+        while (queue.length && active.size < slots && !spendStop && !limitStop && Date.now() >= resumeAt && !signal.aborted && !control.paused) {
           // One sweep at a time: the next one starts after the one before it has recorded the places it settled, and does not judge them again for the same cause.
           const next = execution.tasks.some(t => t.role === "sweep" && t.state === "running") ? queue.findIndex(t => t.role !== "sweep") : 0;
           if (next < 0) break;
@@ -636,7 +643,7 @@ export async function scan(options: { report: Report; store: Store; client: Agen
           promise = runTask(task!).catch(error => { fatal = error; }).finally(() => active.delete(promise));
           active.add(promise);
         }
-        const waiting = !spendStop && queue.length > 0 && Date.now() < resumeAt;
+        const waiting = !spendStop && !limitStop && queue.length > 0 && Date.now() < resumeAt;
         if (!active.size && !waiting) break;
         // A rate-limit pause ends on its own even while agents are still working.
         await Promise.race([...active, ...(waiting ? [pause(resumeAt - Date.now(), signal)] : [])]);
@@ -652,6 +659,11 @@ export async function scan(options: { report: Report; store: Store; client: Agen
       report.paused = { reason: "spend", limitUsd: limits.spendUsd! };
       report.phase = "Paused · spend limit reached";
       report.error = `Paused at this scan's $${limits.spendUsd} spend limit. Resume to continue from where it stopped.`;
+      event("coordinator", report.error, "warning");
+    } else if (unfinished && limitStop) {
+      report.state = "partial";
+      report.phase = "Paused · usage limit reached";
+      report.error = limitStop.message;
       event("coordinator", report.error, "warning");
     } else if (unfinished) {
       report.state = hasReviewResults(report) ? "partial" : "failed";
