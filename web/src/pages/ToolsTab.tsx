@@ -7,6 +7,7 @@ import { Input } from "../components/controls/Input";
 import { Switch } from "../components/controls/Switch";
 import { ErrorBanner, Spinner } from "../components/ui";
 import { t } from "../i18n";
+import { McpServers } from "./McpServers";
 
 /**
  * Settings > Tools: what OmniWarrant may use beyond the model and the sandbox. Everything here is off until the person
@@ -68,6 +69,7 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
           })} />
         </div>
       </section>
+      <McpServers />
     </>
   );
 }

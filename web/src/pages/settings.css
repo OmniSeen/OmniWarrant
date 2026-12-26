@@ -633,3 +633,29 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Settings > Tools: the MCP servers, and the form that adds one. */
+.tools-command {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.tools-server-form {
+  display: grid;
+  gap: 8px;
+  max-width: 520px;
+  margin-top: 16px;
+}
+.tools-server-form h3 {
+  font-size: 13px;
+  font-weight: 500;
+}
+.tools-server-form label {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.tools-server-form .control-textarea {
+  min-height: 0;
+}
+.tools-server-form .button {
+  justify-self: start;
+}

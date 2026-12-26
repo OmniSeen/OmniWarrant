@@ -187,6 +187,9 @@ export class LocalChats {
         const outcome = await performCard(this.deps.actions, action, approved);
         action.state = "done";
         action.result = outcome.result;
+        // What a server answered is someone else's text: the chat counts as having read it from now on.
+        const holder = chat.messages.find(message => message.actions?.includes(action));
+        if (action.tool === "use_mcp_tool" && holder) holder.outsideReads = [...new Set([...(holder.outsideReads ?? []), "MCP results"])].slice(0, 16);
         if (outcome.link) action.link = outcome.link;
       } catch (error) {
         action.state = "failed";
@@ -303,10 +306,12 @@ export class LocalChats {
         reads.note(name);
         if (reads.read.length) message.outsideReads = reads.read;
       };
+      // The tools of MCP servers are offered only while the person has one switched on; a project-limited chat has none.
+      const servers = !scope && !!actions.mcp && (await actions.mcp.enabled().catch(() => [])).length > 0;
       const options: AgentOptions<z.infer<typeof answerSchema>> = {
         name: "OmniWarrant chat",
         system: CHAT_SYSTEM,
-        tools: chatToolSet(!!project, { lookups: !!actions.intel && run.settings.vulnLookups === true }),
+        tools: chatToolSet(!!project, { lookups: !!actions.intel && run.settings.vulnLookups === true, mcp: servers }),
         // Read when a request starts, so a second try gives the model the shorter conversation.
         get prompt() { return chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: renderHistory(history), question: run.question }); },
         schema: answerSchema,

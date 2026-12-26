@@ -22,7 +22,7 @@ import { engineRoot, explain, fileProblems, hiddenCharacters, instructionCases, 
  * `instruction_cases.json`, never by deleting the test.
  */
 
-const tool = chatToolSet(true).definitions;
+const tool = chatToolSet(true, { lookups: true, mcp: true }).definitions;
 
 /** Every text of the dashboard that a model reads, with a name to find it by. */
 const shipped: [string, string][] = [

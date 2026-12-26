@@ -16,6 +16,7 @@ import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
 } from "./chat-tools";
+import { spellHiddenCharacters } from "../shared/hidden-text";
 
 /**
  * Run / Cancel cards for what the Assistant must not do on its own say-so: change settings, start a scan, and,
@@ -73,7 +74,7 @@ const READ_KINDS: Readonly<Record<string, string>> = {
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
   list_folders: "folder names", list_models: "model lists", list_github_repositories: "repository names and descriptions",
-  vuln_lookup: "vulnerability records",
+  vuln_lookup: "vulnerability records", list_mcp_tools: "MCP tool descriptions", use_mcp_tool: "MCP results",
 };
 
 /**
@@ -125,7 +126,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool"]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -155,6 +156,7 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "delete_scope": return prepareDeleteScope(actions, a, scope);
     case "set_online_checks": return prepareOnlineChecks(actions, a, scope);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return prepareUpkeep(actions, name, a, scope);
+    case "use_mcp_tool": return prepareMcpCall(actions, a, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
@@ -176,6 +178,7 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "delete_scope": return performDeleteScope(actions, action.payload);
     case "set_online_checks": return performOnlineChecks(actions, action.payload);
     case "download_benchmark": case "stop_benchmark": case "create_backup": return performUpkeep(actions, action.tool, action.payload);
+    case "use_mcp_tool": return performMcpCall(actions, action.payload);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }
@@ -197,6 +200,44 @@ const shown = (text: string, max = Infinity) => {
 const usd = (value: number) => `$${Number(value.toFixed(2))}`;
 const sameValue = (x: unknown, y: unknown) => (x ?? null) === (y ?? null);
 const changedSinceShown = (what: string) => new Error(`${what} changed after this card was shown. Ask again for a new card with the current values.`);
+
+/* ── MCP servers ────────────────────────────────────────────────────────── */
+
+/** The most argument text one card holds: what is approved is shown whole. */
+const MCP_ARGUMENT_CHARS = 4000;
+const mcpPayloadSchema = z.object({ server: z.string().min(1).max(40), id: z.string().uuid(), tool: z.string().regex(/^[A-Za-z0-9_./-]{1,128}$/), arguments: z.string().max(MCP_ARGUMENT_CHARS * 2) }).strict();
+
+async function prepareMcpCall(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw outsideScope(scope);
+  const name = String(a.server), tool = String(a.tool);
+  const server = (await actions.mcp?.enabled())?.find(item => item.name === name);
+  if (!server) throw new Error("No MCP server of that name is switched on. Use list_mcp_tools for the names.");
+  let parsed: unknown;
+  try { parsed = JSON.parse(String(a.arguments).trim() || "{}"); } catch { throw new Error("The arguments are not a JSON object."); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The arguments are not a JSON object.");
+  if (!/^[A-Za-z0-9_./-]{1,128}$/.test(tool)) throw new Error("That is not a tool name. Use list_mcp_tools for the names.");
+  const sent = JSON.stringify(parsed);
+  if (sent.length > MCP_ARGUMENT_CHARS) throw new Error("These arguments are too long to show on a card. Ask for less at a time.");
+  return {
+    tool: "use_mcp_tool", title: `Call ${tool} on ${server.name}`,
+    detail: [
+      `Arguments sent: ${spellHiddenCharacters(sent)}`,
+      server.transport === "stdio"
+        ? `${server.name} is a program that runs on this computer with your rights: ${oneLine([server.command, ...server.args].join(" "), 300)}`
+        : `${server.name} is a web server at ${oneLine(server.url, 300)}. The arguments are sent there.`,
+    ],
+    payload: { server: server.name, id: server.id, tool, arguments: sent },
+  };
+}
+
+async function performMcpCall(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string }> {
+  const { server, id, tool, arguments: sent } = mcpPayloadSchema.parse(payload);
+  // The card named one saved server: another one that has taken its name since is not the one that was approved.
+  if (!(await actions.mcp?.enabled())?.some(item => item.id === id && item.name === server)) throw changedSinceShown("The MCP server");
+  const answer = await actions.mcp!.call(server, tool, JSON.parse(sent) as Record<string, unknown>);
+  if (answer.isError) throw new Error(`The tool reported an error: ${answer.text}`);
+  return { result: answer.text };
+}
 
 /* ── Settings ───────────────────────────────────────────────────────────── */
 

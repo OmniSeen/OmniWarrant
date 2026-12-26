@@ -1,4 +1,5 @@
 import type { ChatAction, ChatDigest, ChatMessage } from "../shared/chat";
+import { frameData } from "../providers/data-frame";
 
 /*
  * What the Assistant is given of the conversation so far.
@@ -64,7 +65,9 @@ const waiting = (action: ChatAction) => action.consent ? "waiting for the user t
 
 /** One card as the model reads it: what it does, and what has become of it. */
 export function cardLine(action: ChatAction, resultChars?: number): string {
-  const result = action.result ? ` (${resultChars ? clip(action.result, resultChars) : action.result})` : "";
+  const kept = action.result ? (resultChars ? clip(action.result, resultChars) : action.result) : "";
+  // An MCP server's answer is text someone else wrote, so it keeps its data frame in the conversation too.
+  const result = !kept ? "" : action.tool === "use_mcp_tool" ? ` (the server answered:\n${frameData(kept, "mcp-server")})` : ` (${kept})`;
   return `- ${action.title}: ${action.state === "pending" ? waiting(action) : action.state}${result}`;
 }
 

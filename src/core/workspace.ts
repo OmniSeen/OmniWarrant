@@ -27,6 +27,7 @@ import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../sh
 import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, readToolSecret, saveToolSecret, removeToolSecret, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { IntelService } from "./intel";
+import { McpRegistry } from "./mcp/registry";
 import type { ToolsView } from "../shared/tools";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
@@ -81,6 +82,8 @@ export interface WorkspaceOptions {
   practiceFetch?: Fetcher;
   /** What vulnerability lookups connect with, for tests; the runtime's own fetch when absent. Still through the gate. */
   intelFetch?: Fetcher;
+  /** What web MCP servers are reached with, for tests. */
+  mcpFetch?: Fetcher;
   /** How provider quotas are read (src/core/quota.ts): tests give it a fake runner and a fake fetch. */
   quota?: Pick<QuotaDeps, "runner" | "send" | "now">;
 }
@@ -135,6 +138,8 @@ export class LocalWorkspace {
   readonly github: GitHubConnection;
   /** Vulnerability lookups (src/core/intel.ts). Off until the person turns them on in Settings. */
   readonly intel: IntelService;
+  /** The MCP servers the person added (src/core/mcp). Each is off until switched on. */
+  readonly mcp: McpRegistry;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -153,6 +158,7 @@ export class LocalWorkspace {
       enabled: async () => (await this.getConfiguration()).vulnLookups === true,
       apiKey: () => readToolSecret(this.home, "nvd"),
     });
+    this.mcp = new McpRegistry({ home: this.home, outbound: this.outbound, version, send: options.mcpFetch, strict: async () => (await this.getSettings()).strictOffline === true });
     // Written only while no backup or restore works on the data folder, like everything else that writes to it.
     this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
@@ -215,6 +221,7 @@ export class LocalWorkspace {
         bench: this.bench,
         createBackup: () => this.backups.create(),
         intel: this.intel,
+        mcp: this.mcp,
       },
       // The Assistant does not start an answer while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),
@@ -472,7 +479,9 @@ export class LocalWorkspace {
     const github = await this.github.status().then(status => status.connected, () => false);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true,
+        // A servers file that cannot be read says so where the servers are listed; here it only means none is used.
+        mcp: (await this.mcp.enabled().catch(() => [])).length > 0 }),
       ...await this.outbound.log(),
     };
   }
