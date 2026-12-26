@@ -62,6 +62,7 @@ export function dashboardApproval(
       ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}),
       ...(consent.providers?.length ? { providers: [...consent.providers] } : {}),
       ...(consent.mcp?.length ? { mcp: consent.mcp.map(server => ({ ...server })) } : {}),
+      ...(consent.receivers?.length ? { receivers: [...consent.receivers] } : {}),
       ...(consent.addresses ? { addresses: checkedTable(consent.addresses, consent.targets, at) } : {}),
     },
   };

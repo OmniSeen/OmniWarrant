@@ -48,6 +48,8 @@ import type { PracticeStatusView } from "../shared/practice-status";
 import { automaticChecksOn, updatesConfigured } from "./updates";
 import { isOutboundRefusal, providerHosts, type OutboundPolicy } from "../shared/outbound";
 import { privacyChannels, type PrivacyView } from "../shared/privacy";
+import type { ReceiverPatch, ReceiversView } from "../shared/receivers";
+import { receiversView, saveReceiver } from "./receivers";
 import { pruneProviderContexts, runContext } from "../shared/context";
 import type { ProviderHealthMap } from "../shared/fallback";
 import { readProviderHealthFile } from "./provider-health";
@@ -526,9 +528,11 @@ export class LocalWorkspace {
     const settings = await this.getConfiguration();
     const provider = providerHosts(settings.provider, settings.customEndpoints ?? []);
     const github = await this.github.status().then(status => status.connected, () => false);
+    const receivers = await receiversView(this.home).catch(() => undefined);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
       channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true,
+        mailbox: !!(receivers?.mailbox.imap || receivers?.mailbox.trapUrl), callback: !!(receivers?.callback.lab || receivers?.callback.own),
         // A servers file that cannot be read says so where the servers are listed; here it only means none is used.
         mcp: (await this.mcp.enabled().catch(() => [])).length > 0 }),
       ...await this.outbound.log(),
@@ -717,6 +721,15 @@ export class LocalWorkspace {
   async toolsView(): Promise<ToolsView> {
     return { nvdKey: !!(await readToolSecret(this.home, "nvd")) };
   }
+  /** The mailbox and callback settings of Settings > Tools, without the password or the token. */
+  async receiversView(): Promise<ReceiversView> {
+    return receiversView(this.home);
+  }
+
+  async saveReceiver(kind: "mailbox" | "callback", patch: ReceiverPatch): Promise<ReceiversView> {
+    return saveReceiver(this.home, kind, patch);
+  }
+
   async saveNvdKey(key: string): Promise<ToolsView> {
     await saveToolSecret(this.home, "nvd", key);
     return this.toolsView();

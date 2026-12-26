@@ -52,6 +52,7 @@ const PRIMITIVES_ALL = new RegExp(PRIMITIVES.source, "g");
 const RAW: Record<string, string> = {
   "src/harnesses/code-scanning/analysers/images.ts": "The text of the analysis images' build files: the download in it runs inside Docker while the person's build is under way, which analysers/index.ts records as image-build before it starts.",
   "src/harnesses/pentest/bench/grader.ts": "Asks the grader of a CVE-Bench challenge the bench itself started, on 127.0.0.1 only: nothing leaves this machine.",
+  "src/harnesses/pentest/receiver.ts": "The callback receiver: it only listens, on 127.0.0.1, and connects to nothing. What reads it (the engine) is recorded as callback before the run starts (channels.ts).",
   "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made, a name lookup included (Outbound.lookup).",
   "src/core/updates.ts": "The updater's fallback when it is built without the gate (a test). The dashboard and the command line always give it one; a test below pins that.",
   "src/harnesses/code-scanning/openai.ts": "A model client's fallback when it is built without the gate (a test). createClient always gives one; a test pins that for every provider.",
@@ -300,11 +301,19 @@ test("the dashboard page loads nothing from outside: no address in its page or s
   }
 });
 
-test("the pentest harness never gives the engine a mailbox or a remote sandbox: nothing it starts connects to a service of its own", () => {
-  for (const file of ["src/harnesses/pentest/runner.ts", "src/harnesses/pentest/pentests.ts", "src/shared/pentest.ts"]) {
-    expect(readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, ""), file).not.toMatch(/mailbox|remote_sandbox|RemoteSandbox|control_url|service_url/i);
+test("the pentest harness gives the engine no mailbox or sandbox of a service of its own", () => {
+  const code = (file: string) => readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  for (const file of ["src/harnesses/pentest/runner.ts", "src/harnesses/pentest/pentests.ts", "src/shared/pentest.ts", "src/harnesses/pentest/channels.ts"]) {
+    expect(code(file), file).not.toMatch(/remote_sandbox|RemoteSandbox|control_url|service_url/i);
   }
+  // A mailbox is the person's own, or a trap on this computer (the owner's decision of 2026-12-26): it comes only from what they
+  // saved, through channels.ts, which names no address of its own.
+  expect(code("src/shared/pentest.ts")).not.toMatch(/mailbox/i);
+  expect(code("src/harnesses/pentest/pentests.ts")).not.toMatch(/mailbox\s*:/i);
+  expect(code("src/harnesses/pentest/channels.ts")).toContain("readReceivers");
+  expect(code("src/harnesses/pentest/channels.ts")).not.toMatch(/https?:\/\/(?!\$\{)/);
 });
+
 
 test("in a new workspace only the two searches the owner turned on can reach outside: no automatic update check, no other switch", async () => {
   const home = await mkdtemp(join(tmpdir(), "omniwarrant-defaults-"));

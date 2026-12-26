@@ -7,6 +7,7 @@ import { readCredentials } from "../core/credentials";
 import { rank, severities } from "../harnesses/code-scanning/types";
 import { settingsPatchSchema } from "../shared/contracts";
 import { parseCli, scanOptions, helpFor, commandName, validateCli, parseState, parseDisclosure, statusChange, withFlagHint } from "./args";
+import { runReceiver } from "./receiver";
 import { printScans, printFindings, printScan, safe } from "./display";
 import { checkSarifTarget, leftOutNote, outputFormat, renderFindings, requireScans, sarifTarget, unfinishedScanNotes, writeSarif } from "./export";
 
@@ -46,6 +47,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   if (command === "verify") return runVerify(positionals, values);
   // The window starts the dashboard itself, which reads the data folder then.
   if (command === "app") return openDesktopApp(values, dependencies.desktop);
+  // The callback receiver keeps everything in memory: it too needs no data folder.
+  if (command === "receiver") return runReceiver(values.port);
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
   // Before anything reads the data folder: bring it to this version, or refuse data from a newer one. Exempt are `update`
   // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads

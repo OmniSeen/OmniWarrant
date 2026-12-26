@@ -6,9 +6,10 @@ import { SecretsLockedError } from "../core/secrets";
 import type { LocalWorkspace } from "../core/workspace";
 import { mcpServerInputSchema } from "../shared/mcp";
 import { isOutboundRefusal } from "../shared/outbound";
+import { callbackPatchSchema, mailboxPatchSchema } from "../shared/receivers";
 
 /** What Settings > Tools asks of the workspace. */
-export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey" | "analysers" | "buildAnalyser">;
+export type DashboardTools = Pick<LocalWorkspace, "toolsView" | "saveNvdKey" | "removeNvdKey" | "analysers" | "buildAnalyser" | "receiversView" | "saveReceiver">;
 export type DashboardMcp = Pick<McpRegistry, "list" | "add" | "setEnabled" | "remove" | "test">;
 
 interface RouteContext {
@@ -49,6 +50,15 @@ export async function toolsRoute(context: RouteContext): Promise<Response | unde
         const asked = buildSchema.safeParse(await context.body(request));
         if (!asked.success) return refuse(400, "Name the tool whose image is to be built.");
         return json(await tools.buildAnalyser(asked.data.tool), 202);
+      }
+      // The password and the token go in and never come back: only the view is answered.
+      const [, kind] = /^\/api\/tools\/receivers(?:\/(mailbox|callback))?$/.exec(path) ?? [];
+      if (path === "/api/tools/receivers") return method === "GET" ? json({ receivers: await tools.receiversView() }) : refuse(405, "Method not allowed.");
+      if (kind === "mailbox" || kind === "callback") {
+        if (method !== "POST") return refuse(405, "Method not allowed.");
+        const parsed = (kind === "mailbox" ? mailboxPatchSchema : callbackPatchSchema).safeParse(await context.body(request));
+        if (!parsed.success) return refuse(400, parsed.error.issues[0]?.message ?? "These settings cannot be saved.");
+        return json({ receivers: await tools.saveReceiver(kind, parsed.data) });
       }
       if (path !== "/api/tools/nvd-key") return refuse(404, "API route not found.");
       if (method !== "POST" && method !== "DELETE") return refuse(405, "Method not allowed.");

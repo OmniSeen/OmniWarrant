@@ -64,6 +64,8 @@ export interface CardConsent {
   excluded?: string[];
   /** The model providers it named as receiving the target's data; absent when the card named none. */
   providers?: string[];
+  /** The mailbox and callback receiver it named; absent when it named neither. */
+  receivers?: string[];
   authorizedBy: string;
   reference: string;
   /** Where the hosts pointed when the person confirmed, if they asked the dialog to look it up; each address judged again here. */
@@ -101,7 +103,7 @@ export function checkConsent(action: ChatAction, given: ChatConsentGiven | undef
     ok: true,
     consent: {
       at, chat, card: action.id, targets: [...given.targets], ...(given.excluded?.length ? { excluded: [...given.excluded] } : {}),
-      ...(given.providers?.length ? { providers: [...given.providers] } : {}), authorizedBy, reference: request.reference,
+      ...(given.providers?.length ? { providers: [...given.providers] } : {}), ...(given.receivers?.length ? { receivers: [...given.receivers] } : {}), authorizedBy, reference: request.reference,
       ...(given.addresses ? { addresses: checkedTable(given.addresses, given.targets, at) } : {}),
     },
   };
@@ -137,7 +139,7 @@ export function sameCardProviders(named: unknown, live: readonly string[] | unde
 export function runApproval(consent: CardConsent, action: PentestRunApproval["action"]): AssistantRunApproval {
   return {
     via: "assistant", action, at: consent.at, authorizedBy: consent.authorizedBy, reference: consent.reference, targets: [...consent.targets],
-    ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), ...(consent.providers?.length ? { providers: [...consent.providers] } : {}), chat: consent.chat, card: consent.card,
+    ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}), ...(consent.providers?.length ? { providers: [...consent.providers] } : {}), ...(consent.receivers?.length ? { receivers: [...consent.receivers] } : {}), chat: consent.chat, card: consent.card,
     ...(consent.addresses ? { addresses: consent.addresses } : {}),
   };
 }

@@ -16,9 +16,9 @@ export type ApiCredentials = { openai?: string; anthropic?: string; morph?: stri
 export const credentialVariables: Record<string, string> = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", morph: "MORPH_API_KEY" };
 /** The GitHub connection's tokens (src/core/github.ts): saved like provider keys, and never handed to a model provider. */
 const GITHUB_SLOTS: readonly string[] = ["github", "github-refresh"];
-/** What the tools keep: the optional NVD key (src/core/intel.ts) and each MCP server's secrets (src/core/mcp/registry.ts). Never handed to a model provider. */
-export type ToolSlot = "nvd" | `mcp:${string}`;
-const toolSlot = (key: string) => key === "nvd" || /^mcp:[a-f0-9-]{36}$/.test(key);
+/** What the tools keep: the mailbox and callback settings (src/core/receivers.ts), the optional NVD key (src/core/intel.ts) and each MCP server's secrets (src/core/mcp/registry.ts). Never handed to a model provider. */
+export type ToolSlot = "nvd" | "mailbox" | "callback" | `mcp:${string}`;
+const toolSlot = (key: string) => key === "nvd" || key === "mailbox" || key === "callback" || /^mcp:[a-f0-9-]{36}$/.test(key);
 const slotName = (key: string) => (credentialProviders as readonly string[]).includes(key) || GITHUB_SLOTS.includes(key) || toolSlot(key) || /^custom:[a-f0-9-]{36}$/.test(key);
 const slotSchema = z.string().refine(slotName, "Unknown credential slot.");
 const keySchema = z.string().trim().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/);
