@@ -3,7 +3,7 @@ import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { readJsonLimited } from "../providers/bounded-json";
 import { spellHiddenCharacters } from "../shared/hidden-text";
-import { MAX_INTEL_RESULTS, parseIntelQuery, type IntelAnswer, type IntelQuery, type IntelVulnerability } from "../shared/intel";
+import { MAX_INTEL_RESULTS, parseIntelQuery, type IntelAnswer, type IntelQuery, type IntelVulnerability, type PackagesAnswer, type PackageVersion } from "../shared/intel";
 import { isOutboundRefusal } from "../shared/outbound";
 import { atomicJson, privateDirectory, readRegular } from "./files";
 import { maskShapes } from "./sarif-redaction";
@@ -36,6 +36,8 @@ const TIMEOUT_MS = 20_000;
 const CACHE_FILES = 300;
 const CACHE_BYTES = 200 * 1024 * 1024;
 const NVD_PAGE = 500;
+/** OSV takes up to a thousand queries at once; and the most records an audit reads in full. */
+const OSV_BATCH = 500, MAX_DETAILS = 250;
 /** NVD allows 5 requests in 30 seconds without a key and 50 with one. */
 const NVD_WINDOW_MS = 30_000;
 const EPSS_BATCH = 80;
@@ -261,6 +263,66 @@ export class IntelService {
       : await this.package(query, trail, options.signal);
     options.signal?.throwIfAborted();
     return { query, vulnerabilities: found.vulnerabilities.sort(pressing).slice(0, MAX_INTEL_RESULTS), total: found.total, asked: trail.asked, notes: trail.notes };
+  }
+
+  /**
+   * Many exact package versions at once, for a code audit: OSV's batch query, then each record it names, with the CISA list.
+   * What leaves is the same as for one package lookup, its name, version and ecosystem; nothing else of the project.
+   */
+  async packages(list_: readonly PackageVersion[], options: LookupOptions = {}): Promise<PackagesAnswer> {
+    if (!(await this.options.enabled())) throw new Error(INTEL_OFF);
+    const trail = new Trail();
+    const queries = list_.map(item => {
+      try {
+        const query = parseIntelQuery({ kind: "package", ...item });
+        this.refuseForbidden(query, options.forbidden, options.secrets);
+        return query.version ? query : undefined;
+      } catch { return undefined; }
+    });
+    const asked = queries.flatMap((query, index) => query ? [{ query, index }] : []);
+    const ids = new Map<number, string[]>();
+    for (let start = 0; start < asked.length; start += OSV_BATCH) {
+      options.signal?.throwIfAborted();
+      const part = asked.slice(start, start + OSV_BATCH);
+      const body = JSON.stringify({ queries: part.map(({ query }) => ({ package: { name: query.name, ecosystem: query.ecosystem }, version: query.version })) });
+      const answer = await this.ask("OSV", `${INTEL_SOURCES.osv}/querybatch`, { method: "POST", headers: { "Content-Type": "application/json" }, body }, 12 * HOUR, trail, options.signal);
+      const results = list(record(answer).results);
+      // A source that did not answer is not asked again for the rest.
+      if (results.length !== part.length) break;
+      part.forEach(({ index }, at) => {
+        const result = record(results[at]);
+        if (result.next_page_token) trail.note("OSV has more records than were read for some packages.");
+        ids.set(index, list(result.vulns).map(item => word(record(item).id, 60)).filter(Boolean));
+      });
+    }
+    const wanted = unique([...ids.values()].flat());
+    if (wanted.length > MAX_DETAILS) trail.note(`Only ${MAX_DETAILS} of ${wanted.length} vulnerability records were read in full; the others are named by identifier only.`);
+    const details = new Map<string, Record<string, unknown>>();
+    const queue = wanted.slice(0, MAX_DETAILS);
+    await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        const entry = await this.ask("OSV", `${INTEL_SOURCES.osv}/vulns/${encodeURIComponent(id)}`, {}, 12 * HOUR, trail, options.signal);
+        if (entry) details.set(id, record(entry));
+      }
+    }));
+    const found: PackagesAnswer["found"] = list_.map(() => undefined);
+    for (const [index, names] of ids) {
+      const name = queries[index]!.name;
+      // Only what the record says about this package: one record can cover several.
+      found[index] = { total: 0, vulnerabilities: merge(names.map(id => {
+        const entry = details.get(id);
+        return entry ? fromOsv({ ...entry, affected: list(entry.affected).filter(item => record(record(item).package).name === name) }) : { ...emptyVulnerability(id), sources: ["OSV"] };
+      })) };
+    }
+    const every = found.flatMap(item => item?.vulnerabilities ?? []);
+    await this.markExploited(every, trail, options.signal);
+    const kev = !every.some(entry => CVE_ID.test(entry.id)) || trail.asked.includes("CISA KEV");
+    for (const item of found) if (item) {
+      item.total = item.vulnerabilities.length;
+      item.vulnerabilities = item.vulnerabilities.sort(pressing).slice(0, 10);
+    }
+    options.signal?.throwIfAborted();
+    return { found, kev, notes: trail.notes };
   }
 
   /** A name that holds a secret, or one of the strings that must stay here, is never sent. */

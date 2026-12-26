@@ -3,6 +3,8 @@ import { hasReviewResults, unfinishedAgentsMessage } from "./outcome";
 import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { inventory, useTool, type Project } from "./project";
+import { checkComponents, checkSnapshot, type PackageLookup } from "./local-checks";
+import { componentSentence } from "../../shared/local-checks";
 import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_SWEEP_SCAN, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Finding, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
 import { DEFENSE_CATALOG_PROMPT, GATES_PROMPT, JUDGE_CITATIONS_PROMPT, defensesPrompt, extraReviewChecks, keepKnownDefenses, settleReview, summarizeVerdict, withoutDefenses } from "./gates";
 import { hunts } from "./prompts";
@@ -125,7 +127,9 @@ const LOOKUP_NOTE = "Known-vulnerable dependencies: this assignment includes a d
 
 export async function scan(options: { report: Report; store: Store; client: AgentClient; signal: AbortSignal; steps: number; onChange: () => void; workers?: number; context?: string; reasoning?: ReasoningEffort; control?: ScanControl; limits?: ScanLimits;
   /** Vulnerability lookups, given only while the person has switched them on (src/core/intel.ts). Offered to assignments that hold a dependency manifest. */
-  lookup?: (input: Record<string, unknown>, signal: AbortSignal) => Promise<object> }): Promise<Report> {
+  lookup?: (input: Record<string, unknown>, signal: AbortSignal) => Promise<object>;
+  /** The same switch, for every exact version in the lockfiles at once. */
+  packages?: PackageLookup }): Promise<Report> {
   const { report, store, client, signal, onChange } = options;
   const execution = initializeExecution(report, options), control = options.control ?? new ScanControl();
   const limits = options.limits ?? {};
@@ -196,8 +200,13 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     if (execution.sourceHash && execution.sourceHash !== sourceHash) throw new Error("Source changed since this checkpoint. Start a new scan; completed tasks cannot be reused against different code.");
     project = snapshot;
     execution.sourceHash = sourceHash;
+    // After the hash, which stays that of the files as they are: this removes committed secrets from the snapshot.
+    const rules = checkSnapshot(project);
     for (const path of report.readFiles) if (project.files.has(path)) project.readFiles.add(path);
     report.inventory = { files: project.files.size, bytes: project.bytes, skipped: project.skipped, limited: project.limited, omissions: project.omissions, unread: project.unread };
+    report.local = { ...rules, components: await checkComponents(project, options.packages, signal) };
+    event("coordinator", `Checked by rule: ${report.local.secrets.leads.length + report.local.secrets.more} secret lead(s), ${report.local.ci.leads.length + report.local.ci.more} CI lead(s), ${report.local.components.vulnerable.length} vulnerable component(s).`);
+    event("coordinator", componentSentence(report.local.components), report.local.components.lookup === "done" ? undefined : "warning");
     if (!project.files.size) throw new Error("No supported source files found in this directory.");
     report.state = "running"; report.error = undefined; report.finishedAt = undefined;
     const rejudged = new Set(execution.tasks.filter(t => ["advocate", "validator"].includes(t.role) && t.state !== "complete").map(t => t.candidate));

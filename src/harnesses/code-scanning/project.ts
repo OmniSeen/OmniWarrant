@@ -4,6 +4,7 @@ import { relative, resolve, extname, basename, sep, isAbsolute } from "node:path
 import ignore, { type Ignore } from "ignore";
 import { hasHiddenCharacters, spellHiddenCharacters } from "../../shared/hidden-text";
 import { readSnapshotBytes } from "./source-reader";
+import { MANIFEST_NAME } from "./components";
 
 const excludedDirs = new Set([".git", ".omniwarrant", ".codex", ".claude", ".ssh", ".aws", ".azure", ".gnupg", "node_modules", "vendor", ".next", "dist", "build", "out", "coverage", ".venv", "venv", "__pycache__", ".cache", ".terraform"]);
 // View and template files are source: what a page writes without escaping is decided in them. The pentest ranks the
@@ -26,15 +27,37 @@ export interface UnreadType { type: string; count: number; examples: string[] }
 const secretName = /^(\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|credentials(?:\..*)?|id_(rsa|ed25519|ecdsa)(?:\..*)?)$/i;
 const secretExt = /\.(pem|key|p12|pfx|keystore)$/i;
 const lockName = /^(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|uv\.lock|poetry\.lock|cargo\.lock)$/i;
+const keyStore = /\.(p12|pfx|keystore)$/i;
+const MAX_MANIFEST_BYTES = 8_000_000, MAX_MANIFEST_TOTAL = 32_000_000;
 type Rule = { dir: string; matcher: Ignore };
+/**
+ * What the rule checks read and the reviewers never do: lockfiles, manifests and files named like a secret store.
+ * It stays on this computer; no model tool reaches it.
+ */
+export interface LocalFiles { manifests: Map<string, string>; secrets: Map<string, string>; keyStores: string[]; unread: { path: string; large: boolean }[] }
 export interface Project {
-  root: string; files: Map<string, string>; bytes: number; skipped: number; limited: boolean; omissions: { path: string; reason: string }[]; unread: UnreadType[]; readFiles: Set<string>;
+  root: string; files: Map<string, string>; bytes: number; skipped: number; limited: boolean; omissions: { path: string; reason: string }[]; unread: UnreadType[]; readFiles: Set<string>; local?: LocalFiles;
 }
 
 // Snapshot once: model tools never reopen paths supplied by the model.
 export async function inventory(path: string, signal?: AbortSignal): Promise<Project> {
   const root = await realpath(resolve(path));
-  const project: Project = { root, files: new Map(), bytes: 0, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set() };
+  const local: LocalFiles = { manifests: new Map(), secrets: new Map(), keyStores: [], unread: [] };
+  const project: Project = { root, files: new Map(), bytes: 0, skipped: 0, limited: false, omissions: [], unread: [], readFiles: new Set(), local };
+  let manifestBytes = 0;
+  /** Reads a file for the rule checks. A lockfile that cannot be read is named: its components go unchecked. */
+  async function keep(full: string, name: string, kind: "manifests" | "secrets") {
+    try {
+      const max = kind === "secrets" ? 256_000 : MAX_MANIFEST_BYTES;
+      if (local[kind].size >= 500) throw new Error("File too large or not regular");
+      const text = await safeRead(full, max);
+      if (kind === "manifests" && (manifestBytes += Buffer.byteLength(text)) > MAX_MANIFEST_TOTAL) throw new Error("File too large or not regular");
+      local[kind].set(name, text);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (kind === "manifests") local.unread.push({ path: spellHiddenCharacters(name), large: error instanceof Error && error.message === "File too large or not regular" });
+    }
+  }
   async function safeRead(full: string, max: number) {
     const target = await realpath(full), relativeTarget = relative(root, target);
     if (!relativeTarget || relativeTarget === ".." || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) throw new Error("Outside project");
@@ -94,11 +117,16 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
         if (match.ignored) ignored = true;
         else if (match.unignored) ignored = false;
       }
-      if (entry.isSymbolicLink() || excludedDirs.has(entry.name) || secretExt.test(entry.name) || lockName.test(entry.name) || ignored) {
+      if (entry.isSymbolicLink() || excludedDirs.has(entry.name) || ignored) { project.skipped++; continue; }
+      const plain = entry.isFile() && !namesOnly && !hasHiddenCharacters(entry.name);
+      if (secretExt.test(entry.name) || lockName.test(entry.name)) {
+        if (plain && keyStore.test(entry.name)) local.keyStores.push(name);
+        else if (plain) await keep(full, name, lockName.test(entry.name) ? "manifests" : "secrets");
         project.skipped++; continue;
       }
       if (secretName.test(entry.name)) {
         project.skipped++;
+        if (plain) await keep(full, name, "secrets");
         if (/^credentials/i.test(entry.name)) {
           if (entry.isDirectory() && !hasHiddenCharacters(entry.name)) await walk(full, rules, depth + 1, true);
           else if (entry.isFile() && couldHoldCode(entry.name) && !secretData.test(entry.name)) noteUnread(name);
@@ -112,9 +140,11 @@ export async function inventory(path: string, signal?: AbortSignal): Promise<Pro
       if (entry.isDirectory()) { if (unsafeName) omitUnsafeName(); else await walk(full, rules, depth + 1, namesOnly); continue; }
       if (!entry.isFile()) { project.skipped++; continue; }
       const extension = extname(entry.name).toLowerCase(), svg = extension === ".svg";
+      const manifest = plain && MANIFEST_NAME.test(entry.name);
+      if (manifest) await keep(full, name, "manifests");
       if (namesOnly || minified.test(entry.name) || (!svg && !extensions.has(extension) && !namedSources.has(entry.name))) {
         project.skipped++;
-        if (couldHoldCode(entry.name) && !(namesOnly && secretData.test(entry.name))) noteUnread(name);
+        if (!manifest && couldHoldCode(entry.name) && !(namesOnly && secretData.test(entry.name))) noteUnread(name);
         continue;
       }
       if (unsafeName) { omitUnsafeName(); continue; }

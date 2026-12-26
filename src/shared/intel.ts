@@ -105,3 +105,13 @@ export interface IntelAnswer {
 
 /** The most vulnerabilities one answer carries. */
 export const MAX_INTEL_RESULTS = 15;
+
+/** A package at an exact version, as a code audit reads it from a lockfile. */
+export interface PackageVersion { ecosystem: IntelEcosystem; name: string; version: string }
+export interface PackagesAnswer {
+  /** One entry per package asked about, in the same order; undefined when it could not be checked, empty when nothing is known. */
+  found: ({ vulnerabilities: IntelVulnerability[]; total: number } | undefined)[];
+  /** Whether the CISA list of exploited vulnerabilities could be read. */
+  kev: boolean;
+  notes: string[];
+}

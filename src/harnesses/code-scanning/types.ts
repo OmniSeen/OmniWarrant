@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { providerIds, isCustomRef } from "../../shared/providers";
+import { localChecksSchema } from "../../shared/local-checks";
 import { disclosureStates, NOTE_MAX, ratedSeverity, REASON_MAX, triageStatuses } from "../../shared/triage";
 
 export const MAX_WORKERS = 100;
@@ -242,6 +243,8 @@ export const reportSchema = z.object({
   usage: z.object({ input: z.number(), output: z.number(), requests: z.number(), costUsd: z.number().nonnegative().optional() }),
   events: z.array(z.object({ at: z.string(), message: z.string() })),
   execution: executionSchema.optional(),
+  /** What was checked by rule, without a model: leads on secrets, CI and components. Absent on scans saved before. */
+  local: localChecksSchema.optional(),
   /** For a public repository audited from its link (GitHub page): the link. Scans made before 2026-12-26 also kept who confirmed, and when. */
   audit: z.object({ link: z.string(), authorizedBy: z.string().optional(), confirmedAt: z.string().optional() }).optional(),
 });

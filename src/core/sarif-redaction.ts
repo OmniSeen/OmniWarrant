@@ -80,13 +80,13 @@ const startsName = (text: string, at: number): boolean => !(isSmall(text[at - 1]
  * A private key: the block, or, when its end is missing (a text that was cut), the header and the lines of key that follow. The body is
  * bounded, so that a text made of headers cannot make each one read to the end.
  */
-const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{0,8000}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/=]{8,})*)/g;
+export const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{0,8000}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/=]{8,})*)/g;
 
 /**
  * Keys that name their service in their first characters: AWS access key ids, GitHub, GitLab, OpenAI and Anthropic (`sk-`), Stripe,
  * Slack, Google, SendGrid, npm, Hugging Face, DigitalOcean and Shopify, and the addresses of Slack and Discord webhooks.
  */
-const KNOWN_KEYS = new RegExp([
+export const KNOWN_KEYS = new RegExp([
   "(?:AKIA|ASIA|AGPA|AIDA|AIPA|ANPA|ANVA|AROA|ABIA|ACCA)[A-Z0-9]{16}",
   "gh[pousr]_[A-Za-z0-9]{8,}", "github_pat_[A-Za-z0-9_]{16,}", "glpat-[A-Za-z0-9_-]{16,}",
   "xox[abeoprs]-[A-Za-z0-9-]{8,}", "xapp-[A-Za-z0-9-]{8,}", "AIza[0-9A-Za-z_-]{30,}", String.raw`ya29\.[0-9A-Za-z_-]{20,}`,

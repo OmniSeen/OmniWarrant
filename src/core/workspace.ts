@@ -30,6 +30,7 @@ import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../sh
 import type { PentestFindingRecord } from "../shared/pentest";
 import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, readToolSecret, saveToolSecret, removeToolSecret, type ApiCredentials, type CredentialProvider } from "./credentials";
 import { IntelService } from "./intel";
+import type { PackageVersion } from "../shared/intel";
 import { McpRegistry } from "./mcp/registry";
 import type { ToolsView } from "../shared/tools";
 import { cweInfo } from "./knowledge";
@@ -922,7 +923,8 @@ export class LocalWorkspace {
     const entry: ActiveScan = {report, abort, control, done: Promise.resolve(report)};
     this.active.set(report.id, entry);
     const lookup = settings.vulnLookups === true ? (input: Record<string, unknown>, signal: AbortSignal) => this.intel.lookup(input, { signal }) : undefined;
-    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, ...(lookup ? { lookup } : {}), onChange() {}})
+    const packages = settings.vulnLookups === true ? (list: PackageVersion[], signal: AbortSignal) => this.intel.packages(list, { signal }) : undefined;
+    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, ...(lookup ? { lookup } : {}), ...(packages ? { packages } : {}), onChange() {}})
       .catch(error => {
         // Lock acquisition can fail before the scanner's own error handler. Never overwrite another owner's report.
         report.state = "failed"; report.phase = "Scan could not start";

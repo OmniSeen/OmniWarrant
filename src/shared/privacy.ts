@@ -109,7 +109,7 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     },
     {
       id: "vuln-lookups", title: msg("Vulnerability lookups"),
-      line: msg("Only while they are on: the Assistant, code scans and pentests ask the NVD (services.nvd.nist.gov), CISA (www.cisa.gov), FIRST (api.first.org), OSV (api.osv.dev) and GitHub (api.github.com) about known vulnerabilities. Each request carries only a CVE or GHSA identifier, a product name and version, or a package name and version, which can be the name of a private package. A saved NVD key goes to the NVD only."),
+      line: msg("Only while they are on: the Assistant, code scans and pentests ask the NVD (services.nvd.nist.gov), CISA (www.cisa.gov), FIRST (api.first.org), OSV (api.osv.dev) and GitHub (api.github.com) about known vulnerabilities. Each request carries only a CVE or GHSA identifier, a product name and version, or a package name and version, which can be the name of a private package. A code scan sends OSV the name and exact version of each package in the project's lockfiles, leaving out those it can tell come from a private or local source. A saved NVD key goes to the NVD only."),
       note: msg("No source code, finding, target or account is sent. Each service sees your IP address. Answers are kept on this computer. Strict offline mode refuses it."),
       state: input.vulnLookups ? "on" : "off", stateLabel: input.vulnLookups ? msg("On") : msg("Off until you turn it on"), setting: "vulnLookups", reasons: ["vuln-lookup"],
     },
