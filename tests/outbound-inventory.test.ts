@@ -212,6 +212,8 @@ const HOSTS: Record<string, string> = {
   "services.nvd.nist.gov": "The NVD CVE API, asked about an identifier or a product and version, only while vulnerability lookups are on (off by default; src/core/intel.ts).",
   "www.cisa.gov": "CISA's Known Exploited Vulnerabilities catalogue, downloaded only while vulnerability lookups are on (off by default; src/core/intel.ts).",
   "api.first.org": "FIRST's EPSS scores, asked by CVE identifier only while vulnerability lookups are on (off by default; src/core/intel.ts).",
+  "pypi.org": "Text only: compared with the source a lockfile names, so that a private package is left out of a lookup (src/harnesses/code-scanning/components.ts). Never fetched.",
+  "packagist.org": "Text only: compared with the source a lockfile names, so that a private package is left out of a lookup (src/harnesses/code-scanning/components.ts). Never fetched.",
   "api.osv.dev": "OSV, asked about a package and version or an identifier only while vulnerability lookups are on (off by default; src/core/intel.ts).",
   "platform.openai.com": "A link to OpenAI's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",
   "platform.claude.com": "A link to Anthropic's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",

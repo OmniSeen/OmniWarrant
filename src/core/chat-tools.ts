@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createToolSet, scanToolArgumentSchemas, scanTools, type ToolSet } from "../harnesses/code-scanning/tools";
 import type { Report } from "../harnesses/code-scanning/types";
 import { unreadSentence } from "../harnesses/code-scanning/coverage";
+import { componentSentence, coverageStatement } from "../shared/local-checks";
 import type { LocalPentests } from "../harnesses/pentest/pentests";
 import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
@@ -234,8 +235,20 @@ function scanView(scan: Report, numbers: Map<string, number>) {
   return {
     id: scan.id, number: numbers.get(scan.id), project: scan.project, root: scan.root, state: scan.state, phase: scan.phase,
     startedAt: scan.startedAt, finishedAt: scan.finishedAt, provider: scan.provider ? providerLabel(scan.provider) : undefined, model: scan.model,
-    findings: visible.length, error: scan.error, coverageWarning: coverageWarning(scan), link: scanLink(scan.id),
+    findings: visible.length, error: scan.error, coverageWarning: coverageWarning(scan), ...ruleChecks(scan), link: scanLink(scan.id),
   };
+}
+/** What was checked by rule, so that a summary of a scan never says more was looked at than was. */
+function ruleChecks(scan: Report) {
+  const local = scan.local;
+  if (!local) return { ruleChecks: "This scan did not check components, committed secrets or CI workflows by rule." };
+  return { ruleChecks: {
+    components: componentSentence(local.components),
+    vulnerableComponents: local.components.vulnerable.length,
+    secretLeads: local.secrets.leads.length + local.secrets.more,
+    ciLeads: local.ci.leads.length + local.ci.more,
+    notChecked: coverageStatement(scan).notChecked,
+  } };
 }
 /** Why a scan's results may not be the whole picture (company/app scanCoverageWarning). */
 function coverageWarning(scan: Report): string | undefined {

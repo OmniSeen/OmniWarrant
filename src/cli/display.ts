@@ -1,4 +1,5 @@
 import { withoutHiddenCharacters } from "../shared/hidden-text";
+import { ciSentence, coverageStatement, secretSentence } from "../shared/local-checks";
 import { providerLabel } from "../shared/providers";
 import { cacheReads } from "../shared/scan-cache";
 import type { FindingRecord, Report } from "../shared/contracts";
@@ -33,4 +34,20 @@ export function printScan(scan: Report) {
   const tally = scanTally(scan), swept = sweepRows(scan.findings);
   if (tally.candidates) console.log(`Count check: ${tallyLine(tally)}`);
   if (swept.length) console.log(`Sweep: ${totalsLine(sweepTotals(swept))}`);
+  printRuleChecks(scan);
+}
+/** The leads found by rule, then what the audit looked at and what it did not. */
+function printRuleChecks(scan: Report) {
+  const local = scan.local;
+  if (local) {
+    for (const item of local.components.vulnerable) console.log(`  COMPONENT ${safe(item.name)} ${safe(item.version)} (${safe(item.file)}:${item.line}): ${item.vulnerabilities.map(v => `${safe(v.id)}${v.exploited ? " [exploited, CISA KEV]" : ""}`).join(", ")}`);
+    for (const lead of local.secrets.leads) console.log(`  SECRET ${safe(lead.file)}:${lead.line}: ${secretSentence(lead.kind)}`);
+    for (const lead of local.ci.leads) console.log(`  CI ${safe(lead.file)}:${lead.line}: ${ciSentence(lead.rule)}${lead.detail ? ` ${safe(lead.detail)}` : ""}`);
+    const more = local.secrets.more + local.ci.more;
+    if (more) console.log(`  ${more} more leads are not listed.`);
+  }
+  if (scan.state === "running") return;
+  const { checked, notChecked } = coverageStatement(scan);
+  for (const line of checked) console.log(`Checked: ${safe(line)}`);
+  for (const line of notChecked) console.log(`Not checked: ${safe(line)}`);
 }

@@ -17,6 +17,10 @@ How to keep it up to date:
 
 ### Added
 
+- **The code audit now checks three things by rule, without a model**, and lists them as leads apart from the findings. Components: lockfiles and manifests (npm, pnpm, Yarn, Bun, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Maven, Gradle, RubyGems) are read on this computer, and their exact versions are checked against OSV with CISA KEV flags, only while vulnerability lookups are on; packages from a private or local source are not sent. Committed secrets: found by their shape, their values removed before any model sees the code and never written in a report. GitHub Actions workflows: event text inserted into scripts, `write-all`, missing permissions, unpinned actions, `pull_request_target`.
+- The audit report, the scan page, the command line and the Assistant say what an audit checked and what it did not.
+- Review questions for race conditions, model calls, second-order flows, the Host header and caches, single sign-on, ORM filters and prototype pollution, SSRF and cloud metadata, Terraform and native code, asked where the code has that shape.
+
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
 - A memory between pentests, kept on this computer: what was mapped, tried, found and refused on a target, with the sites and servers seen, is given to the next pentest of that same address, never to another's; general lessons (confirmed weakness types and your own notes) name no target. Settings, under Memory, shows, edits, deletes and switches it off (on by default); backups include it.
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.

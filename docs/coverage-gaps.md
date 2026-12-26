@@ -2,6 +2,19 @@
 
 Rapport du 26 décembre 2026, sur le commit d699e52. Il compare ce qu'OmniWarrant cherche avec les attaques qui marchent réellement. Il ne couvre que ce qu'un **pentest web** ou un **audit de code source** peut trouver. Aucun code n'a été modifié.
 
+## Ce qui est couvert depuis (26/12/2026)
+
+Le reste du rapport décrit l'état au commit d699e52. Les numéros renvoient à la section 4. Rien ci-dessous n'a été mesuré sur un banc ni avec un vrai modèle : seulement des tests sans réseau.
+
+| N° | État | Ce qui est fait | Ce qui manque |
+| --- | --- | --- | --- |
+| 1 | Fait | Les fichiers de vues sont lus. | — |
+| 2 | Fait pour l'audit | Fichiers de verrouillage et manifestes lus en local (npm, pnpm, Yarn, Bun, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Maven, Gradle, RubyGems). Versions exactes comparées à OSV, avec le repère KEV, seulement si la recherche de vulnérabilités est activée ; sinon le rapport dit que rien n'a été contrôlé. Ce sont des pistes. | Pentest (produit vu sur la cible) ; dépendances transitives de Maven et Gradle ; `bun.lockb` ; .NET ; usage réel du code vulnérable. |
+| 7 | En partie | Le rapport d'audit, la page du scan, la ligne de commande et l'Assistant disent ce qui a été contrôlé et ce qui ne l'a pas été. | Le tableau de couverture du pentest (classes manquantes, « essayé une fois »). |
+| 9 | Fait pour l'essentiel | Secrets repérés à leur forme, valeurs retirées avant tout envoi au modèle ; workflows GitHub Actions (texte d'un tiers dans un script, `write-all`, permissions absentes, actions non épinglées, `pull_request_target`). | Historique git ; secrets sans forme reconnaissable ; autres systèmes d'intégration (signalés comme non contrôlés) ; scripts d'installation. |
+| 6, 10, 11, 12, 13, 14, 15, mémoire C/C++ | En partie (audit) | Des questions de relecture, posées quand le code a la forme voulue : courses, appels à un modèle, second ordre, en-tête Host et cache, connexion unique, ORM et prototype, SSRF et métadonnées, Terraform, code natif. | Leur effet n'est pas mesuré ; rien côté pentest. |
+| 3, 4, 5, 8 | Pas fait | — | Tout. |
+
 ## En bref
 
 Les cinq plus gros trous :

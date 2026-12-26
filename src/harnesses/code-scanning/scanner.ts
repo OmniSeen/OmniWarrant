@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import { inventory, useTool, type Project } from "./project";
 import { checkComponents, checkSnapshot, type PackageLookup } from "./local-checks";
+import { findSecrets, maskSecrets } from "./secrets";
 import { componentSentence } from "../../shared/local-checks";
 import { reconAnswerSchema, sourceReviewSchema, reviewAnswerSchema, proofSchema, rank, MAX_SWEEP_SCAN, MAX_WORKERS, SEVERITY_RUBRIC, type Candidate, type Finding, type Report, type AgentTask, type AgentEvent, type SourceSegment } from "./types";
 import { DEFENSE_CATALOG_PROMPT, GATES_PROMPT, JUDGE_CITATIONS_PROMPT, defensesPrompt, extraReviewChecks, keepKnownDefenses, settleReview, summarizeVerdict, withoutDefenses } from "./gates";
@@ -32,6 +33,11 @@ export function checkEvidence(f: Candidate, project: Project): string | undefine
   if (f.line < 1 || f.endLine < f.line || f.endLine > lines.length || f.endLine - f.line > 160) return "The cited line range is invalid.";
   if (!lines.slice(f.line - 1, f.endLine).join("\n").includes(f.evidence.trim())) return "The cited evidence does not match the source at this line range.";
 }
+/** A candidate with any secret in its texts replaced, as it is in the snapshot. */
+export function withoutSecrets(f: Candidate): Candidate {
+  const mask = (text: string) => maskSecrets(text, findSecrets(f.file, text));
+  return { ...f, title: mask(f.title), summary: mask(f.summary), evidence: mask(f.evidence), dataFlow: mask(f.dataFlow), impact: mask(f.impact), remediation: mask(f.remediation) };
+}
 type Verdict = NonNullable<AgentTask["verdict"]>;
 export { pocWarnings };
 
@@ -58,7 +64,9 @@ export function confirmationGap(advocate: Verdict | undefined, validator: Verdic
 }
 /** Restore indentation only when the entire cited block matches one contiguous source range.
  * Never normalize tokens, string contents, omitted lines or invented text. */
-export function canonicalizeEvidence(f: Candidate, project: Project): Candidate {
+export function canonicalizeEvidence(candidate: Candidate, project: Project): Candidate {
+  // The snapshot holds no secret, so neither does a candidate, and a quote made with one still matches.
+  const f = withoutSecrets(candidate);
   if (!checkEvidence(f, project)) return f;
   const source = project.files.get(f.file)?.split("\n");
   if (!source) return f;
@@ -340,7 +348,8 @@ export async function scan(options: { report: Report; store: Store; client: Agen
     // Offers a candidate that a sweep found to the scan, where it is reviewed like any other. A place that a
     // candidate already holds for the same cause (a duplicate report included) is not filed a second time: that
     // candidate is returned. One that holds the lines for another defect does not answer for this one, which is filed beside it.
-    const fileFromSweep = (task: AgentTask, parent: Finding, submitted: Candidate): { id: string; existing?: Finding } => {
+    const fileFromSweep = (task: AgentTask, parent: Finding, found: Candidate): { id: string; existing?: Finding } => {
+      const submitted = withoutSecrets(found);
       const all = report.findings.flatMap(f => [f, ...(f.duplicateReports ?? [])]);
       const causeFor = causeLookup(all), wanted = causeFor(parent);
       const covering = all.find(f => f.file === submitted.file && f.line <= submitted.endLine && submitted.line <= f.endLine && sameCause(causeFor(f), wanted));

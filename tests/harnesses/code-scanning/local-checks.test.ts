@@ -8,6 +8,7 @@ import { checkWorkflow } from "../../../src/harnesses/code-scanning/ci";
 import { checkComponents, checkSnapshot } from "../../../src/harnesses/code-scanning/local-checks";
 import { findSecrets } from "../../../src/harnesses/code-scanning/secrets";
 import { IntelService } from "../../../src/core/intel";
+import { extraReviewChecks, GAP_QUESTIONS } from "../../../src/harnesses/code-scanning/gates";
 import { coverageStatement } from "../../../src/shared/local-checks";
 
 async function withFiles<T>(files: Record<string, string>, run: (root: string) => Promise<T>) {
@@ -118,4 +119,11 @@ test("the batch lookup sends names and versions only, marks exploited ones, and 
     expect(components.vulnerable[0]!.vulnerabilities[0]).toMatchObject({ id: "CVE-2021-23337", exploited: true, fixed: ["4.17.21"] });
     expect(JSON.parse(sent[0]!.body)).toEqual({ queries: [{ package: { name: "lodash", ecosystem: "npm" }, version: "4.17.20" }, { package: { name: "safe", ecosystem: "npm" }, version: "1.0.0" }] });
   });
+});
+
+test("each gap question is asked only where the source has its shape", () => {
+  const samples = ["coupon.redeem(user)", "openai.chat.completions.create(x)", "sendmail(row.name)", "req.headers.host", "redirect_uri", "where: req.body", "requests.get(url)", 'resource "aws_instance" "a" {}', "int main(void);\nsrc/a.c"];
+  expect(GAP_QUESTIONS).toHaveLength(samples.length);
+  samples.forEach((sample, index) => expect(extraReviewChecks(sample)).toContain(GAP_QUESTIONS[index]!.question));
+  expect(extraReviewChecks("export const add = (a, b) => a + b;")).toEqual([]);
 });

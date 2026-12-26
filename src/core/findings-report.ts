@@ -1,5 +1,6 @@
 import { findingMarkdown, flatLine, inert, oneLine, pentestFindingMarkdown, plainText } from "../../web/src/agent-markdown";
 import { unreadSentence } from "../harnesses/code-scanning/coverage";
+import { ciSentence, coverageStatement, gapSentence, secretSentence } from "../shared/local-checks";
 import type { FindingRecord, Report } from "../shared/contracts";
 import { isPentestRecord, severityCounts, type ExportableFinding } from "../shared/findings-export";
 import type { PentestFindingRecord } from "../shared/pentest";
@@ -197,6 +198,27 @@ export function singleFindingDocument(finding: ExportableFinding, context: Repor
 
 /* ── The report of a code scan ── */
 
+/** What the rule checks found, apart from the findings: nothing here was reviewed. Names and paths are the project's own text. */
+function ruleLeads(scan: Report): string[] {
+  const local = scan.local;
+  if (!local) return [];
+  const { components, secrets, ci } = local, at = (file: string, line: number) => tableCode(`${file}:${line}`);
+  const more = (count: number) => count ? [`- ${count} more are not listed.`] : [];
+  const sections: string[] = [];
+  if (components.vulnerable.length) sections.push(`## Components with known vulnerabilities\n\nLeads from the lockfiles, matched by exact version${components.kev ? "" : ". The list of exploited vulnerabilities (CISA KEV) could not be read"}. Whether the project uses the affected code was not checked.\n\n${components.vulnerable.map(item =>
+    `- ${tableCode(`${item.name} ${item.version}`)} (${item.ecosystem}, ${at(item.file, item.line)}): ${item.vulnerabilities.map(v => `${oneLine(v.id)}${v.exploited ? " **exploited in the wild (CISA KEV)**" : ""}${v.severity ? ` ${oneLine(v.severity).toLowerCase()}` : ""}${v.fixed.length ? `, fixed in ${oneLine(v.fixed.slice(0, 4).join(", "))}` : ""}`).join("; ")}${item.total > item.vulnerabilities.length ? `; and ${item.total - item.vulnerabilities.length} more` : ""}`).join("\n")}`);
+  const gaps = [...components.gaps.map(gap => `- ${tableCode(gap.file)}: ${gapSentence(gap.gap, gap.count)}`), ...components.notes.map(note => `- ${oneLine(note)}`)];
+  if (gaps.length) sections.push(`## Dependencies not checked\n\n${gaps.slice(0, 60).join("\n")}`);
+  if (secrets.leads.length) sections.push(`## Committed secrets\n\nFound by their shape. No value is written here or was sent to the model.\n\n${[...secrets.leads.map(lead => `- ${at(lead.file, lead.line)}${lead.name ? ` (${tableCode(lead.name)})` : ""}: ${secretSentence(lead.kind)}`), ...more(secrets.more)].join("\n")}`);
+  if (ci.leads.length) sections.push(`## CI workflows\n\n${[...ci.leads.map(lead => `- ${at(lead.file, lead.line)}: ${ciSentence(lead.rule)}${lead.detail ? ` ${tableCode(lead.detail)}` : ""}`), ...more(ci.more)].join("\n")}`);
+  return sections;
+}
+
+function coverageSection(scan: Report): string {
+  const { checked, notChecked } = coverageStatement(scan);
+  return `## What this audit checked\n\n${checked.map(line => `- ${oneLine(line)}`).join("\n")}\n\n## What it did not check\n\n${notChecked.map(line => `- ${oneLine(line)}`).join("\n")}`;
+}
+
 const SCAN_STATE: Record<Report["state"], string> = { running: "still running", complete: "complete", partial: "partial", failed: "failed", cancelled: "cancelled" };
 
 function duration(from: string, to: string | undefined): string {
@@ -257,5 +279,5 @@ export function scanReport(scan: Report, findings: readonly FindingRecord[], con
     ...about,
   ].join("\n\n");
   const sections = confirmed.map((finding, index) => findingSection(finding, { heading: "##", number: index + 1, notes, evidence }));
-  return `${[head, ...sections, [...doubtful, how].join("\n\n")].join("\n\n---\n\n")}\n`;
+  return `${[head, ...sections, [...doubtful, ...ruleLeads(scan), coverageSection(scan), how].join("\n\n")].join("\n\n---\n\n")}\n`;
 }

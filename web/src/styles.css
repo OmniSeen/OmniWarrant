@@ -1704,6 +1704,17 @@ button.sidebar-link {
   font-size: 12px;
   color: var(--fg-3);
 }
+.rule-checks h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.rule-checks ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
 .card-empty {
   padding: 14px;
   border-top: 1px solid var(--line);

@@ -43,12 +43,29 @@ const SCOPING = /\b(tenant|organi[sz]ation|org_?id|account|workspace|owner|team_
 const DATA_ACCESS = /(query|find|select|where|update|delete|insert|fetch|request|publish|send|lookup)/;
 const ENCODING = /(sanitiz|escape|encod|purif|strip_?tags|htmlspecialchars|dompurify|bleach|xss)/;
 const SINKS = /(\.query\s*\(|\.execute\s*\(|\bexec\w*\s*\(|spawn\s*\(|\beval\s*\(|fetch\s*\(|axios|\brequests?\.(get|post)|innerhtml|dangerouslysetinnerhtml|readfile|writefile|createreadstream|redirect\s*\(|render\w*\s*\()/;
+/**
+ * Questions for the kinds of flaw that a general review tends to miss (docs/coverage-gaps.md), each asked only where the
+ * source has its shape. They ask the reviewer to read for something; none of them makes anything run.
+ */
+export const GAP_QUESTIONS: readonly { shape: RegExp; question: string }[] = [
+  { shape: /\b\w*(balance|coupon|voucher|quantity|stock|credits?|redeem|invit|withdraw|transfer|refund)/, question: "Race conditions: look for check-then-write on money, stock, coupons, invitations or uniqueness with no lock, transaction, atomic update or unique constraint, so that two requests at once both pass the check." },
+  { shape: /(openai|anthropic|chat\.completions|messages\.create|generatecontent|generatetext|langchain|system_?prompt)/, question: "Where a model is called: can untrusted text steer it, are its tool calls authorized as the signed-in user, can another user's data reach its context, and is its output escaped before it is shown or executed?" },
+  { shape: /(\.csv\b|to_?csv|pdf|send_?mail|mailer|cron\b|enqueue|worker|background)/, question: "Stored values used here: find where they were written. A value accepted elsewhere can reach a query, command, template, e-mail, export or file path here (second order)." },
+  { shape: /(headers\.host\b|headers\[.host.\]|headers\.get\(.host.\)|x-forwarded-host|http_host|request\.host\b|\.gethost\(|cache-control|s-maxage)/, question: "Check whether links (password reset, invitations, callbacks) or routing are built from the Host or X-Forwarded-Host header, and whether a cache can store a private or attacker-shaped response." },
+  { shape: /(saml|oauth|openid|oidc|redirect_uri|id_token)/, question: "Single sign-on: redirect addresses matched exactly and never by prefix, state and nonce checked, token issuer and audience verified, no account linked on an unverified e-mail, and SAML signatures covering what is read." },
+  { shape: /(\.filter\(\*\*|where:\s*req\.|deepmerge|lodash\.merge|_\.merge|__proto__|postmessage|addeventlistener\(.message)/, question: "Check whether request objects go whole into an ORM filter or a deep merge (field leaks, prototype pollution), and whether a message handler checks the sender's origin." },
+  { shape: /(fetch\(|axios|requests\.(get|post)|http\.get|urlopen|curl_exec|resttemplate|httpclient)/, question: "An outbound request to an address a user can choose must refuse private, link-local and cloud metadata addresses after name resolution and after each redirect." },
+  { shape: /(resource "aws_|metadata_options|security_group|\.tf$)/m, question: "Infrastructure code: instance metadata left reachable without a token (http_tokens not required), storage or network open to everyone, and over-broad roles." },
+  { shape: /\.(c|cc|cpp|h|hpp)$/m, question: "Native code: bounds on copies and indexes, integer overflow in size computations, use after free and format strings on data an attacker controls." },
+];
+
 /** `source` is the segment's source, lowercased; the questions that apply to it, none when it has none of the shapes. */
 export function extraReviewChecks(source: string): string[] {
   const checks: string[] = [];
   if (SCOPING.test(source) && DATA_ACCESS.test(source)) checks.push(REVIEW_QUESTIONS.wildcard);
   if (ENCODING.test(source)) checks.push(REVIEW_QUESTIONS.context);
   if (SINKS.test(source)) checks.push(REVIEW_QUESTIONS.callers);
+  for (const gap of GAP_QUESTIONS) if (gap.shape.test(source)) checks.push(gap.question);
   return checks;
 }
 

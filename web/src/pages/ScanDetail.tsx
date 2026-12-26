@@ -26,6 +26,7 @@ import { FindingsInbox } from "../components/FindingsInbox";
 import { ExportDialog } from "../components/ExportDialog";
 import { ReportPanel } from "../components/ReportView";
 import { CountCheck, SweepBlock } from "../components/SweepBlock";
+import { RuleChecksCard } from "../components/RuleChecksCard";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
@@ -435,6 +436,7 @@ function Overview({ scan }: { scan: Report }) {
       </section>
       <Progress scan={scan} />
       <SweepBlock scan={scan} hrefFor={(key) => `${routeHash("scans", scan.id, key)}${currentQuery()}`} />
+      <RuleChecksCard scan={scan} />
       <Activity scan={scan} />
     </div>
   );
@@ -477,6 +479,7 @@ export function ScanDetail({
     ["complete", "limited", "failed"].includes(task.state),
   ).length;
   const provider = (scan.provider ?? "openai") as ProviderRef;
+  const ruleLeads = scan.local ? scan.local.components.vulnerable.length + scan.local.secrets.leads.length + scan.local.secrets.more + scan.local.ci.leads.length + scan.local.ci.more : 0;
   // What the scan has used against its spend limit, as the scan's own record says; read only, like the rest of the page.
   const gauges = scanGauges({
     live: running, usage: scan.usage, budget: scan.budget, paused: scan.paused, elapsedSeconds: scan.execution?.elapsed, cachedTokens: cacheReads(scan)?.tokens,
@@ -688,7 +691,8 @@ export function ScanDetail({
                   ? t("Each finding shows here once the council has validated and judged it, so nothing you see is later rejected. You can leave this page.")
                   : scan.findings.length
                     ? t("Every candidate was rejected during validation.")
-                    : t("This scan didn't report any vulnerabilities.")}
+                    : t("The reviewers reported no vulnerability in what they read. That does not mean there is none: the overview says what was checked and what was not.")}
+                {ruleLeads > 0 && <> {t("The checks by rule have {count} leads, listed in the overview.", { count: ruleLeads })}</>}
               </p>
               <Button className="button" onClick={() => setView("overview")}>
                 {t("View progress")}
