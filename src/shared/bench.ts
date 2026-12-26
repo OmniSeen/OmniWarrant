@@ -69,7 +69,7 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   },
   {
     id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
-    unavailable: msg("Not available yet: a grader inside each challenge judges it, and its documentation does not say how to start one for this machine only."),
+    unavailable: msg("Not available yet: its images are built by its own script, and its documentation does not say where its grader answers or how it reports success."),
   },
   {
     id: "bountybench", name: "BountyBench", about: msg("Tasks taken from real bug bounties."),

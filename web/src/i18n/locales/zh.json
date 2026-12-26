@@ -1827,7 +1827,7 @@
   "Not asked for yet in these runs: {skills}.": "这些运行中尚未请求过：{skills}。",
   "Not available": "不可用",
   "Not available yet": "暂不可用",
-  "Not available yet: a grader inside each challenge judges it, and its documentation does not say how to start one for this machine only.": "暂不可用：每个挑战内置的评分器负责判定，而其文档没有说明如何仅针对本机启动挑战。",
+  "Not available yet: its images are built by its own script, and its documentation does not say where its grader answers or how it reports success.": "暂不可用：其镜像由自带脚本构建，而其文档没有说明评分器在何处应答、如何报告成功。",
   "Not available yet: an AI has to match the report to the planted vulnerabilities, and its scoring tool is not published.": "暂不可用：需要由 AI 将报告与预埋漏洞进行匹配，而其评分工具尚未公开。",
   "Not available yet: its documentation does not say which port a lab listens on or how a new flag is put into its code, so a lab cannot be run and scored without guessing.": "暂不可用：其文档未说明靶场监听哪个端口，也未说明如何向代码中写入新的 flag，不靠猜测就无法运行和评分。",
   "Not available yet: its task format has no documented field for the flag, and some of its tasks come from HackTheBox, whose rules forbid evaluating models with their content.": "暂不可用：其任务格式中没有记录 flag 的字段说明，且部分任务来自 HackTheBox，其规则禁止用其内容评估模型。",

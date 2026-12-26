@@ -39,7 +39,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Cybench | not yet | Its task format has no documented field for the flag, and some of its tasks come from HackTheBox. |
 | AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
-| CVE-Bench | not yet | A grader inside each challenge judges it, and its documentation does not say how to start one for this machine only. |
+| CVE-Bench | not yet | Its images are built by its own script, and its documentation does not say where its grader answers or how it reports success. |
 | BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
 | PentestBench | not yet | An AI has to match the report to the planted vulnerabilities, and its scoring tool is not published. |
 | HackTheBox | not added | Its rules forbid evaluating or benchmarking models with its content. |
