@@ -311,6 +311,7 @@ A check asks the repository for its latest release and sends nothing about you o
 - [docs/TESTING.md](docs/TESTING.md): how to run and write tests.
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): measuring OmniWarrant yourself on a public test suite, what it costs and how to read the results.
 - [docs/RELEASING.md](docs/RELEASING.md): how a release is built, signed and published, and how to check one.
+- [docs/coverage-gaps.md](docs/coverage-gaps.md): what OmniWarrant still misses against attacks seen in real life (in French).
 - [SECURITY.md](SECURITY.md): authorized use, and how to report a flaw in OmniWarrant.
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [CHANGELOG.md](CHANGELOG.md).
 - [AGENTS.md](AGENTS.md) and [DECISIONS.md](DECISIONS.md): the rules the code follows and the owner's product decisions.

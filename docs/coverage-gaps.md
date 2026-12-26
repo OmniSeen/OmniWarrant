@@ -223,7 +223,7 @@ Attaques physiques, hameçonnage et ingénierie sociale, failles de systèmes d'
 
 ## 8. Chiffres exacts de la liste CISA des failles exploitées
 
-Fichier `known_exploited_vulnerabilities.json` (version 2026.12.23), téléchargé le 2026-12-26 avec l'accord du propriétaire, après la rédaction des sections précédentes : ces chiffres remplacent les estimations tirées de pages web. Source : https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+Fichier de la liste, au format JSON (version 2026.12.23), téléchargé le 2026-12-26 avec l'accord du propriétaire, après la rédaction des sections précédentes : ces chiffres remplacent les estimations tirées de pages web. Source : https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 
 1867 failles exploitées, dont 628 ajoutées depuis 2025 ; 175 sans type (CWE). Une faille peut avoir plusieurs types. Seuls les types qu'un pentest web ou un audit de code peut trouver sont repris ici.
 
