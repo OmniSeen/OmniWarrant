@@ -265,3 +265,10 @@ The licenses and notices of VulnHunter and of bug-bounty-hunting-prompts are not
 ## Trademarks
 
 "OpenHack" is the name of a product of OpenHack, Inc. OmniWarrant is an independent project: it is not affiliated with, endorsed by or sponsored by OpenHack, Inc. All other product names and marks belong to their owners.
+
+### The reasoning efforts of OpenAI-compatible services (OpenCode)
+
+`src/shared/efforts.ts` adapts, for the Chat Completions services OmniWarrant offers, the `variants` rules of
+`packages/opencode/src/provider/transform.ts` from OpenCode (https://github.com/anomalyco/opencode), release v1.18.0,
+MIT License, Copyright (c) 2025 opencode. The rules were rewritten and narrowed to the values models.dev also lists.
+

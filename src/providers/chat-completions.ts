@@ -67,6 +67,8 @@ export class ChatCompletionsClient implements AgentClient {
     private base: string,
     private label: string,
     private request: Request = fetch,
+    /** The fields that carry the chosen effort to this service (shared/efforts.ts); none for an unknown one. */
+    private effort: Record<string, unknown> = {},
   ) {
     if (!model.trim()) throw new Error(`Choose a ${label} model in Settings.`);
   }
@@ -144,7 +146,7 @@ export class ChatCompletionsClient implements AgentClient {
       const finishing = step === options.steps;
       const body: Record<string, unknown> = {
         model: this.model, messages: this.schemaInPrompt && !options.textResult ? [...messages, { role: "user", content: schemaNote(schema) }] : messages,
-        tools: definitions, tool_choice: finishing ? "none" : "auto", parallel_tool_calls: false, max_tokens: 10000,
+        tools: definitions, tool_choice: finishing ? "none" : "auto", parallel_tool_calls: false, max_tokens: 10000, ...this.effort,
       };
       if (!this.schemaInPrompt && !options.textResult) body.response_format = { type: "json_schema", json_schema: { name: options.name.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "Agent", strict: true, schema } };
       let response = await this.post(body, options.signal, options.beforeRequest, options.onEvent);

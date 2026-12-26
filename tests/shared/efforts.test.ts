@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
 import { acceptedEffort, effortsFor } from "../../src/shared/efforts";
 import { createClient } from "../../src/providers";
 
@@ -12,7 +13,8 @@ test("each provider and model lists only what it accepts", () => {
     ["codex", "gpt-6-sol", FULL], ["codex", "gpt-5.5", ["low", "medium", "high", "xhigh"]],
     ["openai", "gpt-6-sol", ["none", ...FULL]], ["openai", "gpt-6.2-sol", FULL], ["openai", "gpt-5.4-mini", ["none", "low", "medium", "high", "xhigh"]],
     ["openai", "gpt-5-mini", ["minimal", "low", "medium", "high"]], ["openai", "gpt-4.1", []], ["openai", "new-model", ["low", "medium", "high"]],
-    ["morph", "morph-glm53-744b", []],
+    ["morph", "morph-glm53-744b", []], ["morph", "morph-dsv41flash", ["low", "high"]],
+    ["openai", "gpt-5.2-chat-latest", ["medium"]],
   ];
   for (const [provider, model, expected] of cases) expect([provider, model, effortsFor(provider, model)]).toEqual([provider, model, expected]);
 });
@@ -23,4 +25,43 @@ test("a saved effort a model does not take is lowered, or left to the model", ()
   expect(acceptedEffort("codex", "gpt-5.5", "max")).toBe("xhigh");
   const settings = { provider: "claude-code", model: "sonnet", workers: 1, steps: 1, context: "", port: 6969, reasoning: "none" } as const;
   expect(() => createClient(settings)).not.toThrow();
+});
+
+const endpoint = (baseUrl: string) => ({ id: "11111111-1111-1111-1111-111111111111", name: "E", baseUrl, api: "chat_completions" as const, auth: "none" as const, header: "" });
+const ref = `custom:${endpoint("").id}`;
+
+test("a Chat Completions service takes efforts only for the model families known to accept them", () => {
+  const cases: [string, string, ReturnType<typeof effortsFor>][] = [
+    ["https://openrouter.ai/api/v1", "openai/gpt-5-mini", ["minimal", "low", "medium", "high"]],
+    ["https://openrouter.ai/api/v1", "anthropic/claude-sonnet-5", ["low", "medium", "high"]],
+    ["https://openrouter.ai/api/v1", "qwen/qwen3-max", []],
+    ["https://api.together.xyz/v1", "deepseek-ai/DeepSeek-V4.1-Flash", ["low", "high", "max"]],
+    ["https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/glm-5p2", ["high", "max"]],
+    ["https://api.groq.com/openai/v1", "openai/gpt-oss-120b", ["low", "medium", "high"]],
+    ["https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", []],
+    ["https://api.deepseek.com/v1", "deepseek-v4-pro", ["low", "high", "max"]],
+    ["https://api.deepseek.com/v1", "deepseek-chat", []],
+    ["https://gateway.example/v1", "openai/gpt-oss-120b", []],
+    ["http://openrouter.ai/api/v1", "openai/gpt-oss-120b", []],
+  ];
+  for (const [url, model, expected] of cases) expect([url, model, effortsFor(ref, model, [endpoint(url)])]).toEqual([url, model, expected]);
+});
+
+test("the client sends the effort in the service's own field, and none to an unknown endpoint", async () => {
+  const sent = async (url: string, model: string) => {
+    let body: Record<string, unknown> = {};
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return Response.json({ choices: [{ message: { role: "assistant", content: "{}" }, finish_reason: "stop" }] });
+    }) as typeof fetch;
+    try {
+      const client = createClient({ provider: ref as `custom:${string}`, model, workers: 1, steps: 1, context: "", port: 6969, reasoning: "high", customEndpoints: [endpoint(url)] });
+      await client.run({ name: "T", prompt: "x", schema: z.object({}), allowTools: false, steps: 1, signal: new AbortController().signal, onTool: () => null, onUsage: () => {}, onEvent: () => {} }).catch(() => {});
+    } finally { globalThis.fetch = original; }
+    return [body.model, body.reasoning, body.reasoning_effort];
+  };
+  expect(await sent("https://openrouter.ai/api/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", { effort: "high" }, undefined]);
+  expect(await sent("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", undefined, "high"]);
+  expect(await sent("https://gateway.example/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", undefined, undefined]);
 });

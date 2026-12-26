@@ -15,6 +15,7 @@ How to keep it up to date:
 
 ### Added
 
+- **Reasoning effort** for Morph and for the OpenRouter, Together AI, Fireworks AI, Groq and DeepSeek endpoints, for the model families known to accept one (adapted from OpenCode). Any other endpoint keeps the model default.
 - **Show my quota.** For each connected provider, OmniWarrant can now show the quota the provider itself reports, next to its own cost estimates: on Model usage, under a chat's usage line, on a scan's details and through the Assistant. Claude Code and Codex give the share used of each plan limit and its reset time; OpenRouter, DeepSeek, Moonshot AI, SiliconFlow and Morph give money left or spent; an OpenAI or Anthropic API key cannot read a balance, and the billing page is linked. Nothing is asked until you press the button or ask the Assistant, each request and program run is on the Privacy screen's record, and strict offline mode refuses it.
 - The Assistant now works much more of the dashboard: GitHub (connect, list repositories, download and scan one), the practice labs, saved scopes, benchmarks (list, download, run, stop), the two optional online checks and backups. It asks for what is missing and guides a pentest step by step. Every action that changes something still waits for a click on its card, and starting a pentest or a benchmark still goes through the consent dialog.
 - GitHub can be connected with the login Git already saved on this computer, only when asked. That login can usually change repositories; OmniWarrant only reads with it and keeps no copy.
