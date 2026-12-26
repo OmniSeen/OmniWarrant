@@ -135,7 +135,7 @@ docker ps --all --filter label=omniwarrant.pentest=1
 
 ## Adding a suite
 
-A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, and any change its compose files need before they are checked (`adapt`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench is a candidate and has no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
+A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, any change its compose files need before they are checked (`adapt`), and, for challenges given as data, how to write one out (`prepare`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench is a candidate and has no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
 
 A new suite also goes in the list the screens show (`BENCH_SUITE_LIST` in `src/shared/bench.ts`).
 
