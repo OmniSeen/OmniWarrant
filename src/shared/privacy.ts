@@ -62,7 +62,7 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     { id: "model", title: msg("AI model provider"), line: modelLine, note: msg("Nowhere else, and your API key goes only to the provider it belongs to. A pentest given a source folder also sends the files it reads there, and the open findings of a scan of that folder only if you tick Use the findings of this scan."), state: "used", stateLabel: msg("When you scan or pentest"), reasons: ["model", "pentest-model"] },
     {
       id: "fallback", title: msg("Fallback model provider"),
-      line: msg("Only when you choose a fallback for a pentest, the pentest engine sends its model requests to that second provider whenever the first cannot answer: a refused key, no credit, an outage. They carry what the tester sends and reads (requests, responses and command output from the target), and every consent names that provider."),
+      line: msg("Only when you choose a fallback for a pentest, the pentest engine sends its model requests to that second provider whenever the first cannot answer: a refused key, no credit, an outage. They carry what the tester sends and reads (requests, responses and command output from the target, and its browser's screenshots), and every consent names that provider."),
       note: msg("Your key for it goes only to it. Nothing is sent to it while the first provider answers, and never after a provider declined a request on content grounds. Strict offline mode refuses a fallback on any provider but the chosen one."),
       state: input.fallback ? "on" : "off", stateLabel: input.fallback ? msg("Chosen in Settings") : msg("Off until you choose one"), reasons: ["pentest-model"],
     },
