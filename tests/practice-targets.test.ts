@@ -38,7 +38,7 @@ describe("the catalog", () => {
     expect(new Set(PRACTICE_TARGETS.map((entry) => entry.id)).size).toBe(PRACTICE_TARGETS.length);
     for (const entry of PRACTICE_TARGETS) categoriesOk(entry.categories);
     expect(HOSTED_PRACTICE_TARGETS.length).toBe(20);
-    expect(LOCAL_PRACTICE_LABS.length).toBe(13);
+    expect(LOCAL_PRACTICE_LABS.length).toBe(27);
   });
 
   for (const entry of HOSTED_PRACTICE_TARGETS) {
@@ -76,15 +76,31 @@ describe("the catalog", () => {
 
   for (const lab of LOCAL_PRACTICE_LABS) {
     test(`${lab.id}: an address on this machine, a command, and ports on 127.0.0.1 wherever the command names them`, () => {
-      expect(["localhost", "127.0.0.1"]).toContain(targetUrl(lab.localUrl)!.hostname);
-      expect(new URL(lab.docsUrl).protocol).toBe("https:");
-      expect(lab.dockerCommand.trim()).not.toBe("");
-      const published = [...lab.dockerCommand.matchAll(/\s-p\s+(\S+)/g)].map((match) => match[1]!);
+      if (lab.localUrl !== undefined) expect(["localhost", "127.0.0.1"]).toContain(targetUrl(lab.localUrl)!.hostname);
+      // bWAPP's page is the one link known only over plain HTTP.
+      expect(new URL(lab.docsUrl).protocol).toBe(lab.id === "bwapp" ? "http:" : "https:");
+      expect(lab.dockerCommand?.trim()).not.toBe("");
+      const published = [...(lab.dockerCommand ?? "").matchAll(/\s-p\s+(\S+)/g)].map((match) => match[1]!);
       for (const port of published) expect(port, lab.id).toStartWith("127.0.0.1:");
       // The claim on screen that only this machine can reach the lab is made exactly when the command itself sets it.
       expect(lab.loopbackOnly).toBe(published.length > 0);
+      // A command that fetches nothing and needs the project's files says so.
+      if (lab.inProjectFolder) expect(lab.dockerCommand).not.toMatch(/git clone|curl /);
     });
   }
+
+  test("nothing is made up for a lab whose command or address is not documented", () => {
+    const without = (field: "dockerCommand" | "localUrl") => LOCAL_PRACTICE_LABS.filter((lab) => lab[field] === undefined).map((lab) => lab.id);
+    expect(without("dockerCommand")).toEqual(["bwapp", "xvwa", "hackazon"]);
+    expect(without("localUrl")).toEqual(["bwapp", "hackazon", "hypejab"]);
+    for (const id of without("localUrl")) {
+      expect(practiceAddresses(named(id)), id).toEqual([]);
+      expect(practiceAdded([], named(id)), id).toBe(false);
+      expect(picked([id]).targets, id).toEqual([]);
+    }
+    const picker = read("web/src/pages/pentests/PracticePicker.tsx");
+    expect(picker).toContain("{practiceAddresses(entry).length > 0 && (");
+  });
 
   test("the search reads names, owners, addresses and flaws, and the filter keeps one kind", () => {
     const ids = (query: string, kind: "all" | "hosted" | "local" = "all") => filterPractice(PRACTICE_TARGETS, { query, kind }).map((entry) => entry.id);
@@ -156,7 +172,7 @@ describe("what a picked target makes of the pentest", () => {
   });
 
   test("every address of every entry builds a pentest the server accepts, scoped to named hosts", () => {
-    for (const entry of PRACTICE_TARGETS) {
+    for (const entry of PRACTICE_TARGETS.filter((candidate) => practiceAddresses(candidate).length > 0)) {
       const setup = picked([entry.id]);
       const body = engagementInputSchema.parse(engagementFrom(setup, confirmed));
       expect(body.scope, entry.id).toEqual(launchTargets(setup));

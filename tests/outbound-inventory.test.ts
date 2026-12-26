@@ -201,6 +201,7 @@ const HOSTS: Record<string, string> = {
   "brightsec.com": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "docs.invicti.com": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "pwning.owasp-juice.shop": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
+  "www.itsecgames.com": "A link to a practice lab's documentation (bWAPP), shown to the person. Never fetched.",
   "a.com": "A placeholder in a form.",
 };
 /** Names that cannot reach anyone: this machine, and the names reserved for examples and tests. */
