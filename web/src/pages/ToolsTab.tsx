@@ -9,6 +9,7 @@ import { ErrorBanner, Spinner } from "../components/ui";
 import { t } from "../i18n";
 import { CodeToolsCard } from "./CodeToolsCard";
 import { McpServers } from "./McpServers";
+import { ReceiversCard } from "./ReceiversCard";
 
 /**
  * Settings > Tools: what OmniWarrant may use beyond the model and the sandbox. Everything here is off until the person
@@ -88,6 +89,7 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
         </div>
       </section>
       <CodeToolsCard settings={settings} saving={saving} onSave={save} />
+      <ReceiversCard />
       <McpServers />
     </>
   );

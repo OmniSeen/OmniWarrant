@@ -73,6 +73,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   /** Settings > Tools (src/server/tools.ts). */
   mcp?: DashboardMcp;
   toolsView?: DashboardTools["toolsView"]; saveNvdKey?: DashboardTools["saveNvdKey"]; removeNvdKey?: DashboardTools["removeNvdKey"]; analysers?: DashboardTools["analysers"]; buildAnalyser?: DashboardTools["buildAnalyser"];
+  receiversView?: DashboardTools["receiversView"]; saveReceiver?: DashboardTools["saveReceiver"];
   /** The GitHub page: the connection, and "Analyze" on a repository (src/server/github.ts). */
   github?: DashboardGitHub; analyzeRepository?: LocalWorkspace["analyzeRepository"]; auditPublicRepository?: LocalWorkspace["auditPublicRepository"];
 }

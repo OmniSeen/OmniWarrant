@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -41,6 +41,9 @@ export interface ChannelInput {
   vulnLookups?: boolean;
   /** Web search by the model provider is on: the default, switchable off. */
   webSearch?: boolean;
+  /** A mailbox or a callback receiver is set up (src/core/receivers.ts). Both are off until the person sets them up. */
+  mailbox?: boolean;
+  callback?: boolean;
   /** At least one MCP server is switched on. Off until the person adds one. */
   mcp?: boolean;
 }
@@ -124,6 +127,18 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       line: msg("Only the servers you add and switch on in Settings, and only through the Assistant: every tool call waits for your Run, and carries the tool's name and the arguments shown on the card. A command server is a program that runs on this computer with your rights and connects wherever it likes; a web server receives the calls at the address you typed."),
       note: msg("Pentests never use them: their traffic would skip the scope and the marker. Strict offline mode refuses command servers and any address other than this computer."),
       state: input.mcp ? "on" : "off", stateLabel: input.mcp ? msg("On") : msg("Off until you add one"), reasons: ["mcp"],
+    },
+    {
+      id: "mailbox", title: msg("Mailbox for pentests"),
+      line: msg("Only after you set it up in Settings, Tools, and only in a run whose consent named it: the pentest engine signs in to your IMAP server with your password and reads the mail sent to that run's own + addresses, or reads a mail trap on this computer for a lab."),
+      note: msg("Your other mail is not read, and nothing is marked read. The password never reaches the sandbox or the model. The text of the run's messages is sent to the model provider."),
+      state: input.mailbox ? "on" : "off", stateLabel: input.mailbox ? msg("On") : msg("Off until you set it up"), reasons: ["mailbox"],
+    },
+    {
+      id: "callback", title: msg("Callback receiver for pentests"),
+      line: msg("Only after you set it up in Settings, Tools, and only in a run whose consent named it: the target is asked to call a receiver, on this computer for a lab or one you run yourself for a real target, and the pentest engine reads what arrived there."),
+      note: msg("No public third-party service is used. The sandbox never reads the receiver, and its scope does not change."),
+      state: input.callback ? "on" : "off", stateLabel: input.callback ? msg("On") : msg("Off until you set it up"), reasons: ["callback"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];

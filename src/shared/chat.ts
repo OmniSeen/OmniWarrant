@@ -146,6 +146,8 @@ export const chatConsentGivenSchema = z.object({
   excluded: z.array(z.string().max(300)).max(100).optional(),
   /** The model providers the dialog named as receiving the target's data. */
   providers: z.array(z.string().max(120)).max(4).optional(),
+  /** The mailbox and callback receiver the dialog named (src/shared/receivers.ts). */
+  receivers: z.array(z.string().max(700)).max(2).optional(),
   /** Who the person named as the authorizer in the dialog (it opens with the card's own name); never empty. */
   authorizedBy: z.string({ error: AUTHORIZER_REQUIRED }).trim().max(200).refine(isNamedAuthorizer, AUTHORIZER_REQUIRED),
   /** The table the dialog showed, when the person asked it to look the hosts up (src/shared/pentest-addresses.ts). */

@@ -301,11 +301,19 @@ test("the dashboard page loads nothing from outside: no address in its page or s
   }
 });
 
-test("the pentest harness never gives the engine a mailbox or a remote sandbox: nothing it starts connects to a service of its own", () => {
-  for (const file of ["src/harnesses/pentest/runner.ts", "src/harnesses/pentest/pentests.ts", "src/shared/pentest.ts"]) {
-    expect(readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, ""), file).not.toMatch(/mailbox|remote_sandbox|RemoteSandbox|control_url|service_url/i);
+test("the pentest harness gives the engine no mailbox or sandbox of a service of its own", () => {
+  const code = (file: string) => readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "");
+  for (const file of ["src/harnesses/pentest/runner.ts", "src/harnesses/pentest/pentests.ts", "src/shared/pentest.ts", "src/harnesses/pentest/channels.ts"]) {
+    expect(code(file), file).not.toMatch(/remote_sandbox|RemoteSandbox|control_url|service_url/i);
   }
+  // A mailbox is the person's own, or a trap on this computer (the owner's decision of 2026-12-26): it comes only from what they
+  // saved, through channels.ts, which names no address of its own.
+  expect(code("src/shared/pentest.ts")).not.toMatch(/mailbox/i);
+  expect(code("src/harnesses/pentest/pentests.ts")).not.toMatch(/mailbox\s*:/i);
+  expect(code("src/harnesses/pentest/channels.ts")).toContain("readReceivers");
+  expect(code("src/harnesses/pentest/channels.ts")).not.toMatch(/https?:\/\/(?!\$\{)/);
 });
+
 
 test("in a new workspace only the two searches the owner turned on can reach outside: no automatic update check, no other switch", async () => {
   const home = await mkdtemp(join(tmpdir(), "omniwarrant-defaults-"));
