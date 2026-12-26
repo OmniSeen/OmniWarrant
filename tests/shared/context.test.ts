@@ -57,9 +57,10 @@ describe("what is saved", () => {
 });
 
 describe("what each provider starts with", () => {
-  test("OpenAI compacts at 85% of 400K, because its own API shortens the conversation; every other provider starts as it always did", () => {
+  test("OpenAI compacts at 85% of 400K, because its own API shortens the conversation; a plan is shortened from 200K, and every other provider starts as it always did", () => {
     expect(runContext("openai", undefined)).toEqual({ windowTokens: 400_000, compaction: true });
-    for (const ref of ["morph", local, "anthropic", "codex", "claude-code"] as const) expect(runContext(ref, undefined)).toEqual({ compaction: false });
+    for (const ref of ["morph", local, "anthropic"] as const) expect(runContext(ref, undefined)).toEqual({ compaction: false });
+    for (const ref of ["codex", "claude-code"] as const) expect(runContext(ref, undefined)).toEqual({ windowTokens: 200_000, compaction: true });
     expect(contextDefaults("openai")).toEqual({ windowK: 400, compaction: "auto" });
     expect(contextDefaults("morph")).toEqual({ compaction: "off" });
   });
@@ -163,7 +164,7 @@ describe("saving one provider's choice", () => {
 describe("what the card says", () => {
   test("only a provider that can run a pentest, or a custom endpoint, has these settings", () => {
     expect(["openai", "anthropic", "morph", local].map(ref => canSetContext(ref as never))).toEqual([true, true, true, true]);
-    expect(["codex", "claude-code"].map(ref => canSetContext(ref as never))).toEqual([false, false]);
+    expect(["codex", "claude-code"].map(ref => canSetContext(ref as never))).toEqual([true, true]);
   });
 
   test("Anthropic's API has a window to set and nothing to compact: Claude's signed thinking is only valid in a conversation left as it was", () => {
@@ -188,7 +189,8 @@ describe("what the card says", () => {
     expect(providerApi(local, endpoints)).toBe("chat_completions");
     expect(providerApi(customRef(OTHER), endpoints)).toBe("responses");
     expect(providerApi(customRef("2d0b5e3a-7f4c-4b8d-9c5a-9e3f4a6b7c8d"), endpoints)).toBeUndefined();
-    expect(providerApi("claude-code", endpoints)).toBeUndefined();
+    expect(providerApi("claude-code", endpoints)).toBe("cli");
+    expect(compactionMethod("cli")).toBe("local");
     expect(compactionMethod("responses")).toBe("provider");
     expect(compactionMethod("chat_completions")).toBe("local");
   });

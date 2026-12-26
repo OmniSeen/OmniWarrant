@@ -61,8 +61,8 @@ The dashboard runs in the background. Closing the browser leaves it running; run
 | Anthropic API | Anthropic API key | Your API account | Yes |
 | Morph | Morph API key | Your Morph account | Yes |
 | Custom endpoint | Any OpenAI-compatible API (Chat Completions or Responses), with a bearer key, a key in another header, or no key | Wherever the endpoint bills | Yes |
-| Codex | Official Codex CLI login | ChatGPT plan limits or API billing, depending on the login | No |
-| Claude Code | Official Claude Code CLI login | Your Claude plan's usage limits | No |
+| Codex | Official Codex CLI login | ChatGPT plan limits or API billing, depending on the login | Yes |
+| Claude Code | Official Claude Code CLI login | Your Claude plan's usage limits | Yes |
 
 Scans can use any of them. Pentests need one that can run them (the last column), because the pentest engine talks to the model itself.
 
@@ -158,7 +158,7 @@ These exist so that a pentest is only run with permission, and so that the owner
 ### What a pentest needs
 
 - **Docker**, running (Docker Desktop, OrbStack or Colima). When one is installed but stopped, the Pentests page starts it. When none is installed, the page links to [Docker's install page](https://docs.docker.com/get-started/get-docker/); OmniWarrant does not download or install Docker for you.
-- **A model** from OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint. A pentest uses the default provider when it can run pentests, otherwise the first of those that is connected, unless you chose a model for that pentest.
+- **A model** from OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint, or your own signed-in Claude Code or Codex. A pentest uses the default provider, otherwise the first one connected (API keys before Claude Code and Codex), unless you chose a model for that pentest. With Claude Code or Codex, your program answers on your computer with no tools of its own; a pentest uses a lot of your plan's limits, and your provider's conditions on the use of a subscription by third-party software apply. Codex pentests are untested.
 
 Nothing else is installed by hand. The pentest engine runs in its own container, so no Python is needed. Its three images (the engine, the agent's sandbox with a browser and testing tools, and the egress proxy) are built on your machine before the first pentest and reused after that. OmniWarrant has not published prebuilt images, so nothing is pulled from a registry; once it does, they are pulled only by a digest recorded in the install. [docs/SANDBOX.md](docs/SANDBOX.md) describes what runs and how it is locked down.
 

@@ -263,7 +263,7 @@ export const CHECK_TEXTS: readonly string[] = [
   msg("No model provider is connected, so scans and pentests cannot call a model."),
   msg("Connect one in Settings, or set OPENAI_API_KEY or ANTHROPIC_API_KEY, or sign in to Codex or Claude Code."),
   msg("Pentests can run on {names}."),
-  msg("Pentests run on OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint, and none of them is connected."),
+  msg("Pentests run on OpenAI, Anthropic, Morph, Claude Code, Codex or a custom OpenAI-compatible endpoint, and none of them is connected."),
   msg("Connect one of them in Settings."),
   // Updates (and why they are off or cannot be installed, src/core/updates.ts).
   msg("Releases come from github.com/{repository}, and an update is installed only when one of {count} signing key signed it."),

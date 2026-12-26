@@ -17,7 +17,7 @@ import { webSearcher, type WebSearcher } from "../providers/web-search";
 import { searchesWeb } from "../shared/web-search";
 import { searchWords } from "./web-search";
 import { KeyRejectedError, checkEndpointKey, listProviderModels, morphCatalog, morphPrices, type MorphModelInfo } from "../providers/models";
-import { ANTHROPIC_BASE_URL, LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, canRunPentests, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCustomRef } from "../shared/providers";
+import { ANTHROPIC_BASE_URL, LEGACY_CUSTOM_ID, MORPH_BASE_URL, OPENAI_BASE_URL, canRunPentests, customEndpointSchema, customKeyName, providerLabel, customRef, customRefId, isCliProgram, isCustomRef } from "../shared/providers";
 import type { CustomEndpoint, ProviderModel, ProviderRef } from "../shared/providers";
 import { findEnteredPrice, priceNumbers, pruneOrphanPrices, resolvePrice, stampPrices, type PriceView } from "../shared/prices";
 import { NOT_TESTABLE, ProviderTestSetupError, canTestProvider, type ProviderTestResult } from "../shared/provider-test";
@@ -75,6 +75,8 @@ export interface WorkspaceOptions {
   clientFactory?: (settings: Settings, credentials: ApiCredentials) => AgentClient;
   /** Lists a provider's models; tests pass a fake so they never reach a provider. */
   listModels?: typeof listProviderModels;
+  /** Which providers are connected, for the choice of a pentest's model: a fake in tests, so that no login of this machine decides them. */
+  providerStatuses?: typeof providerStatuses;
   /** Checks an endpoint key directly where its model list is public (OpenRouter). Off when listModels is faked. */
   checkEndpointKey?: typeof checkEndpointKey;
   /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
@@ -108,6 +110,7 @@ export class LocalWorkspace {
   private readonly clientFactory: (settings: Settings, credentials: ApiCredentials) => AgentClient;
   private readonly checkProvider: boolean;
   private readonly modelLister: typeof listProviderModels;
+  private readonly connected: typeof providerStatuses;
   private readonly checkEndpointKey?: typeof checkEndpointKey;
   private operations: Promise<unknown> = Promise.resolve();
   private closing = false;
@@ -165,6 +168,7 @@ export class LocalWorkspace {
     this.clientFactory = options.clientFactory ?? ((settings, credentials) => createClient(settings, credentials, this.outbound));
     this.checkProvider = !options.clientFactory;
     this.modelLister = options.listModels ?? listProviderModels;
+    this.connected = options.providerStatuses ?? providerStatuses;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
     this.github = new GitHubConnection({ home: this.home, outbound: this.outbound, ...options.github });
     this.codeTools = new CodeTools({ outbound: this.outbound });
@@ -405,24 +409,24 @@ export class LocalWorkspace {
     const saved = await readCredentials(this.home);
     const credentials = effectiveCredentials(saved);
     const endpoints = settings.customEndpoints ?? [];
-    const statuses = await providerStatuses(false, saved, endpoints);
+    const statuses = await this.connected(false, saved, endpoints);
     const ready = (ref: ProviderRef) => !!statuses.find(status => status.id === ref)?.ready;
-    // Providers that can run pentests: OpenAI, Anthropic, Morph, and every custom endpoint.
+    // Providers that can run pentests. Keys first: a signed-in program is taken only when it is the default or nothing else is connected.
     const canPentest = (ref: ProviderRef) => canRunPentests(ref);
-    const candidates: ProviderRef[] = ["openai", "anthropic", "morph", ...endpoints.map(e => customRef(e.id))];
+    const candidates: ProviderRef[] = ["openai", "anthropic", "morph", ...endpoints.map(e => customRef(e.id)), "claude-code", "codex"];
     let provider: ProviderRef | undefined;
     let model: string | undefined;
     if (choice) {
       // A pentest's own model: used as chosen, never swapped for another behind the user's back.
       const ref = choice.provider as ProviderRef;
-      const name = isCustomRef(ref) ? endpoints.find(e => e.id === customRefId(ref))?.name : ref === "openai" ? "OpenAI" : ref === "anthropic" ? "Anthropic" : ref === "morph" ? "Morph" : choice.provider;
+      const name = isCustomRef(ref) ? endpoints.find(e => e.id === customRefId(ref))?.name : ref === "openai" ? "OpenAI" : ref === "anthropic" ? "Anthropic" : ref === "morph" ? "Morph" : isCliProgram(ref) ? providerLabel(ref) : choice.provider;
       if (!canPentest(ref) || !candidates.includes(ref)) return {ok: false, detail: `This pentest runs on ${name ?? "a provider"}, which is no longer set up. Set it up again in Settings, or start a new pentest with another model.`};
       if (!ready(ref)) return {ok: false, detail: `This pentest runs on ${name}, which is not connected. Connect it in Settings.`};
       provider = ref;
       model = choice.name;
     } else {
       provider = canPentest(settings.provider) && ready(settings.provider) ? settings.provider : candidates.find(ready);
-      if (!provider) return {ok: false, detail: "Pentests run on OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint. Connect one in Settings."};
+      if (!provider) return {ok: false, detail: "Pentests run on OpenAI, Anthropic, Morph, Claude Code, Codex or a custom OpenAI-compatible endpoint. Connect one in Settings."};
       model = settings.models?.[provider] ?? (provider === settings.provider ? settings.model : undefined) ?? await this.defaultModelFor(provider, settings);
     }
     if (!model) return {ok: false, detail: "Choose a model for the endpoint in Settings."};
@@ -437,6 +441,10 @@ export class LocalWorkspace {
     const chosenEffort = effort ? {reasoningEffort: effort} : {};
     // Chat Completions services differ in the fields that carry it: the engine is handed them, from the one table.
     const chosenChatEffort = effort ? {...chosenEffort, chatEffort: chatEffortFields(provider, model, settings.reasoning, endpoints)} : {};
+    if (isCliProgram(provider)) {
+      // The person's own program answers on this computer (src/harnesses/pentest/cli-bridge.ts): no address and no key.
+      return {ok: true, label: providerLabel(provider), ref: provider, model, api: "cli", program: provider, key: "", noAuth: true, reasoningEffort: effort ?? "high", context};
+    }
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.

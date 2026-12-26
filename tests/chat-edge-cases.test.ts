@@ -65,7 +65,8 @@ async function fixture(scripts: Call[][], runs: { settings: Settings; prompt: st
     projects[name] = path;
   }
   const base = provider(scripts, runs);
-  const workspace = new LocalWorkspace({ home, pentests: { skipChecks: true }, clientFactory: settings => {
+  // No provider is connected for pentests, whatever this machine is signed in to.
+  const workspace = new LocalWorkspace({ home, providerStatuses: async () => [], pentests: { skipChecks: true }, clientFactory: settings => {
     if (failing?.()) return { async run() { throw new Error("Provider HTTP 500. The provider request failed."); } };
     return base(settings);
   } });

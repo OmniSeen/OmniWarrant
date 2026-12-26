@@ -30,17 +30,18 @@ describe("the notice that no AI is connected", () => {
     expect(showsProviderNotice("settings", "limits")).toBe(true);
   });
 
-  test("on the pentest and benchmark pages, only an AI that can run pentests counts: a signed-in Claude Code or Codex does not", () => {
+  test("on the pentest and benchmark pages, a signed-in Claude Code or Codex counts for a pentest and not for a benchmark, which needs a price", () => {
     expect(["pentests", "benchmarks"].every(needsPentestProvider)).toBe(true);
     for (const page of ["home", "dashboard", "scans", "findings", "scope", "projects", "github", "settings"]) expect(needsPentestProvider(page)).toBe(false);
     const signedIn = [{ id: "claude-code", ready: true }, { id: "codex", ready: true }, { id: "anthropic", ready: false }, { id: "openai", ready: false }];
-    expect(noPentestProviderReady({ providers: signedIn })).toBe(true);
+    expect(noPentestProviderReady({ providers: signedIn })).toBe(false);
+    expect(noPentestProviderReady({ providers: signedIn }, "benchmarks")).toBe(true);
     // Elsewhere the same settings show nothing, as before.
     expect(noProviderReady({ providers: signedIn })).toBe(false);
-    for (const id of ["openai", "anthropic", "morph", "custom:local"]) expect(noPentestProviderReady({ providers: [...signedIn, { id, ready: true }] })).toBe(false);
+    for (const id of ["openai", "anthropic", "morph", "custom:local"]) expect(noPentestProviderReady({ providers: [...signedIn, { id, ready: true }] }, "benchmarks")).toBe(false);
     expect(noPentestProviderReady(undefined)).toBe(false);
     const banner = readFileSync(join(web, "components/NoProviderBanner.tsx"), "utf8");
-    expect(banner).toContain('t("Pentests and benchmarks need an AI connected with an API key.")');
+    expect(banner).toContain('t("Benchmarks need an AI connected with an API key.")');
   });
 
   test("says on each page whether the connected AI can do that page's job", () => {
@@ -48,7 +49,8 @@ describe("the notice that no AI is connected", () => {
     const other = { provider: "openai", providers };
     for (const page of ["scans", "github"]) expect(providerNotice(page, other)).toBe("default");
     for (const page of ["home", "dashboard", "findings", "projects", "scope"]) expect(providerNotice(page, other)).toBeUndefined();
-    for (const page of ["pentests", "benchmarks"]) expect(providerNotice(page, other)).toBe("pentest");
+    expect(providerNotice("pentests", other)).toBeUndefined();
+    expect(providerNotice("benchmarks", other)).toBe("pentest");
     expect(providerNotice("home", { ...other, strictOffline: true })).toBe("strict");
     expect(providerNotice("scans", { provider: "claude-code", providers })).toBeUndefined();
     expect(providerNotice("scans", { provider: "openai", providers: [] })).toBe("none");

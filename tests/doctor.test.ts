@@ -466,10 +466,12 @@ describe("providers and updates", () => {
     ];
     const report = await diagnose(baseInput({ providers }), fakeDocker(RUNNING).docker, fakeHost());
     expect(find(report.checks, "providers.connected")).toMatchObject({ status: "ok", detail: "Connected: Claude Code." });
-    expect(find(report.checks, "providers.pentest")).toMatchObject({ status: "warn", blocks: ["pentests"] });
-    expect(find(report.checks, "providers.pentest")!.detail).toContain("OpenAI, Anthropic, Morph or a custom OpenAI-compatible endpoint");
+    expect(find(report.checks, "providers.pentest")).toMatchObject({ status: "ok", detail: "Pentests can run on Claude Code." });
     expect(report.scansReady).toBe(true);
-    expect(report.pentestsReady).toBe(false);
+    const none = await diagnose(baseInput({ providers: [providers[1]!] }), fakeDocker(RUNNING).docker, fakeHost());
+    expect(find(none.checks, "providers.pentest")).toMatchObject({ status: "warn", blocks: ["pentests"] });
+    expect(find(none.checks, "providers.pentest")!.detail).toContain("Claude Code, Codex or a custom OpenAI-compatible endpoint");
+    expect(none.pentestsReady).toBe(false);
     // Anthropic's API runs pentests, with the others that do.
     const claude = await diagnose(baseInput({ providers: [{ id: "anthropic" as const, ready: true, detail: "ANTHROPIC_API_KEY is configured in the environment." }] }), fakeDocker(RUNNING).docker, fakeHost());
     expect(find(claude.checks, "providers.pentest")).toMatchObject({ status: "ok", detail: "Pentests can run on Anthropic API." });
