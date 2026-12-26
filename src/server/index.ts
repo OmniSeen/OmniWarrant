@@ -53,7 +53,7 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   "configureCredential" | "removeCredential" | "refreshProviders" | "listModels" |
   "listChats" | "getChat" | "createChat" | "sendChatMessage" | "decideChatAction" | "stopChat" | "deleteChat"
 > & {
-  pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"];
+  pentests?: DashboardPentests; verifyCredential?: LocalWorkspace["verifyCredential"]; privacy?: LocalWorkspace["privacy"]; practiceStatus?: LocalWorkspace["practiceStatus"];
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
@@ -709,6 +709,12 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           return json({ privacy: await workspace.privacy() });
         }
         // Backing up and restoring the data folder (src/server/backups.ts).
+        if (path === "/api/practice-status") {
+          // Whether the hosted practice sites answer. The page sends no address: the server tries only those written in its own list.
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          if (!workspace.practiceStatus) throw new HttpError(404, "Not found.");
+          return json(await workspace.practiceStatus());
+        }
         if (path === "/api/backups" || path.startsWith("/api/backups/")) {
           if (!workspace.backups) throw new HttpError(404, "Not found.");
           const answer = await backupRoute({ path, method, request, backups: workspace.backups, body, json, longRunning: () => server.timeout(request, 0) });

@@ -108,9 +108,8 @@ describe("the catalog", () => {
     });
   }
 
-  test("a site that did not answer the last check is kept, and says so", () => {
-    const down = HOSTED_PRACTICE_TARGETS.filter((entry) => entry.warnings.some((warning) => warning.includes("did not answer on 2026-12-26"))).map((entry) => entry.id);
-    expect(down).toEqual(["vulnweb-php", "vulnweb-asp", "vulnweb-aspnet", "vulnweb-html5"]);
+  test("no entry says how a site was doing on a given day: that is only ever found live", () => {
+    for (const entry of HOSTED_PRACTICE_TARGETS) expect(entry.warnings.join(" "), entry.id).not.toMatch(/did not answer|\d{4}-\d{2}-\d{2}/);
     expect(read("web/src/pages/pentests/PracticePicker.tsx")).toContain("entry.warnings.map(");
   });
 
@@ -263,5 +262,9 @@ describe("where it is in the new pentest assistant", () => {
   test("the picker only draws: it asks the server nothing, starts no lab and touches no consent", () => {
     const code = read("web/src/pages/pentests/PracticePicker.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code).not.toMatch(/\brequest\b|\bfetch\b|setAuthorization|confirmed|PentestConsent|Checkbox/);
+    // What it shows of the live check comes from practice-live.tsx, which asks the local server two things and no consent.
+    const live = read("web/src/pages/pentests/practice-live.tsx");
+    expect([...live.matchAll(/request(?:<[^(]*>)?\("([^"]+)"/g)].map((match) => match[1])).toEqual(["/settings", "/practice-status", "/settings"]);
+    expect(live).not.toMatch(/\bfetch\b|setAuthorization|confirmed|PentestConsent/);
   });
 });
