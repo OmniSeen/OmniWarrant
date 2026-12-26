@@ -12,6 +12,7 @@ import { CircleAlert, GitHub, Play, RefreshCw } from "../components/icons";
 import { ErrorBanner, Loading, SearchField, Spinner, relative } from "../components/ui";
 import { t } from "../i18n";
 import { tRich } from "../i18n/rich";
+import { hashParts } from "../url-state";
 import "./pentests/authorization-notice.css";
 import "./settings.css";
 import "./github.css";
@@ -21,6 +22,9 @@ const YOUR_APPS = "https://github.com/settings/apps";
 const NEW_REPOSITORY = "https://github.com/new";
 
 type Started = (scan: ScanResponse["scan"]) => void;
+
+/** "Run this scan again" of an audit: back to its form with the link filled in, where the confirmation is asked again. */
+export const openPublicAudit = (link: string) => { window.location.hash = `/github/public?link=${encodeURIComponent(link)}`; };
 
 /** A link that leaves for GitHub in a new tab; the dashboard itself never loads it. */
 const Outside = ({ href, children, className }: { href: string; children: string; className?: string }) => (
@@ -287,7 +291,7 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
  * keeps them with the scan.
  */
 function PublicAudit({ ai, onStarted, onError }: { ai: string; onStarted: Started; onError: (message: string | null) => void }) {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(() => hashParts().params.get("link") ?? "");
   const [authorizedBy, setAuthorizedBy] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [running, setRunning] = useState(false);

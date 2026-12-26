@@ -68,7 +68,8 @@ async function start(options: WorkspaceOptions = {}) {
   homes.push(home);
   let now = 1_000_000;
   const github = fakeGitHub(), git = fakeGit();
-  const workspace = new LocalWorkspace({ home, ...options, github: { send: github.send, git: git.git, now: () => now, ...options.github } });
+  // No app built in unless a test gives one, whatever src/shared/identity.ts holds.
+  const workspace = new LocalWorkspace({ home, ...options, github: { send: github.send, git: git.git, now: () => now, clientId: "", appSlug: "", ...options.github } });
   workspaces.push(workspace);
   return { home, workspace, github, git, wait: (seconds: number) => { now += seconds * 1000; } };
 }
@@ -94,8 +95,9 @@ async function everyFile(folder: string): Promise<{ path: string; text: string }
 
 test("off by default: no account, no app built in, and looking sends nothing", async () => {
   const { home, workspace, github, git } = await start();
-  expect(GITHUB_CLIENT_ID).toBeUndefined();
-  expect(GITHUB_APP_SLUG).toBeUndefined();
+  // The owner may build an app in; that connects nothing by itself.
+  expect(GITHUB_CLIENT_ID === undefined || isAppClientId(GITHUB_CLIENT_ID)).toBe(true);
+  expect(GITHUB_APP_SLUG === undefined || appSlug(GITHUB_APP_SLUG) === GITHUB_APP_SLUG).toBe(true);
   expect(await workspace.github.status()).toEqual({ connected: false, clientId: "" });
   expect((await workspace.github.poll()).connected).toBe(false);
   const view = await workspace.privacy();
@@ -109,6 +111,13 @@ test("off by default: no account, no app built in, and looking sends nothing", a
 });
 
 describe("connecting", () => {
+  test("uses the app built into this copy when none is typed", async () => {
+    const { workspace, github } = await start({ github: { clientId: CLIENT_ID, appSlug: "built-in-app" } });
+    expect(await workspace.github.status()).toEqual({ connected: false, clientId: CLIENT_ID, installUrl: "https://github.com/apps/built-in-app/installations/new" });
+    expect(github.seen).toEqual([]);
+    expect((await workspace.github.connect()).pending?.userCode).toBe("ABCD-1234");
+  });
+
   test("sends only the public client ID, shows GitHub's code and waits as long as GitHub asks", async () => {
     const tokens = [{ error: "authorization_pending" }, { error: "slow_down", interval: 10 }, { access_token: TOKEN }];
     const fake = fakeGitHub({ tokens });
