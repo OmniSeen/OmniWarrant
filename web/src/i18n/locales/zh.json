@@ -2343,6 +2343,8 @@
   "Pentesting is not available in this install.": "此安装版本不支持渗透测试。",
   "Pentests": "渗透测试",
   "Pentests and benchmarks need an AI connected with an API key.": "渗透测试和基准测试需要一个通过 API 密钥连接的 AI。",
+  "{provider} is connected and runs scans and the Assistant. Pentests and benchmarks also need an API key.": "{provider} 已连接，用于代码分析和助手。渗透测试和基准测试还需要 API 密钥。",
+  "Add an API key": "添加 API 密钥",
   "Pentests can run on {names}.": "渗透测试可运行于 {names}。",
   "Pentests can start.": "可以启动渗透测试。",
   "Pentests cannot start yet.": "尚无法启动渗透测试。",

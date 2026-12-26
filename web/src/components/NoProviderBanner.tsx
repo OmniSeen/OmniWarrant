@@ -42,7 +42,10 @@ export function NoProviderBanner({ page, tab, href }: { page: string; tab: strin
   const notice = showsProviderNotice(page, tab) ? providerNotice(page, settings) : undefined;
   if (!notice || !settings) return null;
   const provider = providerLabel(settings.provider, settings.customEndpoints);
-  const said = notice === "pentest" ? t("Pentests and benchmarks need an AI connected with an API key.")
+  // Something is connected, but by subscription: say so, or the notice reads as "no AI connected".
+  const signedIn = notice === "pentest" ? settings.providers.find((item) => item.id === settings.provider && item.ready) ?? settings.providers.find((item) => item.ready) : undefined;
+  const said = signedIn ? t("{provider} is connected and runs scans and the Assistant. Pentests and benchmarks also need an API key.", { provider: providerLabel(signedIn.id, settings.customEndpoints) })
+    : notice === "pentest" ? t("Pentests and benchmarks need an AI connected with an API key.")
     : notice === "none" ? t("No AI is connected. Scans, pentests and the Assistant need one.")
     : notice === "strict" ? t("Strict offline mode allows only your default AI, {provider}, which is not connected.", { provider })
     : t("Scans use your default AI, {provider}, which is not connected.", { provider });
@@ -50,7 +53,7 @@ export function NoProviderBanner({ page, tab, href }: { page: string; tab: strin
     <div className="no-provider-banner" role="status">
       <CircleAlert size={14} />
       <span>{said}</span>
-      <a className="button primary" href={href}>{notice === "none" || notice === "pentest" ? t("Connect an AI") : t("Open Settings")}</a>
+      <a className="button primary" href={href}>{signedIn ? t("Add an API key") : notice === "none" || notice === "pentest" ? t("Connect an AI") : t("Open Settings")}</a>
     </div>
   );
 }

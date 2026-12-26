@@ -2343,6 +2343,8 @@
   "Pentesting is not available in this install.": "El pentesting no está disponible en esta instalación.",
   "Pentests": "Pentests",
   "Pentests and benchmarks need an AI connected with an API key.": "Los pentests y los bancos de pruebas necesitan una IA conectada con una clave de API.",
+  "{provider} is connected and runs scans and the Assistant. Pentests and benchmarks also need an API key.": "{provider} está conectado y sirve para los análisis y el Asistente. Los pentests y las pruebas de referencia necesitan además una clave de API.",
+  "Add an API key": "Añadir una clave de API",
   "Pentests can run on {names}.": "Los pentests pueden ejecutarse en {names}.",
   "Pentests can start.": "Los pentests pueden iniciarse.",
   "Pentests cannot start yet.": "Los pentests aún no pueden iniciarse.",
