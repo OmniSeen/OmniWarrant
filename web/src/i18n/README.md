@@ -2,8 +2,8 @@
 
 The dashboard is written in English and can be shown in French, Spanish, German or simplified Chinese. The English sentence is the key:
 `t("Cancel")` looks `Cancel` up in the dictionary of the page's language (`locales/<code>.json`) and shows the key itself when there is
-no entry, so a sentence that is not translated yet appears in English and never breaks a screen. French and Spanish are complete; the
-German and Chinese dictionaries are empty until someone fills them. No translation service is involved: the dictionaries are files in
+no entry, so a sentence that is not translated yet appears in English and never breaks a screen. French, Spanish and simplified Chinese are complete;
+the German dictionary is empty until someone fills it. No translation service is involved: the dictionaries are files in
 this folder, built into the dashboard.
 
 ## Using it
@@ -52,5 +52,5 @@ The words of the consent dialog, of the red authorization notice and of the laun
 `tests/i18n-consent.test.ts`: each sentence must still go through `t()` where it is shown, and its French must still say that testing
 sends real attack traffic, that testing without permission is illegal, that the person alone answers for it, and that the confirmation
 is asked again each time a run starts or resumes. A change to one of those sentences, or to its translation, fails the test until the
-list there is looked at. `tests/i18n-consent-es.test.ts` does the same for the Spanish words. The dialog's behaviour (box unticked each time, a named authorizer, the targets listed) does not depend on the
+list there is looked at. `tests/i18n-consent-es.test.ts` and `tests/i18n-consent-zh.test.ts` do the same for the Spanish and Chinese words. The dialog's behaviour (box unticked each time, a named authorizer, the targets listed) does not depend on the
 language. A translation into Spanish, German or Chinese must say the same, with no warning left out.
