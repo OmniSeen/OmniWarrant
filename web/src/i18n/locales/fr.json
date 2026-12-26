@@ -1734,6 +1734,7 @@
   "Model-turn limit reached": "Limite de tours du modèle atteinte",
   "Model: {model}": "Modèle : {model}",
   "Model: {provider}, {model}": "Modèle : {provider}, {model}",
+  "Model: {provider}, {model}, reasoning effort: {effort}": "Modèle : {provider}, {model}, effort de raisonnement : {effort}",
   "Models": "Modèles",
   "Most exposed files in this assignment: {files}. The patterns only set the reading order; they are not findings.": "Fichiers les plus exposés de cette affectation : {files}. Les motifs ne fixent que l'ordre de lecture ; ce ne sont pas des constats.",
   "Most for each attempt ($, optional)": "Maximum par essai ($, facultatif)",

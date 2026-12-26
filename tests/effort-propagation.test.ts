@@ -46,3 +46,11 @@ test("the Assistant keeps the effort when its chat uses another model of the con
   await chatClient.chatClient!.call(workspace, "openai", "gpt-5.5");
   expect(clients.at(-1)).toMatchObject({ model: "gpt-5.5", reasoning: "high" });
 });
+
+test("the Assistant's chat takes the effort to another provider too, as far as its model accepts it", async () => {
+  const clients: Settings[] = [];
+  const workspace = await fixture({ reasoning: "max" }, clients);
+  const chats = (workspace as unknown as { chats: { deps: { client(provider: string, model?: string): Promise<unknown> } } }).chats;
+  await chats.deps.client("morph", "morph-dsv41flash");
+  expect(clients.at(-1)).toMatchObject({ provider: "morph", reasoning: "max" });
+});

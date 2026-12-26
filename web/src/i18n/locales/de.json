@@ -1734,6 +1734,7 @@
   "Model-turn limit reached": "Limit der Modellrunden erreicht",
   "Model: {model}": "Modell: {model}",
   "Model: {provider}, {model}": "Modell: {provider}, {model}",
+  "Model: {provider}, {model}, reasoning effort: {effort}": "Modell: {provider}, {model}, Denkaufwand: {effort}",
   "Models": "Modelle",
   "Most exposed files in this assignment: {files}. The patterns only set the reading order; they are not findings.": "Am stärksten exponierte Dateien in dieser Aufgabe: {files}. Die Muster legen nur die Lesereihenfolge fest; sie sind keine Befunde.",
   "Most for each attempt ($, optional)": "Höchstbetrag je Versuch ($, optional)",

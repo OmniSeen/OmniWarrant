@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { FindingRecord, Report, SettingsResponse } from "../../../src/shared/contracts";
 import { EXPIRED_RESULT, type Chat, type ChatAction, type ChatConsentGiven, type ChatResponse, type ChatSummary, type ChatsResponse } from "../../../src/shared/chat";
 import type { PentestFindingRecord, PentestsResponse } from "../../../src/shared/pentest";
+import { acceptedEffort, effortsFor, type ReasoningEffort } from "../../../src/shared/efforts";
 import { providerLabel, type ProviderModel, type ProviderModelsResponse, type ProviderRef } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
 import { navigate, routeHash } from "../App";
@@ -94,13 +95,14 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
   }, []);
   useEffect(loadPentests, [loadPentests]);
 
+  const loadSettings = useCallback((signal?: AbortSignal) => request<SettingsResponse>("/settings", signal ? { signal } : {})
+    .then((result) => setSettings(result.settings))
+    .catch((failure) => { if (!signal?.aborted) setError(errorMessage(failure)); }), []);
   useEffect(() => {
     const controller = new AbortController();
-    void request<SettingsResponse>("/settings", { signal: controller.signal })
-      .then((result) => setSettings(result.settings))
-      .catch((failure) => { if (!controller.signal.aborted) setError(errorMessage(failure)); });
+    void loadSettings(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [loadSettings]);
 
   const refreshSessions = useCallback(() => {
     void request<ChatsResponse>("/chats").then((result) => setSessions(result.chats)).catch(() => {});
@@ -183,6 +185,19 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
     try { localStorage.setItem(MODELS_KEY, JSON.stringify(next)); } catch {}
   }
 
+  // The effort is the one in Settings: choosing it here saves it there. It is shown, and sent, as far as the model takes it.
+  const efforts = provider && model ? effortsFor(provider, model, settings?.customEndpoints) : [];
+  const effort = provider && model ? acceptedEffort(provider, model, settings?.reasoning, settings?.customEndpoints) : undefined;
+  // Saves go one after another, and a question waits for them, so it is asked with the effort on screen.
+  const savingEffort = useRef<Promise<unknown>>(Promise.resolve());
+  function chooseEffort(reasoning: ReasoningEffort | undefined) {
+    setSettings((current) => current && { ...current, reasoning });
+    setError(null);
+    savingEffort.current = savingEffort.current
+      .then(() => request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify({ reasoning: reasoning ?? null }) }))
+      .catch(async (failure) => { await loadSettings(); setError(errorMessage(failure)); });
+  }
+
   const links: ChatLinks = useMemo(() => ({ findings, scans, pentests, open: (entry: SheetEntry) => setSheet([entry]) }), [findings, scans, pentests]);
 
   async function decide(action: ChatAction, decision: "run" | "cancel", consent?: ChatConsentGiven, secrets?: Record<string, string>) {
@@ -192,7 +207,8 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
     try {
       const result = await request<ChatResponse>(`/chats/${encodeURIComponent(chat.id)}/actions/${encodeURIComponent(action.id)}`, { method: "POST", body: decisionBody(decision, consent, secrets) });
       if (result.chat.id === chatId) setChat(result.chat);
-      if (decision === "run") { loadPentests(); void refresh(); }
+      // An approved change may have been to the settings, the effort among them.
+      if (decision === "run") { loadPentests(); void refresh(); void loadSettings(); }
       // The theme and the language are kept in this browser, so the window that ran the card is the one that applies them.
       if (result.chat.messages.some((message) => message.actions?.some((item) => item.id === action.id && item.tool === "set_appearance" && item.state === "done"))) applyAppearance(action.payload);
     } catch (failure) {
@@ -219,6 +235,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
     setSending(true);
     setError(null);
     try {
+      await savingEffort.current;
       const body = JSON.stringify({ message, provider, ...(model ? { model } : {}), root: root === "all" ? null : root });
       const result = targetId
         ? await request<ChatResponse>(`/chats/${encodeURIComponent(targetId)}/messages`, { method: "POST", body })
@@ -267,7 +284,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
       project={root}
       onProjectChange={setProject}
       provider={provider}
-      picker={provider ? <ModelPicker groups={groups} provider={provider} model={model} onChange={chooseModel} /> : undefined}
+      picker={provider ? <ModelPicker groups={groups} provider={provider} model={model} onChange={chooseModel} efforts={efforts} effort={effort} onEffort={chooseEffort} /> : undefined}
     />
   );
   const sideSheet = (

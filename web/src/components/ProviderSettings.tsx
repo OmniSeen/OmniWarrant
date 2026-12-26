@@ -1,4 +1,5 @@
-import { acceptedEffort, effortsFor, type ReasoningEffort } from "../../../src/shared/efforts";
+import { acceptedEffort, effortsFor } from "../../../src/shared/efforts";
+import { EFFORT_LABELS } from "../effort-labels";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import {
@@ -109,11 +110,6 @@ function statusLine(detail: string, endpoint: CustomEndpoint | undefined): strin
  * A search above the lists keeps the rows whose name matches; it never changes
  * which row is open.
  */
-/** The name of each reasoning effort; which ones a model takes is in shared/efforts. */
-const EFFORT_LABELS: Record<ReasoningEffort, string> = {
-  none: t("None"), minimal: t("Minimal"), low: t("Low"), medium: t("Medium@@effort"), high: t("High@@effort"), xhigh: t("Extra high"), max: t("Max@@effort"),
-};
-
 export function ProviderSettings({
   settings,
   lists,

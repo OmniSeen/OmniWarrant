@@ -219,7 +219,7 @@ export class LocalWorkspace {
     this.labs = new LabService({ home: this.home, docker: options.pentests?.docker ?? new Docker(), outbound: this.outbound });
     this.chats = new LocalChats({
       home: this.home,
-      client: (provider, model) => this.chatClient(provider, model),
+      client: (provider, model) => this.chatClient(provider, model, true),
       price: settings => this.chatPrice(settings),
       searcher: settings => this.webSearcher({ provider: settings.provider, model: settings.model }),
       actions: {
@@ -287,14 +287,15 @@ export class LocalWorkspace {
     if (model?.trim()) return;
     throw new Error(`${providerLabel(provider, settings.customEndpoints ?? [])} requires a model. Enter its model ID in Settings, under Providers.`);
   }
-  private async chatClient(providerRaw: ChatAsk["provider"], model?: string) {
+  private async chatClient(providerRaw: ChatAsk["provider"], model?: string, anyProvider = false) {
     const provider = providerRaw as ProviderRef;
     if (this.closing) throw new Error("The scanner is shutting down.");
     const current = await this.getConfiguration();
     const switched = provider !== current.provider;
     const chosen = model ?? (switched ? await this.modelFor(provider, current) : current.model);
-    // The chosen effort belongs to the configured provider (another of its models takes it as far as it can); drop it for any other.
-    const keepReasoning = !switched;
+    // The Assistant shows the chosen effort whichever provider it asks, so it goes there too (the client lowers it to what the
+    // model takes). Any other caller keeps it for the configured provider only.
+    const keepReasoning = anyProvider || !switched;
     this.requireModel(provider, chosen, current);
     const settings = settingsSchema.parse({...current, provider, model: chosen, ...(keepReasoning ? {} : {reasoning: undefined})});
     await this.allowProvider(settings);

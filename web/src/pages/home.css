@@ -551,6 +551,8 @@
   color: var(--fg-3);
 }
 .model-picker-chevron { flex-shrink: 0; color: var(--fg-4); }
+.select-item.model-picker-effort-row { margin-top: 4px; border-top: 1px solid var(--line); }
+.composer-pill .model-picker-effort { flex-shrink: 0; color: var(--fg-3); white-space: nowrap; }
 .select-popup.model-picker-models { min-width: 240px; max-height: min(360px, var(--available-height)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .model-picker-note { padding: 8px 10px; font-size: 12px; line-height: 16px; color: var(--fg-4); }
 

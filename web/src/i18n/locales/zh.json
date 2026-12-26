@@ -1734,6 +1734,7 @@
   "Model-turn limit reached": "已达模型回合上限",
   "Model: {model}": "模型：{model}",
   "Model: {provider}, {model}": "模型：{provider}，{model}",
+  "Model: {provider}, {model}, reasoning effort: {effort}": "模型：{provider}，{model}，推理强度：{effort}",
   "Models": "模型",
   "Most exposed files in this assignment: {files}. The patterns only set the reading order; they are not findings.": "本任务分配中暴露最多的文件：{files}。这些模式只决定阅读顺序，并非发现项。",
   "Most for each attempt ($, optional)": "每次尝试上限（$，可选）",
