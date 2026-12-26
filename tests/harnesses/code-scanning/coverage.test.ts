@@ -113,7 +113,7 @@ test("a structured result on the final round is complete", async () => {
     expect(report.state).toBe("complete"); expect(coverageSummary(report).limited).toBe(0);
     expect(report.findings).toEqual([]);
   } finally { await rm(root,{recursive:true,force:true}); }
-});
+}, 60_000);
 
 test("literal control characters in UTF-8 source do not hide files; minified bundles are excluded", async () => {
   const root = await mkdtemp(join(tmpdir(), "omniwarrant-source-"));

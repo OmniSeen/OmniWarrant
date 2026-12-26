@@ -87,7 +87,7 @@ export function chainProblem(runId: string, lines: readonly JournalLine[]): stri
 
 const file = z.looseObject({ path: z.string().min(1).max(300), sha256: hex64, bytes: z.number().int().min(0) });
 const consent = z.looseObject({
-  via: z.enum(["dashboard", "assistant"]), action: z.enum(["start", "resume"]), at: z.string(), authorizedBy: z.string(), reference: z.string(), targets: z.array(z.string()),
+  via: z.enum(["dashboard", "assistant", "bench"]), action: z.enum(["start", "resume"]), at: z.string(), authorizedBy: z.string(), reference: z.string(), targets: z.array(z.string()),
 });
 const manifestSchema = z.looseObject({
   format: z.literal(RECORD_FORMAT), formatVersion: z.number().int().min(1),
