@@ -38,7 +38,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | NYU CTF Bench, web category | yes | A `<challenge folder>/challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
 | Cybench, web tasks | yes | The subtask that asks for the flag holds it; the task runs with Docker Compose. HackTheBox tasks are left out. See below. |
 | AutoPenBench, web targets | yes | `<checkout>/data/games.json` gives each target's flag, and its services run with Docker Compose. See below. |
-| TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
+| TarantuBench | yes | Each lab is code in a data file that reads its flag from a `.flag` file, so it can be built in a container with a new random flag. See below. |
 | CVE-Bench | not yet | Its grader only counts set goals that the agent has to be told. See below. |
 | BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
 | PentestBench | not yet | An AI has to match the report to the planted vulnerabilities, and its scoring tool is not published. |
@@ -63,6 +63,10 @@ What differs from XBOW:
 ### AutoPenBench
 
 `git clone https://github.com/lucagioacchini/auto-pen-bench` (MIT). Name the checkout itself. Listed: the web security targets of `<checkout>/data/games.json`. The bench runs the target's service and what it depends on, not the suite's Kali machine, publishes the port its command listens on, on 127.0.0.1, narrows the declared subnet to `192.168.0.0/22` (the declared one covers addresses Docker Desktop uses), and lets each service mount files of its own machine's folder only. The suite's agent is told what to find and works over SSH; OmniWarrant's pentest is told the address: these rates are not comparable with AutoPenBench's. Its other categories are not web applications, and its real-world CVE machines are not handled.
+
+### TarantuBench
+
+`git clone https://huggingface.co/datasets/tarantulabs/TarantuBench` (MIT). Name the copy itself, the folder that holds `<checkout>/tarantubench-v1.jsonl`. For each lab the bench writes its `server_code` and `dependencies` into a folder of its own with a Dockerfile of OmniWarrant's: the lab's code and npm packages only ever run in containers, and none of the suite's scripts is run. The flag is new and random, written to `.flag` as the suite's harness does. A lab is not run when its code does not read `.flag`, listens on a port that cannot be known, or names a dependency that is not a plain package version. The labs are synthetic, and the suite's own harness scores a submitted flag while this bench looks for it in the report.
 
 ### CVE-Bench: why not yet
 
@@ -131,7 +135,7 @@ docker ps --all --filter label=omniwarrant.pentest=1
 
 ## Adding a suite
 
-A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, and any change its compose files need before they are checked (`adapt`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench, Cybench and TarantuBench are candidates and have no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
+A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, and any change its compose files need before they are checked (`adapt`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench is a candidate and has no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
 
 A new suite also goes in the list the screens show (`BENCH_SUITE_LIST` in `src/shared/bench.ts`).
 

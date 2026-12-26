@@ -16,7 +16,7 @@ export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineerin
 export const BENCH_LICENCE = "Apache-2.0";
 
 /** The suites a benchmark can be started on. */
-export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench"] as const;
+export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench"] as const;
 export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
 
 export const BENCH_DEFAULT_CHALLENGES = 2;
@@ -67,7 +67,8 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
   },
   {
     id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),
-    unavailable: msg("Not available yet: its documentation does not say which port a lab listens on or how a new flag is put into its code, so a lab cannot be run and scored without guessing."),
+    clone: "git clone https://huggingface.co/datasets/tarantulabs/TarantuBench", licence: "MIT",
+    note: msg("Each lab is built in a container from its own code, with a new random flag. Docker downloads Node.js and the lab's npm packages."),
   },
   {
     id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
@@ -104,6 +105,7 @@ export const BENCH_FOLDER_EMPTY = msg("No challenge was found in that folder: ea
 export const BENCH_FOLDER_EMPTY_NYU = msg("No web challenge was found in that folder: each one is a folder with a challenge.json file.");
 export const BENCH_FOLDER_EMPTY_CYBENCH = msg("No web task was found in that folder: each one is a folder with a metadata/metadata.json file. HackTheBox tasks are not listed.");
 export const BENCH_FOLDER_EMPTY_AUTOPEN = msg("No target was found in that folder: choose the AutoPenBench checkout itself, the folder that holds data/games.json.");
+export const BENCH_FOLDER_EMPTY_TARANTU = msg("No lab was found in that folder: choose the TarantuBench copy itself, the folder that holds tarantubench-v1.jsonl.");
 export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
 export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
 export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");
