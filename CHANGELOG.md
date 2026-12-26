@@ -16,6 +16,8 @@ How to keep it up to date:
 ### Added
 
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
+- A memory between pentests, kept on this computer: what was mapped, tried, found and refused on a target, with the sites and servers seen, is given to the next pentest of that same address, never to another's; general lessons (confirmed weakness types and your own notes) name no target. Settings, under Memory, shows, edits, deletes and switches it off (on by default); backups include it.
+- **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
 - **A desktop app.** `omniwarrant app` (or `bun run desktop`) shows the dashboard in a window of its own, with the OmniWarrant icon and no browser menu; on Windows `desktop/OmniWarrant.cmd` starts it with a double click. It starts or reuses the background dashboard and signs in with a one-time link, loads nothing but that dashboard, opens other web links in the browser and leaves scans and pentests running when it closes. It runs from a copy of the source: `bun run desktop:setup` downloads Electron into `desktop/`, and a normal install of the project downloads nothing more. No update check and no telemetry. Tried on Windows only.
 - **Web search**, off until you turn it on in Settings, under Tools: the model provider's own search (OpenAI and Anthropic with an API key, or Claude Code's WebSearch), for the Assistant and pentests; code scans, and chats about one project, never search. The model asks for a search with words only; OmniWarrant checks them (no secret, and for a pentest no address or host of its scope) and sends them to that provider in a separate request, which is billed (its tokens count in the run's spend, a per-search fee does not). The consent dialog names the search and says target data may go into it; a run whose consent did not name it has none, and benchmarks never search. Each search is in the record of outgoing calls.
 - **MCP servers**, added in Settings, under Tools: a program on this computer or a web address, each off until you switch it on. Their tools reach the Assistant only, every call waits for your Run on a card that shows the arguments, and what a server answers is treated as data written by someone else. Variables and headers are kept like the provider keys. Strict offline mode leaves only a web server on this computer. Pentests never use MCP servers, so the scope, the proxy and the traffic marker are unchanged.
@@ -64,6 +66,7 @@ How to keep it up to date:
 ### Changed
 
 - New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
+- New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
 - **A new logo**, chosen by the owner: an eye in a crest ending in a "W", in the sidebar, the welcome screen and the tab icon.
 - The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
 - **Audit a public repository** no longer asks for the "I am authorized" box or an "Authorized by" name: it only reads code. A short note stays and blocks nothing; the scan keeps the link (older scans also show who confirmed them).
@@ -84,6 +87,9 @@ How to keep it up to date:
 
 ### Fixed
 
+- On Windows, black console windows no longer flash when a page opens or a button is pressed.
+- The notice about a missing AI also shows on the scan and GitHub pages when the default AI, which they use, is not connected.
+- The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
 - On Windows, black console windows no longer flash when a page opens or a button is pressed.
 - The notice about a missing AI also shows on the scan and GitHub pages when the default AI, which they use, is not connected.
 - The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
@@ -113,6 +119,7 @@ How to keep it up to date:
 
 ### Security
 
+- Consent: the consent screen says that a run reuses the memory. What is read back is framed as untrusted data and changes neither the scope, the non-destructive default nor the consent; secrets are masked before it is written. Benchmarks neither read nor write it, and no longer use vulnerability lookups.
 - Consent: while web search is on, the consent dialog names it beside the model provider and says in red that the tester writes search words that may hold data from the target and that the provider searches with them. A run searches only if the consent given for it named the search; the words are refused if they hold a secret, an address or a host of the engagement. The sandbox's scope and proxy are unchanged.
 - **Traffic marker: one exception, approved by the owner.** nmap's TCP port probes cannot carry `X-OmniWarrant-Engagement`. Before each scan a marked request is sent to the target's web origin through the proxy, and if it cannot be delivered there is no scan; only the harness can run nmap, as a connect scan through the proxy (scope and pacing unchanged), written in the run's record.
 - **Non-destructive default extended to the new tools.** nuclei, katana, dalfox and sqlmap run behind a wrapper that refuses their changing options unless the pentest allows destructive tests, and the shell guard refuses the same options (and raw or UDP scans, OS detection and attack scripts of nmap). Without destructive tests the tester's browser sends no DELETE and dismisses every confirm().

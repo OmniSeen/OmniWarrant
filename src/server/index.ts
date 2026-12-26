@@ -46,6 +46,7 @@ import { benchRoute, type DashboardBench } from "./bench";
 import { labRoute, type DashboardLabs } from "./labs";
 import { toolsRoute, type DashboardMcp, type DashboardTools } from "./tools";
 import { githubRoute, type DashboardGitHub } from "./github";
+import { memoryRoute, type DashboardMemory } from "./pentest-memory";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
 import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
 import { quotaRequestSchema, type QuotaResponse } from "../shared/quota";
@@ -60,6 +61,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   modelPrice?: LocalWorkspace["modelPrice"]; enableSecrets?: LocalWorkspace["enableSecrets"]; backups?: DashboardBackups;
   updateFindings?: LocalWorkspace["updateFindings"];
   providerAccounts?: LocalWorkspace["providerAccounts"];
+  /** What pentests remember (src/server/pentest-memory.ts). */
+  pentestMemory?: DashboardMemory;
   /** The library of saved clients and scopes (src/server/scope-library.ts). */
   scopes?: DashboardLibrary;
   /** The Benchmarks page (src/server/bench.ts). */
@@ -313,6 +316,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         // The Export window (POST /api/findings/export) and a code scan's report (GET /api/scans/<id>/report): src/server/exports.ts.
         const exported = await exportRoute({ path, method, request, headers, workspace, version, body, json });
         if (exported) return exported;
+        const remembered = await memoryRoute({ path, method, request, memory: workspace.pentestMemory, body, json });
+        if (remembered) return remembered;
         // The library of saved clients and scopes: records kept on this machine, never an approval (src/server/scope-library.ts).
         if (path === "/api/scopes" || path === "/api/clients" || path.startsWith("/api/scopes/") || path.startsWith("/api/clients/")) {
           if (!workspace.scopes) throw new HttpError(404, "Saved scopes are not available in this install.");

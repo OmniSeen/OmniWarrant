@@ -145,6 +145,8 @@ export class LocalWorkspace {
   readonly github: GitHubConnection;
   /** Vulnerability lookups (src/core/intel.ts). Off until the person turns them on in Settings. */
   readonly intel: IntelService;
+  /** What pentests remember, as Settings shows and edits it (harnesses/pentest/memory.ts). */
+  get pentestMemory() { return this.pentests.memory; }
   /** The MCP servers the person added (src/core/mcp). Each is off until switched on. */
   readonly mcp: McpRegistry;
 
@@ -176,6 +178,8 @@ export class LocalWorkspace {
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
       contextSizes: async () => (await this.getConfiguration()).contextSizes,
+      // The same for the memory between pentests, on unless the owner turned it off in Settings.
+      memory: async () => (await this.getConfiguration()).pentestMemory !== false,
       // The same for the skills turned off in Settings > Skills.
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
       // The same for vulnerability lookups: made here, on this computer, only while the owner has switched them on.

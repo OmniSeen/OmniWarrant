@@ -41,7 +41,7 @@ export class BackupError extends Error {
 
 /** What an archive holds: these files and folders of the data folder, and nothing else. */
 const FILES = ["settings.json"] as const;
-const FOLDERS = ["chats", "projects", "pentests", "library"] as const;
+const FOLDERS = ["chats", "projects", "pentests", "library", "pentest-memory"] as const;
 const MARKER = "data-version.json";
 /** What a restore replaces: the above, and the marker that says every file is current, which is rewritten rather than saved. */
 const REPLACED = [...FILES, MARKER, ...FOLDERS] as const;
