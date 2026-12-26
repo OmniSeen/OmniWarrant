@@ -1,3 +1,4 @@
+import { meterPrice, UsageMeter } from "./chat-usage";
 import { realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
@@ -63,7 +64,7 @@ export interface WorkspaceOptions {
   /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
   pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
   /** The benchmark's platform, clock and waits; only tests set them. */
-  bench?: Partial<Pick<BenchServiceOptions, "platform" | "env" | "now" | "sleep" | "pollMs" | "ask">>;
+  bench?: Partial<Pick<BenchServiceOptions, "platform" | "env" | "now" | "sleep" | "pollMs" | "ask" | "judge">>;
   /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
   backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
@@ -155,6 +156,10 @@ export class LocalWorkspace {
       version,
       defaultMinutes: async () => (await this.getConfiguration()).pentestDefaults?.minutes,
       refuseStart: () => this.backups.refuseNewWork(),
+      judge: {
+        maxUsd: model => this.judgeCeiling(model),
+        ask: request => this.judgeAsk(request),
+      },
       ...options.bench,
     });
     this.chats = new LocalChats({
@@ -225,6 +230,23 @@ export class LocalWorkspace {
     const credentials = await readCredentials(this.home);
     if (this.checkProvider) await requireProvider(settings.provider, credentials, settings.customEndpoints ?? []);
     return {client: this.clientFactory(settings, effectiveCredentials(credentials)), settings};
+  }
+  /** The benchmark's judge (bench/judge.ts): one request with no tools to the model that ran the test, through the same gate. */
+  private async judgeAsk<T>(request: { model: { provider: string; name: string }; system: string; prompt: string; schema: z.ZodType<T>; signal: AbortSignal }) {
+    const { client, settings } = await this.chatClient(request.model.provider as ChatAsk["provider"], request.model.name);
+    const meter = new UsageMeter(meterPrice(await this.priceViewFor(settings, settings.provider, settings.model)));
+    const answer = await client.run({
+      name: "benchmark_judge", system: request.system, prompt: request.prompt, schema: request.schema, signal: request.signal, steps: 1, allowTools: false,
+      onTool: () => ({ error: "No tools are available." }), onUsage: (input, output, cached) => meter.add(input, output, cached), onEvent: () => {},
+    });
+    const costUsd = meter.snapshot()?.costUsd;
+    return { answer, ...(costUsd === undefined ? {} : { costUsd }) };
+  }
+  /** What one comparison should cost at most: 60,000 tokens in and 8,000 out at the model's prices. */
+  private async judgeCeiling(model: { provider: string; name: string }): Promise<number> {
+    const settings = await this.getConfiguration();
+    const prices = (await this.priceViewFor(settings, model.provider as ProviderRef, model.name)).prices;
+    return prices ? (60_000 * prices.input + 8_000 * prices.output) / 1_000_000 : 1;
   }
   /** The endpoint a custom provider ref points to, from the current settings. */
   private endpointForRef(ref: ProviderRef, settings: Settings): CustomEndpoint | undefined {

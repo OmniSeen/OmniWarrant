@@ -16,7 +16,7 @@ export interface BenchForm {
 
 export const OUTCOME_TEXT: Record<BenchOutcome, string> = {
   solved: msg("Solved"),
-  unsolved: msg("Not solved"),
+  unsolved: msg("Not solved"), judged: msg("Scored"),
   error: msg("Error"),
   not_started: msg("Did not start"),
   interrupted: msg("Interrupted"),
