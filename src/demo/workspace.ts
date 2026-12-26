@@ -13,6 +13,7 @@ import type { RunRecordView } from "../shared/authorization-record";
 import { DemoRefusal, DemoUnavailable } from "../shared/demo";
 import type { DashboardPentests, DashboardWorkspace } from "../server/index";
 import type { DashboardLibrary } from "../server/scope-library";
+import { demoBenchState } from "./bench";
 import {
   DEMO_CLIENT, DEMO_ENGAGEMENTS, DEMO_RUN, DEMO_RUNS, DEMO_SCOPE, DEMO_SETUP, demoPentestFindings, demoRunActivity, demoRunDetail, demoRunReport, demoSummaries,
 } from "./pentests";
@@ -137,6 +138,7 @@ export function createDemoWorkspace(): DashboardWorkspace & { shutdown(): Promis
     getChat: async id => structuredClone(id === chat.id ? chat : notFound("Chat")),
     privacy: async () => privacy(),
     pentests, scopes,
+    bench: { state: async () => demoBenchState(), check: refuse, start: refuse, stop: refuse },
     updateSettings: refuse, updateFinding: refuse, startScan: refuse, resumeScan: refuse, cancelScan: refuse,
     configureCredential: refuse, removeCredential: refuse,
     createChat: refuse, sendChatMessage: refuse, decideChatAction: refuse, stopChat: refuse, deleteChat: refuse,

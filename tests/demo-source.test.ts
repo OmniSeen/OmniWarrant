@@ -79,7 +79,7 @@ describe("the code that holds the demonstration's data", () => {
   const files = sources("src/demo");
 
   test("exists, and can neither read nor write the machine, nor start a process, nor reach the network", () => {
-    expect(files.sort()).toEqual(["src/demo/pentests.ts", "src/demo/scans.ts", "src/demo/workspace.ts"]);
+    expect(files.sort()).toEqual(["src/demo/bench.ts", "src/demo/pentests.ts", "src/demo/scans.ts", "src/demo/workspace.ts"]);
     for (const file of files) {
       expect(code(file), file).not.toMatch(/node:(?:fs|child_process|net|http|https|tls|dgram|dns|os|worker_threads)|from "(?:fs|child_process|net|http|https)"/);
       expect(statements(file), file).not.toMatch(/(?<![\w.])fetch\b|Bun\.(?:file|write|spawn|serve|connect|\$)|process\.env|process\.|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval\(|new Function/);

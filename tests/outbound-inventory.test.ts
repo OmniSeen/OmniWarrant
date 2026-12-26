@@ -82,7 +82,7 @@ const HOSTS: Record<string, string> = {
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
   "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
   "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts.",
-  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects, shown in commands the person copies and runs themselves.",
+  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to the XBOW benchmark challenges, shown in commands the person copies and runs themselves.",
   "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
   "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
   "api.fireworks.ai": "A preset for a custom endpoint: contacted only if the person picks it.",

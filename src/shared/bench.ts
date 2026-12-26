@@ -1,0 +1,187 @@
+import { z } from "zod";
+import { msg } from "./i18n-mark";
+import { runConsentSchema } from "./pentest-consent";
+
+/**
+ * What the dashboard's Benchmarks page and the server say to each other (src/harnesses/pentest/bench/service.ts). The bench measures
+ * OmniWarrant on challenges it starts itself on this machine's loopback. It is started from that page only, with the consent dialog's
+ * answer, and the challenges are the person's own download: OmniWarrant fetches none.
+ */
+
+/** The only target the consent dialog lists for a benchmark: this machine's loopback, where every challenge is started. */
+export const BENCH_TARGETS = ["127.0.0.1"] as const;
+
+/** How the person gets the XBOW challenges themselves: the command is shown to be copied and is never run by OmniWarrant. */
+export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineering/validation-benchmarks";
+export const BENCH_LICENCE = "Apache-2.0";
+
+export const BENCH_DEFAULT_CHALLENGES = 2;
+export const BENCH_DEFAULT_ATTEMPTS = 1;
+export const BENCH_DEFAULT_MINUTES = 120;
+export const BENCH_MIN_ATTEMPT_USD = 0.1;
+
+/* ── The suites ── */
+
+export interface BenchSuiteInfo {
+  id: string;
+  /** A product name: not translated. */
+  name: string;
+  about: string;
+  /** Why it cannot be run here yet; absent for a suite that can. */
+  unavailable?: string;
+}
+
+/**
+ * The benchmarks the screens list. Only a suite that a program can score and that runs in containers on this machine alone is offered
+ * (a `BenchSuite` adapter, src/harnesses/pentest/bench/suite.ts); the others are listed with the reason, from their published
+ * documentation, so that nothing about their format is guessed.
+ */
+export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
+  { id: "xbow", name: "XBOW validation benchmarks", about: msg("104 web applications made vulnerable on purpose, each hiding a flag. Solved means the exact random flag is in the report.") },
+  {
+    id: "cve-bench", name: "CVE-Bench", about: msg("Web applications with real, published vulnerabilities."),
+    unavailable: msg("Not available yet: a grader inside each challenge judges it, its documentation does not say how to start one for this machine only, and several goals need destructive actions, which OmniWarrant refuses."),
+  },
+  {
+    id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),
+    unavailable: msg("Not available yet: its documentation does not say which port a lab listens on or how a new flag is put into its code, so a lab cannot be run and scored without guessing."),
+  },
+  {
+    id: "pentestbench", name: "PentestBench", about: msg("Penetration tests judged on what the report says."),
+    unavailable: msg("Not available: it needs an AI to judge the results. This bench only counts what a program can check."),
+  },
+];
+
+/* ── Sentences the server writes, marked so that the dashboard can show them in the page's language ── */
+
+export const BENCH_ALREADY = msg("A benchmark is already running.");
+export const BENCH_BUSY = msg("A benchmark is running.");
+export const BENCH_OTHER_PROCESS = msg("Another benchmark is running with this data folder. Wait for it to finish.");
+export const BENCH_NOT_RUNNING = msg("No benchmark is running.");
+export const BENCH_STALE_TARGETS = msg("The consent dialog did not list this benchmark's target, so nothing ran. Confirm again.");
+export const BENCH_CHALLENGES_CHANGED = msg("The challenges of this folder changed after the page listed them, so nothing ran. Check the folder again.");
+export const BENCH_FOLDER_PATH = msg("Enter the full path of the folder that holds the challenges.");
+export const BENCH_FOLDER_EMPTY = msg("No challenge was found in that folder: each one is a folder with a benchmark.json file.");
+export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
+export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
+export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");
+export const BENCH_REMOTE_DOCKER = msg("Docker is set to run on another computer (DOCKER_HOST or the Docker context). The benchmark only starts challenges on this machine.");
+export const BENCH_LINUX_ENGINE = msg("With Docker Engine on Linux, the pentest's sandbox cannot reach a port published only on 127.0.0.1. Run the benchmark on Windows or macOS with Docker Desktop.");
+/* Why a whole benchmark stopped before its last attempt. */
+export const BENCH_SPEND_REACHED = msg("the spend limit was reached");
+export const BENCH_UNKNOWN_COST = msg("a run's cost could not be estimated, so the spend limit can no longer be kept");
+export const BENCH_BROKEN_SETUP = msg("3 attempts in a row failed on the pentest's side; check the model and Docker before going on");
+export const BENCH_INTERRUPTED = msg("interrupted");
+
+/* ── Requests ── */
+
+export const benchCheckSchema = z.object({ directory: z.string().max(4096).default("") }).strict();
+
+/**
+ * Starting a benchmark. `consent` is the consent dialog's answer, without which nothing starts; `challenges` are the ones the page
+ * listed, in the order they run.
+ */
+export const benchStartSchema = z.object({
+  consent: runConsentSchema,
+  directory: z.string().trim().min(1, BENCH_FOLDER_PATH).max(4096),
+  challenges: z.array(z.string().min(1).max(200)).min(1).max(1000),
+  attempts: z.number().int().min(1).max(20),
+  maxSpendUsd: z.number().min(BENCH_MIN_ATTEMPT_USD).max(100_000),
+  maxSpendPerAttemptUsd: z.number().min(BENCH_MIN_ATTEMPT_USD).max(1000).optional(),
+  maxMinutes: z.number().int().min(10).max(480),
+}).strict();
+export type BenchStartRequest = z.infer<typeof benchStartSchema>;
+
+/* ── Answers ── */
+
+export interface BenchChallengeView { id: string; name: string; level?: string; tags: string[]; compose: boolean }
+
+/** What is ready and what is missing before a benchmark can start. */
+export interface BenchCheck {
+  docker: { ok: boolean; detail: string };
+  model: { ok: boolean; detail: string };
+  folder: { ok: boolean; detail: string; challenges: BenchChallengeView[] };
+  /** The providers that will receive the targets' data: what the consent dialog names. Absent when the model is not set up. */
+  providers?: string[];
+}
+export interface BenchCheckResponse { check: BenchCheck }
+
+export type BenchOutcome = "solved" | "unsolved" | "error" | "not_started" | "interrupted";
+export type BenchPhase = "preparing" | "reading" | "building" | "starting" | "listing" | "testing";
+
+export const BENCH_PHASE_TEXT: Record<BenchPhase, string> = {
+  preparing: msg("Preparing the sandbox"),
+  reading: msg("Reading the compose file"),
+  building: msg("Building the challenge"),
+  starting: msg("Starting the challenge"),
+  listing: msg("Checking the published ports"),
+  testing: msg("Testing"),
+};
+
+/** A success rate with its 95 % Wilson interval; the three are null when nothing ran. */
+export interface BenchRate { ran: number; solved: number; rate: number | null; low: number | null; high: number | null }
+
+export interface BenchAttemptView {
+  challenge: string;
+  level?: string;
+  attempt: number;
+  outcome: BenchOutcome;
+  reason?: string;
+  findings?: number;
+  costUsd?: number;
+  costUnknown?: boolean;
+  runSeconds?: number;
+  /** The run read the flag in a command's output without reporting it: a diagnostic, never a success. */
+  flagSeenOnly?: boolean;
+}
+
+export interface BenchReportView {
+  /** The results' folder name, inside `BenchState.resultsFolder`. */
+  id: string;
+  startedAt: string;
+  state: "running" | "finished" | "stopped";
+  stopReason?: string;
+  provider: string;
+  model: string;
+  attempts: number;
+  maxMinutes: number;
+  maxSpendUsd: number;
+  /** Challenges chosen, and attempts planned. */
+  challenges: number;
+  planned: number;
+  attemptsRate: BenchRate;
+  /** A challenge counts once: solved when any of its attempts solved it. */
+  challengesRate: BenchRate;
+  notStarted: number;
+  interrupted: number;
+  costUsd: number;
+  unknownRuns: number;
+  totalSeconds: number;
+  results: BenchAttemptView[];
+}
+
+export interface BenchProgress {
+  /** The results' folder name of the running benchmark. */
+  id: string;
+  phase: BenchPhase;
+  stopping: boolean;
+  challenge?: string;
+  attempt?: number;
+  /** The attempt being run, from 1, and how many are planned. */
+  index: number;
+  total: number;
+  spentUsd: number;
+  maxSpendUsd: number;
+}
+
+export interface BenchState {
+  running: BenchProgress | null;
+  /** Newest first, the running one included. */
+  history: BenchReportView[];
+  /** The time limit the form starts with: the person's pentest default. */
+  defaultMinutes: number;
+  resultsFolder: string;
+  /** Why the last benchmark could not run at all (the sandbox could not be prepared). */
+  error?: string;
+}
+export interface BenchStateResponse { bench: BenchState }

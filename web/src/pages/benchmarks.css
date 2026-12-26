@@ -1,0 +1,163 @@
+/* Benchmarks (BenchmarksPage.tsx): cards in one column, in the same 32px margins as the title bar. */
+.benchmarks-page {
+  overflow-y: auto;
+}
+.bench-body {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 32px 40px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.bench-note {
+  margin: 0;
+  max-width: 78ch;
+  color: var(--fg-3);
+}
+.bench-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.bench-card h2,
+.bench-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bench-card p {
+  margin: 0;
+}
+.bench-command,
+.bench-folder,
+.bench-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bench-folder {
+  align-items: flex-end;
+}
+.bench-folder .bench-field {
+  flex: 1 1 260px;
+}
+.bench-command code,
+.bench-path {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bench-suites,
+.bench-checks,
+.bench-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-suites li span:not(.scope-chip) {
+  display: block;
+  color: var(--fg-3);
+}
+.bench-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bench-checks li[data-ok="false"] > svg {
+  color: var(--danger);
+}
+.bench-checks small {
+  color: var(--fg-3);
+}
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.bench-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bench-scroll {
+  overflow: auto;
+}
+.bench-found {
+  max-height: 320px;
+}
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bench-table th,
+.bench-table td {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.bench-table th {
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bench-table small {
+  display: block;
+  color: var(--fg-3);
+}
+.bench-table td[data-outcome="error"] {
+  color: var(--danger);
+}
+.bench-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.bench-figures dt {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.bench-figures dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bench-history button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bench-history button[aria-current="true"] {
+  color: var(--fg);
+  background: var(--hover);
+}
+@media (max-width: 760px) {
+  .bench-body {
+    padding: 0 16px 24px;
+  }
+}

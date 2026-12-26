@@ -1,6 +1,6 @@
 node_modules/
 dist/
-# Results of `bun run bench` (docs/BENCHMARKS.md)
+# Results written by earlier versions of the benchmark command (docs/BENCHMARKS.md)
 bench-results/
 .env
 .env.*

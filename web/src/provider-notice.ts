@@ -3,6 +3,8 @@
  * screen so a test can reach the rules.
  */
 
+import { canRunPentests } from "../../src/shared/providers";
+
 /** What the notice reads of the settings answer: only whether each provider is ready (an API key saved, or a signed-in CLI). */
 export type ProviderReadiness = { readonly providers: readonly { readonly ready: boolean }[] };
 
@@ -12,6 +14,16 @@ export type ProviderReadiness = { readonly providers: readonly { readonly ready:
  */
 export function noProviderReady(settings: ProviderReadiness | undefined): boolean {
   return !!settings && !settings.providers.some((provider) => provider.ready);
+}
+
+/** The pages where only an AI that can run pentests helps: a signed-in Claude Code or Codex cannot run a pentest or a benchmark. */
+export function needsPentestProvider(page: string): boolean {
+  return page === "pentests" || page === "benchmarks";
+}
+
+/** True when the settings were read and no ready provider can run pentests (OpenAI, Anthropic, Morph or a custom endpoint). */
+export function noPentestProviderReady(settings: { readonly providers: readonly { readonly id: string; readonly ready: boolean }[] } | undefined): boolean {
+  return !!settings && !settings.providers.some((provider) => provider.ready && canRunPentests(provider.id));
 }
 
 /**

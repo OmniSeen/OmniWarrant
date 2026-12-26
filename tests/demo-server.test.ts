@@ -7,6 +7,7 @@ import { DEMO_ENGAGEMENT, DEMO_RUN } from "../src/demo/pentests";
 import { DEMO_HOME, createDemoWorkspace } from "../src/demo/workspace";
 import { startDashboard } from "../src/server";
 import { DEMO_HEADER, DEMO_REFUSAL, DEMO_UNAVAILABLE } from "../src/shared/demo";
+import type { BenchStateResponse } from "../src/shared/bench";
 import type { ChatResponse, ChatsResponse } from "../src/shared/chat";
 import type { FindingsResponse, ScansResponse, SettingsResponse } from "../src/shared/contracts";
 import type { PentestFindingsResponse, PentestResponse, PentestRunResponse, PentestsResponse, PentestRunActivity } from "../src/shared/pentest";
@@ -104,6 +105,15 @@ describe("a demonstration answers the screens from made-up data", () => {
     expect((await report.text()).startsWith("# DEMONSTRATION")).toBe(true);
   });
 
+  test("benchmarks: a made-up one in progress and a made-up one finished, with their results", async () => {
+    const app = demonstration();
+    const { bench } = await read<BenchStateResponse>(await app.get("/api/bench"));
+    expect(bench.running).toMatchObject({ phase: "testing", index: 3, total: 4, challenge: "DEMO-003 (made up)" });
+    expect(bench.history.map(report => report.state)).toEqual(["running", "finished"]);
+    expect(bench.history[1]!.results.length).toBeGreaterThan(3);
+    for (const report of bench.history) for (const result of report.results) expect(result.challenge).toContain("made up");
+  });
+
   test("the Assistant has one conversation, whose answer says in its first words that no model wrote it", async () => {
     const app = demonstration();
     const { chats } = await read<ChatsResponse>(await app.get("/api/chats"));
@@ -163,6 +173,9 @@ describe("a demonstration refuses everything that is not a plain read", () => {
     ["POST", "/api/update/install", {}],
     ["POST", "/api/shutdown", { instanceId: "x" }],
     ["POST", "/api/scopes", { name: "x" }],
+    ["POST", "/api/bench/check", { directory: "/x" }],
+    ["POST", "/api/bench/start", { consent: consent.consent }],
+    ["POST", "/api/bench/stop", {}],
   ];
 
   test("each of them is answered 403 with the demonstration's own sentence, even with the dashboard's header and a valid body", async () => {

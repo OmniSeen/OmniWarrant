@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { noProviderReady, showsProviderNotice } from "../../web/src/provider-notice";
+import { needsPentestProvider, noPentestProviderReady, noProviderReady, showsProviderNotice } from "../../web/src/provider-notice";
 
 const web = join(import.meta.dir, "../../web/src");
 
@@ -28,6 +28,19 @@ describe("the notice that no AI is connected", () => {
     expect(showsProviderNotice("settings", "provider")).toBe(false);
     expect(showsProviderNotice("settings", "privacy")).toBe(true);
     expect(showsProviderNotice("settings", "limits")).toBe(true);
+  });
+
+  test("on the pentest and benchmark pages, only an AI that can run pentests counts: a signed-in Claude Code or Codex does not", () => {
+    expect(["pentests", "benchmarks"].every(needsPentestProvider)).toBe(true);
+    for (const page of ["home", "dashboard", "scans", "findings", "scope", "projects", "github", "settings"]) expect(needsPentestProvider(page)).toBe(false);
+    const signedIn = [{ id: "claude-code", ready: true }, { id: "codex", ready: true }, { id: "anthropic", ready: false }, { id: "openai", ready: false }];
+    expect(noPentestProviderReady({ providers: signedIn })).toBe(true);
+    // Elsewhere the same settings show nothing, as before.
+    expect(noProviderReady({ providers: signedIn })).toBe(false);
+    for (const id of ["openai", "anthropic", "morph", "custom:local"]) expect(noPentestProviderReady({ providers: [...signedIn, { id, ready: true }] })).toBe(false);
+    expect(noPentestProviderReady(undefined)).toBe(false);
+    const banner = readFileSync(join(web, "components/NoProviderBanner.tsx"), "utf8");
+    expect(banner).toContain('t("Pentests and benchmarks need an AI connected with an API key.")');
   });
 
   test("is drawn by the app shell above every page, and points at the Settings page", () => {

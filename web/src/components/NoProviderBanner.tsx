@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import type { SettingsResponse } from "../../../src/shared/contracts";
 import { request } from "../api";
 import { t } from "../i18n";
-import { noProviderReady, showsProviderNotice } from "../provider-notice";
+import { needsPentestProvider, noPentestProviderReady, noProviderReady, showsProviderNotice } from "../provider-notice";
 import { CircleAlert } from "./icons";
 import "./no-provider-banner.css";
 
 /**
  * A strip at the top of every page while no AI is connected, with a button to the Settings tab where one is connected.
- * Scans, pentests and the Assistant all need a model; without this the person finds out one screen at a time.
+ * Scans, pentests and the Assistant all need a model; without this the person finds out one screen at a time. On the pentest and
+ * benchmark pages it says instead that an AI with an API key is needed, and shows while no connected one can run a pentest.
  *
  * `href` is the Settings page (the router lives in App.tsx, which draws this banner, so the address comes in as a prop).
  *
@@ -36,11 +37,12 @@ export function NoProviderBanner({ page, tab, href }: { page: string; tab: strin
       window.removeEventListener("focus", load);
     };
   }, [page, tab]);
-  if (!showsProviderNotice(page, tab) || !noProviderReady(settings)) return null;
+  const forPentests = needsPentestProvider(page);
+  if (!showsProviderNotice(page, tab) || !(forPentests ? noPentestProviderReady(settings) : noProviderReady(settings))) return null;
   return (
     <div className="no-provider-banner" role="status">
       <CircleAlert size={14} />
-      <span>{t("No AI is connected. Scans, pentests and the Assistant need one.")}</span>
+      <span>{forPentests ? t("Pentests and benchmarks need an AI connected with an API key.") : t("No AI is connected. Scans, pentests and the Assistant need one.")}</span>
       <a className="button primary" href={href}>{t("Connect an AI")}</a>
     </div>
   );

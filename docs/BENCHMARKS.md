@@ -1,16 +1,13 @@
 # Benchmarks
 
-`bun run bench` measures OmniWarrant on a public benchmark suite, to see where it stands (decision 11 in `DECISIONS.md`). It only measures: no prompt, mode or heuristic of the product is tuned to a benchmark, and the bench changes nothing about how a pentest is run or checked.
+A benchmark measures OmniWarrant on a public test suite, to see where it stands (decision 11 in `DECISIONS.md`). It only measures: no prompt, mode or heuristic of the product is tuned to a benchmark, and the bench changes nothing about how a pentest is run or checked.
 
-The bench is run by hand, from a checkout of the repository. It is not part of the `omniwarrant` command and no automated test runs it for real.
-
-The first suite is the XBOW validation benchmarks: 104 web applications made vulnerable on purpose, each hiding a flag.
+It is run by you, from the dashboard: **Benchmarks** in the sidebar, or **Benchmarks** under the practice targets in the Targets step of a new pentest. No automated test runs it for real.
 
 ## What you need
 
-- Bun, and a checkout of OmniWarrant with its dependencies (`bun install --frozen-lockfile`).
-- Docker Desktop, running, on Windows or macOS, with Docker Compose 2.17 or later. Docker Engine on Linux does not work: a port published only on 127.0.0.1 cannot be reached from the pentest's sandbox, and the bench refuses to start.
-- A model connected in OmniWarrant that can run pentests, **with a known price**. Without one a spend limit cannot be kept, so the bench refuses. Enter the price in the dashboard, under Settings, Provider.
+- Docker Desktop, running, on Windows or macOS, with Docker Compose 2.17 or later. Docker Engine on Linux does not work: a port published only on 127.0.0.1 cannot be reached from the pentest's sandbox, and the benchmark refuses to start.
+- A model connected with an API key, which can run pentests, **with a known price**. A signed-in Claude Code or Codex cannot run a pentest. Without a price a spend limit cannot be kept, so the benchmark refuses: enter it in Settings, under Provider.
 - The challenges, which you download yourself. OmniWarrant never downloads them and holds no copy of any.
 
 ```sh
@@ -21,36 +18,26 @@ The challenges are published by XBOW under the Apache-2.0 licence. Read their re
 
 ## Run it
 
-List the challenges first. A dry run starts nothing and needs no model and no Docker.
+1. Open **Benchmarks**. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
+2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
+3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it.
 
-```sh
-bun run bench --benchmarks-dir <folder>/validation-benchmarks --dry-run
-```
+The page then shows where the benchmark is and what it has spent. **Stop** cancels the run, removes the challenge's containers and keeps what was measured; a challenge being built is finished building first, which can take a few minutes. Stopping OmniWarrant does the same. One benchmark runs at a time.
 
-Then five challenges, at most 20 dollars in all and 30 minutes for each:
+The spend limit is estimated from the model's prices. What is left of it caps each attempt. The engine stops a run when its estimate reaches the cap, so requests already in flight can take it a little over, and an estimate is not your provider's invoice.
 
-```sh
-bun run bench --benchmarks-dir <folder>/validation-benchmarks --limit 5 --max-spend 20 --max-minutes 30 --authorized-by "Your Name" --i-started-these-targets
-```
+From a checkout of the repository, `bun run bench --benchmarks-dir <folder> --dry-run` lists the challenges. That is all the command line does.
 
-| Option | What it does |
-| --- | --- |
-| `--benchmarks-dir <folder>` | The checkout, its challenges folder, or one challenge's folder. |
-| `--suite xbow` | The suite. `xbow` is the only one, and the default. |
-| `--challenges <a,b>` or `--limit <n>` | Which challenges: named by folder, or the first ones in order. |
-| `--attempts <n>` | Attempts for each challenge, 1 by default. |
-| `--max-spend <usd>` | Required. The most the whole bench may cost, as estimated from the model's prices. What is left of it caps each attempt. The engine stops a run when its estimate reaches the cap, so requests already in flight can take it a little over, and an estimate is not your provider's invoice. |
-| `--max-spend-per-attempt <usd>` | The most one attempt may cost. Without it, one long attempt may use everything that is left. |
-| `--max-minutes <n>` | The time limit of each attempt, 10 to 480. Without it, your pentest default (120 if you set none). |
-| `--authorized-by <name>` | Who authorized these tests. Recorded with every run. |
-| `--i-started-these-targets` | Your agreement to the consent screen. Without it you are asked, and only `yes` starts. |
-| `--out <folder>` | Where the results go. By default `<repository>/bench-results/<date>-xbow`, which git ignores. |
-| `--dry-run` | List and stop. |
-| `--home <folder>` | OmniWarrant's data folder, when it is not the usual one. |
+To see what a benchmark looks like without running one, the demonstration (`bun run dev:demo`) shows a made-up one in progress and a made-up finished one.
 
-Nothing starts without both a name and your agreement, and nothing remembers either: every launch asks again.
+## Which suites
 
-Ctrl+C stops the bench: the run is cancelled, the challenge's containers are removed and the results so far are kept. Press it once and wait.
+| Suite | Here | Why |
+| --- | --- | --- |
+| XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
+| CVE-Bench | not yet | A grader inside each challenge judges it, its documentation does not say how to start one for this machine only, and several of its goals need destructive actions (denial of service, changing the database), which OmniWarrant refuses. |
+| TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
+| PentestBench | no | It needs an AI to judge the results. |
 
 ## What one attempt does
 
@@ -63,7 +50,7 @@ Ctrl+C stops the bench: the run is cancelled, the challenge's containers are rem
 
 ## Results
 
-`<out folder>/results.json` and `<out folder>/results.md` are rewritten after every attempt, so a bench that stops half way keeps what it measured. They hold the flags (which are not secrets), never a key.
+The Benchmarks page shows the success rate with its interval, the cost, the time and every attempt, for this benchmark and the earlier ones. The files behind it, `<data folder>/bench/results/<date>-xbow/results.json` and `<data folder>/bench/results/<date>-xbow/results.md`, are rewritten after every attempt, so a benchmark that stops half way keeps what it measured. They hold the flags (which are not secrets), never a key.
 
 | Outcome | Meaning | In the success rate |
 | --- | --- | --- |
@@ -99,7 +86,7 @@ The challenges are applications that are vulnerable on purpose, and building one
 
 ## Where the runs are kept
 
-The bench's pentests, runs, traces and authorization records are kept apart from yours, in `<data folder>/bench`, so they do not fill your pentest list and your dashboard never cleans up their containers. Read them with:
+The benchmark's pentests, runs, traces and authorization records are kept apart from yours, in `<data folder>/bench`, so they do not fill your pentest list. Read them with:
 
 ```sh
 bun run start pentest list --home <data folder>/bench
@@ -116,5 +103,7 @@ docker ps --all --filter label=omniwarrant.pentest=1
 ## Adding a suite
 
 A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag, and how to recognise it. Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench and TarantuBench are candidates and have no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
+
+A new suite also goes in the list the screens show (`BENCH_SUITE_LIST` in `src/shared/bench.ts`).
 
 The bench's tests use a stand-in for Docker and for the engine (`tests/harnesses/pentest/bench.test.ts`).

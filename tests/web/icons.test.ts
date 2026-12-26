@@ -15,7 +15,7 @@ type Icon = ComponentType<{ size?: number; className?: string; strokeWidth?: num
 const NAMES = [
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowUpRight", "BackArrow", "Check", "CheckCircle2", "ChevronDown", "ChevronRight", "Circle",
   "CircleAlert", "CircleSlash", "Clock", "Code", "CommandKey", "Compose", "Copy", "Dots", "File", "Folder", "GitHub", "Globe",
-  "IconNavHome", "IconNavOverview", "IconNavPentests", "IconNavProjects", "IconNavScans", "IconNavSettings", "IconNavShield", "Key",
+  "IconNavBenchmarks", "IconNavHome", "IconNavOverview", "IconNavPentests", "IconNavProjects", "IconNavScans", "IconNavSettings", "IconNavShield", "Key",
   "Lock", "Microchip", "Minus", "Monitor", "Moon", "Notes", "PanelLeftClose", "PanelLeftOpen", "Play", "Plug", "Plus", "RefreshCw",
   "ReturnKey", "Save", "Search", "ShieldCheck", "Square", "Sun", "Target", "Trash", "X", "XCircle",
 ];
@@ -91,7 +91,7 @@ describe("the icon module", () => {
   });
 
   test("the sidebar takes its entries from the same module", () => {
-    expect(Object.keys(navIcons).sort()).toEqual(["IconNavHome", "IconNavOverview", "IconNavPentests", "IconNavProjects", "IconNavScans", "IconNavSettings", "IconNavShield"]);
+    expect(Object.keys(navIcons).sort()).toEqual(["IconNavBenchmarks", "IconNavHome", "IconNavOverview", "IconNavPentests", "IconNavProjects", "IconNavScans", "IconNavSettings", "IconNavShield"]);
     for (const [name, icon] of Object.entries(navIcons)) expect(icon === (all[name] as unknown), name).toBe(true);
   });
 

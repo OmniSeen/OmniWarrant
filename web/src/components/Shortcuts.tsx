@@ -11,6 +11,7 @@ export const NAV_SHORTCUT_LETTERS: Partial<Record<Page, string>> = {
   scans: "S",
   findings: "F",
   pentests: "T",
+  benchmarks: "B",
   scope: "C",
   projects: "P",
   github: "R",

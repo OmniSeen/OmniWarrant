@@ -36,6 +36,10 @@ import { pruneProviderContexts, runContext } from "../shared/context";
 import type { ProviderHealthMap } from "../shared/fallback";
 import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
+import { BenchService, type BenchServiceOptions } from "../harnesses/pentest/bench/service";
+import { Docker } from "../harnesses/pentest/docker";
+import { BENCH_BUSY } from "../shared/bench";
+import { version } from "../../package.json";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
 const oversizedSettings = (home: string) => `Saved OmniWarrant settings are too large to be read (the most is ${SETTINGS_FILE_MAX_BYTES / 1024} KiB). Shorten ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
@@ -56,6 +60,8 @@ export interface WorkspaceOptions {
   checkEndpointKey?: typeof checkEndpointKey;
   /** Overrides for the pentest harness (tests use a fake harness). The check against a backup or a restore is not one of them. */
   pentests?: Partial<Omit<PentestsOptions, "home" | "refuseStart">>;
+  /** The benchmark's platform, clock and waits; only tests set them. */
+  bench?: Partial<Pick<BenchServiceOptions, "platform" | "env" | "now" | "sleep" | "pollMs">>;
   /** What a test changes in the backups: the hook a restore calls before each move of its swap. */
   backups?: Pick<BackupOptions, "beforeSwap">;
   /** Looks a name up for the consent dialog's address table; this computer's resolver when absent. Tests give it a fake. */
@@ -78,7 +84,7 @@ export class LocalWorkspace {
   /** Every connection OmniWarrant itself makes goes through this: recorded, and refused in strict offline mode. */
   readonly outbound: Outbound;
 
-  get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0); }
+  get activeScanCount(): number { return this.active.size + (this.pentests?.activeCount ?? 0) + (this.bench?.active ? 1 : 0); }
   /** Scans being set up: past the question about a backup or a restore, not yet running. A backup or a restore that asks meanwhile counts them as running. */
   private starting = 0;
 
@@ -102,6 +108,8 @@ export class LocalWorkspace {
   readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
   readonly pentests: LocalPentests;
+  /** The benchmark bench, over its own folder of pentests (src/harnesses/pentest/bench). */
+  readonly bench: BenchService;
   /** Saved clients and scopes, kept on this machine (src/core/scope-library.ts). Nothing in it is consent. */
   readonly scopes: ScopeLibrary;
   /** The person's GitHub account, when they connect one (src/core/github.ts). */
@@ -132,6 +140,16 @@ export class LocalWorkspace {
       ...options.pentests,
       // Last, so that nothing handed in leaves it out: no run starts or resumes while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),
+    });
+    this.bench = new BenchService({
+      home: this.home,
+      pentests: this.pentests,
+      docker: options.pentests?.docker ?? new Docker(),
+      outbound: this.outbound,
+      version,
+      defaultMinutes: async () => (await this.getConfiguration()).pentestDefaults?.minutes,
+      refuseStart: () => this.backups.refuseNewWork(),
+      ...options.bench,
     });
     this.chats = new LocalChats({
       home: this.home,
@@ -164,6 +182,7 @@ export class LocalWorkspace {
   private workInProgress(operation: "backup" | "restore"): string | undefined {
     if (this.active.size || this.starting) return "A scan is running.";
     if (this.pentests.activeCount || this.pentests.startingCount) return "A pentest is running.";
+    if (this.bench.active) return BENCH_BUSY;
     if (operation === "restore" && this.chats.activeCount) return "The Assistant is answering.";
     return undefined;
   }
@@ -786,6 +805,8 @@ export class LocalWorkspace {
   async shutdown(): Promise<void> {
     this.closing = true;
     this.github.shutdown();
+    // First, so that its run is cancelled and its challenge's containers are removed before anything else closes.
+    await this.bench.shutdown();
     await this.operations;
     const entries = [...this.active.values()];
     for (const entry of entries) entry.abort.abort(new Error("Scanner shutting down."));

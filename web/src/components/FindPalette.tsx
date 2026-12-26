@@ -9,7 +9,7 @@ import { actionEntries, findMatcher, loadFindIndex, pentestEntries, pentestFindi
 import { projectOptions } from "../project-options";
 import { showShortcuts } from "./Shortcuts";
 import type { ThemeChoice } from "./SidebarMenu";
-import { Clock, CommandKey, File, GitHub, Globe, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./icons";
+import { Clock, CommandKey, File, GitHub, Globe, IconNavBenchmarks, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./icons";
 import { OmniWarrantAccentMark } from "./OmniWarrantMark";
 import { Severity, relative } from "./ui";
 import { msg, t } from "../i18n";
@@ -31,6 +31,7 @@ const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
   { page: "scans", label: msg("Scans"), icon: <IconNavScans size={16} /> },
   { page: "findings", label: msg("Findings"), icon: <IconNavShield size={16} /> },
   { page: "pentests", label: msg("Pentests"), icon: <IconNavPentests size={16} /> },
+  { page: "benchmarks", label: msg("Benchmarks"), icon: <IconNavBenchmarks size={16} /> },
   { page: "scope", label: msg("Scope"), icon: <Target size={16} /> },
   { page: "projects", label: msg("Projects"), icon: <IconNavProjects size={16} /> },
   { page: "github", label: "GitHub", icon: <GitHub size={16} /> },

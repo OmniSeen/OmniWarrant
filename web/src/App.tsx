@@ -23,6 +23,7 @@ import { GitHubPage } from "./pages/GitHubPage";
 import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
+  IconNavBenchmarks,
   IconNavPentests,
   IconNavProjects,
   IconNavScans,
@@ -37,14 +38,15 @@ import { HomePage } from "./pages/HomePage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { ScopePage } from "./pages/ScopePage";
 import { PentestsPage } from "./pages/pentests/PentestsPage";
+import { BenchmarksPage } from "./pages/BenchmarksPage";
 import { projectOptions } from "./project-options";
 import { Onboarding } from "./components/Onboarding";
 import { useRequestGate } from "./use-request-gate";
 import { hashParts, replaceRoute } from "./url-state";
 import { msg, t } from "./i18n";
 
-export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "scope" | "projects" | "github" | "settings";
-const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "scope", "projects", "github", "settings"];
+export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "benchmarks" | "scope" | "projects" | "github" | "settings";
+const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "benchmarks", "scope", "projects", "github", "settings"];
 function decode(value?: string) {
   if (!value) return undefined;
   try {
@@ -84,6 +86,7 @@ const NAV_ITEMS = [
   { page: "scans", label: msg("Scans"), Icon: IconNavScans },
   { page: "findings", label: msg("Findings"), Icon: IconNavShield },
   { page: "pentests", label: msg("Pentests"), Icon: IconNavPentests },
+  { page: "benchmarks", label: msg("Benchmarks"), Icon: IconNavBenchmarks },
   { page: "scope", label: msg("Scope"), Icon: Target },
   { page: "projects", label: msg("Projects"), Icon: IconNavProjects },
   { page: "github", label: msg("GitHub"), Icon: GitHub },
@@ -414,6 +417,7 @@ export function App() {
           {route.page === "pentests" && (
             <PentestsPage id={route.id} sub={route.sub} extra={route.extra} more={route.more} refreshFindings={refresh} projects={pentestProjects} />
           )}
+          {route.page === "benchmarks" && <BenchmarksPage />}
           {route.page === "scope" && <ScopePage />}
           {route.page === "projects" && (
             <ProjectsPage scans={scans} findings={settledFindings} loading={loading} refresh={refresh} />

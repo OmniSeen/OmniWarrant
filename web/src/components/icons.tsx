@@ -19,6 +19,7 @@ import {
   Copy as LucideCopy,
   CornerDownLeft as LucideCornerDownLeft,
   Crosshair as LucideCrosshair,
+  Gauge as LucideGauge,
   Ellipsis as LucideEllipsis,
   File as LucideFile,
   Folder as LucideFolder,
@@ -135,6 +136,7 @@ export const IconNavHome = icon(LucideHouse, "IconNavHome");
 export const IconNavOverview = icon(LucideLayoutGrid, "IconNavOverview");
 export const IconNavScans = icon(LucideSearchCheck, "IconNavScans");
 export const IconNavPentests = icon(LucideCrosshair, "IconNavPentests");
+export const IconNavBenchmarks = icon(LucideGauge, "IconNavBenchmarks");
 export const IconNavProjects = icon(LucideLayers2, "IconNavProjects");
 export const IconNavShield = icon(LucideShieldAlert, "IconNavShield");
 export const IconNavSettings = icon(LucideSettings, "IconNavSettings");
