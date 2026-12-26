@@ -176,6 +176,8 @@ export class LocalWorkspace {
       defaults: async () => (await this.getConfiguration()).pentestDefaults,
       // Read each time a run starts or resumes, so the switch in Settings applies to the next one without a restart.
       contextSizes: async () => (await this.getConfiguration()).contextSizes,
+      // The same for the memory between pentests, on unless the owner turned it off in Settings.
+      memory: async () => (await this.getConfiguration()).pentestMemory !== false,
       // The same for the skills turned off in Settings > Skills.
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
       // The same for vulnerability lookups: made here, on this computer, only while the owner has switched them on.
