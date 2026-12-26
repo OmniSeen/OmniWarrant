@@ -13,6 +13,7 @@ export const NAV_SHORTCUT_LETTERS: Partial<Record<Page, string>> = {
   pentests: "T",
   scope: "C",
   projects: "P",
+  github: "R",
 };
 const SEQUENCE_MS = 1500;
 const HOLD_MS = 1000;
@@ -165,6 +166,7 @@ const SECTIONS: { title: string; rows: [string, string[]][] }[] = [
       [msg("Go to Pentests"), ["G", "T"]],
       [msg("Go to Scope"), ["G", "C"]],
       [msg("Go to Projects"), ["G", "P"]],
+      [msg("Go to GitHub"), ["G", "R"]],
       [msg("Open Settings"), [MOD, ","]],
     ],
   },

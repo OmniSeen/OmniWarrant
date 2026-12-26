@@ -19,6 +19,7 @@ import { BudgetGauges } from "../components/BudgetGauges";
 import { scanGauges } from "../../../src/shared/run-budget";
 import { gaugeNotes, gaugeRows } from "./pentests/run-gauges";
 import { openNewScan } from "./NewScanPage";
+import { openPublicAudit } from "./GitHubPage";
 import { findingsMarkdown } from "../agent-markdown";
 import { FindingsInbox } from "../components/FindingsInbox";
 import { ExportDialog } from "../components/ExportDialog";
@@ -417,6 +418,12 @@ function Overview({ scan }: { scan: Report }) {
             )}
           </Fact>
         </div>
+        {scan.audit && (
+          <div className="detail-path">
+            <span className="fact-label">{t("Audit authorized by")}</span>
+            <span>{scan.audit.authorizedBy} · {dateTime(scan.audit.confirmedAt)} · <code>{scan.audit.link}</code></span>
+          </div>
+        )}
         <div className="detail-path">
           <span className="fact-label">{t("Directory")}</span>
           <code>{scan.root}</code>
@@ -522,7 +529,7 @@ export function ScanDetail({
             )
           )}
           {scan.state !== "running" && (
-            <Button className="button" disabled={busy} onClick={() => openNewScan({ path: scan.root, provider, model: scan.model, again: true })}>
+            <Button className="button" disabled={busy} onClick={() => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, provider, model: scan.model, again: true })}>
               <RefreshCw size={12} />
               {t("Run again")}
             </Button>

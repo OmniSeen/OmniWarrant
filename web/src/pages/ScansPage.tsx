@@ -21,6 +21,7 @@ import {
   Status,
 } from "../components/ui";
 import { openNewScan } from "./NewScanPage";
+import { openPublicAudit } from "./GitHubPage";
 import { ScanRowMenu } from "../components/ScanRowMenu";
 import { ScanDetail } from "./ScanDetail";
 import { ProviderIcon } from "../components/provider-icons";
@@ -46,7 +47,8 @@ export function ScansPage({
   const [query, setQuery] = useUrlState("q", "");
   const [status, setStatus] = useUrlState("status", "all");
   const [project, setProject] = useUrlState("project", "all");
-  const rerun = (scan: Report) => openNewScan({ path: scan.root, provider: scan.provider, model: scan.model, again: true });
+  // An audit of a public repository goes back through its form, which asks for the authorization again.
+  const rerun = (scan: Report) => scan.audit ? openPublicAudit(scan.audit.link) : openNewScan({ path: scan.root, provider: scan.provider, model: scan.model, again: true });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {

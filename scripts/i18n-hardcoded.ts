@@ -66,6 +66,7 @@ export const EXCEPTIONS: readonly Exception[] = [
   { file: "web/src/pages/pentests/NewPentest.tsx", text: "app.example.com, http://localhost:3000", why: "an example of hosts to type" },
   { file: "web/src/pages/pentests/PentestForm.tsx", text: "staging.example.com, api.staging.example.com", why: "an example of hosts to type" },
   { file: "web/src/pages/pentests/PentestForm.tsx", text: "pay.example.com, *.billing.example.com, 10.0.0.0/8", why: "an example of hosts to type" },
+  { file: "web/src/pages/GitHubPage.tsx", text: "Iv23li…", why: "an example of a GitHub App client ID" },
   { file: "web/src/pages/pentests/ScanImportParts.tsx", text: "C:\\scans\\httpx.jsonl", why: "an example of a file path to type" },
 ];
 
@@ -79,8 +80,8 @@ function isWords(value: string): boolean {
   if (NAMES.has(text)) return false;
   // Acronyms, keys and units ("URL", "CWE-", "K", "×"): no word is written in lower case.
   if (!/\p{Ll}{2}/u.test(text) && text.replace(/[^\p{L}]/gu, "").length <= 4) return false;
-  // An address, a path or an identifier is not a sentence.
-  if (/^(?:https?:\/\/\S+|[#./]\S*|[\w-]+(?:\.[\w-]+)+)$/.test(text)) return false;
+  // An address (with or without its scheme), a path or an identifier is not a sentence.
+  if (/^(?:https?:\/\/\S+|[#./]\S*|[\w-]+(?:\.[\w-]+)+(?:\/\S*)?)$/.test(text)) return false;
   return true;
 }
 

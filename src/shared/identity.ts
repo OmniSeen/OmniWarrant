@@ -28,6 +28,15 @@ export const RELEASE_KEYS: readonly string[] = [];
 /** The registry and namespace pentest sandbox images are pulled from, for example "ghcr.io/owner". */
 export const IMAGE_REGISTRY: string | undefined = undefined;
 
+/**
+ * The public client ID of the GitHub App people connect their GitHub account through (the GitHub page). It is not a
+ * secret. While it is empty the page asks for one, and nothing is sent to GitHub until someone presses Connect.
+ */
+export const GITHUB_CLIENT_ID: string | undefined = undefined;
+
+/** The GitHub App's name in its public link (github.com/apps/<name>), for the link that installs it on an account. */
+export const GITHUB_APP_SLUG: string | undefined = undefined;
+
 /** The documentation page the sidebar links to. */
 export const DOCS_URL: string | undefined = undefined;
 

@@ -115,6 +115,7 @@ Switching the saved provider chooses its default model. A model supplied for an 
 - **Pentests:** engagements against running web apps, their runs with live progress, and what each run found. See [Pentests](#pentests).
 - **Scope:** saved scopes and clients, as records of who authorized a test and which hosts it covers. A saved scope is never consent: a run still asks for it.
 - **Projects:** the projects OmniWarrant has scanned.
+- **GitHub:** optional. Under "My repositories", connect your account with a code (no password, no token to paste), pick one of the repositories you allow and press Analyze. Under "Audit a public repository", paste a link and confirm you are authorized; no account is needed. Either way the code is copied to this machine with git and scanned like any folder; nothing is run or tested online. See [docs/GITHUB.md](docs/GITHUB.md).
 - **Settings:** provider credentials and model, system instructions, skills, limits, workspace (saved secrets, updates, model usage record), data (backup and restore), privacy, and installation health.
 
 A scan with useful results and unfinished work is marked **Partial**. Its findings remain available, and resume retries unfinished tasks. A partial scan does not mean the codebase is clean.
@@ -224,6 +225,8 @@ backups/                  # archives made by omniwarrant backup
 dashboard-<port>.json
 dashboard-<port>.session-key   # signs the browsers the dashboard signed in (never shown)
 dashboard-<port>.log
+github.json               # only if you connect GitHub: the app's client ID and your account name, no secret
+repositories/             # copies of the GitHub repositories you analyzed or audited
 projects/<project-hash>/
   project.json
   scans/<scan-id>.json
@@ -300,6 +303,7 @@ A check asks the repository for its latest release and sends nothing about you o
 - [docs/PENTEST-SAFEGUARDS.md](docs/PENTEST-SAFEGUARDS.md): each safeguard, the code that enforces it and the tests that cover it.
 - [docs/SANDBOX.md](docs/SANDBOX.md): the pentest sandbox, its network and its limits.
 - [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md): pentests on a model you run yourself.
+- [docs/GITHUB.md](docs/GITHUB.md): scanning your GitHub repositories, and auditing a public one from its link.
 - [docs/REPORTS.md](docs/REPORTS.md) and [docs/EXPORT.md](docs/EXPORT.md): exporting findings and reports.
 - [docs/BACKUP.md](docs/BACKUP.md): backing up and restoring your data.
 - [docs/TESTING.md](docs/TESTING.md): how to run and write tests.

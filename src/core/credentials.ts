@@ -14,9 +14,11 @@ export type CredentialProvider = typeof credentialProviders[number] | `custom:${
 export type ApiCredentials = { openai?: string; anthropic?: string; morph?: string } & Record<string, string | undefined>;
 /** The environment variable that overrides each saved key. Custom endpoints have none. */
 export const credentialVariables: Record<string, string> = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", morph: "MORPH_API_KEY" };
-const slotSchema = z.string().refine(value => (credentialProviders as readonly string[]).includes(value) || /^custom:[a-f0-9-]{36}$/.test(value), "Unknown credential slot.");
+/** The GitHub connection's tokens (src/core/github.ts): saved like provider keys, and never handed to a model provider. */
+const GITHUB_SLOTS: readonly string[] = ["github", "github-refresh"];
+const slotName = (key: string) => (credentialProviders as readonly string[]).includes(key) || GITHUB_SLOTS.includes(key) || /^custom:[a-f0-9-]{36}$/.test(key);
+const slotSchema = z.string().refine(slotName, "Unknown credential slot.");
 const keySchema = z.string().trim().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/);
-const slotName = (key: string) => (credentialProviders as readonly string[]).includes(key) || /^custom:[a-f0-9-]{36}$/.test(key);
 /** What is in the file: a key, or the same key sealed (src/core/secrets.ts), which is longer. */
 const storedSchema = z.record(z.string(), z.string().max(16_384));
 const invalid = () => new Error("Saved credentials file is invalid. Reconfigure your API connections.");
@@ -47,6 +49,10 @@ async function readStored(directory: string): Promise<Record<string, string>> {
  * a key leaves it as it is.
  */
 export async function readCredentials(home?: string): Promise<ApiCredentials> {
+  return Object.fromEntries(Object.entries(await readSlots(home)).filter(([slot]) => !GITHUB_SLOTS.includes(slot)));
+}
+
+async function readSlots(home?: string): Promise<Record<string, string>> {
   const directory = dataHome(home);
   const stored = await readStored(directory);
   if (!Object.keys(stored).length) return {};
@@ -114,6 +120,28 @@ export async function saveCredential(home: string | undefined, provider: Credent
     if (provider === legacySlot) delete kept.custom;
     kept[provider] = vault.seal(aadCredential(provider), parsed.data);
   });
+}
+
+export interface GitHubTokens { access?: string; refresh?: string }
+
+/** For src/core/github.ts only. Never put this result in an API response, report, or log. */
+export async function readGitHubTokens(home?: string): Promise<GitHubTokens> {
+  const slots = await readSlots(home);
+  return { ...(slots.github ? { access: slots.github } : {}), ...(slots["github-refresh"] ? { refresh: slots["github-refresh"] } : {}) };
+}
+
+/** Replaces what was saved: a connection without a refresh token keeps none from an earlier one. */
+export async function saveGitHubTokens(home: string | undefined, tokens: { access: string; refresh?: string }): Promise<void> {
+  const access = keySchema.parse(tokens.access), refresh = tokens.refresh === undefined ? undefined : keySchema.parse(tokens.refresh);
+  await rewrite(home, (kept, vault) => {
+    kept.github = vault.seal(aadCredential("github"), access);
+    if (refresh) kept["github-refresh"] = vault.seal(aadCredential("github-refresh"), refresh);
+    else delete kept["github-refresh"];
+  });
+}
+
+export async function removeGitHubTokens(home?: string): Promise<void> {
+  await rewrite(home, kept => { for (const slot of GITHUB_SLOTS) delete kept[slot]; });
 }
 
 export async function removeCredential(home: string | undefined, provider: CredentialProvider): Promise<void> {

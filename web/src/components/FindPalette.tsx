@@ -33,6 +33,7 @@ const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
   { page: "pentests", label: msg("Pentests"), icon: <IconNavPentests size={16} /> },
   { page: "scope", label: msg("Scope"), icon: <Target size={16} /> },
   { page: "projects", label: msg("Projects"), icon: <IconNavProjects size={16} /> },
+  { page: "github", label: "GitHub", icon: <GitHub size={16} /> },
   { page: "settings", label: msg("Settings"), icon: <IconNavSettings size={16} /> },
 ];
 

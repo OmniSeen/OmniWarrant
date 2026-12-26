@@ -63,7 +63,7 @@ describe("what the guard catches", () => {
   });
 
   test("nothing that is not words: identifiers, class names, commands, names, numbers and symbols", () => {
-    expect(texts(`const a = <div className="run panel" data-state="open" id="x" role="tab"><code>omniwarrant scan</code><kbd>Enter</kbd> · {count} × <b>GitHub</b></div>;`)).toEqual([]);
+    expect(texts(`const a = <div className="run panel" data-state="open" id="x" role="tab">github.com/new<code>omniwarrant scan</code><kbd>Enter</kbd> · {count} × <b>GitHub</b></div>;`)).toEqual([]);
     expect(texts(`const row = { state: "queued", key: "a b", kind: "low", href: "#/scans", title: "run.id" };`, "web/src/x.ts")).toEqual([]);
   });
 

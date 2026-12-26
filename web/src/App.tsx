@@ -1,6 +1,6 @@
 import { Button } from "./components/controls/Button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, Search, Target } from "./components/icons";
+import { GitHub, PanelLeftClose, PanelLeftOpen, Search, Target } from "./components/icons";
 import { GlobalShortcuts, MOD, NAV_SHORTCUT_LETTERS, ShortcutHint, isMac } from "./components/Shortcuts";
 import { FindPalette } from "./components/FindPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -19,6 +19,7 @@ import type { PentestFindingRecord, PentestFindingsResponse } from "../../src/sh
 import { request, errorMessage } from "./api";
 import { ErrorBanner } from "./components/ui";
 import { NoProviderBanner } from "./components/NoProviderBanner";
+import { GitHubPage } from "./pages/GitHubPage";
 import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
@@ -42,8 +43,8 @@ import { useRequestGate } from "./use-request-gate";
 import { hashParts, replaceRoute } from "./url-state";
 import { msg, t } from "./i18n";
 
-export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "scope" | "projects" | "settings";
-const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "scope", "projects", "settings"];
+export type Page = "home" | "dashboard" | "scans" | "findings" | "pentests" | "scope" | "projects" | "github" | "settings";
+const PAGES: readonly Page[] = ["dashboard", "scans", "findings", "pentests", "scope", "projects", "github", "settings"];
 function decode(value?: string) {
   if (!value) return undefined;
   try {
@@ -85,6 +86,7 @@ const NAV_ITEMS = [
   { page: "pentests", label: msg("Pentests"), Icon: IconNavPentests },
   { page: "scope", label: msg("Scope"), Icon: Target },
   { page: "projects", label: msg("Projects"), Icon: IconNavProjects },
+  { page: "github", label: msg("GitHub"), Icon: GitHub },
 ] as const;
 
 /** The saved theme choice; "system" follows the OS (company/app account menu). public/theme-boot.js reads it first, before the page is drawn. */
@@ -263,6 +265,14 @@ export function App() {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {}
   }, [theme]);
+  /** A scan the person just started, from New scan or the GitHub page: its page is opened. */
+  const showStarted = (scan: Report) => {
+    // Show the scan from what the server just returned: a refresh can be superseded or fail.
+    setScans(current => current.some(item => item.id === scan.id) ? current : [scan, ...current]);
+    replaceRoute(routeHash("scans", scan.id));
+    // The list is refreshed, so the new scan's page has it to show.
+    void refresh();
+  };
   // An unknown hash route gets the full-page 404, matching the app.
   if (route.notFound) return <NotFoundPage />;
   const showSetup = setupPreview || (setupDone === false && !loading && !scans.length);
@@ -381,13 +391,7 @@ export function App() {
             <NewScanPage
               scans={scans}
               onCancel={() => navigate("scans")}
-              // The list is refreshed first, so the new scan's page has it to show.
-              onStarted={(scan) => {
-                // Show the scan from what the server just returned: a refresh can be superseded or fail.
-                setScans(current => current.some(item => item.id === scan.id) ? current : [scan, ...current]);
-                replaceRoute(routeHash("scans", scan.id));
-                void refresh();
-              }}
+              onStarted={showStarted}
             />
           )}
           {route.page === "scans" && route.id !== "new" && (
@@ -414,6 +418,7 @@ export function App() {
           {route.page === "projects" && (
             <ProjectsPage scans={scans} findings={settledFindings} loading={loading} refresh={refresh} />
           )}
+          {route.page === "github" && <GitHubPage tab={route.id} onStarted={showStarted} />}
           {route.page === "settings" && <SettingsPage tab={route.id} />}
         </ErrorBoundary>
       </main>

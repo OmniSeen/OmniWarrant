@@ -184,7 +184,7 @@ describe("the French dictionary", () => {
     const same = Object.entries(dictionary).filter(([key, value]) => key === value).map(([key]) => key);
     // Words that are the same in both languages, and examples of what to type. Anything else left identical is an English sentence in the French file.
     const allowed = new Set([
-      "Pentests", "Pentest", "Description", "Impact", "Menu", "Notes", "Type", "Standard", "Injection", "Validation", "Note", "Client", "2FA", "{count} note", "{count} notes", "· {messageCount} message", "· {messageCount} messages",
+      "Pentests", "Pentest", "Description", "Impact", "Menu", "Notes", "Type", "Standard", "Injection", "Validation", "Note", "Client", "2FA", "GitHub", "Clickjacking", "Cross-site scripting (XSS)", "Documentation", "Local", "{count} note", "{count} notes", "· {messageCount} message", "· {messageCount} messages",
       "name@example.com", "C:\\scans\\httpx.jsonl", "pay.example.com\n*.billing.example.com\n10.0.0.0/8", "/api/v2/payments/refund, status.example.com",
       "app.example.com, http://localhost:3000", "name@company.com", "staging.example.com, api.staging.example.com", "pay.example.com, *.billing.example.com, 10.0.0.0/8",
       "app.example.com\n*.staging.example.com\n203.0.113.0/24", "pay.example.com\n10.0.0.0/8",
