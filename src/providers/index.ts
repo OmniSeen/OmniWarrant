@@ -1,3 +1,4 @@
+import { acceptedEffort } from "../shared/efforts";
 import { credentialVariables, effectiveCredentials, type ApiCredentials } from "../core/credentials";
 import type { Outbound } from "../core/outbound";
 import { OpenAIClient, type AgentClient } from "../harnesses/code-scanning/openai";
@@ -23,15 +24,17 @@ export function createClient(settings: Settings, saved: ApiCredentials = {}, out
   const credentials = effectiveCredentials(saved);
   const request = outbound?.fetch("model");
   const cli = outbound ? { runner: outbound.cliRunner("model", runCli) } : {};
+  // A saved effort the model does not accept is lowered to one it does, or left to the model.
+  const reasoning = acceptedEffort(settings.provider, settings.model, settings.reasoning, settings.customEndpoints);
   switch (settings.provider) {
-    case "openai": return new OpenAIClient(credentials.openai ?? "", settings.model, undefined, request, settings.reasoning);
-    case "anthropic": return new AnthropicClient(credentials.anthropic ?? "", settings.model, request, settings.reasoning);
+    case "openai": return new OpenAIClient(credentials.openai ?? "", settings.model, undefined, request, reasoning);
+    case "anthropic": return new AnthropicClient(credentials.anthropic ?? "", settings.model, request, reasoning);
     case "morph": {
       if (!credentials.morph) throw new Error("Connect a Morph API key in Settings or set MORPH_API_KEY.");
       return new ChatCompletionsClient(credentials.morph, settings.model, MORPH_BASE_URL, "Morph", request);
     }
-    case "codex": return new CodexClient(settings.model, settings.reasoning, cli);
-    case "claude-code": return new ClaudeCodeClient(settings.model, settings.reasoning, cli);
+    case "codex": return new CodexClient(settings.model, reasoning, cli);
+    case "claude-code": return new ClaudeCodeClient(settings.model, reasoning, cli);
     default: {
       if (!isCustomRef(settings.provider)) throw new Error("Unknown provider.");
       const endpoint = (settings.customEndpoints ?? []).find(e => e.id === customRefId(settings.provider));
@@ -40,7 +43,7 @@ export function createClient(settings: Settings, saved: ApiCredentials = {}, out
       if (!key) throw new Error(`Add the API key for ${endpoint.name} in Settings.`);
       const send = endpointRequest(endpoint, request);
       return endpoint.api === "responses"
-        ? new OpenAIClient(key, settings.model, endpoint.baseUrl.replace(/\/$/, ""), send, settings.reasoning, endpoint.name)
+        ? new OpenAIClient(key, settings.model, endpoint.baseUrl.replace(/\/$/, ""), send, reasoning, endpoint.name)
         : new ChatCompletionsClient(key, settings.model, endpoint.baseUrl, endpoint.name, send);
     }
   }

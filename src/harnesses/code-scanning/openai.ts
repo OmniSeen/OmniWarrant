@@ -53,8 +53,9 @@ export function agentFraming(steps: number, allowTools: boolean, text = false) {
     checkpoint: (remaining: number) => `${remaining} tool round(s) remain. Finish the essential calls, then ${finish}.`,
   };
 }
-export const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
-export type ReasoningEffort = typeof reasoningEfforts[number];
+import { reasoningEfforts, type ReasoningEffort } from "../../shared/efforts";
+export { reasoningEfforts };
+export type { ReasoningEffort };
 type Output = { type: string; name?: string; arguments?: string; call_id?: string; content?: { type: string; text?: string }[] };
 const responseSchema = z.object({
   status: z.string(), output: z.array(z.object({ type: z.string() }).passthrough()),

@@ -117,7 +117,7 @@ const specs = [
   { name: "update_settings", description: "Change settings. Empty strings and 0 leave a field unchanged. The port takes effect after a restart. workers is the most agents a scan runs at once; max_scan_usd the most one scan run may spend; the pentest_ values are the limits new pentests start with (time is the whole run). Shown to the user as a Run / Cancel card with each value before and after.", args: z.object({
     provider: text(80), model: text(200), workers: z.number().int().min(0).max(100), max_scan_usd: z.number().min(0).max(1000),
     pentest_max_minutes: z.number().min(0).max(480), pentest_max_usd: z.number().min(0).max(1000), pentest_max_requests_per_second: z.number().min(0).max(100),
-    reasoning: z.enum(["unchanged", "default", "none", "minimal", "low", "medium", "high", "xhigh"]),
+    reasoning: z.enum(["unchanged", "default", "none", "minimal", "low", "medium", "high", "xhigh", "max"]),
     port: z.number().int().min(0).max(65535), instructions: text(12000), set_instructions: z.boolean().describe("true to replace the custom instructions"),
   }) },
   { name: "refresh_providers", description: "Re-check which providers are signed in or have keys.", args: z.object({}) },

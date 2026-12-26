@@ -2,6 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts } from "../harnesses/code-scanning/openai";
+import { acceptedEffort } from "../shared/efforts";
 import { settingsPatchSchema, type SettingsView, type TriagePatch } from "../shared/contracts";
 import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
@@ -235,7 +236,7 @@ async function prepareSettings(actions: ChatActions, a: Record<string, unknown>,
   const name = (ref: string) => providerLabel(ref, current.customEndpoints);
 
   const reasoningAsked = a.reasoning !== undefined && a.reasoning !== "unchanged";
-  const reasoning = a.reasoning === "default" ? null : a.reasoning as NonNullable<SettingsChange["reasoning"]>;
+  let reasoning = a.reasoning === "default" ? null : a.reasoning as NonNullable<SettingsChange["reasoning"]>;
   const wanted = a.provider ? knownProvider(String(a.provider), current) : undefined;
   const switching = wanted !== undefined && wanted !== current.provider;
   if (wanted !== undefined && switching) {
@@ -270,6 +271,10 @@ async function prepareSettings(actions: ChatActions, a: Record<string, unknown>,
     add("max spend per scan", `Max spend per scan: ${usd(current.maxScanUsd ?? SCAN_SPEND_FALLBACK)} → ${usd(maxScanUsd)}`);
   }
   if (reasoningAsked) {
+    // An effort the model does not accept is lowered here, so the card says what will really be used.
+    const target = changes.provider ?? current.provider;
+    const targetModel = changes.model ?? (switching ? undefined : current.model);
+    if (reasoning && targetModel) reasoning = acceptedEffort(target, targetModel, reasoning, current.customEndpoints) ?? null;
     const differs = reasoning !== (current.reasoning ?? null);
     // Asked for next to a new provider, an effort that is already set is sent too, so the provider change does not reset it.
     if (differs || switching) {

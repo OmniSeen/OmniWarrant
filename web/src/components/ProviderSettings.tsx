@@ -1,3 +1,4 @@
+import { acceptedEffort, effortsFor, type ReasoningEffort } from "../../../src/shared/efforts";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import {
@@ -96,11 +97,10 @@ function statusLine(detail: string, endpoint: CustomEndpoint | undefined): strin
  * A search above the lists keeps the rows whose name matches; it never changes
  * which row is open.
  */
-/** Reasoning levels for the default model; models that do not take one ignore it. */
-const REASONING_OPTIONS = [
-  { value: "", label: t("Model default") }, { value: "none", label: t("None") }, { value: "minimal", label: t("Minimal") },
-  { value: "low", label: t("Low") }, { value: "medium", label: t("Medium@@effort") }, { value: "high", label: t("High@@effort") }, { value: "xhigh", label: t("Extra high") },
-];
+/** The name of each reasoning effort; which ones a model takes is in shared/efforts. */
+const EFFORT_LABELS: Record<ReasoningEffort, string> = {
+  none: t("None"), minimal: t("Minimal"), low: t("Low"), medium: t("Medium@@effort"), high: t("High@@effort"), xhigh: t("Extra high"), max: t("Max@@effort"),
+};
 
 export function ProviderSettings({
   settings,
@@ -256,10 +256,10 @@ export function ProviderSettings({
                     <span className="provider-field-label">{t("Reasoning effort")}</span>
                     <Select
                       aria-label={t("Reasoning effort")}
-                      value={settings.reasoning ?? ""}
+                      value={acceptedEffort(ref, model ?? "", settings.reasoning, settings.customEndpoints) ?? ""}
                       disabled={disabled}
                       onValueChange={onReasoning}
-                      options={REASONING_OPTIONS}
+                      options={[{ value: "", label: t("Model default") }, ...effortsFor(ref, model ?? "", settings.customEndpoints).map((value) => ({ value, label: EFFORT_LABELS[value] }))]}
                     />
                   </label>
                 )}

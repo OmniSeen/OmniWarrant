@@ -59,7 +59,7 @@ async function retryDelay(seconds: number, signal: AbortSignal): Promise<void> {
 export class AnthropicClient implements AgentClient {
   constructor(private key: string, private model: string, private request: Request = fetch, private reasoning?: ReasoningEffort) {
     if (!key.trim()) throw new Error("Set ANTHROPIC_API_KEY in your shell to scan with Anthropic.");
-    if (reasoning === "none" || reasoning === "minimal") throw new Error("Anthropic reasoning must be low, medium, high, or xhigh. Use the model default to leave it unset.");
+    if (reasoning === "none" || reasoning === "minimal") throw new Error("Anthropic reasoning must be low, medium, high, xhigh, or max. Use the model default to leave it unset.");
   }
 
   private async post(body: unknown, options: AgentOptions<unknown>): Promise<z.infer<typeof responseSchema>> {

@@ -173,7 +173,7 @@ abstract class SubscriptionClient implements AgentClient {
 export class CodexClient extends SubscriptionClient {
   constructor(model: string, reasoning?: ReasoningEffort, options: SubscriptionOptions = {}) {
     super(model, reasoning, options);
-    if (reasoning && !["low", "medium", "high", "xhigh"].includes(reasoning)) throw new Error("Codex reasoning must be low, medium, high, or xhigh.");
+    if (reasoning && !["low", "medium", "high", "xhigh", "max"].includes(reasoning)) throw new Error("Codex reasoning must be low, medium, high, xhigh, or max.");
   }
   protected provider = "codex" as const;
   protected args(schemaFile: string, _schema: string, instructionsFile: string, readiness: SubscriptionReadiness): string[] {
@@ -186,7 +186,7 @@ export class ClaudeCodeClient extends SubscriptionClient {
   protected provider = "claude" as const;
   constructor(model: string, reasoning?: ReasoningEffort, options: SubscriptionOptions = {}) {
     super(model, reasoning, options);
-    if (reasoning && !["low", "medium", "high", "xhigh"].includes(reasoning)) throw new Error("Claude Code reasoning must be low, medium, high, or xhigh.");
+    if (reasoning && !["low", "medium", "high", "xhigh", "max"].includes(reasoning)) throw new Error("Claude Code reasoning must be low, medium, high, xhigh, or max.");
   }
   protected args(_schemaFile: string, schema: string, _instructionsFile: string, _readiness: SubscriptionReadiness, instructions: string): string[] {
     return [...claudeIsolation, "--system-prompt", instructions, "--print", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-session-persistence", "--no-chrome", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose", "--json-schema", schema, "--model", this.model, ...(this.reasoning ? ["--effort", this.reasoning] : [])];

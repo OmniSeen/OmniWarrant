@@ -1606,6 +1606,7 @@
   "Max time in minutes": "最长时间（分钟）",
   "Max tokens": "最大 Token 数",
   "Max turns": "最大回合数",
+  "Max@@effort": "最高",
   "Mean time per attempt": "每次尝试平均用时",
   "Measure OmniWarrant on applications made vulnerable on purpose, which it starts on this computer and scores itself.": "用故意留有漏洞的应用衡量 OmniWarrant：它在本机启动这些应用并自行评分。",
   "Measured impact": "实测影响",

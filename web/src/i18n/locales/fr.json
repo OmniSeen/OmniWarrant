@@ -1606,6 +1606,7 @@
   "Max time in minutes": "Durée maximale en minutes",
   "Max tokens": "Jetons maximum",
   "Max turns": "Tours maximum",
+  "Max@@effort": "Maximal",
   "Mean time per attempt": "Temps moyen par tentative",
   "Measure OmniWarrant on applications made vulnerable on purpose, which it starts on this computer and scores itself.": "Mesurez OmniWarrant sur des applications rendues vulnérables exprès, qu'il démarre sur cet ordinateur et note lui-même.",
   "Measured impact": "Impact mesuré",

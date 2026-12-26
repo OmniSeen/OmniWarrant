@@ -584,3 +584,10 @@ needsPosix("real non-newline conflicting tail invalidates known-argument correct
     expect(failure).toBeInstanceOf(ClaudeSourceCorrection); expect((failure as ClaudeSourceCorrection).recoverable).toBe(false);
   } finally {await rm(directory, {recursive: true, force: true});}
 }, 15000);
+
+test("max reaches the Claude Code command line as --effort max", async () => {
+  const requests: CliRequest[] = [];
+  await new ClaudeCodeClient("sonnet", "max", {runner: runner([claudeOutput(envelope({summary: "Checked"}))], "claude", requests)}).run(options());
+  const args = requests.at(-1)!.args;
+  expect(args.slice(args.indexOf("--effort"), args.indexOf("--effort") + 2)).toEqual(["--effort", "max"]);
+});

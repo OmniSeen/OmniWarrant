@@ -75,6 +75,7 @@ How to keep it up to date:
 
 ### Fixed
 
+- **The reasoning effort list follows the model.** It now offers only what the chosen provider and model accept, including Max for Claude and the newest GPT models. A saved effort a model does not accept is lowered to the nearest one it does, or left to the model's default.
 - A new pentest's step taller than the window (the practice targets list open) no longer gets cut off with its Continue button: the page scrolls.
 - The record of outbound connections waits 10s, not 1s, for its lock before writing without it, so a busy machine no longer makes it drop lines; `bun run test` exits with 0 when every test passes.
 - Screens that did not fit a 1024px window: the Scope page's note and clients list now sit in the same margins as its title and table; the finding's title is no longer followed by an empty band 320px tall; the pentests list fits without scrolling sideways (a long engagement name is cut with an ellipsis instead of running into the next column); a run's twelve tabs wrap onto a second row instead of running past the page, and its six key figures fold into three by two. `tests/web/compact-layout.test.ts` checks each against the room a window gives.

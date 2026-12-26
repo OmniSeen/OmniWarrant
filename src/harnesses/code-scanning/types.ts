@@ -208,7 +208,7 @@ export type AgentTask = z.infer<typeof agentTaskSchema>;
 export type AgentEvent = z.infer<typeof agentEventSchema>;
 export const executionSchema = z.object({
   version: z.literal(1), workers: z.number().int().min(1).max(MAX_WORKERS), steps: z.number().int().min(1).max(30),
-  context: z.string(), reasoning: z.enum(["none", "minimal", "low", "medium", "high", "xhigh"]).optional(),
+  context: z.string(), reasoning: z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
   sourceHash: z.string().optional(), paused: z.boolean(), elapsed: z.number(), cached: z.number(),
   tasks: z.array(agentTaskSchema), events: z.array(agentEventSchema),
   planVersion: z.literal(2).optional(),
