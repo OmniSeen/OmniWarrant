@@ -145,6 +145,8 @@ export class LocalWorkspace {
   readonly github: GitHubConnection;
   /** Vulnerability lookups (src/core/intel.ts). Off until the person turns them on in Settings. */
   readonly intel: IntelService;
+  /** What pentests remember, as Settings shows and edits it (harnesses/pentest/memory.ts). */
+  get pentestMemory() { return this.pentests.memory; }
   /** The MCP servers the person added (src/core/mcp). Each is off until switched on. */
   readonly mcp: McpRegistry;
 

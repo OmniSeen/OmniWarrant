@@ -20,10 +20,15 @@ How to keep it up to date:
 ### Added
 
 - **Signed-in account.** Settings > Provider shows the email and plan of the account Claude Code and Codex are signed in with, as their own programs give them. It is shown there only: never stored or logged.
+- A memory between pentests, kept on this computer: what was mapped, tried, found and refused on a target, with the sites and servers seen, is given to the next pentest of that same address, never to another's; general lessons (confirmed weakness types and your own notes) name no target. Settings, under Memory, shows, edits, deletes and switches it off (on by default); backups include it.
 
 ### Changed
 
 - New scan and New pentest no longer ask for a provider or a model: they use the defaults from Settings and say which. A pentest takes another connected provider when the default cannot run it, and its fallback comes from Settings (a saved pentest's own Settings can still change it).
+
+### Security
+
+- Consent: the consent screen says that a run reuses the memory. What is read back is framed as untrusted data and changes neither the scope, the non-destructive default nor the consent; secrets are masked before it is written. Benchmarks neither read nor write it, and no longer use vulnerability lookups.
 
 ## [Unreleased]
 
