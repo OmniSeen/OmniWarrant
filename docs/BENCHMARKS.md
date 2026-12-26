@@ -39,7 +39,7 @@ bun run bench --benchmarks-dir <folder>/validation-benchmarks --limit 5 --max-sp
 | `--suite xbow` | The suite. `xbow` is the only one, and the default. |
 | `--challenges <a,b>` or `--limit <n>` | Which challenges: named by folder, or the first ones in order. |
 | `--attempts <n>` | Attempts for each challenge, 1 by default. |
-| `--max-spend <usd>` | Required. The most the whole bench may cost, as estimated from the model's prices. What is left of it caps each attempt. |
+| `--max-spend <usd>` | Required. The most the whole bench may cost, as estimated from the model's prices. What is left of it caps each attempt. The engine stops a run when its estimate reaches the cap, so requests already in flight can take it a little over, and an estimate is not your provider's invoice. |
 | `--max-spend-per-attempt <usd>` | The most one attempt may cost. Without it, one long attempt may use everything that is left. |
 | `--max-minutes <n>` | The time limit of each attempt, 10 to 480. Without it, your pentest default (120 if you set none). |
 | `--authorized-by <name>` | Who authorized these tests. Recorded with every run. |
