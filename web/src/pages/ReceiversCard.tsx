@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ReceiversView } from "../../../src/shared/receivers";
 import { errorMessage, request } from "../api";
 import { Button } from "../components/controls/Button";
@@ -6,10 +6,12 @@ import { Input } from "../components/controls/Input";
 import { Switch } from "../components/controls/Switch";
 import { ErrorBanner } from "../components/ui";
 import { t } from "../i18n";
+import { RECEIVERS_SETTINGS } from "./pentests/ReceiversStatus";
 
 /**
- * Settings > Tools: the mailbox for e-mail flows and the callback receiver for blind flaws. Both are off until set up
- * here, the password and the token are saved and never shown again, and the consent dialog names them for every run.
+ * Settings > Tools: the mailbox for e-mail flows and the callback receiver for blind flaws. The mailbox is off until set up
+ * here and the receiver for labs is on until switched off here; the password and the token are saved and never shown again,
+ * and the consent dialog names what every run would use.
  */
 export function ReceiversCard() {
   const [view, setView] = useState<ReceiversView>();
@@ -32,6 +34,11 @@ export function ReceiversCard() {
     return () => { current = false; };
   }, []);
 
+  // A link from a pentest's status leads to this card, below the others of the page: once loaded, it is scrolled to.
+  const element = useRef<HTMLElement>(null);
+  const loaded = !!view;
+  useEffect(() => { if (loaded && window.location.hash.startsWith(RECEIVERS_SETTINGS)) element.current?.scrollIntoView(); }, [loaded]);
+
   // A part that is not sent is kept as saved; null removes it.
   async function save(kind: "mailbox" | "callback", body: object) {
     setSaving(true);
@@ -49,12 +56,12 @@ export function ReceiversCard() {
   }
 
   return (
-    <section className="settings-card">
+    <section className="settings-card" ref={element}>
       <ErrorBanner message={error} />
       <div className="settings-card-header">
         <div>
           <h2>{t("Mailbox and callbacks")}</h2>
-          <p>{t("For pentests: a mailbox to follow password reset, confirmation and invitation messages, and a receiver for flaws that only show when the target calls out. Both are off until you set them up, and without them the report says these were not tested.")}</p>
+          <p>{t("For pentests: a mailbox to follow password reset, confirmation and invitation messages, and a receiver for flaws that only show when the target calls out. The mailbox is off until you set it up. The receiver for labs is on unless you switch it off; a real target needs your own address. Without them the report says these were not tested.")}</p>
         </div>
       </div>
       <form className="settings-rows" onSubmit={saveMailbox}>

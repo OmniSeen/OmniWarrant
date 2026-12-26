@@ -330,7 +330,8 @@ test("in a new workspace only the two searches the owner turned on can reach out
     expect(settings.strictOffline).not.toBe(true);
     const view = await workspace.privacy();
     expect(view).toMatchObject({ strictOffline: false, totals: [], recent: [], trimmed: false });
-    expect(view.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search"]);
+    // The receiver for labs is on too (DECISIONS.md, 17): it listens on this computer only and reaches nothing.
+    expect(view.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search", "callback"]);
     await workspace.shutdown();
   } finally { await rm(home, { recursive: true, force: true }); }
 });

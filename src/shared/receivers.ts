@@ -3,8 +3,8 @@ import { msg } from "./i18n-mark";
 import { isLoopbackHost, normalizeHost } from "./loopback";
 
 /**
- * The mailbox for e-mail flows and the callback receiver for blind flaws. Both are off until the person sets them up in
- * Settings > Tools. A lab (every target on this computer) uses the local ones: a mail trap with the MailHog API, and a
+ * The mailbox for e-mail flows and the callback receiver for blind flaws, set in Settings > Tools. The mailbox is off until
+ * the person sets it up; the receiver for labs is on until they switch it off (DECISIONS.md, 17). A lab (every target on this computer) uses the local ones: a mail trap with the MailHog API, and a
  * receiver OmniWarrant runs on loopback for the length of the run. A real target uses the person's own mailbox (IMAP) and a
  * receiver they run themselves (`omniwarrant receiver`). A run uses one only when the consent given for it named it.
  */
@@ -31,7 +31,7 @@ export const mailboxConfigSchema = z.object({
 export type MailboxConfig = z.infer<typeof mailboxConfigSchema>;
 
 export const callbackConfigSchema = z.object({
-  /** The receiver OmniWarrant runs on loopback while a lab is tested. */
+  /** The receiver OmniWarrant runs on loopback while a lab is tested. Absent means on. */
   lab: z.boolean().optional(),
   /** A receiver the person runs themselves, for real targets. */
   own: z.object({

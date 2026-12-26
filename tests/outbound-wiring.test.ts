@@ -121,11 +121,11 @@ test("the workspace records model lists, and strict offline mode refuses every p
   const workspace = workspaceAt(directory);
   await workspace.configureCredential("openai", "fixture-openai-test");
   await workspace.configureCredential("anthropic", "fixture-ant-test");
-  // Off by default: nothing is switched on in a new workspace, and the Privacy screen says so.
+  // Off by default: nothing is switched on in a new workspace but the three the owner asked for (DECISIONS.md, 15 and 17).
   expect((await workspace.getSettings()).strictOffline).toBeUndefined();
   const first = await workspace.privacy();
   expect(first).toMatchObject({ strictOffline: false, totals: [], recent: [], trimmed: false, logPath: join(directory, OUTBOUND_FILE) });
-  expect(first.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search"]);
+  expect(first.channels.filter(channel => channel.state === "on").map(channel => channel.id)).toEqual(["vuln-lookups", "web-search", "callback"]);
 
   expect((await workspace.listModels("openai")).map(model => model.id)).toEqual(["gpt-5-mini", "gpt-5"]);
   expect((await workspace.listModels("anthropic")).map(model => model.label)).toEqual(["Claude Test"]);

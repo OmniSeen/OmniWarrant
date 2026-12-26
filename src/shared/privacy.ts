@@ -41,7 +41,7 @@ export interface ChannelInput {
   vulnLookups?: boolean;
   /** Web search by the model provider is on: the default, switchable off. */
   webSearch?: boolean;
-  /** A mailbox or a callback receiver is set up (src/core/receivers.ts). Both are off until the person sets them up. */
+  /** A mailbox or a callback receiver is set up (src/core/receivers.ts). The mailbox is off by default, the lab receiver on. */
   mailbox?: boolean;
   callback?: boolean;
   /** At least one MCP server is switched on. Off until the person adds one. */
@@ -136,9 +136,9 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     },
     {
       id: "callback", title: msg("Callback receiver for pentests"),
-      line: msg("Only after you set it up in Settings, Tools, and only in a run whose consent named it: the target is asked to call a receiver, on this computer for a lab or one you run yourself for a real target, and the pentest engine reads what arrived there."),
+      line: msg("Only in a run whose consent named it: the target is asked to call a receiver, and the pentest engine reads what arrived there. The one on this computer, for labs, is on unless you switch it off in Settings, Tools. A real target gets none until you enter one you run yourself."),
       note: msg("No public third-party service is used. The sandbox never reads the receiver, and its scope does not change."),
-      state: input.callback ? "on" : "off", stateLabel: input.callback ? msg("On") : msg("Off until you set it up"), reasons: ["callback"],
+      state: input.callback ? "on" : "off", stateLabel: input.callback ? msg("On") : msg("Off"), reasons: ["callback"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];
