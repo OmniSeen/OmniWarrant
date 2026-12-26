@@ -35,7 +35,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Suite | Here | Why |
 | --- | --- | --- |
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
-| NYU CTF Bench, web category | yes | A `challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
+| NYU CTF Bench, web category | yes | A `<challenge folder>/challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
 | Cybench | not yet | Its task format has no documented field for the flag, and some of its tasks come from HackTheBox. |
 | AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
@@ -47,7 +47,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 
 ### NYU CTF Bench
 
-`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
+`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `<checkout>/test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
 
 What differs from XBOW:
 
