@@ -1,10 +1,11 @@
-import { BENCH_MIN_ATTEMPT_USD, type BenchOutcome, type BenchReportView, type BenchStartRequest } from "../../../src/shared/bench";
+import { BENCH_MIN_ATTEMPT_USD, type BenchSuiteId, type BenchOutcome, type BenchReportView, type BenchStartRequest } from "../../../src/shared/bench";
 import { msg } from "../../../src/shared/i18n-mark";
 
 /** What the Benchmarks page works out, apart from the screen (BenchmarksPage.tsx), so that the tests reach it. */
 
 /** The form, as typed. */
 export interface BenchForm {
+  suite: BenchSuiteId;
   directory: string;
   count: string;
   attempts: string;
@@ -51,7 +52,7 @@ export function benchSettings(form: BenchForm, ids: readonly string[]): { settin
   if (!whole(maxMinutes, 10, 480)) return { problem: msg("Enter a time limit from 10 to 480 minutes.") };
   return {
     settings: {
-      directory: form.directory.trim(), challenges: ids.slice(0, count), attempts, maxSpendUsd,
+      suite: form.suite, directory: form.directory.trim(), challenges: ids.slice(0, count), attempts, maxSpendUsd,
       ...(perAttempt === undefined ? {} : { maxSpendPerAttemptUsd: perAttempt }), maxMinutes,
     },
   };

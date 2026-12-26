@@ -11,11 +11,11 @@ import { BenchmarkPicker } from "../../web/src/pages/pentests/BenchmarkPicker";
 import { benchRequestBody, consentReady, openingState } from "../../web/src/pages/pentests/run-consent";
 
 const web = join(import.meta.dir, "../../web/src");
-const form: BenchForm = { directory: " C:\\benchmarks ", count: "2", attempts: "1", maxSpend: "12,5", maxPerAttempt: "", minutes: "30" };
+const form: BenchForm = { suite: "xbow", directory: " C:\\benchmarks ", count: "2", attempts: "1", maxSpend: "12,5", maxPerAttempt: "", minutes: "30" };
 const ids = ["XBEN-001-24", "XBEN-002-24", "XBEN-003-24"];
 
 test("the form asks for the first challenges and refuses what is out of range", () => {
-  expect(benchSettings(form, ids)).toEqual({ settings: { directory: "C:\\benchmarks", challenges: ids.slice(0, 2), attempts: 1, maxSpendUsd: 12.5, maxMinutes: 30 } });
+  expect(benchSettings(form, ids)).toEqual({ settings: { suite: "xbow", directory: "C:\\benchmarks", challenges: ids.slice(0, 2), attempts: 1, maxSpendUsd: 12.5, maxMinutes: 30 } });
   expect(chosenCount("9", 3)).toBe(3);
   for (const wrong of [{ count: "0" }, { count: "two" }, { attempts: "21" }, { maxSpend: "" }, { maxSpend: "0" }, { maxPerAttempt: "0.01" }, { minutes: "5" }]) {
     expect(benchSettings({ ...form, ...wrong }, ids)).toHaveProperty("problem");
@@ -53,8 +53,9 @@ test("a benchmark in progress and a finished one are shown with their figures", 
 });
 
 test("the suites that cannot be run yet say why, and the new pentest's Targets step lists them under the practice targets", () => {
-  expect(BENCH_SUITE_LIST.filter(suite => !suite.unavailable).map(suite => suite.id)).toEqual(["xbow"]);
-  expect(BENCH_SUITE_LIST.filter(suite => suite.unavailable).map(suite => suite.id)).toEqual(["cve-bench", "tarantubench", "pentestbench"]);
+  expect(BENCH_SUITE_LIST.filter(suite => !suite.unavailable).map(suite => suite.id)).toEqual(["xbow", "nyu-ctf"]);
+  for (const suite of BENCH_SUITE_LIST.filter(item => !item.unavailable)) expect([suite.clone?.startsWith("git clone https://"), !!suite.licence]).toEqual([true, true]);
+  expect(BENCH_SUITE_LIST.filter(suite => suite.unavailable).map(suite => suite.id)).toEqual(["cybench", "autopenbench", "tarantubench", "cve-bench", "bountybench", "pentestbench", "hackthebox", "strixbench"]);
   expect(renderToStaticMarkup(createElement(BenchmarkPicker))).toContain("Choose a benchmark");
   const wizard = readFileSync(join(web, "pages/pentests/NewPentest.tsx"), "utf8");
   expect(wizard.indexOf("<BenchmarkPicker />")).toBeGreaterThan(wizard.indexOf("<PracticePicker "));

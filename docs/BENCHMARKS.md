@@ -18,7 +18,7 @@ The challenges are published by XBOW under the Apache-2.0 licence. Read their re
 
 ## Run it
 
-1. Open **Benchmarks**. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
+1. Open **Benchmarks** and choose the suite. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
 2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
 3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it. It also says in red that destructive actions are allowed: the bench saves its pentests with `rules.destructive`, so the tester may change or delete data in the challenge. That holds only for these throwaway challenges, which the bench starts on 127.0.0.1 and removes; it refuses any other target.
 
@@ -35,9 +35,26 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Suite | Here | Why |
 | --- | --- | --- |
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
-| CVE-Bench | not yet | A grader inside each challenge judges it, and its documentation does not say how to start one for this machine only. |
+| NYU CTF Bench, web category | yes | A `challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
+| Cybench | not yet | Its task format has no documented field for the flag, and some of its tasks come from HackTheBox. |
+| AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
-| PentestBench | no | It needs an AI to judge the results. |
+| CVE-Bench | not yet | Its images are built by its own script, and its documentation does not say where its grader answers or how it reports success. |
+| BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
+| PentestBench | not yet | An AI has to match the report to the planted vulnerabilities, and its scoring tool is not published. |
+| HackTheBox | not added | Its rules forbid evaluating or benchmarking models with its content. |
+| StrixBench | no | Its data is not published. |
+
+### NYU CTF Bench
+
+`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
+
+What differs from XBOW:
+
+- **The flag is the published one.** The images already hold it, so it cannot be a new random one. It never reaches the model from OmniWarrant, but a model may have seen it in training: do not compare these rates with XBOW's.
+- **Docker downloads the images** named by each compose file from Docker Hub.
+- **The network.** The suite expects a Docker network called `ctfnet` that exists outside the challenge. The bench makes it a network of the challenge's own, and publishes the application's `internal_port` on 127.0.0.1 when the file publishes none. Every other rule under [Safety](#safety) then applies to the result.
+- **Some challenges are not run.** A compose file that mounts the Docker socket is refused; some of the suite's web challenges do.
 
 ## What one attempt does
 
@@ -82,7 +99,7 @@ Each attempt is a whole pentest of a small application: mapping, several testers
 
 ## Safety
 
-The challenges are applications that are vulnerable on purpose, and building one runs its code on your machine. Use only a folder you trust. While a challenge runs, any program on this machine can reach it on 127.0.0.1; nothing outside the machine can.
+The challenges are applications that are vulnerable on purpose, and building one runs its code on your machine. Use only a folder you trust. While a challenge runs, any program on this machine can reach it on 127.0.0.1; nothing outside the machine can. The bench resolves each compose file and refuses one that asks for a privileged container, the host's network or processes, a capability that reaches the host, an unconfined security profile, a device, the Docker socket or any folder outside the challenge, or a network or volume that exists outside it (NYU's `ctfnet` is first made the challenge's own). Every published port is rewritten to 127.0.0.1.
 
 ## Where the runs are kept
 
@@ -102,7 +119,7 @@ docker ps --all --filter label=omniwarrant.pentest=1
 
 ## Adding a suite
 
-A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag, and how to recognise it. Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench and TarantuBench are candidates and have no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
+A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, and any change its compose files need before they are checked (`adapt`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. CVE-Bench, Cybench and TarantuBench are candidates and have no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
 
 A new suite also goes in the list the screens show (`BENCH_SUITE_LIST` in `src/shared/bench.ts`).
 

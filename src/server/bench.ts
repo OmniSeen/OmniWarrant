@@ -34,7 +34,7 @@ export async function benchRoute(context: RouteContext): Promise<Response | unde
     const body = await context.body(request);
     if (path === "/api/bench/check") {
       const input = benchCheckSchema.safeParse(body);
-      return input.success ? json({ check: await bench.check(input.data.directory) }) : refuse(400, "Checking expects, at most, the challenges folder.");
+      return input.success ? json({ check: await bench.check(input.data.directory, input.data.suite) }) : refuse(400, "Checking expects, at most, the challenges folder.");
     }
     if (path === "/api/bench/start") {
       const input = benchStartSchema.safeParse(body);
