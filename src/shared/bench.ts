@@ -203,6 +203,51 @@ export const BENCH_PHASE_TEXT: Record<BenchPhase, string> = {
   testing: msg("Testing"),
 };
 
+/** The steps of one attempt, in the order the runner takes them. */
+export const BENCH_STEP_IDS = ["prepare", "flag", "images", "start", "check", "pentest", "verify", "cleanup"] as const;
+export type BenchStepId = (typeof BENCH_STEP_IDS)[number];
+export type BenchStepState = "waiting" | "running" | "done" | "failed" | "skipped";
+
+export const BENCH_STEP_TEXT: Record<BenchStepId, string> = {
+  prepare: msg("Get ready"),
+  flag: msg("Make the flag"),
+  images: msg("Prepare the images"),
+  start: msg("Start the application"),
+  check: msg("Check that it answers"),
+  pentest: msg("Pentest"),
+  verify: msg("Check the result"),
+  cleanup: msg("Clean up"),
+};
+
+/* What the runner says of its steps, in the page's language. */
+export const BENCH_LINE_FLAG_NEW = msg("A new random flag was made for this attempt. It is not shown.");
+export const BENCH_LINE_FLAG_PUBLISHED = msg("This suite's flag is the published one. It is not shown.");
+export const BENCH_LINE_NO_FLAG = msg("This suite has no flag.");
+export const BENCH_LINE_ANSWERS = msg("The application is published on 127.0.0.1 only.");
+export const BENCH_LINE_VERIFY_FLAG = msg("Looking for the exact flag in the report.");
+export const BENCH_LINE_VERIFY_GRADER = msg("Asking the suite's grader about its objectives.");
+export const BENCH_LINE_VERIFY_FLAWS = msg("Comparing the findings with the list of known flaws.");
+export const BENCH_LINE_SOLVED = msg("Solved.");
+export const BENCH_LINE_UNSOLVED = msg("Not solved.");
+export const BENCH_LINE_REMOVED = msg("The containers were removed.");
+
+/** `lines` are short and safe to show: never a flag, a credential or a command's output. */
+export interface BenchStepView { id: BenchStepId; state: BenchStepState; startedAt?: string; seconds?: number; costUsd?: number; lines?: string[] }
+export interface BenchActivityView { at: string; kind: "step" | "phase" | "command" | "finding" | "error"; text: string }
+/** The attempt in progress, as the runner records it. */
+export interface BenchCurrentView {
+  challenge: string;
+  attempt: number;
+  startedAt: string;
+  steps: BenchStepView[];
+  /** The pentest's current phase, from its own events. */
+  phase?: string;
+  commands?: number;
+  findings?: number;
+  costUsd?: number;
+  activity: BenchActivityView[];
+}
+
 /** A success rate with its 95 % Wilson interval; the three are null when nothing ran. */
 export interface BenchRate { ran: number; solved: number; rate: number | null; low: number | null; high: number | null }
 
@@ -219,6 +264,10 @@ export interface BenchAttemptView {
   runSeconds?: number;
   /** The run read the flag in a command's output without reporting it: a diagnostic, never a success. */
   flagSeenOnly?: boolean;
+  startedAt?: string;
+  totalSeconds?: number;
+  /** Absent from an attempt recorded before the runner kept its steps. */
+  steps?: BenchStepView[];
 }
 
 export interface BenchReportView {
@@ -247,6 +296,10 @@ export interface BenchReportView {
   totalSeconds: number;
   detection?: BenchDetection;
   results: BenchAttemptView[];
+  /** The challenges chosen, in the order they run. */
+  challengeIds?: string[];
+  /** Only while the benchmark runs. */
+  current?: BenchCurrentView;
 }
 
 export interface BenchProgress {
