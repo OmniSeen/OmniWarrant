@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { msg } from "./i18n-mark";
+import { msg, say } from "./i18n-mark";
 import { runConsentSchema } from "./pentest-consent";
 import { retestVerdicts, type Retest, type RetestVerdict } from "./verification";
 
@@ -63,14 +63,14 @@ export const RETEST_INTRO = msg("Replays this issue's saved proof-of-concept scr
 /** Said in the consent dialog, under the targets. */
 export const RETEST_CONSENT_NOTE = msg("This replays one saved proof-of-concept script and its control run against the targets above. It uses no model and tests nothing else.");
 export const NO_ISSUE_REASON = msg("This finding is not filed under an issue yet. It is as soon as its run has finished.");
-export const NO_SCRIPT_REASON = "No proof-of-concept script is on record for this flaw, so there is nothing to replay. Run the pentest again to prove it.";
-export const RUN_IN_PROGRESS_REASON = "Another run of this pentest is in progress.";
+export const NO_SCRIPT_REASON = msg("No proof-of-concept script is on record for this flaw, so there is nothing to replay. Run the pentest again to prove it.");
+export const RUN_IN_PROGRESS_REASON = msg("Another run of this pentest is in progress.");
 
 /** Why the Retest button cannot be pressed for a finding, or undefined when it can. */
 export function retestBlock(finding: { issueId?: string; retestable?: true }, running: boolean): string | undefined {
-  if (!finding.issueId) return NO_ISSUE_REASON;
-  if (!finding.retestable) return NO_SCRIPT_REASON;
-  return running ? RUN_IN_PROGRESS_REASON : undefined;
+  if (!finding.issueId) return say(NO_ISSUE_REASON);
+  if (!finding.retestable) return say(NO_SCRIPT_REASON);
+  return running ? say(RUN_IN_PROGRESS_REASON) : undefined;
 }
 
 const when = (value: string): number => { const time = Date.parse(value); return Number.isFinite(time) ? time : 0; };
@@ -106,7 +106,7 @@ export interface FixProposal {
   reason?: string;
 }
 
-export const FIX_PROPOSAL_TEXT = "The latest retest did not reproduce this finding. If you read its output and are satisfied that the flaw is fixed, you can mark the finding fixed. That is your own assessment: it is not recorded until you save it, and OmniWarrant never does it for you.";
+export const FIX_PROPOSAL_TEXT = msg("The latest retest did not reproduce this finding. If you read its output and are satisfied that the flaw is fixed, you can mark the finding fixed. That is your own assessment: it is not recorded until you save it, and OmniWarrant never does it for you.");
 
 /**
  * Whether the history may offer to mark a finding fixed: its latest attempt did not reproduce the flaw, and the owner has not decided
@@ -118,12 +118,12 @@ export function fixProposal(attempts: readonly (Pick<RetestAttemptView, "run" | 
   if (status !== "open") return undefined;
   const latest = latestRetest(retestsSince(attempts, foundAt));
   return latest?.verdict === "not_reproduced"
-    ? { run: latest.run, at: latest.at, text: FIX_PROPOSAL_TEXT, ...(latest.reason ? { reason: latest.reason } : {}) }
+    ? { run: latest.run, at: latest.at, text: say(FIX_PROPOSAL_TEXT), ...(latest.reason ? { reason: latest.reason } : {}) }
     : undefined;
 }
 
 /** What the history says when a finding is marked fixed and its latest retest still reproduced the flaw. */
-export const STILL_REPRODUCED_TEXT = "This finding is marked fixed, but its latest retest still reproduced the flaw. Check the fix, then retest again. Its status stays as you set it: only you change it.";
+export const STILL_REPRODUCED_TEXT = msg("This finding is marked fixed, but its latest retest still reproduced the flaw. Check the fix, then retest again. Its status stays as you set it: only you change it.");
 
 export interface FixDoubt {
   run: string;
@@ -139,5 +139,5 @@ export interface FixDoubt {
 export function fixDoubt(attempts: readonly Pick<RetestAttemptView, "run" | "at" | "verdict">[], status: string, foundAt?: string): FixDoubt | undefined {
   if (status !== "fixed" && status !== "resolved") return undefined;
   const latest = latestRetest(retestsSince(attempts, foundAt));
-  return latest?.verdict === "reproduced" ? { run: latest.run, at: latest.at, text: STILL_REPRODUCED_TEXT } : undefined;
+  return latest?.verdict === "reproduced" ? { run: latest.run, at: latest.at, text: say(STILL_REPRODUCED_TEXT) } : undefined;
 }

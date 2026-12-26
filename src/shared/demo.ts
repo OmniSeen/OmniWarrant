@@ -9,18 +9,20 @@
  * Nothing in a demonstration is real. Nothing was scanned, nothing was sent to any target, no model was asked, and nothing is saved.
  */
 
+import { msg } from "./i18n-mark";
+
 /** The header every response of a demonstration carries. The page shows its permanent banner as soon as it sees one. */
 export const DEMO_HEADER = "X-OmniWarrant-Demo";
 export const DEMO_HEADER_VALUE = "1";
 
 /** The banner's two parts: the word that names the mode, and what it means. */
-export const DEMO_BANNER_TITLE = "Demonstration";
-export const DEMO_BANNER_TEXT = "Everything on this screen is made up. Nothing was scanned or tested, nothing is saved, and nothing is sent anywhere.";
+export const DEMO_BANNER_TITLE = msg("Demonstration");
+export const DEMO_BANNER_TEXT = msg("Everything on this screen is made up. Nothing was scanned or tested, nothing is saved, and nothing is sent anywhere.");
 
 /** What a request that would change, start or send something is told. */
-export const DEMO_REFUSAL = "This is a demonstration with made-up data. Nothing can be changed, started or sent from it.";
+export const DEMO_REFUSAL = msg("This is a demonstration with made-up data. Nothing can be changed, started or sent from it.");
 /** What a request for a part the demonstration has no data for is told. */
-export const DEMO_UNAVAILABLE = "This part of OmniWarrant has no data in the demonstration (not found).";
+export const DEMO_UNAVAILABLE = msg("This part of OmniWarrant has no data in the demonstration (not found).");
 
 /** A part of the application the demonstration has no data for. The server answers it as not found. */
 export class DemoUnavailable extends Error {

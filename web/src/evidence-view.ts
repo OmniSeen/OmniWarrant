@@ -5,14 +5,16 @@
  * through the credential masking (src/harnesses/pentest/redaction.ts), so a masked value is `[redacted]` in both views.
  */
 
+import { msg } from "../../src/shared/i18n-mark";
+
 export const EVIDENCE_VIEWS = ["formatted", "raw"] as const;
 export type EvidenceView = typeof EVIDENCE_VIEWS[number];
 
-export const EVIDENCE_VIEW_LABEL: Record<EvidenceView, string> = { formatted: "Formatted", raw: "Raw" };
+export const EVIDENCE_VIEW_LABEL: Record<EvidenceView, string> = { formatted: msg("Formatted"), raw: msg("Raw") };
 
 /** What the raw view says under the text, so nobody takes it for the engine's original file. */
 export const RAW_EVIDENCE_NOTE =
-  "Shown exactly as OmniWarrant holds it. Credentials were already masked as [redacted] before they reached this screen; the run's own files keep the originals.";
+  msg("Shown exactly as OmniWarrant holds it. Credentials were already masked as [redacted] before they reached this screen; the run's own files keep the originals.");
 
 export function isEvidenceView(value: unknown): value is EvidenceView {
   return typeof value === "string" && (EVIDENCE_VIEWS as readonly string[]).includes(value);

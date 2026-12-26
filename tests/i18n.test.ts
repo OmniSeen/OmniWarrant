@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { msg, fill } from "../src/shared/i18n-mark";
+import { msg, fill, formatNumber, say, setSharedTranslator } from "../src/shared/i18n-mark";
 import { DEFAULT_LOCALE, LOCALES, LOCALE_STORAGE_KEY, intlTag, placeholders, savedLocale, translate } from "../web/src/i18n/translate";
 import fr from "../web/src/i18n/locales/fr.json";
-import { locale, setLocale, t, dateLocale } from "../web/src/i18n";
+import { locale, setLocale, t, tServer, dateLocale } from "../web/src/i18n";
+import { templates, translateServer } from "../web/src/i18n/server";
 import { splitRich } from "../web/src/i18n/rich";
 import { severityWord } from "../web/src/i18n/words";
 
@@ -56,9 +57,9 @@ describe("looking a sentence up", () => {
 });
 
 describe("the languages", () => {
-  test("English is the default and French is offered, each named in its own language", () => {
+  test("English is the default, then French, Spanish, German and simplified Chinese, each named in its own language", () => {
     expect(DEFAULT_LOCALE).toBe("en");
-    expect(LOCALES.map((entry) => [entry.code, entry.label])).toEqual([["en", "English"], ["fr", "Français"]]);
+    expect(LOCALES.map((entry) => [entry.code, entry.label])).toEqual([["en", "English"], ["fr", "Français"], ["es", "Español"], ["de", "Deutsch"], ["zh", "中文"]]);
   });
 
   test("a saved value stands for its language; nothing, or a value this version does not know, is English", () => {
@@ -66,7 +67,10 @@ describe("the languages", () => {
     expect(savedLocale("en")).toBe("en");
     expect(savedLocale(null)).toBe("en");
     expect(savedLocale(undefined)).toBe("en");
-    expect(savedLocale("de")).toBe("en");
+    expect(savedLocale("es")).toBe("es");
+    expect(savedLocale("de")).toBe("de");
+    expect(savedLocale("zh")).toBe("zh");
+    expect(savedLocale("it")).toBe("en");
     expect(savedLocale("FR")).toBe("en");
     expect(savedLocale("__proto__")).toBe("en");
   });
@@ -77,8 +81,7 @@ describe("the languages", () => {
   });
 
   test("dates follow the language: the tags for Intl", () => {
-    expect(intlTag("fr")).toBe("fr-FR");
-    expect(intlTag("en")).toBe("en-US");
+    expect(["en", "fr", "es", "de", "zh"].map((code) => intlTag(savedLocale(code)))).toEqual(["en-US", "fr-FR", "es-ES", "de-DE", "zh-CN"]);
   });
 });
 
@@ -184,13 +187,22 @@ describe("the French dictionary", () => {
       "Pentests", "Pentest", "Description", "Impact", "Menu", "Notes", "Type", "Standard", "Injection", "Validation", "Note", "Client", "2FA", "{count} note", "{count} notes", "· {messageCount} message", "· {messageCount} messages",
       "name@example.com", "C:\\scans\\httpx.jsonl", "pay.example.com\n*.billing.example.com\n10.0.0.0/8", "/api/v2/payments/refund, status.example.com",
       "app.example.com, http://localhost:3000", "name@company.com", "staging.example.com, api.staging.example.com", "pay.example.com, *.billing.example.com, 10.0.0.0/8",
+      "app.example.com\n*.staging.example.com\n203.0.113.0/24", "pay.example.com\n10.0.0.0/8",
+      // Words French writes as English does, on their own or counted.
+      "1 client", "1 mutation", "1 occurrence", "1 pentest", "1 route", "1 type", "{count} agent", "{count} agents", "{count} clients", "{count} min", "{count} minute", "{count} minutes",
+      "{count} mutations", "{count} occurrences", "{count} passes", "{count} pentests", "{count} routes", "{count} types",
+      "Actions", "Agents", "Budget", "Cache", "Clients", "Compaction", "Cross-site scripting", "Destination", "Docker buildx", "Format", "Instructions", "Journal", "Message", "Minimal",
+      "Mutations", "Navigation", "OK", "Pages", "Pause", "Phase", "Route", "Routes", "Signature", "Source map", "Trace", "Types", "Verdict", "info", "ok", "tls",
+      // Nothing but values and punctuation, or a name.
+      "{confidence} ({note}).", "{window}, {compaction}.", "{role} (2FA)",
     ]);
     expect(same.filter((key) => !allowed.has(key))).toEqual([]);
   });
 
   test("the file is plain data: only strings, no code, no address of any server", () => {
     const text = JSON.stringify(dictionary);
-    expect(text).not.toMatch(/https?:\/\/(?!localhost|app\.example\.com|api\.example\.com)/);
+    // "http://" on its own names a scheme, and example.com is reserved for examples: neither is a server.
+    expect(text).not.toMatch(/https?:\/\/(?!localhost|(?:app|api|staging)\.example\.com)[a-z0-9\[]/i);
     expect(Object.values(dictionary).every((value) => typeof value === "string")).toBe(true);
   });
 });
@@ -221,6 +233,72 @@ describe("severity words", () => {
   });
 });
 
+describe("one English word, two meanings", () => {
+  test("a @@context is never shown: English, and a language with no entry, show the word alone", () => {
+    expect(translate({}, "Open@@state")).toBe("Open");
+    expect(translate({ Open: "Ouvrir" }, "Open@@state")).toBe("Open");
+    expect(translate({ Open: "Ouvrir", "Open@@state": "Ouvert" }, "Open@@state")).toBe("Ouvert");
+    expect(translate({}, "{count} open@@hosts", { count: 2 })).toBe("2 open");
+    expect(t("Open@@state")).toBe("Open");
+  });
+});
+
+describe("sentences the server wrote", () => {
+  const dictionary = {
+    "Name who authorized this test.": "Indiquez qui a autorisé ce test.",
+    "Scans cannot start yet: {reason}.": "Les analyses ne peuvent pas encore démarrer : {reason}.",
+    "Docker is not running": "Docker n'est pas démarré",
+    "{count} hosts": "{count} hôtes",
+  };
+  const known = templates(dictionary);
+  const read = (message: string) => translateServer(dictionary, known, message);
+
+  test("a sentence it knows is translated, alone or after the name of a field", () => {
+    expect(read("Name who authorized this test.")).toBe("Indiquez qui a autorisé ce test.");
+    expect(read("authorization.authorizedBy: Name who authorized this test.")).toBe("authorization.authorizedBy: Indiquez qui a autorisé ce test.");
+  });
+
+  test("a filled template is found again, and a part it knows is translated too", () => {
+    expect(read("Scans cannot start yet: Docker is not running.")).toBe("Les analyses ne peuvent pas encore démarrer : Docker n'est pas démarré.");
+    expect(read("Scans cannot start yet: no model.")).toBe("Les analyses ne peuvent pas encore démarrer : no model.");
+  });
+
+  test("a single word inside a message is data, and stays as it is", () => {
+    const words = { "Sent with the header {name} as written.": "Envoyé avec l'en-tête {name} tel quel.", "Host": "Hôte" };
+    expect(translateServer(words, templates(words), "Sent with the header Host as written.")).toBe("Envoyé avec l'en-tête Host tel quel.");
+  });
+
+  test("anything else is shown as it came: a short template does not swallow a message", () => {
+    expect(read("The provider said: 12 hosts")).toBe("The provider said: 12 hosts");
+    expect(read("Something new went wrong.")).toBe("Something new went wrong.");
+    expect(read("12 hosts")).toBe("12 hosts");
+  });
+
+  test("in English the message is left as it is", () => {
+    expect(tServer("Name who authorized this test.")).toBe("Name who authorized this test.");
+  });
+});
+
+describe("sentences built by shared code", () => {
+  afterEach(() => setSharedTranslator((key, vars) => fill(key, vars), "en-US"));
+
+  test("are English until the dashboard installs its translator: the server, the command line and the tests read English", () => {
+    expect(say("{count} hosts", { count: 3 })).toBe("3 hosts");
+    expect(formatNumber(12000)).toBe("12,000");
+  });
+
+  test("follow the page's language once it has", () => {
+    setSharedTranslator((key, vars) => translate({ "{count} hosts": "{count} hôtes" }, key, vars), "fr-FR");
+    expect(say("{count} hosts", { count: 3 })).toBe("3 hôtes");
+    expect(formatNumber(1.5)).toBe("1,5");
+  });
+
+  test("the dashboard installs it before anything else is loaded", () => {
+    const main = readFileSync(join(ROOT, "web/src/main.tsx"), "utf8");
+    expect(/^import .*$/m.exec(main)?.[0]).toBe('import "./i18n/install";');
+  });
+});
+
 describe("marking a sentence", () => {
   test("msg() returns the sentence unchanged: it never translates, so server code can use it", () => {
     expect(msg("Name who authorized this test.")).toBe("Name who authorized this test.");
@@ -231,7 +309,7 @@ describe("what the translation layer may not do", () => {
   const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" }).filter((name) => /\.(ts|tsx)$/.test(name)).map((name) => join(ROOT, dir, name));
 
   test("it makes no network request: the language is a local choice and nothing about it leaves the machine", () => {
-    for (const file of [...files("web/src/i18n"), join(ROOT, "src/shared/i18n-mark.ts"), join(ROOT, "web/src/components/LanguageRow.tsx")]) {
+    for (const file of [...files("web/src/i18n"), join(ROOT, "src/shared/i18n-mark.ts"), join(ROOT, "web/src/components/LanguageRow.tsx"), join(ROOT, "web/src/components/LanguageMenu.tsx")]) {
       const source = readFileSync(file, "utf8");
       expect(source).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|request\s*</);
     }

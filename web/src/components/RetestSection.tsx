@@ -18,7 +18,10 @@ import { StatusBadge } from "./StatusBadge";
 import { Spinner, dateTime } from "./ui";
 import "./exchange-viewer.css";
 import "./retests.css";
-import { msg, t } from "../i18n";
+import { msg, t, tServer } from "../i18n";
+
+/** What the server writes when a run gave no reason (src/harnesses/pentest/retests.ts). */
+export const NO_REASON_GIVEN = msg("The run did not say why.");
 
 function AttemptRow({ attempt, engagementId }: { attempt: RetestAttemptView; engagementId: string }) {
   return (
@@ -26,11 +29,11 @@ function AttemptRow({ attempt, engagementId }: { attempt: RetestAttemptView; eng
       <summary className="run-row">
         <ChevronRight size={10} className="run-chevron" />
         <StatusBadge {...retestBadge(attempt.verdict)} />
-        <span className="run-grow truncate" title={attempt.reason}>{attempt.reason}</span>
+        <span className="run-grow truncate" title={tServer(attempt.reason)}>{tServer(attempt.reason)}</span>
         <span className="retest-when">{dateTime(attempt.at)}</span>
       </summary>
       <div className="run-expanded">
-        <p className="retest-hint">{RETEST_VERDICT_HINT[attempt.verdict]}</p>
+        <p className="retest-hint">{t(RETEST_VERDICT_HINT[attempt.verdict])}</p>
         {attempt.output ? <CodeSnippet title={t("Script output")} source={attempt.output} /> : <p className="helper">{t("The script printed nothing.")}</p>}
         {attempt.controlOutput && <CodeSnippet title={t("Control run")} source={attempt.controlOutput} />}
         <p className="retest-run"><a href={pentestHash(engagementId, "runs", attempt.run)}>{t("View the run that made this attempt")}</a></p>
@@ -116,7 +119,7 @@ export function RetestSection({ finding, form }: { finding: PentestFindingRecord
         onConfirm={answer => { void retest(answer); }}
       />
       <h4 className="retest-history-title">{t("History")}</h4>
-      {history.error && !history.data && <p className="helper" role="alert">{history.error}</p>}
+      {history.error && !history.data && <p className="helper" role="alert">{tServer(history.error)}</p>}
       {attempts.length === 0 && history.data && <p className="helper">{t("This issue has not been retested yet.")}</p>}
       {attempts.length > 0 && (
         <div className="linked-traffic-list">
@@ -128,7 +131,7 @@ export function RetestSection({ finding, form }: { finding: PentestFindingRecord
       )}
       {proposal && (
         <div className="retest-proposal" role="group" aria-label={t("Mark as fixed")}>
-          {proposal.reason && <p className="helper">{t("Why this attempt did not reproduce it: {reason}.", { reason: proposal.reason })}</p>}
+          {proposal.reason && <p className="helper">{t("Why this attempt did not reproduce it: {reason}.", { reason: tServer(proposal.reason) })}</p>}
           <p>{proposal.text}</p>
           {proposed
             ? <p className="helper" role="status">{t("Fixed is selected in the status above. Save the changes to record it.")}</p>

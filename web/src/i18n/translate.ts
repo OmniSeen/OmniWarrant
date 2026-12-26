@@ -7,12 +7,12 @@
  * A placeholder is written `{name}`: `t("{count} hosts", { count: 3 })`.
  */
 
-import { fill, type TVars } from "../../../src/shared/i18n-mark";
+import { fill, withoutContext, type TVars } from "../../../src/shared/i18n-mark";
 
-export { fill, msg, type TVars } from "../../../src/shared/i18n-mark";
+export { fill, msg, withoutContext, type TVars } from "../../../src/shared/i18n-mark";
 
 /** The languages the dashboard can be shown in. English is the source of every key and has no dictionary. */
-export type Locale = "en" | "fr";
+export type Locale = "en" | "fr" | "es" | "de" | "zh";
 
 /** What a first run, an unknown saved value or a browser without storage gets (decision 4 of DECISIONS.md: English by default). */
 export const DEFAULT_LOCALE: Locale = "en";
@@ -21,6 +21,9 @@ export const DEFAULT_LOCALE: Locale = "en";
 export const LOCALES: readonly { code: Locale; label: string; intl: string }[] = [
   { code: "en", label: "English", intl: "en-US" },
   { code: "fr", label: "Français", intl: "fr-FR" },
+  { code: "es", label: "Español", intl: "es-ES" },
+  { code: "de", label: "Deutsch", intl: "de-DE" },
+  { code: "zh", label: "中文", intl: "zh-CN" },
 ];
 
 /** Where the choice is kept, in this browser's localStorage (like the theme's, `omniwarrant-theme`). */
@@ -42,9 +45,9 @@ export function placeholders(text: string): string[] {
 }
 
 /**
- * The sentence in a dictionary, or the key when the dictionary has no entry for it. The lookup is on the dictionary's own
+ * The sentence in a dictionary, or the key (without its `@@context`, when it has one) when the dictionary has no entry for it. The lookup is on the dictionary's own
  * properties only: a key such as "constructor" or "__proto__" is a sentence like any other, never something inherited.
  */
 export function translate(dictionary: Readonly<Record<string, string>>, key: string, vars?: TVars): string {
-  return fill(Object.hasOwn(dictionary, key) ? (dictionary[key] ?? key) : key, vars);
+  return fill(Object.hasOwn(dictionary, key) ? (dictionary[key] ?? withoutContext(key)) : withoutContext(key), vars);
 }

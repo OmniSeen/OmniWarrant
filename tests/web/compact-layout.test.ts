@@ -165,7 +165,7 @@ describe("the header of a scan, a pentest or a run", () => {
   test("the retest's title and a run's model are items of the line itself, which the rule for its children reaches", () => {
     const page = read("pages/pentests/PentestRunPage.tsx");
     const meta = page.slice(page.indexOf('<span className="scan-bar-meta">'));
-    expect(meta.slice(0, meta.indexOf("</span>\n          <BudgetGauges"))).toMatch(/<span title="[^"]*">Retest: \{run\.retest\.title\}<\/span>/);
+    expect(meta.slice(0, meta.indexOf("</span>\n          <BudgetGauges"))).toMatch(/<span title=\{t\("[^"]*"\)\}>\{t\("Retest: \{title\}", \{ title: run\.retest\.title \}\)\}<\/span>/);
     expect(meta).toContain("<code>{run.model}</code>");
   });
 });

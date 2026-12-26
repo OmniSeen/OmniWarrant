@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { errorMessage, request } from "./api";
+import { t, tServer } from "./i18n";
 import type { UpdateResponse, UpdateView } from "../../src/shared/updates";
 
 /**
@@ -41,10 +42,10 @@ async function follow(from: string): Promise<void> {
       if (health.version && health.version !== from) { window.location.reload(); return; }
       const { update } = await request<UpdateResponse>("/update", { timeoutMs: 4000 });
       set({ view: update });
-      if (update.state === "failed") { set({ target: undefined, error: update.error ?? "The update failed." }); return; }
+      if (update.state === "failed") { set({ target: undefined, error: update.error === undefined ? t("The update failed.") : tServer(update.error) }); return; }
     } catch { /* the dashboard is restarting; keep asking */ }
   }
-  set({ target: undefined, error: "The dashboard did not come back after updating. Run omniwarrant in a terminal to start it." });
+  set({ target: undefined, error: t("The dashboard did not come back after updating. Run omniwarrant in a terminal to start it.") });
 }
 
 /** Starts the update and follows it until the new version is running. */

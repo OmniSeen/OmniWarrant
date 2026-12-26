@@ -5,6 +5,7 @@ import { errorMessage, request } from "../api";
 import { Button } from "./controls/Button";
 import { Checkbox } from "./controls/Checkbox";
 import { ErrorBanner, Loading } from "./ui";
+import { t, tServer } from "../i18n";
 
 /**
  * Setup, before the first step: every way OmniWarrant can reach outside this machine, one line each, and the choice that goes
@@ -49,29 +50,29 @@ export function OnboardingPrivacy({ onBack, onContinue }: { onBack: () => void; 
   return (
     <div className="setup-body">
       <div className="setup-heading">
-        <h1 ref={heading} tabIndex={-1}>What leaves this machine</h1>
-        <p>OmniWarrant has no account and no telemetry. These are the only ways it can reach outside, and each one is your choice.</p>
+        <h1 ref={heading} tabIndex={-1}>{t("What leaves this machine")}</h1>
+        <p>{t("OmniWarrant has no account and no telemetry. These are the only ways it can reach outside, and each one is your choice.")}</p>
       </div>
       {!view && !error && <Loading />}
       {view && (
         <>
-          <ul className="setup-panel setup-privacy" aria-label="Ways OmniWarrant can reach outside this machine">
+          <ul className="setup-panel setup-privacy" aria-label={t("Ways OmniWarrant can reach outside this machine")}>
             {view.channels.map((channel) => (
               <li key={channel.id}>
                 <span className="setup-privacy-text">
-                  <span className="setup-row-name">{channel.title}</span>
-                  <small>{channel.id === "model" ? CHOOSE_PROVIDER_LINE : channel.line}</small>
+                  <span className="setup-row-name">{tServer(channel.title)}</span>
+                  <small>{channel.id === "model" ? t(CHOOSE_PROVIDER_LINE) : tServer(channel.line)}</small>
                 </span>
-                <span className="setup-privacy-state">{channel.stateLabel}</span>
+                <span className="setup-privacy-state">{tServer(channel.stateLabel)}</span>
               </li>
             ))}
           </ul>
           {updates && (
             <label className="setup-panel setup-privacy-choice">
-              <Checkbox checked={updates.state === "on"} disabled={saving} aria-label="Check for updates automatically" onCheckedChange={(checked) => void setUpdateCheck(checked)} />
+              <Checkbox checked={updates.state === "on"} disabled={saving} aria-label={t("Check for updates automatically")} onCheckedChange={(checked) => void setUpdateCheck(checked)} />
               <span className="setup-privacy-text">
-                <span className="setup-row-name">Check for updates automatically</span>
-                <small>Off. OmniWarrant asks about updates only when you press Check for updates. Turn this on to let it ask a few times a day.</small>
+                <span className="setup-row-name">{t("Check for updates automatically")}</span>
+                <small>{t("Off. OmniWarrant asks about updates only when you press Check for updates. Turn this on to let it ask a few times a day.")}</small>
               </span>
             </label>
           )}
@@ -79,10 +80,10 @@ export function OnboardingPrivacy({ onBack, onContinue }: { onBack: () => void; 
       )}
       <ErrorBanner message={error} />
       <div className="setup-footer">
-        <span>Settings, under Privacy, lists these again, shows every connection made, and has a strict offline mode that limits OmniWarrant to the provider you choose.</span>
+        <span>{t("Settings, under Privacy, lists these again, shows every connection made, and has a strict offline mode that limits OmniWarrant to the provider you choose.")}</span>
         <div>
-          <Button className="button" onClick={onBack}>Back</Button>
-          <Button className="button primary" onClick={onContinue}>Continue</Button>
+          <Button className="button" onClick={onBack}>{t("Back")}</Button>
+          <Button className="button primary" onClick={onContinue}>{t("Continue")}</Button>
         </div>
       </div>
     </div>

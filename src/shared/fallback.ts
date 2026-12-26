@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { msg } from "./i18n-mark";
+import { formatNumber, msg, say } from "./i18n-mark";
 
 /**
  * A pentest's fallback model endpoint: a second provider that answers when the first cannot, so that a run that lasts for hours
@@ -15,7 +15,7 @@ export const fallbackChoiceSchema = z.object({ provider: z.string().trim().min(1
 export type FallbackChoice = z.infer<typeof fallbackChoiceSchema>;
 
 /** What a pentest says when its fallback is the first endpoint's own provider: it would guard against nothing. */
-export const SAME_PROVIDER = "The fallback has to be another provider than the model's own: the same key would fail the same way.";
+export const SAME_PROVIDER = msg("The fallback has to be another provider than the model's own: the same key would fail the same way.");
 
 /** Why a fallback cannot stand beside a model, or undefined. `model` is null when the pentest uses the default model, whose provider is not known here. */
 export function fallbackProblem(model: { provider: string } | null, fallback: { provider: string } | null): string | undefined {
@@ -28,12 +28,12 @@ export const endpointStates = ["healthy", "degraded", "tripped"] as const;
 /** Healthy: answering. Degraded: failing, but still tried first. Tripped: set aside after repeated failures, and tried again after a pause. */
 export type EndpointState = (typeof endpointStates)[number];
 
-export const stateLabels: Record<EndpointState, string> = { healthy: "Healthy", degraded: "Degraded", tripped: "Tripped" };
+export const stateLabels: Record<EndpointState, string> = { healthy: msg("Healthy"), degraded: msg("Degraded"), tripped: msg("Tripped") };
 
 export const stateNotes: Record<EndpointState, string> = {
-  healthy: "Answered every request it was asked.",
-  degraded: "Failed lately, but the run still tried it first.",
-  tripped: "Set aside after repeated failures. The engine asks it again once its pause is over, and a pause grows from one minute to thirty.",
+  healthy: msg("Answered every request it was asked."),
+  degraded: msg("Failed lately, but the run still tried it first."),
+  tripped: msg("Set aside after repeated failures. The engine asks it again once its pause is over, and a pause grows from one minute to thirty."),
 };
 
 /** One endpoint of a run, as the engine's report records it (its `model_endpoints`). Counts and the engine's own words, never a provider's text. */
@@ -116,16 +116,16 @@ export function mergeModelEndpoints(earlier: unknown, later: unknown): Record<st
 
 /** What an endpoint did in a run, in order: "answered 412 requests", "failed 3 times", "set aside once", and what its latest failure was while it is not healthy. */
 export function endpointFacts(record: EndpointRecord): string[] {
-  const facts = [record.served === 1 ? "answered 1 request" : `answered ${record.served.toLocaleString("en-US")} requests`];
-  if (record.failures) facts.push(record.failures === 1 ? "failed once" : `failed ${record.failures.toLocaleString("en-US")} times`);
-  if (record.trips) facts.push(record.trips === 1 ? "set aside once" : `set aside ${record.trips} times`);
+  const facts = [record.served === 1 ? say("answered 1 request") : say("answered {count} requests", { count: formatNumber(record.served) })];
+  if (record.failures) facts.push(record.failures === 1 ? say("failed once") : say("failed {count} times", { count: formatNumber(record.failures) }));
+  if (record.trips) facts.push(record.trips === 1 ? say("set aside once") : say("set aside {count} times", { count: record.trips }));
   if (record.lastFailure && record.state !== "healthy") facts.push(record.lastFailure);
   return facts;
 }
 
 /** One line for an endpoint: "Morph · Healthy · answered 412 requests". */
 export function describeEndpoint(record: EndpointRecord): string {
-  return [record.label, stateLabels[record.state], ...endpointFacts(record)].join(" · ");
+  return [record.label, say(stateLabels[record.state]), ...endpointFacts(record)].join(" · ");
 }
 
 /**
@@ -208,5 +208,5 @@ export function consentProvidersNote(providers: readonly string[]): string {
 /** "OpenAI API · gpt-5-mini, then Morph · glm-5 if it cannot answer": the chain a run will use, for the Model step. */
 export function chainLine(first: { label: string; model: string }, second?: { label: string; model: string } | null): string {
   const one = `${first.label} · ${first.model}`;
-  return second ? `${one}, then ${second.label} · ${second.model} if it cannot answer` : one;
+  return second ? say("{first}, then {second} if it cannot answer", { first: one, second: `${second.label} · ${second.model}` }) : one;
 }

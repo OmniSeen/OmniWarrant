@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 
 /*
  * What Settings > Skills shows, and the one setting behind its switches.
@@ -14,7 +15,7 @@ export const MAX_SKILL_NAME = 64;
 /** The most names the setting keeps, and the most the engine takes (skills.py MAX_OFF): every skill there can be, with room to spare. */
 export const MAX_SKILLS_OFF = 128;
 
-export const skillNameSchema = z.string().max(MAX_SKILL_NAME).regex(SKILL_NAME, "A skill is named with lower-case letters, digits and single hyphens.");
+export const skillNameSchema = z.string().max(MAX_SKILL_NAME).regex(SKILL_NAME, msg("A skill is named with lower-case letters, digits and single hyphens."));
 /** The skills turned off in Settings, by name. A name with no skill behind it is kept: the skill may be back in its folder later. */
 export const skillsOffSchema = z.array(skillNameSchema).max(MAX_SKILLS_OFF).transform(names => [...new Set(names)].sort());
 

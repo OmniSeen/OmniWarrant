@@ -19,6 +19,7 @@
  * excluded (a test that could not send one request). The proxy does the real matching, on every request, and also
  * on every address a name resolves to; names are never resolved here.
  */
+import { say } from "./i18n-mark";
 
 export const MAX_DENY_RULES = 100;
 export const MAX_DENY_RULE_LENGTH = 300;
@@ -135,33 +136,33 @@ const withPort = (base: string, port: number | null) => (port === null ? base : 
 const shown = (text: string) => text.slice(0, 80);
 
 function portError(entry: string): DenyParse {
-  return { error: `"${entry}" must have a port between 1 and 65535, or none.` };
+  return { error: say("\"{entry}\" must have a port between 1 and 65535, or none.", { entry }) };
 }
 
 /** Reads one entry. The error says what is wrong and what to write instead. */
 export function parseDenyRule(value: unknown): DenyParse {
-  if (typeof value !== "string") return { error: "Each excluded host must be written as text." };
+  if (typeof value !== "string") return { error: say("Each excluded host must be written as text.") };
   // Only plain spaces, tabs and line breaks around an entry are dropped; any other odd character is an error.
   const text = value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "").toLowerCase();
   const entry = shown(text);
-  if (!text) return { error: "An excluded host can't be empty." };
+  if (!text) return { error: say("An excluded host can't be empty.") };
   if (text.length > MAX_DENY_RULE_LENGTH || NOT_ONE_ENTRY.test(text)) {
-    return { error: `"${entry}" must be one host, address or range, without commas, spaces or control characters. Write one per line, or separate them with commas.` };
+    return { error: say("\"{entry}\" must be one host, address or range, without commas, spaces or control characters. Write one per line, or separate them with commas.", { entry }) };
   }
 
   if (text.includes("/")) {
     const slash = text.indexOf("/");
     const base = text.slice(0, slash).split("%", 1)[0]!, bits = text.slice(slash + 1);
-    if (text.startsWith("[")) return { error: `"${entry}" must be an address range such as 10.0.0.0/8, without brackets. A path or a URL can't be excluded.` };
+    if (text.startsWith("[")) return { error: say("\"{entry}\" must be an address range such as 10.0.0.0/8, without brackets. A path or a URL can't be excluded.", { entry }) };
     // The address is read as written: an IPv4-mapped IPv6 range becomes an IPv4 range only once its length is applied.
     const six = ipv6(base);
     const four = six === undefined ? ipv4(base) : undefined;
     const limit = six !== undefined ? 128 : 32;
     const prefix = PREFIX.test(bits) ? Number(bits) : Number.NaN;
     if ((six === undefined && four === undefined) || !(prefix <= limit)) {
-      return { error: `"${entry}" must be an address range such as 10.0.0.0/8. A path or a URL can't be excluded, only hosts, addresses and ranges.` };
+      return { error: say("\"{entry}\" must be an address range such as 10.0.0.0/8. A path or a URL can't be excluded, only hosts, addresses and ranges.", { entry }) };
     }
-    const everyAddress = { error: `"${entry}" would cover every address, so it can't be used. A range must be narrower than /0.` };
+    const everyAddress = { error: say("\"{entry}\" would cover every address, so it can't be used. A range must be narrower than /0.", { entry }) };
     if (prefix === 0) return everyAddress;
     const hostBits = BigInt(limit - prefix);
     const first = ((six ?? four!) >> hostBits) << hostBits;
@@ -176,20 +177,20 @@ export function parseDenyRule(value: unknown): DenyParse {
   let host: string;
   if (text.startsWith("[")) {
     const bracketed = BRACKETED.exec(text);
-    if (!bracketed) return { error: `"${entry}" must be an address in brackets, such as [2001:db8::1], with an optional :port.` };
+    if (!bracketed) return { error: say("\"{entry}\" must be an address in brackets, such as [2001:db8::1], with an optional :port.", { entry }) };
     host = bracketed[1]!;
     if (bracketed[2]) {
       port = Number(bracketed[2]);
       if (port < 1 || port > 65535) return portError(entry);
     }
-    if (!host.includes(":")) return { error: `"${entry}" puts a name in brackets. Brackets are for an IPv6 address, so a host name must be written without them.` };
+    if (!host.includes(":")) return { error: say("\"{entry}\" puts a name in brackets. Brackets are for an IPv6 address, so a host name must be written without them.", { entry }) };
   } else if (text.split(":").length - 1 >= 2) {
     host = text;
   } else if (text.includes(":")) {
     const colon = text.indexOf(":");
     host = text.slice(0, colon);
     const portText = text.slice(colon + 1);
-    if (!PORT.test(portText)) return { error: `"${entry}" must end in a port number, such as :8443, or have no port.` };
+    if (!PORT.test(portText)) return { error: say("\"{entry}\" must end in a port number, such as :8443, or have no port.", { entry }) };
     port = Number(portText);
     if (port < 1 || port > 65535) return portError(entry);
   } else {
@@ -202,15 +203,15 @@ export function parseDenyRule(value: unknown): DenyParse {
     const bare = ip.version === 6 ? `[${canonical}]` : canonical;
     return { rule: { text: withPort(bare, port), kind: "address", name: "", port, version: ip.version, first: ip.value, last: ip.value } };
   }
-  if (host.includes(":")) return { error: `"${entry}" is not a valid address. An IPv6 address must be written like 2001:db8::1, and a host name has no more than one :port.` };
+  if (host.includes(":")) return { error: say("\"{entry}\" is not a valid address. An IPv6 address must be written like 2001:db8::1, and a host name has no more than one :port.", { entry }) };
 
   const suffix = host.startsWith("*.");
   const name = (suffix ? host.slice(2) : host).replace(/\.+$/, "");
   if (!name || !NAME.test(name) || name.length > 253 || name.split(".").some(label => label.length > 63)) {
-    return { error: `"${entry}" is not a host name. It must look like pay.example.com, *.pay.example.com, 203.0.113.5 or 10.0.0.0/8 (an international name is written in punycode).` };
+    return { error: say("\"{entry}\" is not a host name. It must look like pay.example.com, *.pay.example.com, 203.0.113.5 or 10.0.0.0/8 (an international name is written in punycode).", { entry }) };
   }
   if (/^[0-9]+$/.test(name.slice(name.lastIndexOf(".") + 1))) {
-    return { error: `"${entry}" must be a complete address such as 203.0.113.5, or a name. A partly written address is read in different ways by different tools.` };
+    return { error: say("\"{entry}\" must be a complete address such as 203.0.113.5, or a name. A partly written address is read in different ways by different tools.", { entry }) };
   }
   return { rule: { text: withPort(suffix ? `*.${name}` : name, port), kind: suffix ? "suffix" : "host", name, port, version: 0, first: 0n, last: 0n } };
 }
@@ -223,8 +224,8 @@ function rangeRule(version: 4 | 6, first: bigint, prefix: number, size: number):
 /** Reads a whole list: every entry must be valid, the list is limited, and repeats are kept once, in the order written. */
 export function parseDenyList(entries: unknown): { rules: DenyRule[]; error?: undefined } | { rules?: undefined; error: string } {
   if (entries === undefined || entries === null) return { rules: [] };
-  if (!Array.isArray(entries)) return { error: "The excluded hosts must be a list of hosts, addresses or ranges." };
-  if (entries.length > MAX_DENY_RULES) return { error: `The list of excluded hosts can't have more than ${MAX_DENY_RULES} entries.` };
+  if (!Array.isArray(entries)) return { error: say("The excluded hosts must be a list of hosts, addresses or ranges.") };
+  if (entries.length > MAX_DENY_RULES) return { error: say("The list of excluded hosts can't have more than {count} entries.", { count: MAX_DENY_RULES }) };
   const rules = new Map<string, DenyRule>();
   for (const entry of entries) {
     const parsed = parseDenyRule(entry);
@@ -295,5 +296,5 @@ export function denyError(targetUrl: string, entries: readonly string[] | undefi
   if (!covering) return undefined;
   let host = targetUrl;
   try { host = new URL(targetUrl).hostname; } catch { /* shown as written */ }
-  return `The target's host ${host} is on the excluded list (${covering.text}), so nothing could be tested. The target must not be excluded: remove that entry or choose another target.`;
+  return say("The target's host {host} is on the excluded list ({rule}), so nothing could be tested. The target must not be excluded: remove that entry or choose another target.", { host, rule: covering.text });
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isNamedAuthorizer } from "./authorizer";
+import { fill, msg, say } from "./i18n-mark";
 import { MAX_DENY_RULES, MAX_DENY_RULE_LENGTH, denyMatch, parseDenyList, type DenyRule } from "./deny";
 import { wildcardScopeError } from "./scope";
 
@@ -52,30 +53,30 @@ export function localDay(now: Date): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-const dayText = (label: string) => z.string().trim().refine(isDay, `${label} must be a date written as YYYY-MM-DD.`);
+const dayText = (message: string) => z.string().trim().refine(isDay, message);
 
 /* ── What is stored and what a person fills in ── */
 
 export const clientInputSchema = z.object({
-  name: z.string().trim().min(1, "Name the client.").max(120),
+  name: z.string().trim().min(1, msg("Name the client.")).max(120),
   /** A contact, a contract number, anything the tester should remember. */
   notes: z.string().trim().max(2000).default(""),
 }).strict();
 export type ClientInput = z.input<typeof clientInputSchema>;
 export const clientPatchSchema = clientInputSchema.partial().strict();
 
-const entries = z.array(z.string().max(MAX_DENY_RULE_LENGTH)).max(MAX_DENY_RULES, `A scope can't list more than ${MAX_DENY_RULES} entries.`);
+const entries = z.array(z.string().max(MAX_DENY_RULE_LENGTH)).max(MAX_DENY_RULES, fill(msg("A scope can't list more than {count} entries."), { count: MAX_DENY_RULES }));
 
 export const scopeInputSchema = z.object({
-  name: z.string().trim().min(1, "Name the scope.").max(120),
+  name: z.string().trim().min(1, msg("Name the scope.")).max(120),
   /** The client the scope belongs to; null for a scope that belongs to none. */
-  clientId: z.string().regex(LIBRARY_ID, "That client is not valid.").nullable().default(null),
+  clientId: z.string().regex(LIBRARY_ID, msg("That client is not valid.")).nullable().default(null),
   /** Who gave permission. Required: a saved scope with nobody behind it is not a record of an authorization. */
-  authorizedBy: z.string().trim().max(200).refine(isNamedAuthorizer, "Name who authorized this scope."),
+  authorizedBy: z.string().trim().max(200).refine(isNamedAuthorizer, msg("Name who authorized this scope.")),
   /** The day the permission was given. */
-  authorizedOn: dayText("The date of the authorization"),
+  authorizedOn: dayText(msg("The date of the authorization must be a date written as YYYY-MM-DD.")),
   /** The last day the permission holds; none for a permission with no end. */
-  validUntil: dayText("The end date").nullable().default(null),
+  validUntil: dayText(msg("The end date must be a date written as YYYY-MM-DD.")).nullable().default(null),
   /** A contract, a ticket or an email subject: how to find the permission again. */
   reference: z.string().trim().max(200).default(""),
   /** Where the written permission is kept, in words. OmniWarrant keeps no file: this is a note for people. */
@@ -88,9 +89,9 @@ export const scopeInputSchema = z.object({
 }).strict().superRefine((value, context) => {
   const problem = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
   if (value.validUntil !== null && isDay(value.validUntil) && isDay(value.authorizedOn) && value.validUntil < value.authorizedOn) {
-    problem("validUntil", "The end date can't be before the day the permission was given.");
+    problem("validUntil", msg("The end date can't be before the day the permission was given."));
   }
-  const included = value.include.length ? includeError(value.include) : "List at least one host, domain, address or range the permission covers.";
+  const included = value.include.length ? includeError(value.include) : msg("List at least one host, domain, address or range the permission covers.");
   if (included) problem("include", included);
   const parsed = parseDenyList(value.exclude);
   if (parsed.error !== undefined) problem("exclude", parsed.error);
@@ -154,7 +155,7 @@ export function includeError(list: readonly string[]): string | undefined {
     const prefix = rangePrefix(rule);
     if (prefix === undefined) continue;
     if (prefix < (rule.version === 4 ? WIDEST_V4_PREFIX : WIDEST_V6_PREFIX)) {
-      return `"${rule.text}" is too wide to be an authorized range, so it can't be used. A range must be /${WIDEST_V4_PREFIX} or narrower (IPv4), or /${WIDEST_V6_PREFIX} or narrower (IPv6). List the hosts you were given instead.`;
+      return fill(msg("\"{range}\" is too wide to be an authorized range, so it can't be used. A range must be /{v4} or narrower (IPv4), or /{v6} or narrower (IPv6). List the hosts you were given instead."), { range: rule.text, v4: WIDEST_V4_PREFIX, v6: WIDEST_V6_PREFIX });
     }
   }
   return undefined;
@@ -220,7 +221,10 @@ export function scopeStatus(scope: Pick<Scope, "validUntil">, today: string): Sc
   return scope.validUntil !== null && scope.validUntil < today ? "expired" : "current";
 }
 
-const quoted = (items: readonly string[]) => items.slice(0, 4).map(item => `"${item.slice(0, 80)}"`).join(", ") + (items.length > 4 ? ` and ${items.length - 4} more` : "");
+const quoted = (items: readonly string[]) => {
+  const list = items.slice(0, 4).map(item => `"${item.slice(0, 80)}"`).join(", ");
+  return items.length > 4 ? say("{list} and {count} more", { list, count: items.length - 4 }) : list;
+};
 
 /**
  * Why a pentest cannot be set up from this saved scope, as a sentence for the person, or undefined: the scope has expired, or an
@@ -229,11 +233,13 @@ const quoted = (items: readonly string[]) => items.slice(0, 4).map(item => `"${i
  */
 export function scopeUseProblem(scope: Pick<Scope, "name" | "validUntil" | "include">, scopeEntries: readonly string[], today: string): string | undefined {
   if (scopeStatus(scope, today) === "expired") {
-    return `The saved scope "${scope.name}" expired on ${scope.validUntil}, so it can't be used. Renew its date in Scope after checking that the permission still holds.`;
+    return say("The saved scope \"{name}\" expired on {date}, so it can't be used. Renew its date in Scope after checking that the permission still holds.", { name: scope.name, date: String(scope.validUntil) });
   }
   const outside = entriesOutside(scope.include, scopeEntries);
   if (outside.length) {
-    return `${quoted(outside)} ${outside.length === 1 ? "is" : "are"} outside the saved scope "${scope.name}", so a pentest can't be set up from it with ${outside.length === 1 ? "that host" : "those hosts"}. Remove ${outside.length === 1 ? "it" : "them"}, or start without the saved scope.`;
+    return outside.length === 1
+      ? say("{list} is outside the saved scope \"{name}\", so a pentest can't be set up from it with that host. Remove it, or start without the saved scope.", { list: quoted(outside), name: scope.name })
+      : say("{list} are outside the saved scope \"{name}\", so a pentest can't be set up from it with those hosts. Remove them, or start without the saved scope.", { list: quoted(outside), name: scope.name });
   }
   return undefined;
 }

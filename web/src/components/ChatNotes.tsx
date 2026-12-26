@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CostLine, SummarySeparator } from "../chat-notes";
 import { ChevronRight } from "./icons";
+import { t } from "../i18n";
 
 /**
  * Where the Assistant stops reading the conversation word for word: everything above this line reaches it as a short digest
@@ -35,7 +36,7 @@ export function CostNote({ line }: { line: CostLine }) {
   return (
     <p className="chat-cost" title={line.note} aria-live="off">
       <span>{line.text}</span>
-      {line.priceHref && <a href={line.priceHref}>Set a price</a>}
+      {line.priceHref && <a href={line.priceHref}>{t("Set a price")}</a>}
     </p>
   );
 }

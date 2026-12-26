@@ -3,6 +3,7 @@ import type { ProviderHealthMap } from "../../../src/shared/fallback";
 import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
 import { fallbackMenu, fallbackValue, healthBadge, healthLine, healthOf } from "../provider-fallback";
 import { Select } from "./controls/Select";
+import { t } from "../i18n";
 import "./provider-test.css";
 
 /**
@@ -22,10 +23,10 @@ export function ProviderFallback({ settings, health, disabled, onChange }: {
   return (
     <div className="provider-fallback">
       <label className="provider-field">
-        <span className="provider-field-label">Fallback</span>
+        <span className="provider-field-label">{t("Fallback")}</span>
         <Select
           className="provider-model"
-          aria-label="Fallback provider for new pentests"
+          aria-label={t("Fallback provider for new pentests")}
           value={value}
           disabled={disabled || options.length < 2}
           onValueChange={onChange}
@@ -35,10 +36,12 @@ export function ProviderFallback({ settings, health, disabled, onChange }: {
       </label>
       <p className="provider-field-hint">
         {options.length < 2
-          ? "Connect a second provider that can run pentests to choose a fallback."
-          : `New pentests start with ${chosen ? providerLabel(chosen, settings.customEndpoints) : "no fallback"}. When a pentest's own provider cannot answer (a refused key, no credit, an outage), the run goes on with it; it never does after a provider declined a request on content grounds. It sees the target's data too, so every consent names it. Off until you choose one.`}
+          ? t("Connect a second provider that can run pentests to choose a fallback.")
+          : chosen
+            ? t("New pentests start with {provider}. When a pentest's own provider cannot answer (a refused key, no credit, an outage), the run goes on with it; it never does after a provider declined a request on content grounds. It sees the target's data too, so every consent names it. Off until you choose one.", { provider: providerLabel(chosen, settings.customEndpoints) })
+            : t("New pentests start with no fallback. When a pentest's own provider cannot answer (a refused key, no credit, an outage), the run goes on with it; it never does after a provider declined a request on content grounds. It sees the target's data too, so every consent names it. Off until you choose one.")}
       </p>
-      {seen && chosen && <p className="provider-field-hint">{providerLabel(chosen, settings.customEndpoints)}: {healthLine(seen)}</p>}
+      {seen && chosen && <p className="provider-field-hint">{t("{provider}: {line}", { provider: providerLabel(chosen, settings.customEndpoints), line: healthLine(seen) })}</p>}
     </div>
   );
 }

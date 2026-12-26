@@ -1,5 +1,6 @@
 import { NumberField } from "@base-ui/react/number-field";
 import { Minus, Plus } from "../icons";
+import { t } from "../../i18n";
 export interface NumberInputProps {
   value: number;
   onValueChange: (value: number) => void;
@@ -37,13 +38,13 @@ export function NumberInput({
         <NumberField.Input className="number-input" aria-label={label} />
         <NumberField.Decrement
           className="number-step"
-          aria-label={label ? `Decrease ${label}` : "Decrease value"}
+          aria-label={label ? t("Decrease {label}", { label }) : t("Decrease value")}
         >
           <Minus size={12} />
         </NumberField.Decrement>
         <NumberField.Increment
           className="number-step"
-          aria-label={label ? `Increase ${label}` : "Increase value"}
+          aria-label={label ? t("Increase {label}", { label }) : t("Increase value")}
         >
           <Plus size={12} />
         </NumberField.Increment>

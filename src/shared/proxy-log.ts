@@ -8,6 +8,8 @@
  * apart from a failure of the network (a name that does not resolve, a host that does not answer: HTTP 502).
  */
 
+import { msg } from "./i18n-mark";
+
 export const PROXY_REASON_CODES = ["out_of_scope", "denied", "internal_address", "dns_failed", "upstream"] as const;
 export type ProxyReasonCode = (typeof PROXY_REASON_CODES)[number];
 
@@ -17,13 +19,13 @@ export const isProxyReasonCode = (value: unknown): value is ProxyReasonCode =>
 /** The codes of a request the proxy refused (a 403), as opposed to one the network could not complete (a 502). */
 export const isProxyRefusal = (code: ProxyReasonCode): boolean => code === "out_of_scope" || code === "denied" || code === "internal_address";
 
-/** What each code says on the run page. */
+/** What each code says on the run page, which shows it in the page's language. */
 export const PROXY_REASON_LABEL: Record<ProxyReasonCode, string> = {
-  out_of_scope: "outside the scope",
-  denied: "the owner excluded it",
-  internal_address: "the name resolves to an address it may not reach",
-  dns_failed: "the name does not resolve",
-  upstream: "the host did not accept the connection",
+  out_of_scope: msg("outside the scope"),
+  denied: msg("the owner excluded it"),
+  internal_address: msg("the name resolves to an address it may not reach"),
+  dns_failed: msg("the name does not resolve"),
+  upstream: msg("the host did not accept the connection"),
 };
 
 /** An IPv4 or IPv6 address, with the name of the interface after a % when it has a scope (fe80::1%eth0). Nothing else. */

@@ -15,6 +15,9 @@ import {
   duration,
   relative,
 } from "../components/ui";
+import { t } from "../i18n";
+import { severityWord } from "../i18n/words";
+import { severityCount } from "../findings-view";
 import "./dashboard.css";
 
 const SEVERITIES = ["critical", "high", "medium", "low"] as const;
@@ -23,8 +26,6 @@ const rank = (s: string) => {
   const i = SEVERITIES.indexOf(s as Sev);
   return i === -1 ? 4 : i;
 };
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 function Column({
   label,
   children,
@@ -45,7 +46,7 @@ function Card({
   title,
   meta,
   href,
-  linkLabel = "View all",
+  linkLabel = t("View all"),
   className = "",
   children,
 }: {
@@ -100,6 +101,7 @@ export function DashboardPage({
   ) as Record<Sev, number>;
   const urgent = bySeverity.critical + bySeverity.high;
   const validated = open.filter((f) => f.validation === "validated").length;
+  const closedText = closed === 1 ? t("1 closed") : t("{count} closed", { count: closed });
   const running = scans.filter((s) => s.state === "running");
   const latest = scans[0];
 
@@ -132,28 +134,28 @@ export function DashboardPage({
     <section className="page dash-page">
       <div className="pagebar">
         <div className="page-title">
-          <h1>Dashboard</h1>
+          <h1>{t("Dashboard")}</h1>
           <span className="muted">
-            {projects.length} project{projects.length === 1 ? "" : "s"} on this machine
+            {projects.length === 1 ? t("1 project on this machine") : t("{count} projects on this machine", { count: projects.length })}
           </span>
         </div>
         <div className="actions">
           {import.meta.env.DEV && (
             // First-run setup shows once per workspace; ?onboarding previews it again.
             <a className="button" href={`?onboarding${window.location.hash}`}>
-              Demo onboarding
+              {t("Demo onboarding")}
             </a>
           )}
           <Button
             className="button icon-button"
-            aria-label="Refresh dashboard"
+            aria-label={t("Refresh dashboard")}
             onClick={() => void refresh()}
           >
             <RefreshCw size={14} />
           </Button>
           <Button className="button primary" onClick={() => openNewScan()}>
             <Play size={12} />
-            Run scan
+            {t("Run scan")}
           </Button>
         </div>
       </div>
@@ -162,33 +164,33 @@ export function DashboardPage({
       ) : scans.length === 0 ? (
         <div className="dash-scroll dash-content">
           <EmptyState
-            title="Nothing to show yet"
+            title={t("Nothing to show yet")}
             icon={IconNavOverview}
             command={EMPTY_COMMANDS.scan}
             action={
               <Button className="button primary" onClick={() => openNewScan()}>
                 <Play size={12} />
-                Run your first scan
+                {t("Run your first scan")}
               </Button>
             }
           >
-            The dashboard adds up your projects, their open findings and your latest scans. It fills in after the first scan.
+            {t("The dashboard adds up your projects, their open findings and your latest scans. It fills in after the first scan.")}
           </EmptyState>
         </div>
       ) : (
         <div className="dash-scroll dash-content">
-          <section className="posture" aria-label="Security posture">
-            <Column label="Open findings">
+          <section className="posture" aria-label={t("Security posture")}>
+            <Column label={t("Open findings")}>
               <span className="posture-value">{open.length}</span>
               <span className="posture-sub">
                 {open.length
-                  ? `${validated} validated · ${closed} closed`
+                  ? `${validated === 1 ? t("1 validated") : t("{count} validated", { count: validated })} · ${closedText}`
                   : closed
-                    ? `${closed} closed`
-                    : "Nothing found yet"}
+                    ? closedText
+                    : t("Nothing found yet")}
               </span>
             </Column>
-            <Column label="Critical and high">
+            <Column label={t("Critical and high")}>
               <span className="posture-row">
                 <span className="posture-value">{urgent}</span>
                 <span className="posture-dots">
@@ -199,37 +201,37 @@ export function DashboardPage({
                 </span>
               </span>
               <span className={`posture-sub ${urgent ? "worse" : ""}`}>
-                {urgent ? "Fix these first" : "None open"}
+                {urgent ? t("Fix these first") : t("None open")}
               </span>
             </Column>
-            <Column label="Projects at risk">
+            <Column label={t("Projects at risk")}>
               <span className="posture-row">
                 <span className="posture-value">{atRisk}</span>
-                <span className="posture-of">of {projects.length}</span>
+                <span className="posture-of">{t("of {count}", { count: projects.length })}</span>
               </span>
               <span className="posture-sub">
                 {atRisk
-                  ? "with a critical or high finding open"
-                  : "No critical or high finding open"}
+                  ? t("with a critical or high finding open")
+                  : t("No critical or high finding open")}
               </span>
             </Column>
-            <Column label="Scans">
+            <Column label={t("Scans")}>
               <span className="posture-row">
                 <span className="posture-value">{scans.length}</span>
                 {running.length > 0 && <Status value="running" />}
               </span>
               <span className="posture-sub">
                 {latest
-                  ? `Last ran ${relative(latest.startedAt)} · ${latest.project}`
-                  : "No scans yet"}
+                  ? `${t("Last ran {when}", { when: relative(latest.startedAt) })} · ${latest.project}`
+                  : t("No scans yet")}
               </span>
             </Column>
           </section>
 
           <div className="dash-row">
             <Card
-              title="Fix first"
-              meta={urgent ? `${urgent} critical or high open` : undefined}
+              title={t("Fix first")}
+              meta={urgent ? (urgent === 1 ? t("1 critical or high open") : t("{count} critical or high open", { count: urgent })) : undefined}
               href="#/findings"
             >
               {top.length ? (
@@ -252,20 +254,20 @@ export function DashboardPage({
                   ))}
                 </ul>
               ) : (
-                <p className="dash-empty">No open findings. Nice.</p>
+                <p className="dash-empty">{t("No open findings. Nice.")}</p>
               )}
             </Card>
             <Card
-              title="Open by severity"
+              title={t("Open by severity")}
               href="#/findings"
               className="dash-narrow"
-              meta={`${open.length} total`}
+              meta={t("{count} total", { count: open.length })}
             >
               <ul className="severity-rows">
                 {SEVERITIES.map((s) => (
                   <li key={s}>
                     <i className={`severity-square ${s}`} aria-hidden="true" />
-                    <span className="severity-row-label">{cap(s)}</span>
+                    <span className="severity-row-label">{severityWord(s)}</span>
                     <span className="severity-row-count">{bySeverity[s]}</span>
                   </li>
                 ))}
@@ -275,8 +277,8 @@ export function DashboardPage({
 
           <div className="dash-row">
             <Card
-              title="Recent scans"
-              meta={running.length ? `${running.length} running` : `${scans.length} total`}
+              title={t("Recent scans")}
+              meta={running.length ? (running.length === 1 ? t("1 running") : t("{count} running", { count: running.length })) : t("{count} total", { count: scans.length })}
               href="#/scans"
             >
               {scans.length ? (
@@ -311,10 +313,10 @@ export function DashboardPage({
                           <Status value={scan.paused ? "paused" : scan.state} />
                           <span className="dash-item-count">
                             {pending
-                              ? "Pending"
+                              ? t("Pending")
                               : count
-                                ? `${count} finding${count === 1 ? "" : "s"}`
-                                : "No findings"}
+                                ? count === 1 ? t("{count} finding", { count }) : t("{count} findings", { count })
+                                : t("No findings")}
                           </span>
                           <span className="dash-item-time">
                             {relative(scan.startedAt)}
@@ -326,20 +328,20 @@ export function DashboardPage({
                 </ul>
               ) : (
                 <p className="dash-empty">
-                  No scans yet.{" "}
+                  {t("No scans yet.")}{" "}
                   <button
                     type="button"
                     className="text-button"
                     onClick={() => openNewScan()}
                   >
-                    Run your first scan
+                    {t("Run your first scan")}
                   </button>
                 </p>
               )}
             </Card>
             <Card
-              title="Projects"
-              meta={atRisk ? `${atRisk} at risk` : undefined}
+              title={t("Projects")}
+              meta={atRisk ? t("{count} at risk", { count: atRisk }) : undefined}
               href="#/scans"
               className="dash-narrow"
             >
@@ -355,18 +357,18 @@ export function DashboardPage({
                         <span className="dash-item-main">
                           <span className="truncate">{p.name}</span>
                           <small className="truncate">
-                            Scanned {relative(p.lastScan.startedAt)} · {p.root}
+                            {t("Scanned {when}", { when: relative(p.lastScan.startedAt) })} · {p.root}
                           </small>
                         </span>
                         <span className="dash-item-side">
                           <span>
-                            {p.open ? `${p.open} open` : "No open findings"}
+                            {p.open ? (p.open === 1 ? t("1 open") : t("{open} open", { open: p.open })) : t("No open findings")}
                           </span>
                           {p.counts.length > 0 && (
                             <small>
                               {p.counts.slice(0, 2).map(({ severity, count }) => (
                                 <span key={severity} className={`severity-text ${severity}`}>
-                                  {count} {severity}
+                                  {severityCount(count, severity)}
                                 </span>
                               ))}
                             </small>
@@ -377,7 +379,7 @@ export function DashboardPage({
                   ))}
                 </ul>
               ) : (
-                <p className="dash-empty">Run a scan to see projects here.</p>
+                <p className="dash-empty">{t("Run a scan to see projects here.")}</p>
               )}
             </Card>
           </div>

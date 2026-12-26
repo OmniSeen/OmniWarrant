@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FindingRecord } from "./contracts";
+import { msg } from "./i18n-mark";
 import type { PentestFindingRecord } from "./pentest";
 import { severityLevels } from "./severity";
 import { MAX_BULK_FINDINGS, isClosedStatus, isDisclosureState } from "./triage";
@@ -30,11 +31,11 @@ export interface FormatInfo {
   detail: string;
 }
 export const FORMAT_INFO: Record<ExportFormat, FormatInfo> = {
-  markdown: { label: "Markdown", extension: "md", mime: "text/markdown; charset=utf-8", detail: "One report: a summary, then each finding." },
-  zip: { label: "ZIP", extension: "zip", mime: "application/zip", detail: "The report, one Markdown file for each finding and a manifest with the SHA-256 of every file." },
-  csv: { label: "CSV", extension: "csv", mime: "text/csv; charset=utf-8", detail: "One row for each finding, for a spreadsheet or a ticket tracker. No source code, requests or scripts." },
-  json: { label: "JSON", extension: "json", mime: "application/json; charset=utf-8", detail: "The findings with all their fields, for tools." },
-  sarif: { label: "SARIF", extension: "sarif", mime: "application/sarif+json; charset=utf-8", detail: "The confirmed findings as SARIF 2.1.0, for GitHub code scanning and CI tools. No source code, requests, responses or scripts." },
+  markdown: { label: "Markdown", extension: "md", mime: "text/markdown; charset=utf-8", detail: msg("One report: a summary, then each finding.") },
+  zip: { label: "ZIP", extension: "zip", mime: "application/zip", detail: msg("The report, one Markdown file for each finding and a manifest with the SHA-256 of every file.") },
+  csv: { label: "CSV", extension: "csv", mime: "text/csv; charset=utf-8", detail: msg("One row for each finding, for a spreadsheet or a ticket tracker. No source code, requests or scripts.") },
+  json: { label: "JSON", extension: "json", mime: "application/json; charset=utf-8", detail: msg("The findings with all their fields, for tools.") },
+  sarif: { label: "SARIF", extension: "sarif", mime: "application/sarif+json; charset=utf-8", detail: msg("The confirmed findings as SARIF 2.1.0, for GitHub code scanning and CI tools. No source code, requests, responses or scripts.") },
 };
 
 /** A CSV and a SARIF file hold no evidence whatever is asked: the quoted code, the requests and the scripts are where secrets are. */
@@ -80,8 +81,8 @@ export type ExportFilter = z.infer<typeof exportFilterSchema>;
 
 /** The findings of one scan or one pentest run only: the Export button of a scan's page and of a run's page. */
 export const exportWithinSchema = z.union([
-  z.object({ scanId: z.string().regex(SCAN_ID, "Invalid scan.") }).strict(),
-  z.object({ pentestId: z.string().regex(UUID, "Invalid pentest."), runId: z.string().regex(UUID, "Invalid run.") }).strict(),
+  z.object({ scanId: z.string().regex(SCAN_ID, msg("Invalid scan.")) }).strict(),
+  z.object({ pentestId: z.string().regex(UUID, msg("Invalid pentest.")), runId: z.string().regex(UUID, msg("Invalid run.")) }).strict(),
 ]);
 export type ExportWithin = z.infer<typeof exportWithinSchema>;
 
@@ -102,17 +103,17 @@ export const exportRequestSchema = z.object({
   notes: z.boolean().default(false),
 }).strict().superRefine((value, context) => {
   if (value.scope === "selected") {
-    if (!value.keys?.length) context.addIssue({ code: "custom", path: ["keys"], message: "Choose at least one finding to export." });
+    if (!value.keys?.length) context.addIssue({ code: "custom", path: ["keys"], message: msg("Choose at least one finding to export.") });
     for (const key of value.keys ?? []) {
-      if (!CODE_KEY.test(key) && !PENTEST_KEY.test(key)) context.addIssue({ code: "custom", path: ["keys"], message: "Invalid finding key." });
+      if (!CODE_KEY.test(key) && !PENTEST_KEY.test(key)) context.addIssue({ code: "custom", path: ["keys"], message: msg("Invalid finding key.") });
     }
-    if (value.filter || value.within) context.addIssue({ code: "custom", path: ["scope"], message: "A selection is named by its keys: leave the filter and the scan or run out." });
+    if (value.filter || value.within) context.addIssue({ code: "custom", path: ["scope"], message: msg("A selection is named by its keys: leave the filter and the scan or run out.") });
   } else if (value.keys) {
-    context.addIssue({ code: "custom", path: ["keys"], message: "Keys go with a selection only." });
+    context.addIssue({ code: "custom", path: ["keys"], message: msg("Keys go with a selection only.") });
   }
-  if (value.scope === "all" && value.filter) context.addIssue({ code: "custom", path: ["filter"], message: "All findings means no filter." });
-  if (value.evidenceFiles && value.format !== "zip") context.addIssue({ code: "custom", path: ["evidenceFiles"], message: "Evidence files can only go in a ZIP." });
-  else if (value.evidenceFiles && !value.evidence) context.addIssue({ code: "custom", path: ["evidenceFiles"], message: "Evidence files are evidence: turn the evidence on, or leave them out." });
+  if (value.scope === "all" && value.filter) context.addIssue({ code: "custom", path: ["filter"], message: msg("All findings means no filter.") });
+  if (value.evidenceFiles && value.format !== "zip") context.addIssue({ code: "custom", path: ["evidenceFiles"], message: msg("Evidence files can only go in a ZIP.") });
+  else if (value.evidenceFiles && !value.evidence) context.addIssue({ code: "custom", path: ["evidenceFiles"], message: msg("Evidence files are evidence: turn the evidence on, or leave them out.") });
 });
 /** What the server works with: the request with its defaults filled in. */
 export type ExportRequest = z.output<typeof exportRequestSchema>;

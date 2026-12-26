@@ -58,7 +58,17 @@ import { IssuePills } from "./IssuePills";
 import { OccurrencePill, SweepSection } from "./SweepBlock";
 import { findingMarkdown } from "../agent-markdown";
 import "../pages/findings.css";
-import { t } from "../i18n";
+import { msg, t, tServer } from "../i18n";
+/**
+ * What a code scan writes about a proof of concept (src/harnesses/code-scanning: poc-warnings.ts and scanner.ts): the server writes
+ * it in English and tServer finds it again by these.
+ */
+export const POC_SERVER_SENTENCES = [
+  msg("The model did not return a usable proof of concept."),
+  msg("It contacts {hosts}, named in the proof of concept itself rather than taken from BASE_URL."),
+  msg("It contacts {hosts} and others, named in the proof of concept itself rather than taken from BASE_URL."),
+  msg("It runs downloaded code, or commands that change or delete things on this machine."),
+] as const;
 /** A file name per proof-of-concept language, so the snippet is highlighted as that language. */
 const POC_FILE: Record<string, string> = { bash: "poc.sh", python: "poc.py", javascript: "poc.js", http: "poc.http" };
 
@@ -107,12 +117,12 @@ export function FindingsInbox({
   hrefFor,
   listHref,
   groupBy,
-  searchPlaceholder = "Find a finding…",
+  searchPlaceholder = t("Find a finding…"),
   initialOpenClosed = "open",
   onSaved,
   loadMissing = false,
   showScanLink = true,
-  backLabel = "Findings",
+  backLabel = t("Findings"),
   emptyDetail,
   emptyListText,
   listHeader,
@@ -445,7 +455,7 @@ export function FindingsInbox({
           <Select
             className="inbox-severity"
             aria-label={t("Filter disclosure")}
-            prefix="Disclosure"
+            prefix={t("Disclosure")}
             value={disclosure}
             onValueChange={setDisclosure}
             options={disclosureFilterOptions()}
@@ -456,7 +466,7 @@ export function FindingsInbox({
             <Select
               className="inbox-severity"
               aria-label={t("Filter proof level")}
-              prefix="Level"
+              prefix={t("Level")}
               value={level}
               onValueChange={setLevel}
               options={levelFilterOptions()}
@@ -464,7 +474,7 @@ export function FindingsInbox({
             <Select
               className="inbox-severity"
               aria-label={t("Filter verification")}
-              prefix="Verification"
+              prefix={t("Verification")}
               value={verification}
               onValueChange={setVerification}
               options={verificationFilterOptions()}
@@ -477,7 +487,7 @@ export function FindingsInbox({
               <Select
                 className="inbox-severity inbox-type"
                 aria-label={t("Filter weakness type")}
-                prefix="Type"
+                prefix={t("Type")}
                 value={type}
                 onValueChange={setType}
                 options={typeOptions}
@@ -487,7 +497,7 @@ export function FindingsInbox({
               <Select
                 className="inbox-severity inbox-type"
                 aria-label={t("Filter host")}
-                prefix="Host"
+                prefix={t("Host")}
                 value={host}
                 onValueChange={setHost}
                 options={hostOptions}
@@ -497,7 +507,7 @@ export function FindingsInbox({
               <Select
                 className="inbox-severity"
                 aria-label={t("Group findings by")}
-                prefix="Group by"
+                prefix={t("Group by")}
                 value={activeGroup}
                 onValueChange={setGroup}
                 options={groupChoicesList.map((value) => ({ value, label: t(GROUP_LABEL[value]) }))}
@@ -814,13 +824,13 @@ export function FindingDetail({
             <h3>{t("Proof of concept")}</h3>
             {finding.poc.status === "written" && finding.poc.script ? (
               <>
-                <FindingMarkdown file={finding.file}>{`${t("Written by the model from this code. Read it before you run it.")}${finding.poc.warnings?.length ? `\n\n**${t("Check first:")}**\n${finding.poc.warnings.map(warning => `- ${warning}`).join("\n")}` : ""}`}</FindingMarkdown>
+                <FindingMarkdown file={finding.file}>{`${t("Written by the model from this code. Read it before you run it.")}${finding.poc.warnings?.length ? `\n\n**${t("Check first:")}**\n${finding.poc.warnings.map(warning => `- ${tServer(warning)}`).join("\n")}` : ""}`}</FindingMarkdown>
                 {finding.poc.prerequisites && <FindingMarkdown file={finding.file}>{`**${t("Before you run it:")}** ${finding.poc.prerequisites}`}</FindingMarkdown>}
                 <CodeSnippet source={finding.poc.script} language={POC_FILE[finding.poc.language ?? "bash"]} />
                 {finding.poc.expected && <FindingMarkdown file={finding.file}>{`**${t("Expected result:")}** ${finding.poc.expected}`}</FindingMarkdown>}
               </>
             ) : (
-              <FindingMarkdown file={finding.file}>{`${t("None was written:")} ${finding.poc.reason ?? t("the model did not return one.")}`}</FindingMarkdown>
+              <FindingMarkdown file={finding.file}>{`${t("None was written:")} ${finding.poc.reason ? tServer(finding.poc.reason) : t("the model did not return one.")}`}</FindingMarkdown>
             )}
           </section>
         )}

@@ -101,8 +101,8 @@ export function duration(start: string, end?: string): string {
   );
   if (!Number.isFinite(seconds)) return t("Unknown");
   return seconds < 60
-    ? `${seconds}s`
-    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    ? t("{seconds}s", { seconds })
+    : t("{minutes}m {seconds}s", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
 }
 
 export function relative(value: string): string {

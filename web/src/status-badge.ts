@@ -120,11 +120,17 @@ const RUN: Record<RunState, BadgeView> = {
 /** The words of each limit a run can end at, from the engine's own list of reasons (shared/stop-cause.ts): "Spend limit reached", "Time limit reached"... */
 const LIMIT_CAUSE: Record<RunPause, StopCause> = { spend: "spend_cap", time: "deadline", token: "token_cap", turn: "turn_cap" };
 
+const LIMIT_TITLES: Record<RunPause, string> = {
+  spend: msg("Stopped at the spend limit with work left. Resume continues this run."),
+  time: msg("Stopped at the time limit with work left. Resume continues this run."),
+  token: msg("Stopped at the token limit with work left. Resume continues this run."),
+  turn: msg("Stopped at the model-turn limit with work left. Resume continues this run."),
+};
+
 /** What a hover says of a run that ended at a limit: which one, and that resuming continues the same run (behind its consent dialog). */
 function limitBadge(paused: RunPause): BadgeView {
   const cause = LIMIT_CAUSE[paused];
-  const name = paused === "turn" ? "model-turn" : paused;
-  return { tone: "warn", label: cause ? STOP_LABELS[cause] : "Limit reached", title: `Stopped at the ${name} limit with work left. Resume continues this run.` };
+  return { tone: "warn", label: cause ? STOP_LABELS[cause] : msg("Limit reached"), title: LIMIT_TITLES[paused] };
 }
 
 /** What the run says of itself beyond its stored state: today, whether the owner holds every assignment at work (web/src/pages/pentests/run-hold.ts reads it from the events). */

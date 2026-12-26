@@ -29,41 +29,55 @@ import { currentQuery, useUrlState } from "../url-state";
 import { request, ApiError } from "../api";
 import { dateTime, duration, ErrorBanner, relative, Status } from "../components/ui";
 import { hasStaticRisk, staticRiskCell } from "../static-risk";
+import { dateLocale, msg, t, tServer } from "../i18n";
+
+/**
+ * The fixed status lines the scanner writes about a scan (src/harnesses/code-scanning), shown here through tServer(): marked so that
+ * the dictionaries hold them. A line this build does not know is shown as it is.
+ */
+const SCANNER_STATUS_LINES: readonly string[] = [
+  msg("Mapping project"), msg("Mapping trust boundaries"), msg("Hunting · validation · judging"), msg("Comparing findings"), msg("Source assignments complete"),
+  msg("Finding comparison incomplete"), msg("Review stopped · incomplete coverage"), msg("Review finished · some agents failed"), msg("Scan needs attention"),
+  msg("Scan interrupted"), msg("Paused · spend limit reached"),
+  msg("Source review finished. Resume to retry the final duplicate comparison."), msg("Interrupted. Completed tasks and partial findings were saved."), msg("Scan failed."),
+  msg("One or more agents failed."), msg("{detail} Partial findings are saved; resume retries unfinished tasks."),
+  msg("Paused at this scan's ${limit} spend limit. Resume to continue from where it stopped."),
+];
 
 type Task = NonNullable<Report["execution"]>["tasks"][number];
 type Tone = "running" | "success" | "danger" | "warning" | "muted";
 
 const STAGES: { key: string; label: string; roles: Task["role"][] }[] = [
-  { key: "recon", label: "Recon", roles: ["planner"] },
-  { key: "review", label: "Source review", roles: ["research"] },
-  { key: "validation", label: "Validation", roles: ["advocate", "validator"] },
-  { key: "judging", label: "Judging", roles: ["judge"] },
-  { key: "proof", label: "Proof of concept", roles: ["proof"] },
-  { key: "sweep", label: "Sweep", roles: ["sweep"] },
+  { key: "recon", label: t("Recon"), roles: ["planner"] },
+  { key: "review", label: t("Source review"), roles: ["research"] },
+  { key: "validation", label: t("Validation"), roles: ["advocate", "validator"] },
+  { key: "judging", label: t("Judging"), roles: ["judge"] },
+  { key: "proof", label: t("Proof of concept"), roles: ["proof"] },
+  { key: "sweep", label: t("Sweep"), roles: ["sweep"] },
 ];
 
 const SCAN_STATUS: Record<Report["state"], { label: string; tone: Tone }> = {
-  running: { label: "Scanning", tone: "running" },
-  complete: { label: "Completed", tone: "success" },
-  partial: { label: "Partial", tone: "warning" },
-  failed: { label: "Failed", tone: "danger" },
-  cancelled: { label: "Cancelled", tone: "muted" },
+  running: { label: t("Scanning"), tone: "running" },
+  complete: { label: t("Completed"), tone: "success" },
+  partial: { label: t("Partial"), tone: "warning" },
+  failed: { label: t("Failed"), tone: "danger" },
+  cancelled: { label: t("Cancelled"), tone: "muted" },
 };
 
 const TASK_STATUS: Record<Task["state"], { label: string; tone: Tone }> = {
-  queued: { label: "Queued", tone: "muted" },
-  blocked: { label: "Blocked", tone: "muted" },
-  running: { label: "Running", tone: "running" },
-  complete: { label: "Done", tone: "success" },
-  limited: { label: "Limited", tone: "warning" },
-  failed: { label: "Failed", tone: "danger" },
+  queued: { label: t("Queued"), tone: "muted" },
+  blocked: { label: t("Blocked"), tone: "muted" },
+  running: { label: t("Running"), tone: "running" },
+  complete: { label: t("Done"), tone: "success" },
+  limited: { label: t("Limited"), tone: "warning" },
+  failed: { label: t("Failed"), tone: "danger" },
 };
 
 const DONE: Task["state"][] = ["complete", "limited", "failed"];
 
 function seconds(value: number) {
   if (!value) return "";
-  return value < 60 ? `${value}s` : `${Math.floor(value / 60)}m ${value % 60}s`;
+  return value < 60 ? t("{seconds}s", { seconds: value }) : t("{minutes}m {seconds}s", { minutes: Math.floor(value / 60), seconds: value % 60 });
 }
 
 function compact(value: number) {
@@ -71,7 +85,7 @@ function compact(value: number) {
     ? `${(value / 1_000_000).toFixed(1)}M`
     : value >= 10_000
       ? `${Math.round(value / 1000)}k`
-      : value.toLocaleString();
+      : value.toLocaleString(dateLocale);
 }
 
 function StatusDot({ tone, label }: { tone: Tone; label: string }) {
@@ -85,21 +99,21 @@ function StatusDot({ tone, label }: { tone: Tone; label: string }) {
 
 function stageStatus(tasks: Task[]): { label: string; tone: Tone } {
   if (tasks.some((task) => task.state === "running"))
-    return { label: "Running", tone: "running" };
+    return { label: t("Running"), tone: "running" };
   if (tasks.some((task) => task.state === "failed")) {
     if (tasks.some((task) => task.state === "queued"))
-      return { label: "In progress", tone: "running" };
+      return { label: t("In progress"), tone: "running" };
     return tasks.some((task) => task.state === "complete" || task.state === "limited")
-      ? { label: "Partial", tone: "warning" }
-      : { label: "Failed", tone: "danger" };
+      ? { label: t("Partial"), tone: "warning" }
+      : { label: t("Failed"), tone: "danger" };
   }
   if (tasks.every((task) => DONE.includes(task.state)))
     return tasks.some((task) => task.state === "limited")
-      ? { label: "Limited", tone: "warning" }
-      : { label: "Done", tone: "success" };
+      ? { label: t("Limited"), tone: "warning" }
+      : { label: t("Done"), tone: "success" };
   if (tasks.some((task) => DONE.includes(task.state)))
-    return { label: "In progress", tone: "running" };
-  return { label: "Queued", tone: "muted" };
+    return { label: t("In progress"), tone: "running" };
+  return { label: t("Queued"), tone: "muted" };
 }
 
 function Disclosure({
@@ -138,21 +152,21 @@ function Progress({ scan }: { scan: Report }) {
   const tone = SCAN_STATUS[scan.state].tone;
 
   return (
-    <section className="card" aria-label="Scan progress">
+    <section className="card" aria-label={t("Scan progress")}>
       <header className="card-header">
-        <h3>Progress</h3>
-        <span className="muted truncate">{scan.phase}</span>
+        <h3>{t("Progress")}</h3>
+        <span className="muted truncate">{tServer(scan.phase)}</span>
         <span className="spacer" />
         {tasks.length > 0 && (
           <span className="muted nowrap">
-            {done} of {tasks.length} tasks
+            {tasks.length === 1 ? t("{done} of 1 tasks", { done }) : t("{done} of {total} tasks", { done, total: tasks.length })}
           </span>
         )}
       </header>
       <div
         className="progress-track"
         role="progressbar"
-        aria-label="Tasks complete"
+        aria-label={t("Tasks complete")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
@@ -164,7 +178,7 @@ function Progress({ scan }: { scan: Report }) {
       </div>
       {scan.inventory.limited && (
         <p className="card-note">
-          Source inventory was limited; coverage is partial.
+          {t("Source inventory was limited; coverage is partial.")}
         </p>
       )}
       {stages.length > 0 && (
@@ -211,9 +225,9 @@ function Progress({ scan }: { scan: Report }) {
                   <ul className="task-list">
                     {showRisk && (
                       <li className="task-row task-row-head" aria-hidden="true">
-                        <span className="truncate">Read in this order</span>
-                        <span className="task-risk">Static risk</span>
-                        <span className="task-time">Time</span>
+                        <span className="truncate">{t("Read in this order")}</span>
+                        <span className="task-risk">{t("Static risk")}</span>
+                        <span className="task-time">{t("Time")}</span>
                         <span className="stage-status" />
                       </li>
                     )}
@@ -224,7 +238,7 @@ function Progress({ scan }: { scan: Report }) {
                           <span className="truncate">{task.title}</span>
                           {risk && (
                             <span className="task-risk muted" title={risk.detail}>
-                              <span className="sr-only">Static risk: </span>
+                              <span className="sr-only">{t("Static risk:")} </span>
                               {risk.text}
                             </span>
                           )}
@@ -253,14 +267,14 @@ function Activity({ scan }: { scan: Report }) {
   const events = scan.events.slice(-60).reverse();
   if (!events.length) return null;
   return (
-    <section className="card" aria-label="Activity">
+    <section className="card" aria-label={t("Activity")}>
       <Disclosure
         open={open}
         onToggle={() => setOpen(!open)}
         className="card-header"
       >
-        <h3>Activity</h3>
-        <span className="muted nowrap">{scan.events.length} events</span>
+        <h3>{t("Activity")}</h3>
+        <span className="muted nowrap">{scan.events.length === 1 ? t("1 events") : t("{count} events", { count: scan.events.length })}</span>
         {!open && (
           <span className="muted truncate activity-latest">
             · {events[0]?.message}
@@ -271,7 +285,7 @@ function Activity({ scan }: { scan: Report }) {
         <ul className="activity-list">
           {events.map((event, index) => (
             <li className="activity-row" key={`${event.at}-${index}`}>
-              <time>{new Date(event.at).toLocaleTimeString()}</time>
+              <time>{new Date(event.at).toLocaleTimeString(dateLocale)}</time>
               <span>{event.message}</span>
             </li>
           ))}
@@ -330,7 +344,7 @@ function useScanFindings(scan: Report) {
       .catch(() => {
         if (!signal.aborted) {
           setRecords(undefined);
-          setError("Could not load saved findings and triage. Retry to edit findings safely.");
+          setError(t("Could not load saved findings and triage. Retry to edit findings safely."));
         }
       });
     return () => controller.abort();
@@ -351,60 +365,60 @@ function Overview({ scan }: { scan: Report }) {
     <div className="detail-scroll scan-body">
       {scan.error &&
         (scan.paused ? (
-          <p className="scan-note" role="status">{scan.error}</p>
+          <p className="scan-note" role="status">{tServer(scan.error)}</p>
         ) : scan.state === "cancelled" ? (
           <p className="scan-note" role="status">
-            {scan.error} Resume to finish validating and judging.
+            {tServer(scan.error)} {t("Resume to finish validating and judging.")}
           </p>
         ) : (
-          <ErrorBanner message={scan.error} />
+          <ErrorBanner message={tServer(scan.error)} />
         ))}
-      <section className="card" aria-label="Scan details">
+      <section className="card" aria-label={t("Scan details")}>
         <div className="detail-facts">
-          <Fact label="Project">
+          <Fact label={t("Project")}>
             <Tooltip content={scan.root}>
               <span tabIndex={0}>{scan.project}</span>
             </Tooltip>
           </Fact>
-          <Fact label="Status">
+          <Fact label={t("Status")}>
             <Status value={scan.paused ? "paused" : scan.state} />
           </Fact>
-          <Fact label="Started">{dateTime(scan.startedAt)}</Fact>
-          <Fact label="Duration">
+          <Fact label={t("Started")}>{dateTime(scan.startedAt)}</Fact>
+          <Fact label={t("Duration")}>
             {duration(scan.startedAt, scan.finishedAt)}
           </Fact>
-          <Fact label="Provider">
+          <Fact label={t("Provider")}>
             <span className="fact-provider">
               <ProviderIcon provider={provider} size={13} />
               {providerLabel(provider)}
             </span>
           </Fact>
-          <Fact label="Model">
+          <Fact label={t("Model")}>
             <code>{scan.model}</code>
           </Fact>
-          <Fact label="Files">{scan.inventory.files.toLocaleString()}</Fact>
-          <Fact label="Tokens">{tokens.toLocaleString()}</Fact>
+          <Fact label={t("Files")}>{scan.inventory.files.toLocaleString(dateLocale)}</Fact>
+          <Fact label={t("Tokens")}>{tokens.toLocaleString(dateLocale)}</Fact>
           {cache && (
-            <Fact label="Read from cache">
+            <Fact label={t("Read from cache")}>
               <Tooltip content={cacheReadsNote(cache)}>
-                <span tabIndex={0}>{cache.tokens.toLocaleString()}</span>
+                <span tabIndex={0}>{cache.tokens.toLocaleString(dateLocale)}</span>
               </Tooltip>
             </Fact>
           )}
-          <Fact label="Estimated cost">
+          <Fact label={t("Estimated cost")}>
             {scan.usage.costUsd === undefined ? (
-              <Tooltip content="No price for this model (enter one in Settings, Provider), or the scan was saved before cost was recorded.">
-                <span tabIndex={0}>Unknown</span>
+              <Tooltip content={t("No price for this model (enter one in Settings, Provider), or the scan was saved before cost was recorded.")}>
+                <span tabIndex={0}>{t("Unknown")}</span>
               </Tooltip>
             ) : (
-              <Tooltip content="Estimated from the model's token prices: the one you entered, else the provider's published or OmniWarrant's built-in price.">
+              <Tooltip content={t("Estimated from the model's token prices: the one you entered, else the provider's published or OmniWarrant's built-in price.")}>
                 <span tabIndex={0}>{scanCost(scan.usage.costUsd)}</span>
               </Tooltip>
             )}
           </Fact>
         </div>
         <div className="detail-path">
-          <span className="fact-label">Directory</span>
+          <span className="fact-label">{t("Directory")}</span>
           <code>{scan.root}</code>
         </div>
       </section>
@@ -460,11 +474,11 @@ export function ScanDetail({
     <>
       <header className="pagebar scan-bar">
         <div className="scan-bar-main">
-          <nav className="breadcrumb" aria-label="Breadcrumb">
-            <a href="#/scans">Scans</a>
+          <nav className="breadcrumb" aria-label={t("Breadcrumb")}>
+            <a href="#/scans">{t("Scans")}</a>
             <ChevronRight size={10} aria-hidden="true" />
             <span aria-current="page">
-              Scan {number ? `#${number}` : scan.id.slice(0, 8)}
+              {t("Scan {id}", { id: number ? `#${number}` : scan.id.slice(0, 8) })}
             </span>
           </nav>
           <Tooltip content={scan.root}>
@@ -483,7 +497,7 @@ export function ScanDetail({
               <span tabIndex={0}>{relative(scan.startedAt)}</span>
             </Tooltip>
           </span>
-          <BudgetGauges rows={gaugeRows(gauges, { labels: { turns: "Requests" } })} notes={gaugeNotes(gauges, "scan")} />
+          <BudgetGauges rows={gaugeRows(gauges, { labels: { turns: t("Requests") } })} notes={gaugeNotes(gauges, "scan")} />
         </div>
         <div className="actions">
           {scan.state === "running" ? (
@@ -493,7 +507,7 @@ export function ScanDetail({
               onClick={() => onAction("cancel")}
             >
               <Square size={10} />
-              Stop scan
+              {t("Stop scan")}
             </Button>
           ) : (
             ["failed", "partial", "cancelled"].includes(scan.state) && (
@@ -503,22 +517,22 @@ export function ScanDetail({
                 onClick={() => onAction("resume")}
               >
                 <Play size={11} />
-                Resume scan
+                {t("Resume scan")}
               </Button>
             )
           )}
           {scan.state !== "running" && (
             <Button className="button" disabled={busy} onClick={() => openNewScan({ path: scan.root, provider, model: scan.model, again: true })}>
               <RefreshCw size={12} />
-              Run again
+              {t("Run again")}
             </Button>
           )}
           {open.length > 0 && (
             <CopyForAgent
               label={
                 open.length > 1
-                  ? `Copy ${open.length} for Agent`
-                  : "Copy for Agent"
+                  ? t("Copy {count} for Agent", { count: open.length })
+                  : t("Copy for Agent")
               }
               markdown={() =>
                 findingsMarkdown(open, {
@@ -531,15 +545,15 @@ export function ScanDetail({
           <Button
             className="button"
             disabled={!records?.length}
-            title={records?.length ? undefined : "There is no finding to export."}
+            title={records?.length ? undefined : t("There is no finding to export.")}
             onClick={() => setExporting([])}
           >
             <File size={13} />
-            Export…
+            {t("Export…")}
           </Button>
           <Button
             className="button icon-button"
-            aria-label="Refresh scan"
+            aria-label={t("Refresh scan")}
             onClick={() => {
               reload();
               void onRefresh();
@@ -549,27 +563,27 @@ export function ScanDetail({
           </Button>
         </div>
       </header>
-      <nav className="view-tabs" aria-label="Scan views">
+      <nav className="view-tabs" aria-label={t("Scan views")}>
         <button
           type="button"
           aria-pressed={view === "findings"}
           onClick={() => setView("findings")}
         >
-          Findings <span>{listed.length || ""}{judging ? ` · ${judging} being judged` : ""}</span>
+          {t("Findings")} <span>{listed.length || ""}{judging ? ` · ${t("{count} being judged", { count: judging })}` : ""}</span>
         </button>
         <button
           type="button"
           aria-pressed={view === "overview"}
           onClick={() => setView("overview")}
         >
-          Progress <span>{tasks.length ? `${done}/${tasks.length}` : ""}</span>
+          {t("Progress")} <span>{tasks.length ? `${done}/${tasks.length}` : ""}</span>
         </button>
         <button
           type="button"
           aria-pressed={view === "report"}
           onClick={() => setView("report")}
         >
-          Report
+          {t("Report")}
         </button>
       </nav>
       <ErrorBanner message={error} />
@@ -577,12 +591,11 @@ export function ScanDetail({
         <div className="scan-running-notice" role="status">
           <CircleAlert size={14} aria-hidden="true" />
           <span>
-            Paused at this scan's ${scan.paused.limitUsd} spend limit. Resume continues from where it stopped, with a fresh ${scan.paused.limitUsd}; nothing is
-            lost or repeated.
+            {t("Paused at this scan's ${limit} spend limit. Resume continues from where it stopped, with a fresh ${limit}; nothing is lost or repeated.", { limit: scan.paused.limitUsd })}
           </span>
           <Button className="button" disabled={busy} onClick={() => onAction("resume")}>
             <Play size={11} />
-            Resume scan
+            {t("Resume scan")}
           </Button>
         </div>
       )}
@@ -590,8 +603,7 @@ export function ScanDetail({
         <div className="scan-running-notice" role="status">
           <CircleAlert size={14} aria-hidden="true" />
           <span>
-            This scan is still running, so these findings are not final. More can appear, duplicates are merged and some can
-            change or drop out before it finishes.
+            {t("This scan is still running, so these findings are not final. More can appear, duplicates are merged and some can change or drop out before it finishes.")}
           </span>
         </div>
       )}
@@ -601,7 +613,7 @@ export function ScanDetail({
           action={
             scan.findings.some((finding) => finding.sweep) ? (
               <Button className="button" onClick={() => setView("overview")}>
-                Sweep details
+                {t("Sweep details")}
                 <ChevronRight size={11} />
               </Button>
             ) : undefined
@@ -614,10 +626,10 @@ export function ScanDetail({
             key={scan.id}
             source={`/scans/${encodeURIComponent(scan.id)}/report`}
             version={`${scan.state}|${scan.findings.length}|${scan.findings.map((f) => f.validation).join(",")}|${records?.map((f) => `${f.status}${f.severity}`).join(",") ?? ""}`}
-            emptyText="No report could be made for this scan."
+            emptyText={t("No report could be made for this scan.")}
             findings={records}
             within={{ scanId: scan.id }}
-            labels={{ filtered: "Findings of this scan in the list", all: "All findings of this scan" }}
+            labels={{ filtered: t("Findings of this scan in the list"), all: t("All findings of this scan") }}
             defaultStatus="all"
           />
         </div>
@@ -626,7 +638,7 @@ export function ScanDetail({
       ) : findingsError ? (
         <div className="scan-empty">
           <ErrorBanner message={findingsError} />
-          <Button className="button" onClick={reload}>Retry</Button>
+          <Button className="button" onClick={reload}>{t("Retry")}</Button>
         </div>
       ) : (
         <FindingsInbox
@@ -638,15 +650,15 @@ export function ScanDetail({
           groupBy="severity"
           initialOpenClosed="all"
           onExport={setExporting}
-          searchPlaceholder="Find a finding in this scan…"
+          searchPlaceholder={t("Find a finding in this scan…")}
           showScanLink={false}
-          backLabel={`Scan ${number ? `#${number}` : ""}`.trim()}
+          backLabel={number ? t("Scan {id}", { id: `#${number}` }) : t("Scan")}
           emptyListText={
             records === undefined
-              ? "Loading findings…"
+              ? t("Loading findings…")
               : scan.state === "running"
-                ? "Findings appear here once they're judged."
-                : "No findings in this scan."
+                ? t("Findings appear here once they're judged.")
+                : t("No findings in this scan.")
           }
           emptyDetail={
             <div className="scan-empty">
@@ -655,20 +667,20 @@ export function ScanDetail({
               </div>
               <h2>
                 {records === undefined
-                  ? "Loading findings…"
+                  ? t("Loading findings…")
                   : scan.state === "running"
-                    ? "Scanning"
-                    : "No findings"}
+                    ? t("Scanning")
+                    : t("No findings")}
               </h2>
               <p>
                 {scan.state === "running"
-                  ? "Each finding shows here once the council has validated and judged it, so nothing you see is later rejected. You can leave this page."
+                  ? t("Each finding shows here once the council has validated and judged it, so nothing you see is later rejected. You can leave this page.")
                   : scan.findings.length
-                    ? "Every candidate was rejected during validation."
-                    : "This scan didn't report any vulnerabilities."}
+                    ? t("Every candidate was rejected during validation.")
+                    : t("This scan didn't report any vulnerabilities.")}
               </p>
               <Button className="button" onClick={() => setView("overview")}>
-                View progress
+                {t("View progress")}
                 <ChevronRight size={11} />
               </Button>
             </div>
@@ -685,7 +697,7 @@ export function ScanDetail({
           selected={exporting}
           defaultStatus="all"
           within={{ scanId: scan.id }}
-          labels={{ filtered: "Findings of this scan in the list", all: "All findings of this scan" }}
+          labels={{ filtered: t("Findings of this scan in the list"), all: t("All findings of this scan") }}
           onClose={() => setExporting(null)}
         />
       )}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PentestExchangeDetail, PentestLinkedExchange } from "../../../src/shared/exchanges";
 import type { PentestFindingRecord } from "../../../src/shared/pentest";
 import { errorMessage, request } from "../api";
+import { t, tServer } from "../i18n";
 import { identityText } from "../../../src/shared/exchange-compare";
 import { ROLE_LABEL, cardState, linkLine, roleMeaning, shortHash } from "../pages/pentests/run-traffic";
 import { ExchangeViewer } from "./ExchangeViewer";
@@ -22,7 +23,8 @@ function LinkRow({ link, engagementId, runId }: { link: PentestLinkedExchange; e
       .then(result => setDetail(result.exchange))
       .catch(failure => {
         // A run still working keeps its files in its sandbox until it ends, so they are not out yet; for a run that has ended, they are not in its folder.
-        setError(/not found/i.test(errorMessage(failure)) ? "The files of this exchange are not in the run's evidence folder. A run that is still working copies them out of its sandbox when it ends." : errorMessage(failure));
+        const missing = failure instanceof Error && /not found/i.test(failure.message);
+        setError(missing ? t("The files of this exchange are not in the run's evidence folder. A run that is still working copies them out of its sandbox when it ends.") : tServer(errorMessage(failure)));
         setAsked(false);
       });
   }
@@ -33,8 +35,8 @@ function LinkRow({ link, engagementId, runId }: { link: PentestLinkedExchange; e
         <ChevronRight size={10} className="run-chevron" />
         <span className="linked-role" data-role={link.role} title={roleMeaning(link.role)}>{ROLE_LABEL[link.role]}</span>
         <code className="run-grow truncate" title={linkLine(link)}>{linkLine(link)}</code>
-        {link.identity && link.identity_kind && <span className="linked-who truncate" data-kind={link.identity_kind} title="Whose request it was, from the credentials it carried">{identityText(link.identity, link.identity_kind)}</span>}
-        <code className="linked-hash" title={`SHA-256 of the stored response: ${link.response_sha256}`}>{shortHash(link.response_sha256)}</code>
+        {link.identity && link.identity_kind && <span className="linked-who truncate" data-kind={link.identity_kind} title={t("Whose request it was, from the credentials it carried")}>{identityText(link.identity, link.identity_kind)}</span>}
+        <code className="linked-hash" title={t("SHA-256 of the stored response: {hash}", { hash: link.response_sha256 })}>{shortHash(link.response_sha256)}</code>
       </summary>
       <div className="run-expanded">
         {error && <p className="exchange-warning" role="status">{error}</p>}
@@ -54,20 +56,19 @@ export function LinkedTraffic({ finding }: { finding: PentestFindingRecord }) {
   const state = cardState(finding);
   if (state.kind === "hidden") return null;
   return (
-    <section className="fd-section" aria-label="Linked traffic">
-      <h3>Linked traffic</h3>
+    <section className="fd-section" aria-label={t("Linked traffic")}>
+      <h3>{t("Linked traffic")}</h3>
       {state.kind === "links" && (
         <>
           <p className="helper">
-            The requests this finding's proof of concept really sent, and what the target answered, as the egress proxy saw them while OmniWarrant ran the script.
-            The proof is the request the script judged and the control is the request that must not show the effect. Each file is stored with its SHA-256.
+            {t("The requests this finding's proof of concept really sent, and what the target answered, as the egress proxy saw them while OmniWarrant ran the script. The proof is the request the script judged and the control is the request that must not show the effect. Each file is stored with its SHA-256.")}
           </p>
           <div className="linked-traffic-list">
             {state.links.map(link => <LinkRow key={link.exchange} link={link} engagementId={finding.engagementId} runId={finding.runId} />)}
           </div>
         </>
       )}
-      {state.note && <p className="linked-note">{state.kind === "note" ? "No request was linked: " : "Not every request was linked: "}{state.note}.</p>}
+      {state.note && <p className="linked-note">{state.kind === "note" ? t("No request was linked: {note}.", { note: tServer(state.note) }) : t("Not every request was linked: {note}.", { note: tServer(state.note) })}</p>}
     </section>
   );
 }

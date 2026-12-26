@@ -25,6 +25,8 @@ import { ScanRowMenu } from "../components/ScanRowMenu";
 import { ScanDetail } from "./ScanDetail";
 import { ProviderIcon } from "../components/provider-icons";
 import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
+import { t } from "../i18n";
+import { severityWord } from "../i18n/words";
 
 export function ScansPage({
   scans,
@@ -71,6 +73,7 @@ export function ScansPage({
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const running = scans.filter((scan) => scan.state === "running").length;
   const showDetail = !loading && Boolean(selectedId && selected);
   async function act(scanAction: "resume" | "cancel") {
     if (!selected) return;
@@ -100,30 +103,30 @@ export function ScansPage({
             {selectedId && (
               <Button
                 className="icon-button"
-                aria-label="Back to scans"
+                aria-label={t("Back to scans")}
                 onClick={() => navigate("scans")}
               >
                 <ArrowLeft size={15} />
               </Button>
             )}
-            <h1>{selected ? selected.project : "Scans"}</h1>
+            <h1>{selected ? selected.project : t("Scans")}</h1>
             <span className="muted">
               {selected
                 ? selected.id.slice(0, 8)
-                : `${scans.length} total${scans.some((scan) => scan.state === "running") ? ` · ${scans.filter((scan) => scan.state === "running").length} running` : ""}`}
+                : [t("{count} total", { count: scans.length }), running === 0 ? "" : running === 1 ? t("1 running") : t("{count} running", { count: running })].filter(Boolean).join(" · ")}
             </span>
           </div>
           <div className="actions">
             <Button
               className="button icon-button"
-              aria-label="Refresh scans"
+              aria-label={t("Refresh scans")}
               onClick={() => void refresh()}
             >
               <RefreshCw size={14} />
             </Button>
             <Button className="button primary" onClick={() => openNewScan()}>
               <Play size={12} />
-              Run scan
+              {t("Run scan")}
             </Button>
           </div>
         </div>
@@ -144,9 +147,9 @@ export function ScansPage({
             onRefresh={refresh}
           />
         ) : (
-          <EmptyState title="Scan not found">
-            This scan is no longer available.{" "}
-            <a href="#/scans">Return to scans.</a>
+          <EmptyState title={t("Scan not found")}>
+            {t("This scan is no longer available.")}{" "}
+            <a href="#/scans">{t("Return to scans.")}</a>
           </EmptyState>
         )
       ) : (
@@ -155,28 +158,28 @@ export function ScansPage({
             <SearchField
               value={query}
               onChange={setQuery}
-              placeholder="Filter by project or directory…"
+              placeholder={t("Filter by project or directory…")}
             />
             <Select
               className="bar-filter"
-              aria-label="Filter by project"
+              aria-label={t("Filter by project")}
               value={project}
               onValueChange={setProject}
-              options={[{ value: "all", label: "All projects", icon: <GitHub size={14} /> }, ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> }))]}
+              options={[{ value: "all", label: t("All projects"), icon: <GitHub size={14} /> }, ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> }))]}
             />
             <Select
               className="bar-filter"
-              prefix="Status"
-              aria-label="Filter by status"
+              prefix={t("Status")}
+              aria-label={t("Filter by status")}
               value={status}
               onValueChange={setStatus}
               options={[
-                { value: "all", label: "All" },
-                { value: "running", label: "Scanning" },
-                { value: "complete", label: "Completed" },
-                { value: "partial", label: "Partial" },
-                { value: "failed", label: "Failed" },
-                { value: "cancelled", label: "Cancelled" },
+                { value: "all", label: t("All") },
+                { value: "running", label: t("Scanning") },
+                { value: "complete", label: t("Completed") },
+                { value: "partial", label: t("Partial") },
+                { value: "failed", label: t("Failed") },
+                { value: "cancelled", label: t("Cancelled") },
               ]}
             />
           </div>
@@ -184,12 +187,12 @@ export function ScansPage({
             <table className="scans-table">
               <thead>
                 <tr>
-                  <th>Scan</th>
-                  <th>Project</th>
-                  <th>Provider</th>
-                  <th>Status</th>
-                  <th>Findings</th>
-                  <th>Started</th>
+                  <th>{t("Scan")}</th>
+                  <th>{t("Project")}</th>
+                  <th>{t("Provider")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Findings")}</th>
+                  <th>{t("Started")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -247,15 +250,14 @@ export function ScansPage({
                       </td>
                       <td>
                         {scan.state === "running" ? (
-                          <span className="muted">Pending</span>
+                          <span className="muted">{t("Pending")}</span>
                         ) : counts.length ? (
                           <span className="severity-summary">
                             {counts.slice(0, 2).map(({ severity, count }) => (
                               <span key={severity}>
                                 <i className={`severity-square ${severity}`} />
                                 {count}{" "}
-                                {severity.charAt(0).toUpperCase() +
-                                  severity.slice(1)}
+                                {severityWord(severity)}
                               </span>
                             ))}
                             {counts.length > 2 && (
@@ -268,7 +270,7 @@ export function ScansPage({
                             )}
                           </span>
                         ) : (
-                          <span className="muted">No findings</span>
+                          <span className="muted">{t("No findings")}</span>
                         )}
                       </td>
                       <td className="date-cell">
@@ -286,7 +288,7 @@ export function ScansPage({
             </table>
             {filtered.length === 0 && (
               <EmptyState
-                title={scans.length ? "No matching scans" : "No scans yet"}
+                title={scans.length ? t("No matching scans") : t("No scans yet")}
                 icon={scans.length ? Search : Code}
                 command={scans.length ? undefined : EMPTY_COMMANDS.scan}
                 action={
@@ -296,20 +298,20 @@ export function ScansPage({
                       onClick={() => openNewScan()}
                     >
                       <Play size={12} />
-                      Run your first scan
+                      {t("Run your first scan")}
                     </Button>
                   )
                 }
               >
                 {scans.length
-                  ? "Try another search or status filter."
-                  : "Run a scan of any local project to review its findings here, or run it from a terminal."}
+                  ? t("Try another search or status filter.")
+                  : t("Run a scan of any local project to review its findings here, or run it from a terminal.")}
               </EmptyState>
             )}
           </div>
           <footer className="table-footer">
-            {filtered.length} scan{filtered.length === 1 ? "" : "s"}
-            <span>Across all local projects</span>
+            {filtered.length === 1 ? t("1 scan") : t("{count} scans", { count: filtered.length })}
+            <span>{t("Across all local projects")}</span>
           </footer>
         </>
       )}

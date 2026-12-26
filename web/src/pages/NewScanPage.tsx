@@ -13,6 +13,8 @@ import { projectOptions } from "../project-options";
 import { presetForUrl } from "../provider-presets";
 import { hashParts } from "../url-state";
 import { useRequestGate } from "../use-request-gate";
+import { t, tServer } from "../i18n";
+import { tRich } from "../i18n/rich";
 import "./settings.css";
 
 /** The radio value for a folder that has not been scanned before. */
@@ -143,7 +145,7 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
     event.preventDefault();
     if (!settings || picking || choosing || busy) return;
     if (!target || target.length > 4096) {
-      setError(selected === OTHER ? "Enter a project folder of up to 4,096 characters." : "Choose a project to scan.");
+      setError(selected === OTHER ? t("Enter a project folder of up to 4,096 characters.") : t("Choose a project to scan."));
       if (selected === OTHER) input.current?.focus();
       return;
     }
@@ -173,7 +175,7 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
         ref={input}
         disabled={busy}
         maxLength={4096}
-        aria-label="Project folder"
+        aria-label={t("Project folder")}
         aria-describedby={error ? "new-scan-error" : undefined}
         // A chosen project's folder is shown on its own row, not repeated here.
         value={selected === OTHER ? path : ""}
@@ -183,9 +185,9 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
         autoComplete="off"
         spellCheck={false}
       />
-      <Button className="button" onClick={() => void browse()} disabled={busy || choosing} aria-busy={choosing} aria-label={choosing ? "Choosing a project folder" : "Browse project folders"}>
+      <Button className="button" onClick={() => void browse()} disabled={busy || choosing} aria-busy={choosing} aria-label={choosing ? t("Choosing a project folder") : t("Browse project folders")}>
         <Folder size={14} />
-        {choosing ? "Choosing…" : "Browse"}
+        {choosing ? t("Choosing…") : t("Browse")}
       </Button>
     </div>
   );
@@ -194,10 +196,10 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
     <section className="page settings-layout">
       <div className="pagebar new-scan-bar">
         <div className="page-title">
-          <Button className="icon-button" aria-label="Back to scans" onClick={onCancel} disabled={busy}>
+          <Button className="icon-button" aria-label={t("Back to scans")} onClick={onCancel} disabled={busy}>
             <ArrowLeft size={15} />
           </Button>
-          <h1>{prefill.again ? "Run this scan again" : "Run a scan"}</h1>
+          <h1>{prefill.again ? t("Run this scan again") : t("Run a scan")}</h1>
         </div>
       </div>
       <form className="settings-scroll" onSubmit={submit} noValidate>
@@ -205,12 +207,12 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
           <section className="settings-card">
             <div className="settings-card-header">
               <div>
-                <h2>Project</h2>
-                <p>{projects.length ? "Choose a project you have scanned before, or another folder. It's scanned on this machine." : "Choose the folder to scan. It's scanned on this machine."}</p>
+                <h2>{t("Project")}</h2>
+                <p>{projects.length ? t("Choose a project you have scanned before, or another folder. It's scanned on this machine.") : t("Choose the folder to scan. It's scanned on this machine.")}</p>
               </div>
             </div>
             {projects.length ? (
-              <RadioGroup className="new-scan-projects" aria-label="Project" value={selected ?? null} disabled={busy} onValueChange={(value) => { setChoice(String(value)); setError(null); }}>
+              <RadioGroup className="new-scan-projects" aria-label={t("Project")} value={selected ?? null} disabled={busy} onValueChange={(value) => { setChoice(String(value)); setError(null); }}>
                 {projects.map((project) => (
                   <label key={project.root} className="new-scan-project" data-selected={selected === project.root ? "true" : undefined}>
                     <Radio.Root value={project.root} className="new-scan-radio"><Radio.Indicator className="new-scan-radio-dot" /></Radio.Root>
@@ -219,14 +221,14 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
                       <span className="new-scan-project-path">{project.root}</span>
                     </span>
                     <span className="new-scan-project-meta">
-                      {project.count} scan{project.count === 1 ? "" : "s"} · last {relative(project.latest.startedAt)}
+                      {project.count === 1 ? t("1 scan · last {when}", { when: relative(project.latest.startedAt) }) : t("{count} scans · last {when}", { count: project.count, when: relative(project.latest.startedAt) })}
                     </span>
                   </label>
                 ))}
                 <div className="new-scan-project new-scan-other" data-selected={selected === OTHER ? "true" : undefined}>
-                  <Radio.Root value={OTHER} className="new-scan-radio" aria-label="Another folder"><Radio.Indicator className="new-scan-radio-dot" /></Radio.Root>
+                  <Radio.Root value={OTHER} className="new-scan-radio" aria-label={t("Another folder")}><Radio.Indicator className="new-scan-radio-dot" /></Radio.Root>
                   <span className="new-scan-project-text">
-                    <span className="new-scan-project-name">Another folder</span>
+                    <span className="new-scan-project-name">{t("Another folder")}</span>
                     {folder}
                   </span>
                 </div>
@@ -236,16 +238,16 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
           <section className="settings-card">
             <div className="settings-card-header">
               <div>
-                <h2>Model</h2>
-                <p>The provider and model this scan uses. Your defaults are in <a href="#/settings">Settings</a>.</p>
+                <h2>{t("Model")}</h2>
+                <p>{tRich("The provider and model this scan uses. Your defaults are in {settings}.", { settings: <a href="#/settings">{t("Settings")}</a> })}</p>
               </div>
             </div>
             {settings && readyProviders.length > 0 && (
               <div className="new-scan-model">
                 <label className="field">
-                  <span className="field-label">Provider</span>
+                  <span className="field-label">{t("Provider")}</span>
                   <Select
-                    aria-label="Provider"
+                    aria-label={t("Provider")}
                     value={chosen ?? ""}
                     disabled={busy}
                     onValueChange={(value) => { setProvider(value as ProviderRef); setModel(""); }}
@@ -253,34 +255,34 @@ export function NewScanPage({ scans, onStarted, onCancel }: {
                   />
                 </label>
                 <label className="field">
-                  <span className="field-label">Model</span>
+                  <span className="field-label">{t("Model")}</span>
                   <Select
-                    aria-label="Model"
+                    aria-label={t("Model")}
                     value={chosenModel}
                     disabled={busy || !modelOptions.length}
                     onValueChange={setModel}
-                    options={modelOptions.length ? modelOptions : [{ value: "", label: "Loading models…" }]}
+                    options={modelOptions.length ? modelOptions : [{ value: "", label: t("Loading models…") }]}
                   />
                 </label>
               </div>
             )}
             {settings && readyProviders.length === 0 && (
               <p className="helper new-scan-warning" role="status">
-                No provider is connected yet. <a href="#/settings">Connect one in Settings</a>
+                {t("No provider is connected yet.")} <a href="#/settings">{t("Connect one in Settings")}</a>
               </p>
             )}
             {providerStatus && !providerStatus.ready && readyProviders.length > 0 && (
               <p className="helper new-scan-warning" role="status">
-                {providerName} isn't ready: {providerStatus.detail} <a href="#/settings">Open Settings</a>
+                {t("{provider} isn't ready: {detail}", { provider: providerName, detail: tServer(providerStatus.detail) })} <a href="#/settings">{t("Open Settings")}</a>
               </p>
             )}
           </section>
           <ErrorBanner id="new-scan-error" message={error} />
           <div className="settings-section-actions">
-            <Button type="button" className="button" onClick={onCancel} disabled={busy}>Cancel</Button>
+            <Button type="button" className="button" onClick={onCancel} disabled={busy}>{t("Cancel")}</Button>
             <Button type="submit" className="button primary" disabled={busy || choosing || !settings || !target}>
               <Play size={12} />
-              {busy ? "Starting…" : "Run scan"}
+              {busy ? t("Starting…") : t("Run scan")}
             </Button>
           </div>
         </div>

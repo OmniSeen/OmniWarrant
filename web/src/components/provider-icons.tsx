@@ -2,6 +2,7 @@ import { useId, type SVGProps } from "react";
 import { isCustomRef, type ProviderRef } from "../../../src/shared/providers";
 import { Plug } from "./icons";
 import { brandMarks } from "./provider-brand-marks";
+import { t } from "../i18n";
 
 /**
  * Official provider marks. Claude and Codex match company/app
@@ -71,7 +72,7 @@ export function ProviderIcon({
 }: Props & { provider: ProviderRef }) {
   if (isCustomRef(provider)) {
     const { size = 16, ...rest } = props;
-    return <Plug size={size} role="img" aria-label="Custom endpoint" {...(rest as object)} />;
+    return <Plug size={size} role="img" aria-label={t("Custom endpoint")} {...(rest as object)} />;
   }
   switch (provider) {
     case "openai":

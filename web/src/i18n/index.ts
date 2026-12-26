@@ -2,14 +2,24 @@
 //
 // The language is read once, when this module loads, and does not change while a page is open: `setLocale` saves the choice and
 // reloads the page. That keeps `t` usable anywhere (components, constants at the top of a module, helpers that are not React)
-// without hooks or re-rendering. The rules are in translate.ts, the French sentences in locales/fr.json, and the way to add a
+// without hooks or re-rendering. The rules are in translate.ts, the sentences of each language in locales/, and the way to add a
 // sentence or a language in README.md beside this file.
+import de from "./locales/de.json";
+import es from "./locales/es.json";
 import fr from "./locales/fr.json";
+import zh from "./locales/zh.json";
+import { templates, translateServer } from "./server";
 import { DEFAULT_LOCALE, intlTag, LOCALE_STORAGE_KEY, type Locale, savedLocale, translate, type TVars } from "./translate";
 
 export { DEFAULT_LOCALE, LOCALES, msg, type Locale, type TVars } from "./translate";
 
-const DICTIONARIES: Record<Locale, Readonly<Record<string, string>>> = { en: {}, fr: fr as Record<string, string> };
+const DICTIONARIES: Record<Locale, Readonly<Record<string, string>>> = {
+  en: {},
+  fr: fr as Record<string, string>,
+  es: es as Record<string, string>,
+  de: de as Record<string, string>,
+  zh: zh as Record<string, string>,
+};
 
 function readLocale(): Locale {
   // Tests and tools that import a screen's helpers have no window: they get the default, which is English.
@@ -25,7 +35,8 @@ function readLocale(): Locale {
 /** The language of this page. */
 export const locale: Locale = readLocale();
 
-if (typeof document !== "undefined") document.documentElement.lang = locale;
+// "zh-CN" rather than "zh", so that the browser picks simplified Chinese glyphs.
+if (typeof document !== "undefined") document.documentElement.lang = locale === "zh" ? intlTag(locale) : locale;
 
 /** The tag for `Intl` and `toLocaleString` in this page's language. */
 export const intlLocale = intlTag(locale);
@@ -41,6 +52,15 @@ const dictionary = DICTIONARIES[locale];
 /** A sentence in this page's language, or in English when it has not been translated. */
 export function t(key: string, vars?: TVars): string {
   return translate(dictionary, key, vars);
+}
+
+let serverTemplates: ReturnType<typeof templates> | undefined;
+
+/** A sentence the server wrote in English (an error, a status line), in this page's language when it is one the dictionary knows. */
+export function tServer(message: string): string {
+  if (locale === DEFAULT_LOCALE) return message;
+  serverTemplates ??= templates(dictionary);
+  return translateServer(dictionary, serverTemplates, message);
 }
 
 /** Saves the language and reloads the page, which is how the new language takes effect. A language already shown does nothing. */

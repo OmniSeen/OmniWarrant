@@ -12,7 +12,7 @@ const TONE: Record<ProofLevel, string> = { "poc-with-control": "good", "poc-exec
 export function ProofLevelBadge({ level, short = false }: { level: ProofLevel | undefined; short?: boolean }) {
   if (!level && short) return null;
   return (
-    <span className={`fd-badge fd-badge-${level ? TONE[level] : "muted"}`} title={proofLevelHint(level)}>
+    <span className={`fd-badge fd-badge-${level ? TONE[level] : "muted"}`} title={t(proofLevelHint(level))}>
       {t(short ? proofLevelShort(level) : proofLevelLabel(level))}
     </span>
   );
@@ -29,17 +29,17 @@ export function EvidenceNotes({ finding }: { finding: PentestReportFinding }) {
   if (!gaps.length && !counter.length && !change) return null;
   return (
     <section className="fd-section">
-      <h3>What the proof does not show</h3>
-      {change && <p className="fd-resume-note" role="note">{proofChangeText(change)} This finding replaces {change.id}; anything written about {change.id} refers to the earlier check.</p>}
+      <h3>{t("What the proof does not show")}</h3>
+      {change && <p className="fd-resume-note" role="note">{proofChangeText(change, t)} {t("This finding replaces {id}; anything written about {id} refers to the earlier check.", { id: change.id })}</p>}
       {gaps.length > 0 && (
         <>
-          <p className="fd-notes-label">Missing</p>
+          <p className="fd-notes-label">{t("Missing")}</p>
           <ul className="fd-notes">{gaps.map((gap, index) => <li key={`${gap.what}-${index}`}>{gap.text}</li>)}</ul>
         </>
       )}
       {counter.length > 0 && (
         <>
-          <p className="fd-notes-label">Tried without success</p>
+          <p className="fd-notes-label">{t("Tried without success")}</p>
           <ul className="fd-notes">{counter.map((note, index) => <li key={`${note.source}-${index}`}>{note.text}</li>)}</ul>
         </>
       )}

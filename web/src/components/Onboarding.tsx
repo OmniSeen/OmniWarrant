@@ -32,14 +32,36 @@ import { useRequestGate } from "../use-request-gate";
 import { PROVIDER_PRESETS, normalizeUrl } from "../provider-presets";
 import { providerSection, type ProviderSection } from "../provider-search";
 import { ProviderGroupHead, providerSectionTitle } from "./ProviderGroupHead";
+import { msg, t, tServer } from "../i18n";
 import "./onboarding.css";
 
-const steps = ["Connect a provider", "Choose a model", "Choose a project", "Ready to scan"];
+const steps = [t("Connect a provider"), t("Choose a model"), t("Choose a project"), t("Ready to scan")];
 const stepDescriptions = [
-  "Use a subscription you already have, or an API key.",
-  "Scans run on this model. You can change it later.",
-  "The folder with the code you want to review.",
-  "Nothing runs until you start.",
+  t("Use a subscription you already have, or an API key."),
+  t("Scans run on this model. You can change it later."),
+  t("The folder with the code you want to review."),
+  t("Nothing runs until you start."),
+];
+
+/**
+ * What the local server writes when a project folder cannot be opened or a first scan cannot start, listed here so the dictionaries
+ * have these sentences: the screen finds each one again with `tServer`. A sentence that changes on the server must change here too.
+ */
+export const SETUP_SERVER_SENTENCES: readonly string[] = [
+  msg("Enter an absolute folder path."),
+  msg("OmniWarrant does not have permission to open this folder. Choose another folder or grant access in your system settings."),
+  msg("This folder no longer exists. Choose another folder."),
+  msg("Choose a folder, not a file."),
+  msg("This folder shortcut could not be opened because it contains a circular link."),
+  msg("This folder could not be opened. Check its path and try again."),
+  msg("The folder chooser was open for too long and was closed. Click Browse to try again."),
+  msg("The folder chooser returned an unexpected path. Type the project path instead."),
+  msg("The folder chooser could not be opened. Type the project path instead."),
+  msg("A folder chooser is already open. Finish or cancel it first."),
+  msg("No folder at {path}."),
+  msg("OmniWarrant can't read {path}."),
+  msg("Scan path must be a directory."),
+  msg("The scanner is shutting down."),
 ];
 const loginCommands = { codex: "codex login", "claude-code": "claude auth login" } as const;
 
@@ -74,7 +96,7 @@ function ScrollList({ as: Tag = "div", className = "", children, ...props }: HTM
 /** The full-screen frame every setup screen shares; the app sidebar hides while it is shown. */
 function SetupFrame({ brand = true, aside, children }: { brand?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="setup" aria-label="Set up OmniWarrant">
+    <section className="setup" aria-label={t("Set up OmniWarrant")}>
       <header className="setup-header">
         {/* The welcome's own mark stands in for the brand; it fades in from the first step. */}
         {brand ? (
@@ -105,12 +127,12 @@ function Welcome({ onStart }: { onStart: () => void }) {
             <path className="setup-mark-dot" d={MARK_DOT_PATH} />
           </svg>
         </div>
-        <h1 className="setup-rise" style={{ animationDelay: "900ms" }}>Welcome to OmniWarrant</h1>
+        <h1 className="setup-rise" style={{ animationDelay: "900ms" }}>{t("Welcome to OmniWarrant")}</h1>
         <p className="setup-rise" style={{ animationDelay: "1020ms" }}>
-          Scan your code and pentest your running apps, right on this machine.
+          {t("Scan your code and pentest your running apps, right on this machine.")}
         </p>
         <Button ref={start} className="button primary setup-rise" style={{ animationDelay: "1140ms" }} onClick={onStart}>
-          Get started
+          {t("Get started")}
           <ChevronRight size={12} />
         </Button>
       </div>
@@ -125,20 +147,27 @@ function Welcome({ onStart }: { onStart: () => void }) {
  */
 type SetupOption =
   | { key: string; kind: "subscription"; provider: "codex" | "claude-code"; label: string; hint: string }
-  | { key: string; kind: "api"; provider: "openai" | "anthropic" | "morph"; label: string; hint: string }
+  | { key: string; kind: "api"; provider: "openai" | "anthropic" | "morph"; keyName: string; label: string; hint: string }
   | { key: string; kind: "preset"; brand: string; label: string; hint: string; baseUrl: string }
   | { key: "custom"; kind: "custom"; label: string; hint: string };
 
+// The words stay English here and are translated where they are shown; a preset's label and "Morph" are names and are shown as they are.
 const setupOptions: SetupOption[] = [
-  { key: "codex", kind: "subscription", provider: "codex", label: "Codex subscription", hint: "Your ChatGPT plan, through the Codex CLI" },
-  { key: "claude-code", kind: "subscription", provider: "claude-code", label: "Claude subscription", hint: "Your Claude plan, through Claude Code (Claude Agent)" },
-  { key: "openai", kind: "api", provider: "openai", label: "OpenAI API key", hint: "Billed to your OpenAI API account" },
-  { key: "anthropic", kind: "api", provider: "anthropic", label: "Anthropic API key", hint: "Billed to your Anthropic API account" },
-  { key: "morph", kind: "api", provider: "morph", label: "Morph", hint: "API key" },
+  { key: "codex", kind: "subscription", provider: "codex", label: msg("Codex subscription"), hint: msg("Your ChatGPT plan, through the Codex CLI") },
+  { key: "claude-code", kind: "subscription", provider: "claude-code", label: msg("Claude subscription"), hint: msg("Your Claude plan, through Claude Code (Claude Agent)") },
+  { key: "openai", kind: "api", provider: "openai", keyName: "OpenAI", label: msg("OpenAI API key"), hint: msg("Billed to your OpenAI API account") },
+  { key: "anthropic", kind: "api", provider: "anthropic", keyName: "Anthropic", label: msg("Anthropic API key"), hint: msg("Billed to your Anthropic API account") },
+  { key: "morph", kind: "api", provider: "morph", keyName: "Morph", label: "Morph", hint: msg("API key") },
   // Hosted OpenAI-compatible presets, shared with Settings · Provider.
-  ...PROVIDER_PRESETS.map((preset): SetupOption => ({ key: preset.key, kind: "preset", brand: preset.brand, label: preset.label, hint: "API key", baseUrl: preset.baseUrl })),
-  { key: "custom", kind: "custom", label: "Other OpenAI-compatible endpoint", hint: "A gateway, or a model server on this machine" },
+  ...PROVIDER_PRESETS.map((preset): SetupOption => ({ key: preset.key, kind: "preset", brand: preset.brand, label: preset.label, hint: msg("API key"), baseUrl: preset.baseUrl })),
+  { key: "custom", kind: "custom", label: msg("Other OpenAI-compatible endpoint"), hint: msg("A gateway, or a model server on this machine") },
 ];
+
+/** An option's name as shown: a preset's and Morph's are names, the others are words. */
+const optionLabel = (option: SetupOption): string => (option.kind === "preset" || option.key === "morph" ? option.label : t(option.label));
+
+/** Text as the search compares it: without capitals or accents, so "cle" finds "clé". */
+const searchable = (text: string): string => text.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase();
 
 /** The group an option is shown in: the accounts that sign in through an installed program first, then everything that takes a key. */
 const sectionOf = (option: SetupOption): ProviderSection => providerSection(option.kind === "subscription" || option.kind === "api" ? option.provider : customRef(option.key));
@@ -228,9 +257,10 @@ export function Onboarding({
   const [copied, setCopied] = useState(false);
 
   const selectedRef = selected ? refFor(selected, settings) : undefined;
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchable(query).trim().split(/\s+/).filter(Boolean);
   const matches = setupOptions.filter((option) => {
-    const text = `${option.label} ${option.hint} ${option.kind === "subscription" ? "subscription cli login" : "api key"}`.toLowerCase();
+    // Searched in the page's language and in English.
+    const text = searchable(`${optionLabel(option)} ${t(option.hint)} ${option.label} ${option.hint} ${option.kind === "subscription" ? "subscription cli login" : "api key"}`);
     return terms.every((term) => text.includes(term));
   });
   // With no match, offer the generic endpoint, which reaches any OpenAI-compatible provider.
@@ -429,7 +459,7 @@ export function Onboarding({
   async function connect(option: SetupOption, current: SettingsView, signal: AbortSignal): Promise<{ ref: ProviderRef; settings: SettingsView } | undefined> {
     const trimmedKey = key.trim();
     if (trimmedKey.length > 8192 || /\s/.test(trimmedKey))
-      throw new Error("Enter an API key without whitespace, up to 8,192 characters.");
+      throw new Error(t("Enter an API key without whitespace, up to 8,192 characters."));
     if (option.kind === "subscription") return { ref: option.provider, settings: current };
     if (option.kind === "api") {
       if (!trimmedKey) return { ref: option.provider, settings: current };
@@ -442,7 +472,7 @@ export function Onboarding({
     }
     const existing = endpointFor(option, current);
     const hasKey = !!statusOf(existing && customRef(existing.id))?.savedKeyConfigured;
-    if (option.kind === "preset" && !trimmedKey && !hasKey) throw new Error(`Enter your ${option.label} API key.`);
+    if (option.kind === "preset" && !trimmedKey && !hasKey) throw new Error(t("Enter your {name} API key.", { name: option.label }));
     const id = existing?.id ?? crypto.randomUUID();
     const url = option.kind === "preset" ? option.baseUrl : baseUrl.trim();
     // "Other" with no key is an open endpoint, such as a model server on this machine.
@@ -463,8 +493,8 @@ export function Onboarding({
       // An address that is not a URL gets the plain instruction; a rule about what the address may hold (a login, a query, a key over http) is said as it is.
       throw new Error(
         issue?.path[0] === "baseUrl" && issue.code !== "custom"
-          ? "Enter the endpoint's base URL, starting with http:// or https://."
-          : issue?.message ?? "Check the endpoint settings.",
+          ? t("Enter the endpoint's base URL, starting with http:// or https://.")
+          : issue ? t(issue.message) : t("Check the endpoint settings."),
       );
     }
     let next = current;
@@ -517,7 +547,7 @@ export function Onboarding({
       if (step === 0) {
         if (!selected) {
           // From the list, continue with a connected provider (the default if it is).
-          if (!continueRef) throw new Error("Choose a provider.");
+          if (!continueRef) throw new Error(t("Choose a provider."));
           if (provider !== continueRef) {
             setModelChoice("");
             setModelId("");
@@ -532,8 +562,8 @@ export function Onboarding({
         if (!result.settings.providers.find((item) => item.id === result.ref)?.ready)
           throw new Error(
             selected.kind === "subscription"
-              ? "Sign in from your terminal, then refresh the login status."
-              : "Connect this provider before continuing.",
+              ? t("Sign in from your terminal, then refresh the login status.")
+              : t("Connect this provider before continuing."),
           );
         if (provider !== result.ref) {
           setModelChoice("");
@@ -544,8 +574,8 @@ export function Onboarding({
       } else if (step === 1) {
         if (!provider) return go(0);
         const model = modelChoice === OTHER_MODEL ? modelId.trim() : modelChoice;
-        if (!model) throw new Error("Choose a model or enter a model ID.");
-        if (model.length > 200) throw new Error("Enter a model ID up to 200 characters.");
+        if (!model) throw new Error(t("Choose a model or enter a model ID."));
+        if (model.length > 200) throw new Error(t("Enter a model ID up to 200 characters."));
         const saved = await request<SettingsResponse>("/settings", {
           method: "PATCH",
           signal,
@@ -556,7 +586,7 @@ export function Onboarding({
           go(2);
         }
       } else if (step === 2) {
-        if (!path.trim()) throw new Error("Enter or choose a project folder.");
+        if (!path.trim()) throw new Error(t("Enter or choose a project folder."));
         const result = await request<DirectoryListing>("/directories/list", {
           method: "POST",
           signal,
@@ -612,17 +642,18 @@ export function Onboarding({
     requestAnimationFrame(() => document.getElementById("setup-model-id")?.focus());
   }
 
+  const connectedNote = connected.length === 1 ? t("1 connected") : t("{count} connected", { count: connected.length });
   const footerNote =
     step === 0
       ? connected.length
-        ? `${connected.length} connected${continueRef && settings ? ` · Continue uses ${providerLabel(continueRef, settings.customEndpoints)}` : ""}`
-        : "You can change this later in Settings."
+        ? [connectedNote, ...(continueRef && settings ? [t("Continue uses {provider}", { provider: providerLabel(continueRef, settings.customEndpoints) })] : [])].join(" · ")
+        : t("You can change this later in Settings.")
       : step === 1
-        ? provider && settings ? `Using ${providerLabel(provider, settings.customEndpoints)}` : ""
+        ? provider && settings ? t("Using {provider}", { provider: providerLabel(provider, settings.customEndpoints) }) : ""
         : step === 2
-          ? "Read-only."
-          : "Usage counts against your provider’s plan or billing.";
-  const statusLabel = status?.ready ? "Connected" : selected?.kind === "subscription" ? "Not signed in" : "Not connected";
+          ? t("Read-only.")
+          : t("Usage counts against your provider’s plan or billing.");
+  const statusLabel = status?.ready ? t("Connected") : selected?.kind === "subscription" ? t("Not signed in") : t("Not connected");
 
   if (!restored) return <SetupFrame brand={false}>{null}</SetupFrame>;
   if (step === -1) {
@@ -634,7 +665,7 @@ export function Onboarding({
   return (
     <SetupFrame aside={
       <div className="setup-aside">
-        <ol className="setup-dots" aria-label={`Step ${step + 1} of ${steps.length}`}>
+        <ol className="setup-dots" aria-label={t("Step {step} of {total}", { step: step + 1, total: steps.length })}>
           {steps.map((label, index) => (
             <li key={label} data-state={index === step ? "current" : index < step ? "done" : "todo"} aria-current={index === step ? "step" : undefined} />
           ))}
@@ -656,7 +687,7 @@ export function Onboarding({
                   <label className="setup-search">
                     <Search size={14} aria-hidden="true" />
                     <Input
-                      aria-label="Search providers"
+                      aria-label={t("Search providers")}
                       value={query}
                       onChange={(event) => {
                         setQuery(event.target.value);
@@ -680,7 +711,7 @@ export function Onboarding({
                       aria-expanded="true"
                       aria-controls="setup-providers"
                       aria-activedescendant={visibleOptions[active] ? `setup-option-${active}` : undefined}
-                      placeholder="Search providers"
+                      placeholder={t("Search providers")}
                       autoComplete="off"
                       spellCheck={false}
                       autoFocus
@@ -689,13 +720,13 @@ export function Onboarding({
                   </label>
                   {!matches.length && (
                     <p className="setup-empty" role="status">
-                      No provider matches “{query.trim()}”. Any OpenAI-compatible API works as a custom endpoint.
+                      {t("No provider matches “{query}”. Any OpenAI-compatible API works as a custom endpoint.", { query: query.trim() })}
                     </p>
                   )}
                   <ScrollList
                     id="setup-providers"
                     role="group"
-                    aria-label="AI providers"
+                    aria-label={t("AI providers")}
                     onKeyDown={(event) => {
                       // With a row focused, the arrows move focus between rows.
                       if (!NAV_KEYS.includes(event.key)) return;
@@ -729,15 +760,15 @@ export function Onboarding({
                                     <span className="setup-tile"><OptionIcon option={option} size={18} /></span>
                                     <span className="setup-row-text">
                                       <span className="setup-row-name">
-                                        {option.label}
-                                        {ready && ref === settings.provider && <span className="setup-pill">Default</span>}
+                                        {optionLabel(option)}
+                                        {ready && ref === settings.provider && <span className="setup-pill">{t("Default")}</span>}
                                       </span>
-                                      <small>{option.hint}</small>
+                                      <small>{t(option.hint)}</small>
                                     </span>
                                     {ready && (
                                       <span className="setup-connected">
                                         <Check size={12} />
-                                        Connected
+                                        {t("Connected")}
                                       </span>
                                     )}
                                     <ChevronRight size={12} className="setup-row-chevron" />
@@ -756,14 +787,14 @@ export function Onboarding({
                 <div className="setup-picker">
                   <Button className="text-button setup-back" disabled={busy} onClick={() => choose(undefined)}>
                     <ArrowLeft size={12} />
-                    All providers
+                    {t("All providers")}
                   </Button>
                   <div className="setup-panel setup-detail">
                     <div className="setup-detail-head">
                       <span className="setup-tile"><OptionIcon option={selected} size={18} /></span>
                       <span className="setup-row-text">
-                        <span className="setup-row-name">{selected.label}</span>
-                        <small>{selected.hint}</small>
+                        <span className="setup-row-name">{optionLabel(selected)}</span>
+                        <small>{t(selected.hint)}</small>
                       </span>
                       <span className={status?.ready ? "setup-connected" : "setup-status"} role="status">
                         {status?.ready && <Check size={12} />}
@@ -773,13 +804,13 @@ export function Onboarding({
                     {selected.kind === "subscription" ? (
                       <div className="setup-field">
                         {!status?.ready && <>
-                        <span className="setup-label">Sign in from your terminal</span>
+                        <span className="setup-label">{t("Sign in from your terminal")}</span>
                         <div className="setup-inline">
                           <div className="setup-command">
                             <span>{loginCommands[selected.provider]}</span>
                             <Button
                               className="icon-button"
-                              aria-label="Copy command"
+                              aria-label={t("Copy command")}
                               onClick={() => void copyLogin(loginCommands[selected.provider])}
                             >
                               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -787,21 +818,21 @@ export function Onboarding({
                           </div>
                           <Button className="button" disabled={busy} onClick={() => void refreshProviders()}>
                             <RefreshCw size={12} className={busy ? "spin" : undefined} />
-                            {busy ? "Checking…" : "Check again"}
+                            {busy ? t("Checking…") : t("Check again")}
                           </Button>
                         </div>
                         </>}
                         <small>
                           {status?.ready
-                            ? `Signed in. ${selected.provider === "codex" ? "ChatGPT plan limits or API billing apply." : "Your plan’s usage limits apply."}`
-                            : status?.detail ?? `Needs the ${selected.provider === "codex" ? "Codex" : "Claude Code"} CLI installed.`}
+                            ? (selected.provider === "codex" ? t("Signed in. ChatGPT plan limits or API billing apply.") : t("Signed in. Your plan’s usage limits apply."))
+                            : status?.detail !== undefined ? tServer(status.detail) : t("Needs the {name} CLI installed.", { name: selected.provider === "codex" ? "Codex" : "Claude Code" })}
                         </small>
                       </div>
                     ) : (
                       <>
                         {selected.kind === "custom" && (
                           <label className="setup-field" htmlFor="setup-base-url">
-                            <span className="setup-label">Base URL</span>
+                            <span className="setup-label">{t("Base URL")}</span>
                             <Input
                               id="setup-base-url"
                               autoFocus
@@ -813,12 +844,12 @@ export function Onboarding({
                               inputMode="url"
                               maxLength={2048}
                             />
-                            <small>The URL before /chat/completions, usually ending in /v1.</small>
+                            <small>{t("The URL before /chat/completions, usually ending in /v1.")}</small>
                           </label>
                         )}
                         <div className="setup-field">
                           <label className="setup-label" htmlFor="setup-api-key">
-                            {status?.ready ? "Replace API key" : "API key"}
+                            {status?.ready ? t("Replace API key") : t("API key")}
                           </label>
                           <div className="setup-inline">
                             <Input
@@ -835,10 +866,10 @@ export function Onboarding({
                               onChange={(event) => setKey(event.target.value)}
                               placeholder={
                                 status?.ready
-                                  ? "Leave blank to keep your connected key"
+                                  ? t("Leave blank to keep your connected key")
                                   : selected.kind === "custom"
-                                    ? "Leave blank if the endpoint needs no key"
-                                    : `Paste your ${selected.label.replace(/ API key$/, "")} API key`
+                                    ? t("Leave blank if the endpoint needs no key")
+                                    : t("Paste your {name} API key", { name: selected.kind === "api" ? selected.keyName : selected.label })
                               }
                               autoComplete="new-password"
                               spellCheck={false}
@@ -846,10 +877,10 @@ export function Onboarding({
                             />
                             {/* Connecting moves straight on to the model step. */}
                             <Button className="button primary" type="submit" disabled={busy || !(key.trim() || (selected.kind === "custom" && baseUrl.trim()))}>
-                              {busy ? "Connecting…" : "Connect"}
+                              {busy ? t("Connecting…") : t("Connect")}
                             </Button>
                           </div>
-                          <small>Stored only on this machine.</small>
+                          <small>{t("Stored only on this machine.")}</small>
                         </div>
                       </>
                     )}
@@ -867,7 +898,7 @@ export function Onboarding({
                           <label className="setup-search">
                             <Search size={14} aria-hidden="true" />
                             <Input
-                              aria-label="Search models"
+                              aria-label={t("Search models")}
                               value={modelQuery}
                               onChange={(event) => setModelQuery(event.target.value)}
                               onKeyDown={(event) => {
@@ -883,7 +914,7 @@ export function Onboarding({
                                 if (visibleModels[0]) setModelChoice(visibleModels[0].id);
                                 else if (modelQuery.trim()) chooseModelId(modelQuery.trim());
                               }}
-                              placeholder={`Search ${models.length} models`}
+                              placeholder={models.length === 1 ? t("Search 1 models") : t("Search {count} models", { count: models.length })}
                               autoComplete="off"
                               spellCheck={false}
                               autoFocus
@@ -892,7 +923,7 @@ export function Onboarding({
                           </label>
                           <ScrollList
                             role="radiogroup"
-                            aria-label="Models"
+                            aria-label={t("Models")}
                             onKeyDown={(event) => {
                               if (!NAV_KEYS.includes(event.key)) return;
                               event.preventDefault();
@@ -923,9 +954,9 @@ export function Onboarding({
                             })}
                             {!visibleModels.length && (
                               <p className="setup-empty" role="status">
-                                No listed model matches “{modelQuery.trim()}”.{" "}
+                                {t("No listed model matches “{query}”.", { query: modelQuery.trim() })}{" "}
                                 <Button className="text-button" disabled={busy} onClick={() => chooseModelId(modelQuery.trim())}>
-                                  Use it as a custom model ID
+                                  {t("Use it as a custom model ID")}
                                 </Button>
                               </p>
                             )}
@@ -935,11 +966,11 @@ export function Onboarding({
                       {models.length > 0 && modelChoice !== OTHER_MODEL ? (
                         <Button className="text-button setup-add" disabled={busy} onClick={() => chooseModelId(modelId)}>
                           <Plus size={12} />
-                          Use a custom model ID
+                          {t("Use a custom model ID")}
                         </Button>
                       ) : (
                         <label className="setup-field" htmlFor="setup-model-id">
-                          <span className="setup-label">{models.length ? "Custom model ID" : "Model"}</span>
+                          <span className="setup-label">{models.length ? t("Custom model ID") : t("Model")}</span>
                           <Input
                             id="setup-model-id"
                             value={modelId}
@@ -950,15 +981,15 @@ export function Onboarding({
                               // Typing picks the custom ID; clearing it returns to the listed model.
                               setModelChoice(value.trim() || !models.length ? OTHER_MODEL : listedChoice.current || OTHER_MODEL);
                             }}
-                            placeholder="Exact model ID, for example provider/model-name"
+                            placeholder={t("Exact model ID, for example provider/model-name")}
                             spellCheck={false}
                             autoComplete="off"
                             maxLength={200}
                           />
                           <small>
                             {modelsError || !models.length
-                              ? "This provider didn’t list its models. Enter the exact model ID from its docs."
-                              : "Scans will use this ID instead of a model from the list."}
+                              ? t("This provider didn’t list its models. Enter the exact model ID from its docs.")
+                              : t("Scans will use this ID instead of a model from the list.")}
                           </small>
                         </label>
                       )}
@@ -971,7 +1002,7 @@ export function Onboarding({
                   <div className="setup-panel setup-path">
                     <Input
                       id="setup-project"
-                      aria-label="Project folder"
+                      aria-label={t("Project folder")}
                       value={path}
                       disabled={busy}
                       maxLength={4096}
@@ -987,18 +1018,18 @@ export function Onboarding({
                     <div className="setup-path-bar">
                       <Button className="setup-chip" disabled={busy} onClick={() => void browse()}>
                         <Folder size={14} />
-                        Browse
+                        {t("Browse")}
                       </Button>
-                      <span>or paste a path</span>
+                      <span>{t("or paste a path")}</span>
                     </div>
                   </div>
                   {listing && (
-                    <ScrollList className="setup-folders" aria-label="Project folders">
+                    <ScrollList className="setup-folders" aria-label={t("Project folders")}>
                       <div className="setup-folder-head">
                         <span title={listing.path}>{listing.path}</span>
                         {listing.parent && (
                           <Button className="text-button" disabled={busy} onClick={() => void browseFallback(listing.parent!)}>
-                            Up one level
+                            {t("Up one level")}
                           </Button>
                         )}
                       </div>
@@ -1009,8 +1040,8 @@ export function Onboarding({
                           <ChevronRight size={12} />
                         </Button>
                       ))}
-                      {!listing.directories.length && <p className="setup-empty">No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OmniWarrant reviews code on the machine it runs on.</p>}
-                      {listing.truncated && <p className="setup-empty">Some folders aren’t shown. Paste a full path to go straight there.</p>}
+                      {!listing.directories.length && <p className="setup-empty">{t("No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OmniWarrant reviews code on the machine it runs on.")}</p>}
+                      {listing.truncated && <p className="setup-empty">{t("Some folders aren’t shown. Paste a full path to go straight there.")}</p>}
                     </ScrollList>
                   )}
                 </div>
@@ -1018,22 +1049,25 @@ export function Onboarding({
               {step === 3 && (
                 <dl className="setup-panel setup-summary">
                   <div>
-                    <dt>Project</dt>
+                    <dt>{t("Project")}</dt>
                     <dd><Folder size={14} /><span>{path}</span></dd>
-                    <Button className="text-button" disabled={busy} onClick={() => go(2)}>Change</Button>
+                    <Button className="text-button" disabled={busy} onClick={() => go(2)}>{t("Change")}</Button>
                   </div>
                   <div>
-                    <dt>Provider</dt>
+                    <dt>{t("Provider")}</dt>
                     <dd><ProviderIcon provider={settings.provider} size={14} aria-hidden="true" /><span>{providerLabel(settings.provider, settings.customEndpoints)}</span></dd>
-                    <Button className="text-button" disabled={busy} onClick={() => { choose(undefined); go(0); }}>Change</Button>
+                    <Button className="text-button" disabled={busy} onClick={() => { choose(undefined); go(0); }}>{t("Change")}</Button>
                   </div>
                   <div>
-                    <dt>Model</dt>
+                    <dt>{t("Model")}</dt>
                     <dd><span>{models?.find((model) => model.id === settings.model)?.label || settings.model}</span></dd>
                   </div>
                   <div>
-                    <dt>Scan settings</dt>
-                    <dd><span>{settings.workers} workers · {settings.steps} tool rounds</span></dd>
+                    <dt>{t("Scan settings")}</dt>
+                    <dd><span>{[
+                      settings.workers === 1 ? t("1 workers") : t("{count} workers", { count: settings.workers }),
+                      settings.steps === 1 ? t("1 tool rounds") : t("{count} tool rounds", { count: settings.steps }),
+                    ].join(" · ")}</span></dd>
                   </div>
                 </dl>
               )}
@@ -1052,7 +1086,7 @@ export function Onboarding({
               })
             }
           >
-            Retry setup
+            {t("Retry setup")}
           </Button>
         )}
         <div className="setup-footer">
@@ -1061,17 +1095,17 @@ export function Onboarding({
             {/* A provider and model are saved by now, so choosing a project can wait. */}
             {step === 2 && (
               <Button className="text-button setup-skip" disabled={busy} onClick={() => void remember({ done: true }).then(onSkip)}>
-                Skip for now
+                {t("Skip for now")}
                 <ArrowRight size={13} />
               </Button>
             )}
             <Button className="button" disabled={busy} onClick={back}>
-              Back
+              {t("Back")}
             </Button>
             {/* A provider's card has its own Connect; once it is connected, Continue returns here. */}
             {!(step === 0 && selected && !status?.ready) && <Button className="button primary" type="submit" disabled={!canContinue}>
               {step === 3 && <Play size={12} />}
-              {busy ? "Working…" : step === 3 ? "Start first scan" : "Continue"}
+              {busy ? t("Working…") : step === 3 ? t("Start first scan") : t("Continue")}
             </Button>}
           </div>
         </div>

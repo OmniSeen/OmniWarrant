@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 
 /**
  * Findings of a code scan used as leads by a pentest on the same source.
@@ -16,7 +17,7 @@ import { z } from "zod";
 export const MAX_SCAN_LEADS = 15;
 
 /** What a pentest keeps of the person's choice: the scan whose findings it uses. The folder is the pentest's source folder. */
-export const scanLeadsChoiceSchema = z.object({ scanId: z.string().regex(/^[a-zA-Z0-9-]{1,100}$/, "Choose a scan.") }).strict();
+export const scanLeadsChoiceSchema = z.object({ scanId: z.string().regex(/^[a-zA-Z0-9-]{1,100}$/, msg("Choose a scan.")) }).strict();
 export type ScanLeadsChoice = z.infer<typeof scanLeadsChoiceSchema>;
 
 /** What became of a lead on the target. */
@@ -78,26 +79,26 @@ export interface ScanLeadsOffer {
 /** The source step's question for a folder: the scan it could use, or why there is none ("no-scan": nothing saved; "no-findings": nothing open and validated in the latest). */
 export interface ScanLeadsOfferResponse { offer: ScanLeadsOffer | null; why?: "no-scan" | "no-findings" }
 
-/** How a result reads on a finding. */
+/** How a result reads on a finding. English here: the dashboard translates it where it shows it. */
 export const LIVE_LABEL: Record<LiveResult, string> = {
-  confirmed: "Confirmed on the target",
-  "not-reproduced": "Not reproduced on the target",
-  "not-tested": "Not tested on the target",
+  confirmed: msg("Confirmed on the target"),
+  "not-reproduced": msg("Not reproduced on the target"),
+  "not-tested": msg("Not tested on the target"),
 };
 
 /** The short word for a crowded list row. */
-export const LIVE_SHORT: Record<LiveResult, string> = { confirmed: "Confirmed live", "not-reproduced": "Not reproduced", "not-tested": "Not tested live" };
+export const LIVE_SHORT: Record<LiveResult, string> = { confirmed: msg("Confirmed live"), "not-reproduced": msg("Not reproduced"), "not-tested": msg("Not tested live") };
 
 /** What a result means, for a hint: it never reads as more than it is. */
 export const LIVE_HINT: Record<LiveResult, string> = {
-  confirmed: "A pentest used this scan finding as a lead and proved the effect on the running target. The pentest's own finding went through its checks.",
-  "not-reproduced": "A pentest tried this scan finding on the running target and did not see the effect. That says nothing about the code: the route may be out of reach for the accounts it had, or the flaw may need another way in.",
-  "not-tested": "A pentest was given this scan finding as a lead but did not get to it.",
+  confirmed: msg("A pentest used this scan finding as a lead and proved the effect on the running target. The pentest's own finding went through its checks."),
+  "not-reproduced": msg("A pentest tried this scan finding on the running target and did not see the effect. That says nothing about the code: the route may be out of reach for the accounts it had, or the flaw may need another way in."),
+  "not-tested": msg("A pentest was given this scan finding as a lead but did not get to it."),
 };
 
 export const liveLabel = (result: LiveResult): string => LIVE_LABEL[result];
 
-/** A line that says where a result comes from: the pentest and the day. */
+/** A line that says where a result comes from: the pentest and the day. In English: it is also written into the text copied for a coding agent. */
 export function liveSource(check: Pick<LiveCheck, "pentestName" | "at">): string {
   const day = /^\d{4}-\d{2}-\d{2}/.exec(check.at)?.[0];
   return `${check.pentestName ? `Pentest "${check.pentestName}"` : "A pentest"}${day ? `, ${day}` : ""}`;

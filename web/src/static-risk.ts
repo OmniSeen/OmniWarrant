@@ -1,7 +1,15 @@
+import { attackFamily } from "../../src/shared/attack-plan";
 import type { StaticRisk } from "../../src/shared/contracts";
+import { intlLocale, t } from "./i18n";
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const matches = (hits: number) => `${Math.round(hits * 10) / 10} weighted ${hits === 1 ? "match" : "matches"}`;
+/** A family's name in the page's language ("Injection"), or the name as recorded, capitalized, when this build does not know it. */
+const familyName = (key: string) => { const label = attackFamily(key)?.label; return label === undefined ? capital(key) : t(label); };
+const inSentence = (key: string) => (attackFamily(key) ? familyName(key).toLowerCase() : key);
+const matches = (hits: number) => {
+  const count = (Math.round(hits * 10) / 10).toLocaleString(intlLocale, { useGrouping: false });
+  return hits === 1 ? t("{count} weighted match", { count }) : t("{count} weighted matches", { count });
+};
 
 /**
  * What the scan page shows in an assignment's "Static risk" column: the family its most exposed file ranks
@@ -12,11 +20,11 @@ const matches = (hits: number) => `${Math.round(hits * 10) / 10} weighted ${hits
 export function staticRiskCell(risk: StaticRisk | undefined): { text: string; detail: string } {
   const files = risk?.files ?? [];
   const first = files[0];
-  if (!first) return { text: "—", detail: "No attack-family pattern is recorded for these files. Files that match one are read first." };
-  const listed = files.map(file => `${file.path} (${file.family} #${file.rank}, ${matches(file.hits)})`).join(" · ");
+  if (!first) return { text: "—", detail: t("No attack-family pattern is recorded for these files. Files that match one are read first.") };
+  const listed = files.map(file => `${file.path} (${inSentence(file.family)} #${file.rank}, ${matches(file.hits)})`).join(" · ");
   return {
-    text: `${capital(first.family)} #${first.rank}`,
-    detail: `Most exposed files in this assignment: ${listed}. The patterns only set the reading order; they are not findings.`,
+    text: `${familyName(first.family)} #${first.rank}`,
+    detail: t("Most exposed files in this assignment: {files}. The patterns only set the reading order; they are not findings.", { files: listed }),
   };
 }
 

@@ -13,6 +13,8 @@
  * model writes can change that (see proofBasisOf). A written proof of concept stays "not run".
  */
 
+import { msg, say } from "./i18n-mark";
+
 export const proofBases = ["executed-live", "executed-lab", "static"] as const;
 export type ProofBasis = typeof proofBases[number];
 
@@ -23,19 +25,20 @@ export function isProofBasis(value: unknown): value is ProofBasis {
   return typeof value === "string" && (proofBases as readonly string[]).includes(value);
 }
 
-const LABELS: Record<ProofBasis, string> = { "executed-live": "Executed live", "executed-lab": "Executed in the lab", static: "Static" };
-const SHORT: Record<ProofBasis, string> = { "executed-live": "Live", "executed-lab": "Lab", static: "Static" };
+// Marked for translation: the dashboard shows these through t(); the agent Markdown keeps them in English.
+const LABELS: Record<ProofBasis, string> = { "executed-live": msg("Executed live"), "executed-lab": msg("Executed in the lab"), static: msg("Static") };
+const SHORT: Record<ProofBasis, string> = { "executed-live": msg("Live"), "executed-lab": msg("Lab"), static: msg("Static") };
 const HINTS: Record<ProofBasis, string> = {
-  "executed-live": "Executed live: requests were sent to the target and its real responses showed the effect.",
-  "executed-lab": "Executed in the lab: the effect was reproduced inside the sandbox only, not on the target.",
-  static: "Static: the effect was not triggered. The conclusion comes from reading code, responses or configuration.",
+  "executed-live": msg("Executed live: requests were sent to the target and its real responses showed the effect."),
+  "executed-lab": msg("Executed in the lab: the effect was reproduced inside the sandbox only, not on the target."),
+  static: msg("Static: the effect was not triggered. The conclusion comes from reading code, responses or configuration."),
 };
-export const UNRECORDED_HINT = "This run did not record how the finding was proven.";
+export const UNRECORDED_HINT = msg("This run did not record how the finding was proven.");
 
 /** The words for a basis; a finding without one says it was not recorded. */
-export const proofBasisLabel = (basis: ProofBasis | undefined): string => (basis ? LABELS[basis] : "Not recorded");
+export const proofBasisLabel = (basis: ProofBasis | undefined): string => (basis ? LABELS[basis] : msg("Not recorded"));
 /** One word for a crowded list row. */
-export const proofBasisShort = (basis: ProofBasis | undefined): string => (basis ? SHORT[basis] : "Not recorded");
+export const proofBasisShort = (basis: ProofBasis | undefined): string => (basis ? SHORT[basis] : msg("Not recorded"));
 export const proofBasisHint = (basis: ProofBasis | undefined): string => (basis ? HINTS[basis] : UNRECORDED_HINT);
 
 /** The measured impact as the screens and the report show it: trimmed and cut at the limit. */
@@ -100,9 +103,10 @@ export function proofCounts(findings: readonly object[]): Record<ProofBasis | "u
 /** The counts in words for a summary line ("2 executed live, 1 static"); empty when there are no findings. */
 export function proofSummary(findings: readonly object[]): string {
   const counts = proofCounts(findings);
-  const parts: [number, string][] = [
-    [counts["executed-live"], "executed live"], [counts["executed-lab"], "executed in the lab"],
-    [counts.static, "static"], [counts.unrecorded, "not recorded"],
-  ];
-  return parts.filter(([count]) => count > 0).map(([count, words]) => `${count} ${words}`).join(", ");
+  return [
+    counts["executed-live"] ? say("{count} executed live", { count: counts["executed-live"] }) : "",
+    counts["executed-lab"] ? say("{count} executed in the lab", { count: counts["executed-lab"] }) : "",
+    counts.static ? say("{count} static", { count: counts.static }) : "",
+    counts.unrecorded ? say("{count} not recorded", { count: counts.unrecorded }) : "",
+  ].filter(Boolean).join(", ");
 }

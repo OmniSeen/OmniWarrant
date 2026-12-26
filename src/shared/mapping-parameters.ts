@@ -8,6 +8,8 @@
  * look like one, and an effect has to be the probe's fixed words and numbers. These functions only read and show what the engine wrote.
  */
 
+import { msg } from "./i18n-mark";
+
 /** One route and the parameter names it reacted to. */
 export interface PentestParameterHit {
   path: string;
@@ -36,7 +38,7 @@ const MAX_HITS = 60;
 const MAX_NAMES = 12;
 const MAX_STACK = 12;
 const MAX_NUMBER = 1_000_000_000;
-export const UNKNOWN_EFFECT = "changed the answer";
+export const UNKNOWN_EFFECT = msg("changed the answer");
 const NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
 const EFFECT = /^[a-z][a-z0-9 +-]{0,59}$/;
 /** A stack value is a product with its version, or up to four short words the probe chose itself ("nginx/1.18.0", "WordPress 6.4.2", "PHP session"): never a sentence. */

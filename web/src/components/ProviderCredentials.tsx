@@ -19,6 +19,7 @@ import {
 import { Save, X } from "./icons";
 import { ErrorBanner } from "./ui";
 import { useRequestGate } from "../use-request-gate";
+import { t } from "../i18n";
 
 interface ProviderCredentialsProps {
   provider: ProviderId;
@@ -65,7 +66,7 @@ export function ProviderCredentials({
     if (!isApi || !mode || disabled) return;
     const value = key.trim();
     if (mode === "key" && (!value || value.length > 8192 || /\s/.test(value))) {
-      setError("Enter an API key without whitespace, up to 8,192 characters.");
+      setError(t("Enter an API key without whitespace, up to 8,192 characters."));
       input.current?.focus();
       return;
     }
@@ -99,7 +100,7 @@ export function ProviderCredentials({
     <>
       {savedKey && (
         <Button className="button" disabled={disabled || busy} onClick={() => open("remove")}>
-          Remove key
+          {t("Remove key")}
         </Button>
       )}
       {(savedKey || !environmentKey) && (
@@ -108,7 +109,7 @@ export function ProviderCredentials({
           disabled={disabled || busy}
           onClick={() => open("key")}
         >
-          {savedKey ? "Replace key" : "Connect"}
+          {savedKey ? t("Replace key") : t("Connect")}
         </Button>
       )}
       {mode && (
@@ -124,14 +125,14 @@ export function ProviderCredentials({
             <div className="dialog-header">
               <DialogTitle>
                 {mode === "remove"
-                  ? "Remove saved API key"
+                  ? t("Remove saved API key")
                   : savedKey
-                    ? `Replace ${label} key`
-                    : `Connect ${label}`}
+                    ? t("Replace {name} key", { name: label })
+                    : t("Connect {name}", { name: label })}
               </DialogTitle>
               <Button
                 className="icon-button"
-                aria-label="Close API key settings"
+                aria-label={t("Close API key settings")}
                 disabled={busy}
                 onClick={close}
               >
@@ -141,12 +142,12 @@ export function ProviderCredentials({
             <div className="dialog-body">
               <DialogDescription>
                 {mode === "remove"
-                  ? `Remove the ${label} key saved in this OmniWarrant workspace?`
-                  : `Save your ${label} key for scans in this local workspace.`}
+                  ? t("Remove the {name} key saved in this OmniWarrant workspace?", { name: label })
+                  : t("Save your {name} key for scans in this local workspace.", { name: label })}
               </DialogDescription>
               {mode === "key" && (
                 <label className="field" htmlFor="provider-api-key">
-                  <span>API key</span>
+                  <span>{t("API key")}</span>
                   <Input
                     id="provider-api-key"
                     ref={input}
@@ -166,19 +167,18 @@ export function ProviderCredentials({
                     disabled={busy}
                     aria-invalid={!!error}
                     aria-describedby={error ? "provider-key-error" : undefined}
-                    placeholder="Enter your API key"
+                    placeholder={t("Enter your API key")}
                   />
                   <small>
-                    Saved on this machine in the workspace's credentials.json
-                    file with owner-only permissions.
+                    {t("Saved on this machine in the workspace's credentials.json file with owner-only permissions.")}
                   </small>
                 </label>
               )}
               {environmentKey && (
                 <p className="helper credential-dialog-note">
                   {mode === "remove"
-                    ? "The environment key is unaffected and will remain active."
-                    : "The environment key remains active and takes precedence over this saved key."}
+                    ? t("The environment key is unaffected and will remain active.")
+                    : t("The environment key remains active and takes precedence over this saved key.")}
                 </p>
               )}
               <ErrorBanner id="provider-key-error" message={error} />
@@ -190,7 +190,7 @@ export function ProviderCredentials({
                 disabled={busy}
                 onClick={close}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 type="submit"
@@ -200,11 +200,11 @@ export function ProviderCredentials({
                 {mode === "key" && <Save size={13} />}{" "}
                 {busy
                   ? mode === "remove"
-                    ? "Removing…"
-                    : "Saving…"
+                    ? t("Removing…")
+                    : t("Saving…")
                   : mode === "remove"
-                    ? "Remove saved key"
-                    : "Save API key"}
+                    ? t("Remove saved key")
+                    : t("Save API key")}
               </Button>
             </div>
           </form>

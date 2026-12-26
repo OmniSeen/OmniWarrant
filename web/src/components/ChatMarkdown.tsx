@@ -6,6 +6,8 @@ import type { SheetEntry } from "./EntitySheet";
 import { isPentestFinding, type InboxFinding } from "./FindingsInbox";
 import { SourceCode } from "./FindingContent";
 import { Globe, IconNavScans } from "./icons";
+import { t } from "../i18n";
+import { severityWord } from "../i18n/words";
 
 /**
  * Home chat answers (company/app AssistantMarkdown): GitHub-flavored Markdown
@@ -36,7 +38,7 @@ function FindingChip({ findingKey, href, fallback }: { findingKey: string; href:
     <a
       className="chat-chip"
       href={href}
-      aria-label={`${finding.title}, ${finding.severity} severity, ${where}`}
+      aria-label={t("{title}, {severity} severity, {where}", { title: finding.title, severity: severityWord(finding.severity).toLowerCase(), where })}
       onClick={(event) => { if (open && plainClick(event)) { event.preventDefault(); open({ kind: "finding", key: finding.key }); } }}
     >
       <span className={`chat-chip-dot severity-dot-${finding.severity}`} aria-hidden="true" />
@@ -53,7 +55,7 @@ function ScanChip({ scanId, href, fallback }: { scanId: string; href: string; fa
   return (
     <a className="chat-chip" href={href} onClick={(event) => { if (open && plainClick(event)) { event.preventDefault(); open({ kind: "scan", id: scan.id }); } }}>
       <IconNavScans size={13} className="chat-chip-icon" />
-      <span className="chat-chip-title">Scan #{scanNumbers.get(scan.id)}</span>
+      <span className="chat-chip-title">{t("Scan #{number}", { number: scanNumbers.get(scan.id) ?? "" })}</span>
       <span className="chat-chip-meta">{scan.project}</span>
     </a>
   );
@@ -67,7 +69,7 @@ function PentestChip({ pentestId, href, fallback }: { pentestId: string; href: s
     <a className="chat-chip" href={href} onClick={(event) => { if (open && plainClick(event)) { event.preventDefault(); open({ kind: "pentest", id: pentest.id }); } }}>
       <Globe size={13} className="chat-chip-icon" />
       <span className="chat-chip-title">{pentest.name}</span>
-      <span className="chat-chip-meta">Pentest</span>
+      <span className="chat-chip-meta">{t("Pentest")}</span>
     </a>
   );
 }
@@ -80,7 +82,7 @@ function RunChip({ pentestId, runId, href, fallback }: { pentestId: string; runI
     <a className="chat-chip" href={href} onClick={(event) => { if (open && plainClick(event)) { event.preventDefault(); open({ kind: "run", pentestId, runId }); } }}>
       <Globe size={13} className="chat-chip-icon" />
       <span className="chat-chip-title">{fallback}</span>
-      <span className="chat-chip-meta">{pentest.name} · run</span>
+      <span className="chat-chip-meta">{t("{name} · run", { name: pentest.name })}</span>
     </a>
   );
 }

@@ -12,8 +12,11 @@ import type { PentestRunApproval } from "./pentest-consent";
  * out. The wording below is the only wording the product uses for this, so the dashboard, the command and the
  * documentation never promise more than the record gives.
  *
- * This file holds the shapes and the words, with no program-only imports, so the dashboard and the command share them.
+ * This file holds the shapes and the words, with no program-only imports, so the dashboard and the command share them. The words are
+ * English here, as the record and the command write them; `msg` only marks those the dashboard shows in the page's language.
  */
+
+import { msg } from "./i18n-mark";
 
 export const RECORD_FORMAT = "omniwarrant-authorization-record";
 /** The version of the layout below. A record with a higher one was written by a newer OmniWarrant. */
@@ -45,16 +48,16 @@ export const CONSENT_TEXT = [CONSENT_QUESTION, CONSENT_WARNING, CONSENT_STATEMEN
 /* ── What the record says about its own limits ── */
 
 /** One sentence, always shown with the result: what a match does not prove. */
-export const RECORD_PROVES_NOT = "A match does not prove that the test happened as described, that a finding is correct, or that nothing was left out.";
+export const RECORD_PROVES_NOT = msg("A match does not prove that the test happened as described, that a finding is correct, or that nothing was left out.");
 
 /** Why an unsigned record is only tamper-evident. */
-export const UNSIGNED_NOTE = "This record is not signed. A change to a file, the journal or the manifest is detectable, but anyone who can rewrite all of them can make them agree again. Turn signing on with: omniwarrant signing enable";
+export const UNSIGNED_NOTE = msg("This record is not signed. A change to a file, the journal or the manifest is detectable, but anyone who can rewrite all of them can make them agree again. Turn signing on with: omniwarrant signing enable");
 
 /** What a valid signature shows, and what it leaves open. */
-export const SIGNED_NOTE = "The signature shows the manifest is unchanged since the holder of this key signed it. It does not show who ran the test or that the capture is authentic: compare the key's fingerprint with the one the tester gave you.";
+export const SIGNED_NOTE = msg("The signature shows the manifest is unchanged since the holder of this key signed it. It does not show who ran the test or that the capture is authentic: compare the key's fingerprint with the one the tester gave you.");
 
 /** The title of the one-line summary the command and the card lead with. */
-export const TAMPER_EVIDENT = "Tamper-evident: a change is detectable, not impossible.";
+export const TAMPER_EVIDENT = msg("Tamper-evident: a change is detectable, not impossible.");
 
 /* ── The manifest ── */
 
@@ -208,8 +211,8 @@ export interface RunRecordResponse { record: RunRecordView }
 
 /** The words for each status, as the card and the command print them. */
 export const STATUS_WORDS: Record<RecordStatus, string> = {
-  verified: "Verified",
-  altered: "Altered",
-  unchecked: "Not fully checked",
-  none: "No record",
+  verified: msg("Verified"),
+  altered: msg("Altered"),
+  unchecked: msg("Not fully checked"),
+  none: msg("No record"),
 };

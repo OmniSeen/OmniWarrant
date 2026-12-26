@@ -8,6 +8,8 @@ import { EMPTY_COMMANDS } from "../empty-state";
 import { dateTime, EmptyState, Loading, relative, SearchField, Status } from "../components/ui";
 import { projectOptions } from "../project-options";
 import { useUrlState } from "../url-state";
+import { t } from "../i18n";
+import { severityCount } from "../findings-view";
 
 const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 
@@ -46,13 +48,13 @@ export function ProjectsPage({
     <section className="page">
       <div className="pagebar">
         <div className="page-title">
-          <h1>Projects</h1>
-          {projects.length > 0 && <span className="muted">{projects.length} on this machine</span>}
+          <h1>{t("Projects")}</h1>
+          {projects.length > 0 && <span className="muted">{t("{count} on this machine", { count: projects.length })}</span>}
         </div>
         <div className="actions">
           <Button className="button primary" onClick={() => setScanPath("")}>
             <Plus size={12} />
-            Add project
+            {t("Add project")}
           </Button>
         </div>
       </div>
@@ -60,32 +62,32 @@ export function ProjectsPage({
         <Loading />
       ) : projects.length === 0 ? (
         <EmptyState
-          title="No projects yet"
+          title={t("No projects yet")}
           icon={Folder}
           command={EMPTY_COMMANDS.scan}
           action={
             <Button className="button primary" onClick={() => setScanPath("")}>
               <Play size={12} />
-              Scan a project
+              {t("Scan a project")}
             </Button>
           }
         >
-          A project appears here after its first scan. Scan a folder from here, or from a terminal.
+          {t("A project appears here after its first scan. Scan a folder from here, or from a terminal.")}
         </EmptyState>
       ) : (
         <>
           <div className="toolbar">
-            <SearchField value={query} onChange={setQuery} placeholder="Search projects" />
+            <SearchField value={query} onChange={setQuery} placeholder={t("Search projects")} />
           </div>
           <div className="table-scroll">
             <table className="projects-table">
               <thead>
                 <tr>
-                  <th>Project</th>
-                  <th>Open findings</th>
-                  <th>Last scan</th>
-                  <th>Scans</th>
-                  <th aria-label="Actions" />
+                  <th>{t("Project")}</th>
+                  <th>{t("Open findings")}</th>
+                  <th>{t("Last scan")}</th>
+                  <th>{t("Scans")}</th>
+                  <th aria-label={t("Actions")} />
                 </tr>
               </thead>
               <tbody>
@@ -111,18 +113,18 @@ export function ProjectsPage({
                       </td>
                       <td>
                         {project.latest.state === "running" && !counts.length ? (
-                          <span className="muted">Scanning</span>
+                          <span className="muted">{t("Scanning")}</span>
                         ) : counts.length ? (
                           <span className="severity-summary">
                             {counts.map(({ severity, count }) => (
-                              <span key={severity} title={`${count} ${severity}`}>
+                              <span key={severity} title={severityCount(count, severity)}>
                                 <i className={`severity-square ${severity}`} />
                                 {count}
                               </span>
                             ))}
                           </span>
                         ) : (
-                          <span className="muted">No open findings</span>
+                          <span className="muted">{t("No open findings")}</span>
                         )}
                       </td>
                       <td>
@@ -133,7 +135,7 @@ export function ProjectsPage({
                           <Status value={project.latest.paused ? "paused" : project.latest.state} />
                         </span>
                       </td>
-                      <td className="muted">{project.scans}<span className="scans-word"> {project.scans === 1 ? "scan" : "scans"}</span></td>
+                      <td className="muted">{project.scans}<span className="scans-word"> {project.scans === 1 ? t("scan@@count") : t("scans@@count")}</span></td>
                       <td>
                         <span className="project-actions">
                           <ChevronRight size={12} className="project-chevron" />
@@ -145,7 +147,7 @@ export function ProjectsPage({
               </tbody>
             </table>
             {filtered.length === 0 && (
-              <EmptyState title="No matching projects">Try another search.</EmptyState>
+              <EmptyState title={t("No matching projects")}>{t("Try another search.")}</EmptyState>
             )}
           </div>
         </>

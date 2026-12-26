@@ -5,9 +5,11 @@ import {
   customKeyName,
   customRef,
   customRefId,
+  endpointAddress,
   isCustomRef,
   providerDefinitions,
   providerLabel,
+  type CustomEndpoint,
   type ProviderModel,
   type ProviderRef,
 } from "../../../src/shared/providers";
@@ -28,7 +30,7 @@ import { ChevronDown, Plus } from "./icons";
 import { Input } from "./controls/Input";
 import { ErrorBanner, SearchField } from "./ui";
 import { ProviderGroupHead, providerSectionTitle } from "./ProviderGroupHead";
-import { t } from "../i18n";
+import { msg, t, tServer } from "../i18n";
 import { errorMessage, request } from "../api";
 import { canTestProvider } from "../../../src/shared/provider-test";
 import { forgetProviderTests } from "../provider-test";
@@ -55,7 +57,7 @@ export function providerModel(settings: SettingsView, lists: ModelLists, ref: Pr
 }
 
 /** The name of the row that adds an endpoint of the person's own. */
-const ADD_ENDPOINT = "Add custom endpoint";
+const ADD_ENDPOINT = msg("Add custom endpoint");
 
 const displayName = (ref: ProviderRef, settings: SettingsView) => providerLabel(ref, settings.customEndpoints);
 const baseLabel = (ref: ProviderRef) => (providerDefinitions as Record<string, { label: string }>)[ref]?.label ?? "the provider";
@@ -65,14 +67,24 @@ const CLAUDE_AGENT = "Claude Agent";
 
 /** Why a provider can't be used yet, and how to set it up. */
 function setupHint(ref: ProviderRef, detail?: string): string {
-  if (ref === "openai" || ref === "anthropic" || ref === "morph") return `Add your ${baseLabel(ref).replace(" API", "")} API key to use it.`;
-  if (ref === "codex") return detail ?? "Install Codex and run codex login.";
-  if (ref === "claude-code") return detail ?? "Install Claude Code and sign in with claude.";
-  return detail ?? "Add the endpoint's API key to use it.";
+  if (ref === "openai" || ref === "anthropic" || ref === "morph") return t("Add your {name} API key to use it.", { name: baseLabel(ref).replace(" API", "") });
+  if (ref === "codex") return detail !== undefined ? tServer(detail) : t("Install Codex and run codex login.");
+  if (ref === "claude-code") return detail !== undefined ? tServer(detail) : t("Install Claude Code and sign in with claude.");
+  return detail !== undefined ? tServer(detail) : t("Add the endpoint's API key to use it.");
 }
 
 function describe(ref: ProviderRef): string {
-  return (providerDefinitions as Record<string, { description: string }>)[ref]?.description ?? "An OpenAI-compatible endpoint.";
+  const description = (providerDefinitions as Record<string, { description: string }>)[ref]?.description;
+  return description !== undefined ? t(description) : t("An OpenAI-compatible endpoint.");
+}
+
+/** The server's line about a connected provider. An endpoint's ("name at address") is too short for `tServer` to find again, so it is rebuilt. */
+function statusLine(detail: string, endpoint: CustomEndpoint | undefined): string {
+  if (endpoint) {
+    const vars = { name: endpoint.name, address: endpointAddress(endpoint.baseUrl) };
+    if (detail === `${vars.name} at ${vars.address}`) return t("{name} at {address}", vars);
+  }
+  return tServer(detail);
 }
 
 /**
@@ -86,8 +98,8 @@ function describe(ref: ProviderRef): string {
  */
 /** Reasoning levels for the default model; models that do not take one ignore it. */
 const REASONING_OPTIONS = [
-  { value: "", label: "Model default" }, { value: "none", label: "None" }, { value: "minimal", label: "Minimal" },
-  { value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }, { value: "xhigh", label: "Extra high" },
+  { value: "", label: t("Model default") }, { value: "none", label: t("None") }, { value: "minimal", label: t("Minimal") },
+  { value: "low", label: t("Low") }, { value: "medium", label: t("Medium@@effort") }, { value: "high", label: t("High@@effort") }, { value: "xhigh", label: t("Extra high") },
 ];
 
 export function ProviderSettings({
@@ -140,7 +152,8 @@ export function ProviderSettings({
   // `custom:<id>` references, so none of them can land in Subscription.
   const infoOf = (entry: Entry): ProviderRowInfo => {
     if (entry.kind === "preset") return { ref: customRef(entry.preset.key), names: [entry.preset.label] };
-    if (entry.kind === "add") return { ref: customRef("new"), names: [ADD_ENDPOINT] };
+    // Found by its name in the page's language and in English.
+    if (entry.kind === "add") return { ref: customRef("new"), names: [t(ADD_ENDPOINT), ADD_ENDPOINT] };
     return { ref: entry.ref, names: [displayName(entry.ref, settings), ...(entry.ref === "claude-code" ? [CLAUDE_AGENT] : []), ...(entry.presetLabel ? [entry.presetLabel] : [])] };
   };
   const sections = sectionProviders(entries, query, infoOf);
@@ -156,9 +169,9 @@ export function ProviderSettings({
                   <Plus size={14} aria-hidden="true" />
                 </span>
                 <span className="provider-text">
-                  <span className="provider-name">{ADD_ENDPOINT}</span>
+                  <span className="provider-name">{t(ADD_ENDPOINT)}</span>
                 </span>
-                <span className="provider-row-status">Any OpenAI-compatible API</span>
+                <span className="provider-row-status">{t("Any OpenAI-compatible API")}</span>
                 <ChevronDown size={15} className="provider-row-chevron" />
               </button>
               {expanded === "new" && (
@@ -211,14 +224,14 @@ export function ProviderSettings({
                 <span className="provider-name">
                   {displayName(ref, settings)}
                   {ref === "claude-code" && <span className="provider-badge">{CLAUDE_AGENT}</span>}
-                  {canRunPentests(ref) && <span className="provider-badge" title="This provider can run pentests">Pentests</span>}
-                  {isDefault && <span className="provider-default">Default</span>}
+                  {canRunPentests(ref) && <span className="provider-badge" title={t("This provider can run pentests")}>{t("Pentests")}</span>}
+                  {isDefault && <span className="provider-default">{t("Default")}</span>}
                 </span>
               </span>
               <span className="provider-row-status">
                 {ready && badge && <span className={`provider-test-badge provider-test-${badge.tone}`} title={badge.title}>{badge.label}</span>}
                 {ready && canTestProvider(ref) && <ProviderTestBadge provider={ref} model={model} />}
-                {ready ? (model ? <ModelLabel model={model} lists={lists} refId={ref} /> : "Configured") : "Not configured"}
+                {ready ? (model ? <ModelLabel model={model} lists={lists} refId={ref} /> : t("Configured")) : t("Not configured")}
               </span>
               <ChevronDown size={15} className="provider-row-chevron" />
             </button>
@@ -226,12 +239,12 @@ export function ProviderSettings({
               <div className="provider-row-body">
                 <p className="provider-status">
                   {ready
-                    ? (endpoint && lists[ref]?.error ? `${endpoint.baseUrl} · ${lists[ref]!.error}` : lists[ref]?.error ?? status?.detail ?? describe(ref))
+                    ? (endpoint && lists[ref]?.error ? `${endpoint.baseUrl} · ${lists[ref]!.error}` : lists[ref]?.error ?? (status?.detail !== undefined ? statusLine(status.detail, endpoint) : describe(ref)))
                     : setupHint(ref, status?.detail)}
                 </p>
                 {ready && (
                   <label className="provider-field">
-                    <span className="provider-field-label">Model</span>
+                    <span className="provider-field-label">{t("Model")}</span>
                     <ProviderModelControl refId={ref} ready={ready} model={model} lists={lists} disabled={disabled} onModel={onModel} settings={settings} />
                   </label>
                 )}
@@ -240,9 +253,9 @@ export function ProviderSettings({
                 )}
                 {isDefault && onReasoning && (
                   <label className="provider-field">
-                    <span className="provider-field-label">Reasoning effort</span>
+                    <span className="provider-field-label">{t("Reasoning effort")}</span>
                     <Select
-                      aria-label="Reasoning effort"
+                      aria-label={t("Reasoning effort")}
                       value={settings.reasoning ?? ""}
                       disabled={disabled}
                       onValueChange={onReasoning}
@@ -258,7 +271,7 @@ export function ProviderSettings({
                 <div className="provider-row-actions">
                   {ready && !isDefault && model && (
                     <Button className="button" disabled={disabled} onClick={() => onDefault(ref)}>
-                      Make default
+                      {t("Make default")}
                     </Button>
                   )}
                   {isCustomRef(ref) ? (
@@ -312,7 +325,7 @@ function PresetRow({ preset, settings, open, disabled, onToggle, onConnected }: 
   const [error, setError] = useState<string | null>(null);
   async function connect(event: FormEvent) {
     event.preventDefault();
-    if (!key.trim()) { setError(`Enter your ${preset.label} API key.`); return; }
+    if (!key.trim()) { setError(t("Enter your {name} API key.", { name: preset.label })); return; }
     setBusy(true);
     setError(null);
     const id = crypto.randomUUID();
@@ -344,20 +357,20 @@ function PresetRow({ preset, settings, open, disabled, onToggle, onConnected }: 
         <span className="provider-text">
           <span className="provider-name">{preset.label}</span>
         </span>
-        <span className="provider-row-status">Not configured</span>
+        <span className="provider-row-status">{t("Not configured")}</span>
         <ChevronDown size={15} className="provider-row-chevron" />
       </button>
       {open && (
         <form className="provider-row-body" onSubmit={(event) => void connect(event)}>
-          <p className="provider-status">Add your {preset.label} API key to use its models. It is checked with {preset.label} before it is saved.</p>
+          <p className="provider-status">{t("Add your {name} API key to use its models. It is checked with {name} before it is saved.", { name: preset.label })}</p>
           <label className="provider-field">
-            <span className="provider-field-label">API key</span>
-            <Input type="password" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="new-password" spellCheck={false} maxLength={8192} placeholder={`${preset.label} API key`} disabled={busy || disabled} />
+            <span className="provider-field-label">{t("API key")}</span>
+            <Input type="password" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="new-password" spellCheck={false} maxLength={8192} placeholder={t("{name} API key", { name: preset.label })} disabled={busy || disabled} />
           </label>
           <ErrorBanner message={error} />
           <div className="provider-row-actions">
             <Button type="submit" className="button primary" disabled={busy || disabled || !key.trim()}>
-              {busy ? "Connecting…" : "Connect"}
+              {busy ? t("Connecting…") : t("Connect")}
             </Button>
           </div>
         </form>
@@ -398,8 +411,8 @@ function ProviderModelControl({
       <input
         key={model ?? ""}
         className="input provider-model provider-model-input"
-        aria-label={`${displayName(refId, settings)} model ID`}
-        placeholder="Model ID"
+        aria-label={t("{name} model ID", { name: displayName(refId, settings) })}
+        placeholder={t("Model ID")}
         defaultValue={model ?? ""}
         spellCheck={false}
         disabled={disabled}
@@ -408,11 +421,11 @@ function ProviderModelControl({
       />
     );
   }
-  if (options.length === 0) return list?.error ? null : <span className="provider-loading">Loading models…</span>;
+  if (options.length === 0) return list?.error ? null : <span className="provider-loading">{t("Loading models…")}</span>;
   return (
     <Select
       className="provider-model"
-      aria-label={`${displayName(refId, settings)} model`}
+      aria-label={t("{name} model", { name: displayName(refId, settings) })}
       value={model ?? ""}
       onValueChange={(value) => onModel(refId, value)}
       options={options.map((option) => ({ value: option.id, label: option.label, detail: option.label === option.id ? undefined : option.id }))}

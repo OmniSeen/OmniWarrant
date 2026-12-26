@@ -10,6 +10,7 @@
  * for another algorithm, length or period is refused here, rather than saved and then answered with codes the target
  * rejects.
  */
+import { fill, msg, say } from "./i18n-mark";
 
 /** 16 base32 characters are 80 bits, the least an authenticator app is set up with. */
 export const MIN_TOTP_CHARS = 16;
@@ -19,16 +20,17 @@ export const MAX_TOTP_CHARS = 128;
 export const MAX_TOTP_INPUT = 512;
 
 const BASE32 = /^[A-Z2-7]+$/;
-const SHAPE = `${MIN_TOTP_CHARS} to ${MAX_TOTP_CHARS} letters A to Z and digits 2 to 7`;
+const SHAPE_SENTENCE = msg("A one-time-code secret is {min} to {max} letters A to Z and digits 2 to 7, as the authenticator setup shows it (spaces are fine).");
+const SHAPE_BOUNDS = { min: MIN_TOTP_CHARS, max: MAX_TOTP_CHARS };
 /** Said when what was typed is not a secret. It never repeats what was typed. */
-export const TOTP_SHAPE_PROBLEM = `A one-time-code secret is ${SHAPE}, as the authenticator setup shows it (spaces are fine).`;
-export const TOTP_SETTINGS_PROBLEM = "Only the standard one-time-code setup is supported: SHA-1, six digits, a new code every 30 seconds.";
+export const TOTP_SHAPE_PROBLEM = fill(SHAPE_SENTENCE, SHAPE_BOUNDS);
+export const TOTP_SETTINGS_PROBLEM = msg("Only the standard one-time-code setup is supported: SHA-1, six digits, a new code every 30 seconds.");
 
 /** The secret an `otpauth://totp/...` address holds, or a problem when it holds none or asks for a setup that is not the standard one. */
 function fromAddress(text: string): { secret: string } | { problem: string } {
   let address: URL;
   try { address = new URL(text); } catch { return { problem: TOTP_SHAPE_PROBLEM }; }
-  if (address.protocol !== "otpauth:" || address.hostname.toLowerCase() !== "totp") return { problem: "Only a time-based (TOTP) setup address is supported." };
+  if (address.protocol !== "otpauth:" || address.hostname.toLowerCase() !== "totp") return { problem: msg("Only a time-based (TOTP) setup address is supported.") };
   const only = (name: string, standard: string) => {
     const given = address.searchParams.get(name);
     return given === null || given.toUpperCase() === standard;
@@ -53,8 +55,9 @@ export function readTotpSecret(text: string): { secret: string } | { problem: st
   return { secret };
 }
 
-/** Why a text is not a usable secret, or undefined when it is. */
+/** Why a text is not a usable secret, or undefined when it is. A screen shows it, so the dashboard reads it in its language. */
 export function totpSecretProblem(text: string): string | undefined {
   const read = readTotpSecret(text);
-  return "problem" in read ? read.problem : undefined;
+  if (!("problem" in read)) return undefined;
+  return read.problem === TOTP_SHAPE_PROBLEM ? say(SHAPE_SENTENCE, SHAPE_BOUNDS) : say(read.problem);
 }

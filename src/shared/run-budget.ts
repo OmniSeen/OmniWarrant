@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatNumber, msg, say } from "./i18n-mark";
 import type { RunPause } from "./pentest";
 import { DEFAULT_TOKENS, DEFAULT_TURNS, MAX_TOKENS, MAX_TURNS, MIN_TOKENS, MIN_TURNS, type RunLimits } from "./pentest-limits";
 
@@ -316,7 +317,7 @@ const EXTENSION_KEY: Record<RunPause, ExtensionKey> = { time: "minutes", spend: 
 /** What the consent dialog's second step asks for: the limit that paused the run, and the new value for the continuation. */
 export const budgetExtensionRequestSchema = z.object({
   limit: z.enum(["time", "spend", "token", "turn"]),
-  to: z.number({ error: "Give the new limit as a number." }).finite("Give the new limit as a number."),
+  to: z.number({ error: msg("Give the new limit as a number.") }).finite(msg("Give the new limit as a number.")),
 }).strict();
 export type BudgetExtensionRequest = z.infer<typeof budgetExtensionRequestSchema>;
 
@@ -326,8 +327,32 @@ export interface BudgetExtension { limit: RunPause; from: number; to: number }
 /** The budget a run works under, as the pentest records it. */
 export interface BudgetNumbers { minutes: number; usd: number; tokens?: number; turns?: number }
 
-const UNIT: Record<ExtensionKey, string> = { minutes: "minutes", usd: "dollars", tokens: "tokens", turns: "model turns" };
-const group = (value: number) => value.toLocaleString("en-US");
+const group = (value: number) => formatNumber(value);
+
+/* The refusals of an extension, one whole sentence each: English from the server (which the dashboard finds again), the page's language in the dashboard. */
+const WRONG_LIMIT: Record<RunPause, () => string> = {
+  time: () => say("This run paused at its time limit, so that is the limit to raise."),
+  spend: () => say("This run paused at its spend limit, so that is the limit to raise."),
+  token: () => say("This run paused at its token limit, so that is the limit to raise."),
+  turn: () => say("This run paused at its turn limit, so that is the limit to raise."),
+};
+const WHOLE_NUMBER: Record<Exclude<ExtensionKey, "usd">, () => string> = {
+  minutes: () => say("The new limit is a whole number of minutes."),
+  tokens: () => say("The new limit is a whole number of tokens."),
+  turns: () => say("The new limit is a whole number of model turns."),
+};
+const NOT_ABOVE: Record<ExtensionKey, (vars: { to: string; from: string }) => string> = {
+  minutes: vars => say("An extension raises the limit: {to} is not above the current {from} minutes.", vars),
+  usd: vars => say("An extension raises the limit: {to} is not above the current {from} dollars.", vars),
+  tokens: vars => say("An extension raises the limit: {to} is not above the current {from} tokens.", vars),
+  turns: vars => say("An extension raises the limit: {to} is not above the current {from} model turns.", vars),
+};
+const OVER_CEILING: Record<ExtensionKey, (vars: { ceiling: string }) => string> = {
+  minutes: vars => say("The most this pentest's limits and Settings allow is {ceiling} minutes.", vars),
+  usd: vars => say("The most this pentest's limits and Settings allow is {ceiling} dollars.", vars),
+  tokens: vars => say("The most this pentest's limits and Settings allow is {ceiling} tokens.", vars),
+  turns: vars => say("The most this pentest's limits and Settings allow is {ceiling} model turns.", vars),
+};
 
 /** The limit now, as the engine would hold the run to it: the pentest's, else for tokens and turns the cap the run's report records, else the engine's default. */
 export function currentLimit(limit: RunPause, budget: BudgetNumbers, limits?: RunLimits): number {
@@ -360,15 +385,15 @@ export function withLimit(budget: BudgetNumbers, limit: RunPause, to: number): B
  * limit the part worked under; no higher than the largest the pentest form and Settings accept. It reads nothing else and changes nothing.
  */
 export function extensionPlan(budget: BudgetNumbers, paused: RunPause | undefined, request: BudgetExtensionRequest, limits?: RunLimits): ExtensionPlan {
-  if (!paused) return { ok: false, message: "Only a run that paused at a limit can be extended. Resume it as it is, or raise the limit in the pentest's settings." };
-  if (request.limit !== paused) return { ok: false, message: `This run paused at its ${paused} limit, so that is the limit to raise.` };
+  if (!paused) return { ok: false, message: say("Only a run that paused at a limit can be extended. Resume it as it is, or raise the limit in the pentest's settings.") };
+  if (request.limit !== paused) return { ok: false, message: WRONG_LIMIT[paused]() };
   const key = EXTENSION_KEY[paused];
   const from = currentLimit(paused, budget, limits), ceiling = EXTENSION_CEILING[key], to = request.to;
   const exact = key === "usd" ? Math.abs(to * 100 - Math.round(to * 100)) < 1e-6 : Number.isInteger(to);
-  if (!exact) return { ok: false, message: key === "usd" ? "The new spend limit is in dollars and cents." : `The new limit is a whole number of ${UNIT[key]}.` };
-  if (to <= from) return { ok: false, message: `An extension raises the limit: ${group(to)} is not above the current ${group(from)} ${UNIT[key]}.` };
-  if (to > ceiling) return { ok: false, message: `The most this pentest's limits and Settings allow is ${group(ceiling)} ${UNIT[key]}.` };
-  if ((key === "tokens" && to < MIN_TOKENS) || (key === "turns" && to < MIN_TURNS)) return { ok: false, message: "That is below the smallest limit that can be set." };
+  if (!exact) return { ok: false, message: key === "usd" ? say("The new spend limit is in dollars and cents.") : WHOLE_NUMBER[key]() };
+  if (to <= from) return { ok: false, message: NOT_ABOVE[key]({ to: group(to), from: group(from) }) };
+  if (to > ceiling) return { ok: false, message: OVER_CEILING[key]({ ceiling: group(ceiling) }) };
+  if ((key === "tokens" && to < MIN_TOKENS) || (key === "turns" && to < MIN_TURNS)) return { ok: false, message: say("That is below the smallest limit that can be set.") };
   return { ok: true, extension: { limit: paused, from, to } };
 }
 
@@ -394,14 +419,19 @@ export function suggestedExtension(limit: RunPause, from: number): number | unde
 export function extensionSentence(extension: BudgetExtension): string {
   const text = (value: number) => {
     switch (extension.limit) {
-      case "time": return `${group(value)} minutes`;
+      case "time": return say("{count} minutes", { count: group(value) });
       case "spend": return `$${value.toFixed(2)}`;
-      case "token": return `${group(value)} tokens`;
-      case "turn": return `${group(value)} model turns`;
+      case "token": return say("{count} tokens", { count: group(value) });
+      case "turn": return say("{count} model turns", { count: group(value) });
     }
   };
-  const name = { time: "time", spend: "spend", token: "token", turn: "model turn" }[extension.limit];
-  return `Raised the ${name} limit from ${text(extension.from)} to ${text(extension.to)} for this continuation.`;
+  const vars = { from: text(extension.from), to: text(extension.to) };
+  switch (extension.limit) {
+    case "time": return say("Raised the time limit from {from} to {to} for this continuation.", vars);
+    case "spend": return say("Raised the spend limit from {from} to {to} for this continuation.", vars);
+    case "token": return say("Raised the token limit from {from} to {to} for this continuation.", vars);
+    case "turn": return say("Raised the model turn limit from {from} to {to} for this continuation.", vars);
+  }
 }
 
 /** Reads an extension off a stored record; anything that is not one reads as none. */

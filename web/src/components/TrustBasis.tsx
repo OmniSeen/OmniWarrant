@@ -2,6 +2,7 @@ import type { PentestReportFinding } from "../../../src/shared/pentest";
 import { trustBasisOf } from "../trust-basis";
 import { FindingMarkdown } from "./FindingContent";
 import "./trust-basis.css";
+import { t } from "../i18n";
 
 /**
  * "Why this finding is reliable" on a pentest finding's page: what this tool saw for itself (the independent replay, its own two runs of
@@ -23,7 +24,7 @@ export function TrustBasisSection({ finding }: { finding: PentestReportFinding }
           </div>
         ))}
       </dl>
-      <p className="fd-notes-label">What the validator wrote</p>
+      <p className="fd-notes-label">{t("What the validator wrote")}</p>
       {basis.reasonRecorded ? <FindingMarkdown>{basis.reason}</FindingMarkdown> : <p className="muted fd-trust-none">{basis.reason}</p>}
     </section>
   );

@@ -10,6 +10,7 @@ import { ExportDialog } from "./ExportDialog";
 import { File } from "./icons";
 import { EmptyState, ErrorBanner, Loading } from "./ui";
 import "./export.css";
+import { t } from "../i18n";
 
 /** One level down from the page's own: the report's title is the tab's heading, not a second page title. */
 const COMPONENTS: Components = {
@@ -79,29 +80,28 @@ export function ReportPanel({ source, version, emptyText, findings, within, labe
   return (
     <div className="report-panel">
       <div className="report-bar">
-        <h2>Report</h2>
+        <h2>{t("Report")}</h2>
         <div className="report-actions">
-          <CopyForAgent label="Copy report" disabled={!report.text} markdown={() => report.text ?? ""} />
-          {source && report.text !== undefined && <a className="button" href={`/api${source}`} download>Download Markdown</a>}
-          <Button className="button" disabled={none} title={none ? "There is no finding to export." : undefined} onClick={() => setExporting(true)}>
+          <CopyForAgent label={t("Copy report")} disabled={!report.text} markdown={() => report.text ?? ""} />
+          {source && report.text !== undefined && <a className="button" href={`/api${source}`} download>{t("Download Markdown")}</a>}
+          <Button className="button" disabled={none} title={none ? t("There is no finding to export.") : undefined} onClick={() => setExporting(true)}>
             <File size={13} />
-            Export…
+            {t("Export…")}
           </Button>
           <Button
             className="button" disabled={none || zip.busy}
-            title={none ? "There is no finding to export." : "A ZIP with a file for each finding, the requests and responses the runs kept, and the SHA-256 of every file"}
+            title={none ? t("There is no finding to export.") : t("A ZIP with a file for each finding, the requests and responses the runs kept, and the SHA-256 of every file")}
             onClick={() => void evidenceZip()}
           >
-            {zip.busy ? "Making the ZIP…" : "Download evidence ZIP"}
+            {zip.busy ? t("Making the ZIP…") : t("Download evidence ZIP")}
           </Button>
         </div>
       </div>
       <ErrorBanner message={zip.error ?? null} />
       {zip.message && <p className="export-saved" role="status">{zip.message}</p>}
-      {report.loading && report.text === undefined ? <Loading /> : report.error ? <ErrorBanner message={report.error} /> : report.text === undefined ? <EmptyState compact icon={File} title="No report">{emptyText}</EmptyState> : <ReportView text={report.text} />}
+      {report.loading && report.text === undefined ? <Loading /> : report.error ? <ErrorBanner message={report.error} /> : report.text === undefined ? <EmptyState compact icon={File} title={t("No report")}>{emptyText}</EmptyState> : <ReportView text={report.text} />}
       <p className="report-footnote">
-        Credentials OmniWarrant recognises by their shape are replaced with [redacted] here and in every file made from this report. It cannot recognise every secret: read a
-        report before you hand it on.
+        {t("Credentials OmniWarrant recognises by their shape are replaced with [redacted] here and in every file made from this report. It cannot recognise every secret: read a report before you hand it on.")}
       </p>
       {exporting && (
         <ExportDialog findings={findings ?? []} defaultStatus={defaultStatus} within={within} labels={labels} startAt="all" onClose={() => setExporting(false)} />

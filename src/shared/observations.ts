@@ -8,12 +8,21 @@
  * The notes are the testers' own account of their coverage, not a measurement: the dashboard says "tested as".
  */
 
+import { msg, say } from "./i18n-mark";
+
 /** The identities a note can name, in the order they are listed. The same words as the coverage matrix. */
 export const IDENTITIES = ["anonymous", "user", "second_user", "privileged", "other"] as const;
 
 const IDENTITY_WORDS: Readonly<Record<string, string>> = {
-  anonymous: "anonymous", user: "an ordinary user", second_user: "a second user", privileged: "an administrator", other: "another identity",
+  anonymous: msg("anonymous"), user: msg("an ordinary user"), second_user: msg("a second user"), privileged: msg("an administrator"), other: msg("another identity"),
 };
+
+/** A word of the list above, or undefined for a name it does not know (never what every object inherits). */
+const knownWord = (identity: string): string | undefined => (Object.hasOwn(IDENTITY_WORDS, identity) ? say(IDENTITY_WORDS[identity]!) : undefined);
+
+/** Why an assignment ended early, in the engine's words that can be translated; any other reason is shown as written. */
+const CUT_REASONS: readonly string[] = [msg("time budget reached"), msg("spend cap reached"), msg("token cap reached"), msg("turn cap reached")];
+const cutReason = (reason: string): string => (CUT_REASONS.includes(reason) ? say(reason) : reason);
 
 /** How the summary on a closed work item reads: counts, identities and methods used, and what was left. */
 export interface Observed {
@@ -33,7 +42,7 @@ const count = (value: unknown): number => (typeof value === "number" && Number.i
 const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "") : []);
 
 /** Where a person says who an identity is: its words, or the name as written for one this file does not know. */
-export const identityWords = (identity: string): string => IDENTITY_WORDS[identity] ?? identity.replaceAll("_", " ");
+export const identityWords = (identity: string): string => knownWord(identity) ?? identity.replaceAll("_", " ");
 
 const byIdentity = (actors: string[]): string[] =>
   [...new Set(actors)].sort((a, b) => {
@@ -60,8 +69,8 @@ export const hasScope = (observed: Observed): boolean => observed.observations >
 export function testedAs(actors: readonly string[]): string {
   const names = actors.map(identityWords);
   if (!names.length) return "";
-  if (names.length === 1) return `tested as ${names[0]} only`;
-  return `tested as ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  if (names.length === 1) return say("tested as {identity} only", { identity: names[0]! });
+  return say("tested as {names} and {last}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1]! });
 }
 
 /**
@@ -71,8 +80,10 @@ export function testedAs(actors: readonly string[]): string {
  */
 export function notTestedPhrase(items: readonly string[], most = 6): string {
   if (!items.length) return "";
-  const shown = items.slice(0, most).map((item) => IDENTITY_WORDS[item] ?? item);
-  return `not tested: ${shown.join(", ")}${items.length > most ? ` and ${items.length - most} more` : ""}`;
+  const shown = items.slice(0, most).map((item) => knownWord(item) ?? item).join(", ");
+  const more = items.length - most;
+  if (more <= 0) return say("not tested: {items}", { items: shown });
+  return more === 1 ? say("not tested: {items} and 1 more", { items: shown }) : say("not tested: {items} and {count} more", { items: shown, count: more });
 }
 
 /**
@@ -80,8 +91,8 @@ export function notTestedPhrase(items: readonly string[], most = 6): string {
  * no note says so ("No findings · scope not recorded"): an absence of findings is never shown alone.
  */
 export function noFindingsLine(observed: Observed): string {
-  const tested = hasScope(observed) ? testedAs(observed.actors) : "scope not recorded";
-  return `No findings · ${tested}${observed.cutShort ? ` · cut short: ${observed.cutShort}` : ""}`;
+  const tested = hasScope(observed) ? testedAs(observed.actors) : say("scope not recorded");
+  return [say("No findings"), tested, ...(observed.cutShort ? [say("cut short: {reason}", { reason: cutReason(observed.cutShort) })] : [])].join(" · ");
 }
 
 /**
@@ -96,8 +107,8 @@ export function coverageLines(observed: Observed, options: { withTested?: boolea
     lines.push(`${capital(testedAs(observed.actors))}${methods}`);
   }
   if (observed.notTested.length) lines.push(capital(notTestedPhrase(observed.notTested)));
-  else if (hasScope(observed) && !observed.notTestedDeclared) lines.push("The tester did not say what it left untested");
-  if (!hasScope(observed) && options.withTested) lines.push("The tester did not record what it tested");
+  else if (hasScope(observed) && !observed.notTestedDeclared) lines.push(say("The tester did not say what it left untested"));
+  if (!hasScope(observed) && options.withTested) lines.push(say("The tester did not record what it tested"));
   return lines;
 }
 
@@ -115,8 +126,8 @@ export function itemCoverageLines(status: string, observed: Observed): string[] 
 
 /** One sentence for a trace or a tooltip: "Tested as anonymous only · not tested: a second user". Empty with no note and no claim. */
 export function coverageSentence(observed: Observed): string {
-  const parts = [hasScope(observed) ? testedAs(observed.actors) : "scope not recorded", notTestedPhrase(observed.notTested)];
-  if (observed.cutShort) parts.push(`cut short: ${observed.cutShort}`);
+  const parts = [hasScope(observed) ? testedAs(observed.actors) : say("scope not recorded"), notTestedPhrase(observed.notTested)];
+  if (observed.cutShort) parts.push(say("cut short: {reason}", { reason: cutReason(observed.cutShort) }));
   const text = parts.filter(Boolean).join(" · ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -130,9 +141,9 @@ export function runCoverageNote(items: readonly Observed[]): string {
   if (!items.length) return "";
   const noted = items.filter(hasScope);
   const silent = items.length - noted.length;
-  if (!noted.length) return "scope not recorded";
+  if (!noted.length) return say("scope not recorded");
   const parts = [testedAs(byIdentity(noted.flatMap((item) => item.actors)))];
-  if (silent) parts.push(`${silent} of ${items.length} assignments recorded nothing`);
+  if (silent) parts.push(say("{silent} of {count} assignments recorded nothing", { silent, count: items.length }));
   return parts.join(" · ");
 }
 
@@ -168,8 +179,8 @@ export function observationsByRoute(facts: Iterable<{ kind: string; data: Record
 /** The short tag on a route: "as anonymous only", "as 2 identities". Empty when the notes name no identity. */
 export function routeTag(route: RouteObservations): string {
   if (!route.actors.length) return "";
-  if (route.actors.length === 1) return `as ${identityWords(route.actors[0]!)} only`;
-  return `as ${route.actors.length} identities`;
+  if (route.actors.length === 1) return say("as {identity} only", { identity: identityWords(route.actors[0]!) });
+  return say("as {count} identities", { count: route.actors.length });
 }
 
 /** Tooltip lines for a route: who it was tested as and what was left. */

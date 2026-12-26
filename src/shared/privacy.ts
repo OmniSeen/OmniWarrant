@@ -1,3 +1,4 @@
+import { fill, msg, say } from "./i18n-mark";
 import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundReason, type OutboundTotal, type ProviderHosts } from "./outbound";
 
 /**
@@ -35,31 +36,38 @@ export interface ChannelInput {
 }
 
 /** What the model line says in setup, before a provider has been chosen. */
-export const CHOOSE_PROVIDER_LINE = "Source excerpts for scans, and target data for pentests, go to the model provider you choose in the next step, and nowhere else.";
+export const CHOOSE_PROVIDER_LINE = msg("Source excerpts for scans, and target data for pentests, go to the model provider you choose in the next step, and nowhere else.");
 
-/** Every way OmniWarrant may reach outside this machine, with what each one is now. Nothing here is on unless the person turned it on. */
+/**
+ * Every way OmniWarrant may reach outside this machine, with what each one is now. Nothing here is on unless the person turned it on.
+ * The server builds the list and writes it in English; the dashboard shows each sentence through `tServer`.
+ */
 export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
   const { provider } = input;
-  const where = provider.cli ? `${provider.label}, a command line that connects to its own service` : provider.hosts[0] ? `${provider.label} (${provider.hosts[0]})` : "the model provider you set up";
+  const modelLine = provider.cli
+    ? fill(msg("Source excerpts for scans, and target data for pentests, go to {provider}, a command line that connects to its own service."), { provider: provider.label })
+    : provider.hosts[0]
+      ? fill(msg("Source excerpts for scans, and target data for pentests, go to {provider} ({host})."), { provider: provider.label, host: provider.hosts[0] })
+      : msg("Source excerpts for scans, and target data for pentests, go to the model provider you set up.");
   const updates: PrivacyChannel = !input.updatesConfigured
-    ? { id: "updates", title: "Updates", line: "This copy has no update source or signing key yet, so it never asks anyone about updates.", note: "Nothing about you or your work is ever sent.", state: "never", stateLabel: "Never", reasons: ["update-check", "update-download"] }
+    ? { id: "updates", title: msg("Updates"), line: msg("This copy has no update source or signing key yet, so it never asks anyone about updates."), note: msg("Nothing about you or your work is ever sent."), state: "never", stateLabel: msg("Never"), reasons: ["update-check", "update-download"] }
     : input.updateCheck
-      ? { id: "updates", title: "Updates", line: "Asks the release repository for the newest version when you press Check for updates, and a few times a day because you turned automatic checks on.", note: "Nothing about you or your work is sent. A download is installed only if its signature is valid.", state: "on", stateLabel: "Automatic", setting: "updateCheck", reasons: ["update-check", "update-download"] }
-      : { id: "updates", title: "Updates", line: "Asks the release repository for the newest version only when you press Check for updates.", note: "Nothing about you or your work is sent. Automatic checks are off until you turn them on.", state: "off", stateLabel: "Only when you ask", setting: "updateCheck", reasons: ["update-check", "update-download"] };
+      ? { id: "updates", title: msg("Updates"), line: msg("Asks the release repository for the newest version when you press Check for updates, and a few times a day because you turned automatic checks on."), note: msg("Nothing about you or your work is sent. A download is installed only if its signature is valid."), state: "on", stateLabel: msg("Automatic"), setting: "updateCheck", reasons: ["update-check", "update-download"] }
+      : { id: "updates", title: msg("Updates"), line: msg("Asks the release repository for the newest version only when you press Check for updates."), note: msg("Nothing about you or your work is sent. Automatic checks are off until you turn them on."), state: "off", stateLabel: msg("Only when you ask"), setting: "updateCheck", reasons: ["update-check", "update-download"] };
   return [
-    { id: "model", title: "AI model provider", line: `Source excerpts for scans, and target data for pentests, go to ${where}.`, note: "Nowhere else, and your API key goes only to the provider it belongs to. A pentest given a source folder also sends the files it reads there, and the open findings of a scan of that folder only if you tick Use the findings of this scan.", state: "used", stateLabel: "When you scan or pentest", reasons: ["model", "pentest-model"] },
+    { id: "model", title: msg("AI model provider"), line: modelLine, note: msg("Nowhere else, and your API key goes only to the provider it belongs to. A pentest given a source folder also sends the files it reads there, and the open findings of a scan of that folder only if you tick Use the findings of this scan."), state: "used", stateLabel: msg("When you scan or pentest"), reasons: ["model", "pentest-model"] },
     {
-      id: "fallback", title: "Fallback model provider",
-      line: "Only when you choose a fallback for a pentest, the pentest engine sends its model requests to that second provider whenever the first cannot answer: a refused key, no credit, an outage. They carry what the tester sends and reads (requests, responses and command output from the target), and every consent names that provider.",
-      note: "Your key for it goes only to it. Nothing is sent to it while the first provider answers, and never after a provider declined a request on content grounds. Strict offline mode refuses a fallback on any provider but the chosen one.",
-      state: input.fallback ? "on" : "off", stateLabel: input.fallback ? "Chosen in Settings" : "Off until you choose one", reasons: ["pentest-model"],
+      id: "fallback", title: msg("Fallback model provider"),
+      line: msg("Only when you choose a fallback for a pentest, the pentest engine sends its model requests to that second provider whenever the first cannot answer: a refused key, no credit, an outage. They carry what the tester sends and reads (requests, responses and command output from the target), and every consent names that provider."),
+      note: msg("Your key for it goes only to it. Nothing is sent to it while the first provider answers, and never after a provider declined a request on content grounds. Strict offline mode refuses a fallback on any provider but the chosen one."),
+      state: input.fallback ? "on" : "off", stateLabel: input.fallback ? msg("Chosen in Settings") : msg("Off until you choose one"), reasons: ["pentest-model"],
     },
-    { id: "model-lists", title: "Model lists and key checks", line: "Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list.", note: "No source code, finding or target data is sent.", state: "used", stateLabel: "When you open Settings or save a key", reasons: ["model-list", "key-check"] },
-    { id: "connection-test", title: "Provider connection test", line: "Sends the provider you press Test connection on a few short made-up requests, with your key: a stand-in bash tool, a small JSON schema and, except for OpenAI, a look at the model list for its context window.", note: "No source code, finding or target data is sent, and nothing the provider answers is kept. It usually costs a few hundred to a few thousand tokens. Strict offline mode allows it for the chosen provider only.", state: "used", stateLabel: "Only when you press Test connection", reasons: ["connection-test"] },
+    { id: "model-lists", title: msg("Model lists and key checks"), line: msg("Asks a provider for its list of models, with your key, when you open Settings or save a key, and reads Morph's public price list."), note: msg("No source code, finding or target data is sent."), state: "used", stateLabel: msg("When you open Settings or save a key"), reasons: ["model-list", "key-check"] },
+    { id: "connection-test", title: msg("Provider connection test"), line: msg("Sends the provider you press Test connection on a few short made-up requests, with your key: a stand-in bash tool, a small JSON schema and, except for OpenAI, a look at the model list for its context window."), note: msg("No source code, finding or target data is sent, and nothing the provider answers is kept. It usually costs a few hundred to a few thousand tokens. Strict offline mode allows it for the chosen provider only."), state: "used", stateLabel: msg("Only when you press Test connection"), reasons: ["connection-test"] },
     updates,
-    { id: "sandbox", title: "Pentest sandbox images", line: "Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line.", note: "Nothing of yours is sent.", state: "used", stateLabel: "Once, before your first pentest", reasons: ["image-pull", "image-build"] },
-    { id: "targets", title: "Pentest traffic", line: "The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log. The consent dialog asks this computer's DNS resolver for the addresses of the hosts it lists only when you press Look up addresses, and each ask is recorded.", note: "Strict offline mode does not block them: they are the test itself. It does refuse the address lookups.", state: "used", stateLabel: "When you run a pentest", reasons: ["target-lookup"] },
-    { id: "account", title: "Account and telemetry", line: "OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it.", note: "There is nothing to turn off.", state: "never", stateLabel: "Never", reasons: [] },
+    { id: "sandbox", title: msg("Pentest sandbox images"), line: msg("Docker downloads or builds the sandbox images once, before your first pentest. OmniWarrant cannot see inside Docker, so each is recorded as one line."), note: msg("Nothing of yours is sent."), state: "used", stateLabel: msg("Once, before your first pentest"), reasons: ["image-pull", "image-build"] },
+    { id: "targets", title: msg("Pentest traffic"), line: msg("The requests a pentest sends to its targets go through the egress proxy, which keeps them inside the scope you confirmed and paces them. Each run keeps its own proxy log. The consent dialog asks this computer's DNS resolver for the addresses of the hosts it lists only when you press Look up addresses, and each ask is recorded."), note: msg("Strict offline mode does not block them: they are the test itself. It does refuse the address lookups."), state: "used", stateLabel: msg("When you run a pentest"), reasons: ["target-lookup"] },
+    { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];
 }
 
@@ -104,7 +112,7 @@ export interface ConnectionRow {
 export function connectionRows(totals: readonly OutboundTotal[]): ConnectionRow[] {
   const size = (bytes: number | undefined) => bytes === undefined ? "—" : formatBytes(bytes);
   return totals.map(total => ({
-    key: `${total.host}|${total.reason}|${total.via}`, destination: total.host, local: total.local, why: reasonLabel(total.reason), who: viaLabels[total.via],
+    key: `${total.host}|${total.reason}|${total.via}`, destination: total.host, local: total.local, why: reasonLabel(total.reason), who: say(viaLabels[total.via]),
     calls: total.calls, failed: total.failed, refused: total.refused, sent: size(total.sent), received: size(total.received), last: total.last,
   }));
 }
@@ -112,9 +120,9 @@ export function connectionRows(totals: readonly OutboundTotal[]): ConnectionRow[
 /** How a connection ended, in words. */
 export function outcomeLabel(entry: Pick<OutboundEntry, "outcome" | "status">): string {
   switch (entry.outcome) {
-    case "done": return entry.status ? `Answered (${entry.status})` : "Answered";
-    case "failed": return entry.status ? `Failed (${entry.status})` : "Failed";
-    case "refused": return "Refused by strict offline mode";
-    case "started": return "Handed over";
+    case "done": return entry.status ? say("Answered ({status})", { status: entry.status }) : say("Answered");
+    case "failed": return entry.status ? say("Failed ({status})", { status: entry.status }) : say("Failed");
+    case "refused": return say("Refused by strict offline mode");
+    case "started": return say("Handed over");
   }
 }

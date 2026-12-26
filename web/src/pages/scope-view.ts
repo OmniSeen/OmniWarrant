@@ -1,4 +1,5 @@
 import { clientInputSchema, scopeInputSchema, scopeStatus, splitEntries, type Scope, type ScopeInput } from "../../../src/shared/scope-library";
+import { t, tServer } from "../i18n";
 
 /**
  * The Scope page's rules, apart from the screen (ScopePage.tsx), so the tests reach them: what a form starts with, what it sends, why it
@@ -44,16 +45,19 @@ export function bodyFromDraft(draft: ScopeDraft): ScopeInput {
   };
 }
 
+/** A check's sentence, written once in src/shared, in the page's language; `otherwise` when there is none. */
+const sentence = (message: string | undefined, otherwise: string) => (message === undefined ? otherwise : tServer(message));
+
 /** Why the form cannot be saved yet, as a sentence, or null. */
 export function scopeDraftProblem(draft: ScopeDraft): string | null {
   const parsed = scopeInputSchema.safeParse(bodyFromDraft(draft));
-  return parsed.success ? null : parsed.error.issues[0]?.message ?? "This scope cannot be saved.";
+  return parsed.success ? null : sentence(parsed.error.issues[0]?.message, t("This scope cannot be saved."));
 }
 
 /** Why a client's name cannot be saved yet, or null. */
 export function clientDraftProblem(draft: { name: string; notes: string }): string | null {
   const parsed = clientInputSchema.safeParse(draft);
-  return parsed.success ? null : parsed.error.issues[0]?.message ?? "This client cannot be saved.";
+  return parsed.success ? null : sentence(parsed.error.issues[0]?.message, t("This client cannot be saved."));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -66,15 +70,17 @@ export const ENDING_SOON_DAYS = 14;
 
 /** What a scope's dates say, in a few words. */
 export function validityText(scope: Pick<Scope, "validUntil">, today: string): string {
-  if (scope.validUntil === null) return "No end date";
-  if (scopeStatus(scope, today) === "expired") return `Expired on ${scope.validUntil}`;
-  const left = daysBetween(today, scope.validUntil);
-  if (left === 0) return `Valid until ${scope.validUntil}, which is today`;
-  return left <= ENDING_SOON_DAYS ? `Valid until ${scope.validUntil} (${left} ${left === 1 ? "day" : "days"} left)` : `Valid until ${scope.validUntil}`;
+  const date = scope.validUntil;
+  if (date === null) return t("No end date");
+  if (scopeStatus(scope, today) === "expired") return t("Expired on {date}", { date });
+  const left = daysBetween(today, date);
+  if (left === 0) return t("Valid until {date}, which is today", { date });
+  if (left > ENDING_SOON_DAYS) return t("Valid until {date}", { date });
+  return left === 1 ? t("Valid until {date} (1 day left)", { date }) : t("Valid until {date} ({count} days left)", { date, count: left });
 }
 
 /** The hosts of a scope on one line: the first few, then how many more. */
 export function hostsLine(include: readonly string[], shown = 3): string {
-  if (!include.length) return "No hosts";
-  return include.length <= shown ? include.join(", ") : `${include.slice(0, shown).join(", ")} and ${include.length - shown} more`;
+  if (!include.length) return t("No hosts");
+  return include.length <= shown ? include.join(", ") : t("{list} and {count} more", { list: include.slice(0, shown).join(", "), count: include.length - shown });
 }

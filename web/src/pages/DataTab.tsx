@@ -8,6 +8,8 @@ import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { Dialog, DialogDescription, DialogTitle } from "../components/controls/Dialog";
 import { ErrorBanner, Loading, Spinner, dateTime } from "../components/ui";
+import { t } from "../i18n";
+import { tRich } from "../i18n/rich";
 
 /** Reading and writing a large data folder takes minutes, not the half minute a request is usually given. */
 const LONG_REQUEST_MS = 10 * 60_000;
@@ -59,16 +61,15 @@ export function DataTab() {
       <section className="settings-card">
         <div className="settings-card-header">
           <div>
-            <h2>Back up your data</h2>
+            <h2>{t("Back up your data")}</h2>
             <p>
-              One dated archive of your scans and findings, pentests with their runs and evidence, chats and settings. It is read back and checked when it is made,
-              readable by you only, and refused while a scan or a pentest is running.
+              {t("One dated archive of your scans and findings, pentests with their runs and evidence, chats and settings. It is read back and checked when it is made, readable by you only, and refused while a scan or a pentest is running.")}
             </p>
           </div>
           <div className="actions">
             <Button className="button primary" disabled={working || !listing} onClick={() => void backUp()}>
               {working ? <Spinner size={12} /> : null}
-              {working ? "Backing up…" : "Back up now"}
+              {working ? t("Backing up…") : t("Back up now")}
             </Button>
           </div>
         </div>
@@ -82,21 +83,21 @@ export function DataTab() {
           {LEFT_OUT.map((item) => (
             <div className="settings-row" key={item.what}>
               <div className="settings-row-text">
-                <span className="settings-row-title">Not in a backup: {item.what}</span>
-                <span className="settings-row-desc">{item.why}</span>
+                <span className="settings-row-title">{t("Not in a backup: {what}", { what: t(item.what) })}</span>
+                <span className="settings-row-desc">{t(item.why)}</span>
               </div>
             </div>
           ))}
           <div className="settings-row">
             <div className="settings-row-text">
-              <span className="settings-row-title">Encrypted data needs its key</span>
-              <span className="settings-row-desc">{KEY_NOTE}</span>
+              <span className="settings-row-title">{t("Encrypted data needs its key")}</span>
+              <span className="settings-row-desc">{t(KEY_NOTE)}</span>
             </div>
           </div>
           <div className="settings-row">
             <div className="settings-row-text">
-              <span className="settings-row-title">Keep the archive private</span>
-              <span className="settings-row-desc">{EVIDENCE_NOTE}</span>
+              <span className="settings-row-title">{t("Keep the archive private")}</span>
+              <span className="settings-row-desc">{t(EVIDENCE_NOTE)}</span>
             </div>
           </div>
         </div>
@@ -104,10 +105,12 @@ export function DataTab() {
       <section className="settings-card">
         <div className="settings-card-header">
           <div>
-            <h2>Backups</h2>
+            <h2>{t("Backups")}</h2>
             <p>
-              The newest {listing?.keep ?? 10} backups are kept; older ones are removed when a new one is made.
-              {listing && <> To restore an archive from another machine, copy it into <code>{listing.directory}</code>, or run <code>omniwarrant restore &lt;archive&gt;</code> in a terminal.</>}
+              {(listing?.keep ?? 10) === 1
+                ? t("The newest 1 backups are kept; older ones are removed when a new one is made.")
+                : t("The newest {count} backups are kept; older ones are removed when a new one is made.", { count: listing?.keep ?? 10 })}
+              {listing && <> {tRich("To restore an archive from another machine, copy it into {directory}, or run {command} in a terminal.", { directory: <code>{listing.directory}</code>, command: <code>omniwarrant restore &lt;archive&gt;</code> })}</>}
             </p>
           </div>
         </div>
@@ -115,8 +118,8 @@ export function DataTab() {
           <div className="settings-rows" role="status">
             {restoredLines(restored).map((line) => <p key={line} className="settings-row-desc">{line}</p>)}
             <div className="settings-section-actions">
-              <span className="muted">Reload the dashboard to see the restored data.</span>
-              <Button className="button primary" onClick={() => window.location.reload()}>Reload</Button>
+              <span className="muted">{t("Reload the dashboard to see the restored data.")}</span>
+              <Button className="button primary" onClick={() => window.location.reload()}>{t("Reload")}</Button>
             </div>
           </div>
         )}
@@ -127,17 +130,17 @@ export function DataTab() {
             {listing.backups.map((entry) => (
               <div className="settings-row" key={entry.name}>
                 <div className="settings-row-text">
-                  <span className="settings-row-title">{dateTime(entry.createdAt)}{entry.kind === "before-restore" ? " · saved before a restore" : ""}</span>
+                  <span className="settings-row-title">{dateTime(entry.createdAt)}{entry.kind === "before-restore" ? ` · ${t("saved before a restore")}` : ""}</span>
                   <span className="settings-row-desc"><code>{entry.name}</code> · {formatSize(entry.bytes)}</span>
                 </div>
                 <div className="settings-row-control">
-                  <Button className="button" disabled={working} onClick={() => setRestoring(entry)}>Restore…</Button>
+                  <Button className="button" disabled={working} onClick={() => setRestoring(entry)}>{t("Restore…")}</Button>
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <p className="settings-row-desc">No backups yet in <code>{listing.directory}</code>.</p>
+          <p className="settings-row-desc">{tRich("No backups yet in {directory}.", { directory: <code>{listing.directory}</code> })}</p>
         )}
       </section>
       {restoring && listing && (
@@ -188,7 +191,7 @@ function RestoreDialog({ entry, directory, onClose, onDone }: { entry: BackupEnt
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !running) onClose(); }} dismissible={!running} initialFocus={cancel}>
       <div className="dialog-header">
-        <DialogTitle>Restore this backup?</DialogTitle>
+        <DialogTitle>{t("Restore this backup?")}</DialogTitle>
       </div>
       <div className="dialog-body">
         <DialogDescription>{dateTime(entry.createdAt)} · {entry.name}</DialogDescription>
@@ -199,17 +202,17 @@ function RestoreDialog({ entry, directory, onClose, onDone }: { entry: BackupEnt
           <>
             <p className="settings-row-desc">{restoreWarning(directory)}</p>
             <label className="checkbox-label">
-              <Checkbox checked={agreed} onCheckedChange={setAgreed} disabled={running} aria-label="I understand that restoring replaces the data on this machine" />
-              <span>I understand this replaces the data on this machine with the backup's.</span>
+              <Checkbox checked={agreed} onCheckedChange={setAgreed} disabled={running} aria-label={t("I understand that restoring replaces the data on this machine")} />
+              <span>{t("I understand this replaces the data on this machine with the backup's.")}</span>
             </label>
           </>
         )}
       </div>
       <div className="dialog-footer">
-        <Button ref={cancel} className="button" disabled={running} onClick={onClose}>Cancel</Button>
+        <Button ref={cancel} className="button" disabled={running} onClick={onClose}>{t("Cancel")}</Button>
         <Button className="button primary" disabled={!restoreReady({ info, agreed, running })} onClick={() => void restore()}>
           {running ? <Spinner size={12} /> : null}
-          {running ? "Restoring…" : "Restore"}
+          {running ? t("Restoring…") : t("Restore")}
         </Button>
       </div>
     </Dialog>

@@ -4,9 +4,11 @@ import type { PentestRun } from "../../../src/shared/pentest";
 import { isPricedProvider, type ModelPrice, type PriceNumbers, type PriceView, type ProviderPriceResponse } from "../../../src/shared/prices";
 import { errorMessage, request } from "../api";
 import {
-  EMPTY_PRICE_DRAFT, ESTIMATE_NOTE, PRICE_CHANGED_NOTE, PRICE_FIELDS, UNKNOWN_PRICE_NOTE, draftFromEntry, figure, isBlankDraft, ownEntry, parsePriceDraft, perThousandNote, priceLabel,
-  priceSettingsHref, priceSummary, sameDraft, usedPriceNote, warningText, withEnteredPrice, type PriceDraft, type PriceInput,
+  EMPTY_PRICE_DRAFT, ESTIMATE_NOTE, PRICE_CHANGED_NOTE, PRICE_FIELDS, UNKNOWN_PRICE_NOTE, draftFromEntry, isBlankDraft, ownEntry, parsePriceDraft, perThousandNote, priceLabel,
+  priceSettingsHref, priceSummary, sameDraft, shownFigure, usedPriceNote, warningText, withEnteredPrice, type PriceDraft, type PriceInput,
 } from "../model-prices";
+import { t } from "../i18n";
+import { tRich } from "../i18n/rich";
 import { Button } from "./controls/Button";
 import { Input } from "./controls/Input";
 import { ErrorBanner } from "./ui";
@@ -26,7 +28,7 @@ export function RunCostNote({ run }: { run: Pick<PentestRun, "costUnknown" | "pr
   if (run.costUnknown) {
     return (
       <p className="price-note price-note-warn">
-        {UNKNOWN_PRICE_NOTE} <a href={priceSettingsHref(run.providerRef, run.model)}>Set a price for {run.model}</a>.
+        {UNKNOWN_PRICE_NOTE} <a href={priceSettingsHref(run.providerRef, run.model)}>{t("Set a price for {model}", { model: run.model })}</a>.
       </p>
     );
   }
@@ -49,15 +51,15 @@ export function PriceFields({ draft, onChange, onEnter, disabled, known }: {
     <div className="price-grid">
       {PRICE_FIELDS.map(({ key, label, hint, required }) => (
         <label key={key} className="price-field" title={hint}>
-          <span className="price-field-label">{required ? label : `${label} (optional)`}</span>
+          <span className="price-field-label">{required ? label : t("{label} (optional)", { label })}</span>
           <Input
             inputMode="decimal"
             autoComplete="off"
             spellCheck={false}
             maxLength={12}
-            aria-label={`${label} price, USD per million tokens`}
+            aria-label={t("{label} price, USD per million tokens", { label })}
             value={draft[key]}
-            placeholder={known ? figure(known[key]) : ""}
+            placeholder={known ? shownFigure(known[key]) : ""}
             disabled={disabled}
             onChange={(event) => onChange({ ...draft, [key]: event.target.value })}
             onKeyDown={onEnter ? (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); onEnter(); } } : undefined}
@@ -134,7 +136,7 @@ function PriceEditorBody({ provider, model, onSaved, compact = false, focused = 
       const result = await request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify({ modelPrices }) });
       onSaved?.(result.settings);
       setVersion((value) => value + 1);
-      setDone(price ? "Price saved." : "Your price was removed.");
+      setDone(price ? t("Price saved.") : t("Your price was removed."));
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -147,20 +149,22 @@ function PriceEditorBody({ provider, model, onSaved, compact = false, focused = 
   return (
     <div className="price-editor" ref={root} data-focused={focused ? "true" : undefined}>
       <div className="price-head">
-        <span className="price-title">Price for <code>{model}</code></span>
+        <span className="price-title">{tRich("Price for {model}", { model: <code>{model}</code> })}</span>
         <PriceBadge view={view} />
         {compact && view && (
           <Button className="button price-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            {open ? "Hide" : view.source === "entered" ? "Change price" : unknown ? "Enter a price" : "Enter your own"}
+            {open ? t("Hide") : view.source === "entered" ? t("Change price") : unknown ? t("Enter a price") : t("Enter your own")}
           </Button>
         )}
       </div>
-      {loaded.error && <p className="price-note price-note-error">The price could not be read: {loaded.error}</p>}
+      {loaded.error && <p className="price-note price-note-error">{t("The price could not be read: {error}", { error: loaded.error })}</p>}
       {view?.prices && <p className="price-summary">{priceSummary(view.prices)}</p>}
       {view?.source === "entered" && view.replaces && (
-        <p className="price-note">It replaces the {view.replaces.source === "published" ? "price the provider publishes" : "built-in price"} ({priceSummary(view.replaces.prices)}).</p>
+        <p className="price-note">{view.replaces.source === "published"
+          ? t("It replaces the price the provider publishes ({summary}).", { summary: priceSummary(view.replaces.prices) })
+          : t("It replaces the built-in price ({summary}).", { summary: priceSummary(view.replaces.prices) })}</p>
       )}
-      {view?.anyModel && <p className="price-note">This is the price entered for every model of this endpoint. Enter one below to give this model its own.</p>}
+      {view?.anyModel && <p className="price-note">{t("This is the price entered for every model of this endpoint. Enter one below to give this model its own.")}</p>}
       {unknown && <p className="price-note price-note-warn">{UNKNOWN_PRICE_NOTE}</p>}
       {view?.warnings.map((warning) => <p key={warning} className="price-note price-note-warn">{warningText(warning)}</p>)}
       {open && (
@@ -168,12 +172,12 @@ function PriceEditorBody({ provider, model, onSaved, compact = false, focused = 
           <PriceFields draft={draft} onChange={(next) => { setDraft(next); setDone(null); }} onEnter={submit} disabled={busy} known={known} />
           {!parsed.ok && !isBlankDraft(draft) && <p className="price-note price-note-error">{parsed.error}</p>}
           {slip && <p className="price-note price-note-warn">{slip}</p>}
-          <p className="price-note">USD per million tokens. {ESTIMATE_NOTE}</p>
+          <p className="price-note">{t("USD per million tokens.")} {ESTIMATE_NOTE}</p>
           <ErrorBanner message={error} />
           {done && <p className="price-note price-note-ok" role="status">{done}</p>}
           <div className="price-actions">
-            <Button className="button primary" disabled={busy || !parsed.ok || !dirty} onClick={submit}>{busy ? "Saving…" : "Save price"}</Button>
-            {loaded.entered && <Button className="button" disabled={busy} onClick={() => void save(null)}>Remove my price</Button>}
+            <Button className="button primary" disabled={busy || !parsed.ok || !dirty} onClick={submit}>{busy ? t("Saving…") : t("Save price")}</Button>
+            {loaded.entered && <Button className="button" disabled={busy} onClick={() => void save(null)}>{t("Remove my price")}</Button>}
           </div>
         </div>
       )}

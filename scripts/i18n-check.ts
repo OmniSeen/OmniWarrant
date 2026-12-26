@@ -1,25 +1,29 @@
 /**
- * The translation parity check (`bun run i18n`). `bun run check` runs it through tests/i18n-parity.test.ts, which calls the same functions: every sentence the interface passes to
- * `t("...")` or marks with `msg("...")` has a French sentence, every French sentence is still used, and each one keeps its
- * placeholders. English is the key, so there is no English file to compare.
+ * The translation parity check (`bun run i18n`). `bun run check` runs it through tests/i18n-parity.test.ts, which calls the same functions:
+ * every sentence the interface passes to `t("...")` or `say("...")`, or marks with `msg("...")`, has a French sentence, every French
+ * sentence is still used, and each one keeps its placeholders. English is the key, so there is no English file to compare. Each other
+ * dictionary (es, de, zh) is either empty, and its language then shows English, or as complete as the French one.
  *
- * `bun scripts/i18n-check.ts` checks; `bun scripts/i18n-check.ts --sort` writes web/src/i18n/locales/fr.json again with its keys in order.
+ * `bun scripts/i18n-check.ts` checks; `bun scripts/i18n-check.ts --sort` writes the dictionaries again with their keys in order.
  * Only a call whose first argument is a plain string is a key. A sentence that is built (concatenated, or filled with `${}`) cannot be
  * found, and is reported as a mistake: write it with a `{placeholder}` instead.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { placeholders } from "../web/src/i18n/translate";
+import { placeholders, withoutContext } from "../web/src/i18n/translate";
 
 const ROOT = join(import.meta.dir, "..");
-export const FR_PATH = join(ROOT, "web/src/i18n/locales/fr.json");
+const LOCALES_DIR = join(ROOT, "web/src/i18n/locales");
+export const FR_PATH = join(LOCALES_DIR, "fr.json");
+/** The languages that may be left empty until someone translates them; French may not. */
+export const OTHER_LANGUAGES = ["es", "de", "zh"] as const;
 
 /** The folders whose .ts and .tsx files hold sentences: the dashboard's own code, and the shared code it displays. */
 const SOURCE_DIRS = ["web/src", "src/shared"];
 /** Not scanned: the translation layer itself, whose comments talk about `t()` without being sentences. */
 const SKIPPED = ["web/src/i18n/"];
 
-const CALLEE = /(?:^|[^\w$.])(t|tRich|msg)\s*\(\s*$/;
+const CALLEE = /(?:^|[^\w$.])(t|tRich|msg|say)\s*\(\s*$/;
 
 /** The text of a plain string literal (no `${}`), or null when it cannot be read. `quote` is its opening mark, `body` what is between the marks. */
 function literalText(quote: string, body: string): string | null {
@@ -39,7 +43,7 @@ export interface Extraction {
 }
 
 /**
- * The sentences a file passes to `t(...)`, `tRich(...)` and `msg(...)`, and the calls that cannot be read. The file is read the way the
+ * The sentences a file passes to `t(...)`, `tRich(...)`, `msg(...)` and `say(...)`, and the calls that cannot be read. The file is read the way the
  * language reads it, one piece at a time: a string, a comment or code. A `/*` inside a string ("/app/*") is no comment, and a `t(` inside a
  * comment or a string is no call. JSX text is not told apart from code, so an apostrophe in it ("Don't") starts a string that ends at the end of
  * its line, which is where a string cannot go on: only a `t("...")` on that same line, after the apostrophe, could be missed.
@@ -148,29 +152,46 @@ export function extractKeys(file: string, source: string): Extraction {
 export interface ParityInput {
   /** Source files by path (with "/"), as the check reads them. */
   sources: Readonly<Record<string, string>>;
-  /** The French dictionary. */
+  /** The French dictionary, which must be complete. */
   french: Readonly<Record<string, unknown>>;
+  /** The other dictionaries by language code: each empty, or as complete as the French one. */
+  others?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
-/** What is wrong, one line each; empty when the dictionary and the code agree. */
-export function checkParity({ sources, french }: ParityInput): string[] {
+/** What is wrong with one dictionary, given where each sentence is used. */
+function checkDictionary(language: string, dictionary: Readonly<Record<string, unknown>>, where: ReadonlyMap<string, string>): string[] {
+  const errors: string[] = [];
+  const name = `${language}.json`;
+  for (const [key, file] of where) {
+    if (!Object.hasOwn(dictionary, key)) errors.push(`${name}: missing ${JSON.stringify(key)} (used in ${file})`);
+  }
+  let previous: string | undefined;
+  for (const [key, value] of Object.entries(dictionary)) {
+    if (!where.has(key)) errors.push(`${name}: unused ${JSON.stringify(key)} (no t(), msg() or say() call has this sentence: remove it, or fix the key)`);
+    if (typeof value !== "string" || !value.trim()) errors.push(`${name}: empty or non-string value for ${JSON.stringify(key)}`);
+    else if (placeholders(value).join(",") !== placeholders(key).join(",")) errors.push(`${name}: placeholders differ from the key's for ${JSON.stringify(key)}`);
+    if (previous !== undefined && key < previous) errors.push(`${name}: ${JSON.stringify(key)} is out of order (run: bun scripts/i18n-check.ts --sort)`);
+    previous = key;
+  }
+  return errors;
+}
+
+/** What is wrong, one line each; empty when the dictionaries and the code agree. */
+export function checkParity({ sources, french, others = {} }: ParityInput): string[] {
   const errors: string[] = [];
   const where = new Map<string, string>();
   for (const [file, source] of Object.entries(sources)) {
     const found = extractKeys(file, source);
     errors.push(...found.problems);
-    for (const key of found.keys) if (!where.has(key)) where.set(key, file);
+    for (const key of found.keys) {
+      // Shared code also speaks to the command line, which would print the context mark.
+      if (file.startsWith("src/") && withoutContext(key) !== key) errors.push(`${file}: ${JSON.stringify(key)} has a @@context, which only the dashboard's own t() understands`);
+      if (!where.has(key)) where.set(key, file);
+    }
   }
-  for (const [key, file] of where) {
-    if (!Object.hasOwn(french, key)) errors.push(`fr.json: missing ${JSON.stringify(key)} (used in ${file})`);
-  }
-  let previous: string | undefined;
-  for (const [key, value] of Object.entries(french)) {
-    if (!where.has(key)) errors.push(`fr.json: unused ${JSON.stringify(key)} (no t() or msg() call has this sentence: remove it, or fix the key)`);
-    if (typeof value !== "string" || !value.trim()) errors.push(`fr.json: empty or non-string value for ${JSON.stringify(key)}`);
-    else if (placeholders(value).join(",") !== placeholders(key).join(",")) errors.push(`fr.json: placeholders differ from the key's for ${JSON.stringify(key)}`);
-    if (previous !== undefined && key < previous) errors.push(`fr.json: ${JSON.stringify(key)} is out of order (run: bun scripts/i18n-check.ts --sort)`);
-    previous = key;
+  errors.push(...checkDictionary("fr", french, where));
+  for (const [language, dictionary] of Object.entries(others)) {
+    if (Object.keys(dictionary).length) errors.push(...checkDictionary(language, dictionary, where));
   }
   return errors;
 }
@@ -192,6 +213,11 @@ export function readFrench(path: string = FR_PATH): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 }
 
+/** The dictionaries of the languages that may be empty, by code. */
+export function readOthers(): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(OTHER_LANGUAGES.map((language) => [language, readFrench(join(LOCALES_DIR, `${language}.json`))]));
+}
+
 /** The dictionary as the file keeps it: keys in order, two spaces, a final newline. */
 export function sortedDictionary(french: Readonly<Record<string, unknown>>): string {
   const sorted = Object.fromEntries(Object.entries(french).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -200,17 +226,23 @@ export function sortedDictionary(french: Readonly<Record<string, unknown>>): str
 
 if (import.meta.main) {
   if (process.argv.includes("--sort")) {
-    writeFileSync(FR_PATH, sortedDictionary(readFrench()));
-    console.log(`i18n: ${relative(ROOT, FR_PATH)} sorted`);
+    for (const language of ["fr", ...OTHER_LANGUAGES]) {
+      const path = join(LOCALES_DIR, `${language}.json`);
+      const dictionary = readFrench(path);
+      writeFileSync(path, Object.keys(dictionary).length ? sortedDictionary(dictionary) : "{}\n");
+      console.log(`i18n: ${relative(ROOT, path)} sorted`);
+    }
   } else {
     const sources = readSources();
     const french = readFrench();
-    const errors = checkParity({ sources, french });
+    const others = readOthers();
+    const errors = checkParity({ sources, french, others });
     if (errors.length) {
       console.error(errors.join("\n"));
       console.error(`\ni18n: ${errors.length} problem${errors.length === 1 ? "" : "s"}`);
       process.exit(1);
     }
-    console.log(`i18n: ${Object.keys(french).length} French sentences match the code (${Object.keys(sources).length} files read)`);
+    const state = Object.entries(others).map(([language, dictionary]) => `${language} ${Object.keys(dictionary).length || "empty"}`).join(", ");
+    console.log(`i18n: ${Object.keys(french).length} French sentences match the code (${Object.keys(sources).length} files read; ${state})`);
   }
 }

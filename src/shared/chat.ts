@@ -4,9 +4,10 @@ import { isNamedAuthorizer } from "./authorizer";
 import { AUTHORIZER_REQUIRED } from "./pentest-consent";
 import { addressTableSchema } from "./pentest-addresses";
 import { chatUsageSchema, chatUsageTotalsSchema } from "./chat-usage";
+import { msg } from "./i18n-mark";
 
 /** What a card says once its time is up (a card that needs the consent dialog is valid for a short while). */
-export const EXPIRED_RESULT = "This card expired. Ask the Assistant again for a new one.";
+export const EXPIRED_RESULT = msg("This card expired. Ask the Assistant again for a new one.");
 
 /**
  * What a card that creates a pentest, starts or resumes a run, or moves a pentest's target needs

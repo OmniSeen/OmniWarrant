@@ -2,7 +2,7 @@ import {
   MAX_BULK_FINDINGS, NOTE_MAX, REASON_MAX, REASON_REQUIRED, STATUS_LABEL, DISCLOSURE_LABEL, currentStatuses, disclosureStates, isClosedStatus, isDisclosureState, legacyStatuses, severityLevels,
   type BulkTriagePatch, type DisclosureState, type SeverityLevel, type TriagePatch, type TriageStatus,
 } from "../../src/shared/triage";
-import { t } from "./i18n";
+import { intlLocale, t } from "./i18n";
 import { severityWord } from "./i18n/words";
 
 /**
@@ -57,7 +57,7 @@ export function draftChanged(saved: TriageDraft, draft: TriageDraft): boolean {
 /** What stops the form from being saved, said as the person would read it. */
 export function draftProblem(draft: TriageDraft): string | undefined {
   if (draft.note.length > NOTE_MAX) return t("Notes must be 10,000 characters or fewer.");
-  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString("en-US") });
+  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString(intlLocale) });
   if (reasonRequired(draft.status) && !draft.reason.trim()) return t("Say why this risk is accepted.");
   return undefined;
 }
@@ -125,7 +125,7 @@ export function bulkProblem(draft: BulkDraft, count: number): string | undefined
   if (count > MAX_BULK_FINDINGS) return t("Change at most {max} findings at a time: {count} are selected.", { max: MAX_BULK_FINDINGS, count });
   if (draft.status === "keep" && draft.disclosure === "keep") return t("Choose a status, a disclosure state or both.");
   if (draft.status === "risk_accepted" && !draft.reason.trim()) return t(REASON_REQUIRED);
-  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString("en-US") });
+  if (draft.reason.length > REASON_MAX) return t("The reason must be {max} characters or fewer.", { max: REASON_MAX.toLocaleString(intlLocale) });
   return undefined;
 }
 

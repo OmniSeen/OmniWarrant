@@ -1,4 +1,5 @@
 import type { Finding, Sweep, SweepDisposition, SweepOccurrence } from "../harnesses/code-scanning/types";
+import { msg, say } from "./i18n-mark";
 
 /**
  * What a scan's page and its command line say about the sweep, and the count that checks it.
@@ -12,7 +13,9 @@ import type { Finding, Sweep, SweepDisposition, SweepOccurrence } from "../harne
  */
 
 /** How each disposition reads, and the order the dispositions are listed in. */
-export const DISPOSITION_LABELS: Record<SweepDisposition, string> = { finding: "Finding", eliminated: "Eliminated", downgraded: "Downgraded" };
+export const DISPOSITION_LABELS: Record<SweepDisposition, string> = { finding: msg("Finding"), eliminated: msg("Eliminated"), downgraded: msg("Downgraded") };
+/** Why a sweep did not run, as the scanner writes it (src/harnesses/code-scanning/scanner.ts), marked here so that the dashboard can translate it. */
+export const SWEEP_UNAVAILABLE_REASON = msg("The model did not return a usable sweep.");
 export const DISPOSITION_ORDER = ["finding", "eliminated", "downgraded"] as const satisfies readonly SweepDisposition[];
 
 export interface ScanTally {
@@ -98,9 +101,14 @@ export function scanTally(report: Tallied): ScanTally {
 
 /** "9 candidates = 4 confirmed + 3 eliminated + 2 downgraded", with what does not add up said after it. */
 export function tallyLine(tally: ScanTally): string {
-  const equation = `${tally.candidates} candidate${tally.candidates === 1 ? "" : "s"} = ${tally.confirmed} confirmed + ${tally.eliminated} eliminated + ${tally.downgraded} downgraded${tally.undecided ? ` + ${tally.undecided} undecided` : ""}`;
-  const places = tally.places ? ` (${tally.places} of them places that only a sweep looked at)` : "";
-  const lost = tally.missing.length ? `. ${tally.missing.length} candidate${tally.missing.length === 1 ? "" : "s"} filed during the review ${tally.missing.length === 1 ? "is" : "are"} not in the report` : "";
+  const { candidates, confirmed, eliminated, downgraded, undecided } = tally;
+  const values = { candidates: candidates === 1 ? say("1 candidate") : say("{count} candidates", { count: candidates }), confirmed, eliminated, downgraded, undecided };
+  const equation = undecided
+    ? say("{candidates} = {confirmed} confirmed + {eliminated} eliminated + {downgraded} downgraded + {undecided} undecided", values)
+    : say("{candidates} = {confirmed} confirmed + {eliminated} eliminated + {downgraded} downgraded", values);
+  const places = tally.places ? ` ${say("({places} of them places that only a sweep looked at)", { places: tally.places })}` : "";
+  const missing = tally.missing.length;
+  const lost = missing ? `. ${missing === 1 ? say("1 candidate filed during the review is not in the report") : say("{count} candidates filed during the review are not in the report", { count: missing })}` : "";
   return `${equation}${places}${lost}`;
 }
 
@@ -110,18 +118,26 @@ export function sweepCounts(sweep: Sweep): Record<SweepDisposition, number> {
   return counts;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** "1 finding", "2 findings", "3 eliminated": only the first of the three dispositions has a plural. */
-const counted = (key: SweepDisposition, n: number) => key === "finding" ? plural(n, "finding") : `${n} ${DISPOSITION_LABELS[key].toLowerCase()}`;
+const findingCount = (n: number) => n === 1 ? say("{count} finding", { count: n }) : say("{count} findings", { count: n });
+const otherPlaces = (n: number) => n === 1 ? say("1 other place") : say("{count} other places", { count: n });
+/** "1 finding", "2 findings", "3 eliminated": only the first of the three dispositions has a plural in English. */
+const counted = (key: SweepDisposition, n: number) => {
+  if (key === "finding") return findingCount(n);
+  if (key === "eliminated") return n === 1 ? say("1 eliminated") : say("{count} eliminated", { count: n });
+  return n === 1 ? say("1 downgraded") : say("{count} downgraded", { count: n });
+};
 
 /** One sentence on what a sweep found, for a hint and for the command line. */
 export function sweepSentence(sweep: Sweep): string {
-  if (sweep.status !== "swept") return sweep.reason ?? "The sweep did not run.";
+  // A reason this version does not know is shown as it is.
+  if (sweep.status !== "swept") return sweep.reason ? say(sweep.reason) : say("The sweep did not run.");
   const counts = sweepCounts(sweep), n = sweep.occurrences.length;
   const settled = DISPOSITION_ORDER.filter(key => counts[key]).map(key => counted(key, counts[key]));
-  const left = [sweep.unreviewed ? `${sweep.unreviewed} more not reviewed, to bound the cost` : "", sweep.outOfScope ? `${plural(sweep.outOfScope, "place")} in tests and documentation left out` : ""].filter(Boolean);
-  const head = n ? `${plural(n, "other place")} with the same pattern${settled.length ? `: ${settled.join(", ")}` : ""}` : "No other place with the same pattern";
-  return `${head}${left.length ? ` (${left.join("; ")})` : ""}.`;
+  const outOfScope = sweep.outOfScope === 1 ? say("1 place in tests and documentation left out") : say("{count} places in tests and documentation left out", { count: sweep.outOfScope });
+  const left = [sweep.unreviewed ? say("{count} more not reviewed, to bound the cost", { count: sweep.unreviewed }) : "", sweep.outOfScope ? outOfScope : ""].filter(Boolean);
+  const places = n === 1 ? say("1 other place with the same pattern") : say("{count} other places with the same pattern", { count: n });
+  const head = !n ? say("No other place with the same pattern") : settled.length ? say("{places}: {list}", { places, list: settled.join(", ") }) : places;
+  return `${head}${left.length ? ` (${left.reduce((first, second) => say("{first}; {second}", { first, second }))})` : ""}.`;
 }
 
 export interface OccurrencePill { text: string; hint: string; tone: "warn" | "muted" }
@@ -133,8 +149,8 @@ export function occurrencePill(sweep: Sweep | undefined): OccurrencePill | undef
   if (!sweep || sweep.status !== "swept") return undefined;
   const n = sweep.occurrences.length, more = sweep.unreviewed > 0;
   return {
-    text: `${n}${more ? "+" : ""} ${n === 1 && !more ? "occurrence" : "occurrences"}`,
-    hint: `The sweep searched the code for other places with the same pattern. ${sweepSentence(sweep)}`,
+    text: n === 1 && !more ? say("1 occurrence") : say("{count} occurrences", { count: `${n}${more ? "+" : ""}` }),
+    hint: `${say("The sweep searched the code for other places with the same pattern.")} ${sweepSentence(sweep)}`,
     tone: sweepCounts(sweep).finding > 0 ? "warn" : "muted",
   };
 }
@@ -167,10 +183,13 @@ export function sweepTotals(rows: readonly SweepRow[]): SweepTotals {
 
 /** "3 findings swept · 7 other places: 2 findings, 4 eliminated, 1 downgraded", or what there is to say when there is none. */
 export function totalsLine(totals: SweepTotals): string {
-  if (!totals.swept && !totals.unavailable) return "No confirmed finding has been swept.";
-  const parts = [`${plural(totals.swept, "finding")} swept`];
-  if (totals.swept) parts.push(`${plural(totals.occurrences, "other place")}${totals.occurrences ? `: ${DISPOSITION_ORDER.filter(key => totals.counts[key]).map(key => counted(key, totals.counts[key])).join(", ")}` : ""}`);
-  if (totals.unreviewed) parts.push(`${totals.unreviewed} more not reviewed`);
-  if (totals.unavailable) parts.push(`${plural(totals.unavailable, "finding")} not swept`);
+  if (!totals.swept && !totals.unavailable) return say("No confirmed finding has been swept.");
+  const parts = [totals.swept === 1 ? say("1 finding swept") : say("{count} findings swept", { count: totals.swept })];
+  if (totals.swept) {
+    const places = otherPlaces(totals.occurrences);
+    parts.push(totals.occurrences ? say("{places}: {list}", { places, list: DISPOSITION_ORDER.filter(key => totals.counts[key]).map(key => counted(key, totals.counts[key])).join(", ") }) : places);
+  }
+  if (totals.unreviewed) parts.push(say("{count} more not reviewed", { count: totals.unreviewed }));
+  if (totals.unavailable) parts.push(totals.unavailable === 1 ? say("1 finding not swept") : say("{count} findings not swept", { count: totals.unavailable }));
   return parts.join(" · ");
 }

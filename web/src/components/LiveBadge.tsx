@@ -1,4 +1,5 @@
 import type { LiveCheck } from "../../../src/shared/scan-leads";
+import { t } from "../i18n";
 import { liveBadge, liveOrigin } from "../pages/pentests/scan-leads-choice";
 
 /**
@@ -8,8 +9,8 @@ import { liveBadge, liveOrigin } from "../pages/pentests/scan-leads-choice";
 export function LiveBadge({ check, short = false }: { check: LiveCheck; short?: boolean }) {
   const view = liveBadge(check);
   return (
-    <span className={`fd-badge fd-badge-${view.tone}`} title={view.hint}>
-      {short ? view.short : view.label}
+    <span className={`fd-badge fd-badge-${view.tone}`} title={t(view.hint)}>
+      {t(short ? view.short : view.label)}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "../i18n";
 import type { GaugeNote, GaugeRow } from "../pages/pentests/run-gauges";
 import "./budget-gauges.css";
 
@@ -7,7 +8,7 @@ import "./budget-gauges.css";
  * cannot be measured said in words. It only shows numbers worked out elsewhere (pages/pentests/run-gauges.ts); it sends nothing and starts nothing.
  * `action` is a button the page puts beside the notes, such as the one that raises a limit.
  */
-export function BudgetGauges({ rows, notes = [], action, label = "Limits" }: { rows: GaugeRow[]; notes?: GaugeNote[]; action?: ReactNode; label?: string }) {
+export function BudgetGauges({ rows, notes = [], action, label = t("Limits") }: { rows: GaugeRow[]; notes?: GaugeNote[]; action?: ReactNode; label?: string }) {
   if (!rows.length) return null;
   return (
     <div className="budget-gauges" role="group" aria-label={label}>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg, say } from "./i18n-mark";
 import type { PentestEvent } from "./pentest";
 import type { PentestRunApproval } from "./pentest-consent";
 import { coveredInPart } from "./resume-coverage";
@@ -23,8 +24,8 @@ export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 /** The longest note and the longest reason: the engine cuts to the same lengths (control.py). */
 export const MAX_NOTE_CHARS = 2_000;
 export const MAX_REASON_CHARS = 300;
-export const REASON_REQUIRED = "Say why you are cancelling this assignment: the reason is kept in the run's record.";
-export const NOTE_REQUIRED = "Write the note for the tester.";
+export const REASON_REQUIRED = msg("Say why you are cancelling this assignment: the reason is kept in the run's record.");
+export const NOTE_REQUIRED = msg("Write the note for the tester.");
 
 /** An assignment of a run, as the engine names it on the run's graph (`intent:` and a short name). */
 export const INTENT_ID = /^intent:[A-Za-z0-9._-]{1,150}$/;
@@ -120,10 +121,10 @@ export function controlOffer(data: Record<string, unknown>, live: boolean): Cont
 }
 
 const WHY: Record<ControlAction, (state: AssignmentState) => string | undefined> = {
-  pause: state => state === "running" ? undefined : state === "waiting" ? "Only an assignment that is running can be paused." : state === "pausing" || state === "paused" ? "This assignment is already paused." : "This assignment already ended or is being cancelled.",
-  resume: state => state === "paused" || state === "pausing" ? undefined : "This assignment is not paused.",
-  cancel: state => state === "waiting" || state === "running" || state === "pausing" || state === "paused" ? undefined : "This assignment already ended or is being cancelled.",
-  note: state => state === "waiting" || state === "running" || state === "pausing" || state === "paused" ? undefined : "This assignment already ended or is being cancelled.",
+  pause: state => state === "running" ? undefined : state === "waiting" ? msg("Only an assignment that is running can be paused.") : state === "pausing" || state === "paused" ? msg("This assignment is already paused.") : msg("This assignment already ended or is being cancelled."),
+  resume: state => state === "paused" || state === "pausing" ? undefined : msg("This assignment is not paused."),
+  cancel: state => state === "waiting" || state === "running" || state === "pausing" || state === "paused" ? undefined : msg("This assignment already ended or is being cancelled."),
+  note: state => state === "waiting" || state === "running" || state === "pausing" || state === "paused" ? undefined : msg("This assignment already ended or is being cancelled."),
 };
 
 /** Why an action cannot be done to an assignment as it stands now, or undefined when it can. The server asks before it sends; the engine asks again. */
@@ -148,13 +149,13 @@ export function assignmentViews(events: readonly PentestEvent[]): RunAssignmentV
 /** The line an assignment cancelled by its owner shows: who did it and why, in the owner's words. */
 export function cancelledSentence(data: Record<string, unknown>): string {
   const reason = typeof data.reason === "string" ? data.reason.trim() : "";
-  return reason ? `Cancelled by you: ${reason}` : "Cancelled by you";
+  return reason ? say("Cancelled by you: {reason}", { reason }) : say("Cancelled by you");
 }
 
 /** What an assignment says about its hold, for a pill. */
-export const HOLD_LABEL: Record<Hold, string> = { pausing: "Pausing…", paused: "Paused", cancelling: "Cancelling…" };
+export const HOLD_LABEL: Record<Hold, string> = { pausing: msg("Pausing…"), paused: msg("Paused"), cancelling: msg("Cancelling…") };
 
 /** What a note is, said where it is written and where the Assistant's card shows it. */
-export const NOTE_GUIDANCE = "A note is guidance for the tester. It cannot add a target, widen the scope or lift a rule, and it is not an authorization: the scope and the rules stay as you confirmed them.";
+export const NOTE_GUIDANCE = msg("A note is guidance for the tester. It cannot add a target, widen the scope or lift a rule, and it is not an authorization: the scope and the rules stay as you confirmed them.");
 /** What a pause does. */
-export const PAUSE_GUIDANCE = "Pausing holds the tester before its next request or command. Time keeps running, and the run's time limit still applies. Resuming asks for your confirmation again.";
+export const PAUSE_GUIDANCE = msg("Pausing holds the tester before its next request or command. Time keeps running, and the run's time limit still applies. Resuming asks for your confirmation again.");

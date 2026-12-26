@@ -3,6 +3,29 @@ import {
   type ExportFilter, type ExportFormat, type ExportRequestInput, type ExportScope, type ExportWithin, type ExportableFinding,
 } from "../../src/shared/findings-export";
 import { severityLevels } from "../../src/shared/severity";
+import { intlLocale, msg, t, tServer } from "./i18n";
+
+/**
+ * What the export itself writes for the window, in English (src/core/findings-export.ts): the notes of the header, one sentence
+ * each, and what stops it. They are found again by these (i18n/server.ts) to be shown in the page's language.
+ */
+export const EXPORT_SERVER_SENTENCES = [
+  msg("Evidence files come from pentests: no finding here is one, so there are none."),
+  msg("No finding here has requests and responses the run kept, so there are no evidence files."),
+  msg("The requests and responses the runs kept are not available in this install, so there are no evidence files."),
+  msg("{count} linked request beyond the limit of {limit} for one export was left out of the evidence files."),
+  msg("{count} linked requests beyond the limit of {limit} for one export were left out of the evidence files."),
+  msg("{count} linked request could not be read from the run, so it has no evidence file."),
+  msg("{count} linked requests could not be read from the run, so they have no evidence file."),
+  msg("{count} request did not match the SHA-256 the run recorded when it was stored; its files are marked unverified in the manifest."),
+  msg("{count} requests did not match the SHA-256 the run recorded when they were stored; their files are marked unverified in the manifest."),
+  msg("{count} finding was left out of the SARIF file because the review did not confirm it."),
+  msg("{count} findings were left out of the SARIF file because the review did not confirm them."),
+  msg("Pentesting is not available in this install."),
+  msg("A selected finding was not found ({key}). The list has changed: reload the page and choose again."),
+  msg("{count} findings match, and one export holds at most {max}. Narrow the list with a filter, or choose fewer findings."),
+  msg("This export is larger than {size}. Choose fewer findings, or leave the evidence out."),
+] as const;
 
 /**
  * What the Export window decides, kept apart from the component so that it can be tested: which findings each choice means, what the
@@ -70,16 +93,16 @@ export function chosenIn(pool: readonly ExportableFinding[], draft: Pick<ExportD
 }
 
 export const countOf = (counts: ExportCounts, scope: ExportScope): number => counts[scope];
-const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
-export const findingsCount = (count: number): string => plural(count, "finding");
+export const findingsCount = (count: number): string =>
+  count === 1 ? t("{count} finding", { count: count.toLocaleString(intlLocale) }) : t("{count} findings", { count: count.toLocaleString(intlLocale) });
 
 export interface ScopeOption { value: ExportScope; label: string }
 /** The choices of "Which findings": a selection only when something is ticked, each with how many it means. */
 export function scopeOptions(counts: ExportCounts, labels: { filtered?: string; all?: string } = {}): ScopeOption[] {
   return [
-    ...(counts.selected > 0 ? [{ value: "selected" as const, label: `Selected findings (${counts.selected.toLocaleString("en-US")})` }] : []),
-    { value: "filtered", label: `${labels.filtered ?? "Findings in the list now"} (${counts.filtered.toLocaleString("en-US")})` },
-    { value: "all", label: `${labels.all ?? "All findings"} (${counts.all.toLocaleString("en-US")})` },
+    ...(counts.selected > 0 ? [{ value: "selected" as const, label: t("Selected findings ({count})", { count: counts.selected.toLocaleString(intlLocale) }) }] : []),
+    { value: "filtered", label: `${labels.filtered ?? t("Findings in the list now")} (${counts.filtered.toLocaleString(intlLocale)})` },
+    { value: "all", label: `${labels.all ?? t("All findings")} (${counts.all.toLocaleString(intlLocale)})` },
   ];
 }
 
@@ -103,8 +126,8 @@ export function optionState(draft: ExportDraft, chosen: readonly ExportableFindi
 /** What stops the button, said as the person would read it. */
 export function exportProblem(draft: ExportDraft, counts: ExportCounts): string | undefined {
   const count = counts[draft.scope];
-  if (draft.scope === "selected" && count > MAX_EXPORT_KEYS) return `Export at most ${MAX_EXPORT_KEYS} selected findings at a time: ${count} are selected.`;
-  if (count < 1) return draft.scope === "selected" ? "Select at least one finding." : "No finding matches. Change the filters, or choose All findings.";
+  if (draft.scope === "selected" && count > MAX_EXPORT_KEYS) return t("Export at most {max} selected findings at a time: {count} are selected.", { max: MAX_EXPORT_KEYS, count });
+  if (count < 1) return draft.scope === "selected" ? t("Select at least one finding.") : t("No finding matches. Change the filters, or choose All findings.");
   return undefined;
 }
 
@@ -130,20 +153,22 @@ export function exportSummary(draft: ExportDraft, count: number, chosen: readonl
   const what = findingsCount(count);
   const options = optionState(draft, chosen);
   switch (draft.format) {
-    case "markdown": return `${what} in one Markdown report${options.evidence.on ? "" : ", as a summary"}.`;
-    case "csv": return `${what}, one row each, in a CSV file for a spreadsheet.`;
-    case "sarif": return `${what}, the ones the review confirmed, as a SARIF 2.1.0 file for GitHub code scanning or a CI tool.`;
-    case "json": return `${what} in one JSON file${options.evidence.on ? "" : ", without their evidence"}.`;
-    case "zip": return `${what} in a ZIP: a report, one Markdown file for each finding and a manifest with the SHA-256 of every file${options.evidenceFiles.on ? ", and the requests and responses the runs kept as files" : ""}.`;
+    case "markdown": return options.evidence.on ? t("{what} in one Markdown report.", { what }) : t("{what} in one Markdown report, as a summary.", { what });
+    case "csv": return t("{what}, one row each, in a CSV file for a spreadsheet.", { what });
+    case "sarif": return t("{what}, the ones the review confirmed, as a SARIF 2.1.0 file for GitHub code scanning or a CI tool.", { what });
+    case "json": return options.evidence.on ? t("{what} in one JSON file.", { what }) : t("{what} in one JSON file, without their evidence.", { what });
+    case "zip": return options.evidenceFiles.on
+      ? t("{what} in a ZIP: a report, one Markdown file for each finding and a manifest with the SHA-256 of every file, and the requests and responses the runs kept as files.", { what })
+      : t("{what} in a ZIP: a report, one Markdown file for each finding and a manifest with the SHA-256 of every file.", { what });
   }
 }
 
 /** What the window says about what the file will hold, from the findings it will have: the sentence about proofs of concept that were not run, when a code finding is in it. */
 export function exportNotices(chosen: readonly ExportableFinding[], draft: ExportDraft): string[] {
   return [
-    "Credentials OmniWarrant recognises by their shape are replaced with [redacted]. It cannot recognise every secret: read the file, the quoted source code especially, before you hand it on.",
-    ...(chosen.some(finding => !isPentestRecord(finding)) && draft.format !== "csv" ? ["Proofs of concept of code scans were written from the source and were not run: the file says so."] : []),
-    ...(optionState(draft, chosen).notes.on ? ["Your notes on the findings will be in the file."] : []),
+    t("Credentials OmniWarrant recognises by their shape are replaced with [redacted]. It cannot recognise every secret: read the file, the quoted source code especially, before you hand it on."),
+    ...(chosen.some(finding => !isPentestRecord(finding)) && draft.format !== "csv" ? [t("Proofs of concept of code scans were written from the source and were not run: the file says so.")] : []),
+    ...(optionState(draft, chosen).notes.on ? [t("Your notes on the findings will be in the file.")] : []),
   ];
 }
 
@@ -167,5 +192,7 @@ export function countFrom(header: string | null): number | undefined {
 
 /** What the window says once the file is saved. */
 export function savedMessage(name: string, count: number | undefined, notes: string): string {
-  return `Saved ${name}${count === undefined ? "" : `, with ${findingsCount(count)}`}.${notes ? ` ${notes}` : ""}`;
+  const saved = count === undefined ? t("Saved {name}.", { name }) : t("Saved {name}, with {what}.", { name, what: findingsCount(count) });
+  // The notes are sentences of the server, joined with a space: each is translated on its own.
+  return notes ? `${saved} ${notes.split(/(?<=\.) /).map(tServer).join(" ")}` : saved;
 }

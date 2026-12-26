@@ -40,8 +40,8 @@ export function EvidenceLevelChip({ level }: { level: EvidenceLevel | undefined 
 /** Whether a finding counts as verified, validated, blocked or unverified; `short` is one word for a list row. */
 export function VerificationBadge({ state, source = "pentest", short = false }: { state: Verification | undefined; source?: "pentest" | "code"; short?: boolean }) {
   return (
-    <span className={`fd-badge fd-badge-${state ? STATE_TONE[state] : "muted"}`} title={verificationHint(state, source)}>
-      {short ? verificationShort(state) : verificationLabel(state)}
+    <span className={`fd-badge fd-badge-${state ? STATE_TONE[state] : "muted"}`} title={t(verificationHint(state, source))}>
+      {t(short ? verificationShort(state) : verificationLabel(state))}
     </span>
   );
 }

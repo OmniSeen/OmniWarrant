@@ -8,6 +8,10 @@ import { REVIEW_ROLES, citationLocation, gatePills, GATE_LABELS, type ReviewSumm
 import type { Finding } from "../../../src/shared/contracts";
 import { t } from "../i18n";
 
+/** The reviewers' names and verdicts as they head each review; the stored words themselves stay as they are. */
+const ROLE_WORDS: Readonly<Record<string, string>> = { Advocate: t("Advocate"), Validator: t("Validator"), Judge: t("Judge") };
+const VERDICT_WORDS: Readonly<Record<string, string>> = { validated: t("validated@@verdict"), uncertain: t("uncertain@@verdict"), rejected: t("rejected@@verdict"), missing: t("missing@@verdict") };
+
 // Plain, unhighlighted code if the highlighter's file can't load (a tab left open across an update).
 const SyntaxTokens = lazyWithFallback(
   () => import("./SyntaxTokens"),
@@ -190,7 +194,7 @@ export function ValidationReason({ reason, file, verdicts }: { reason: unknown; 
         const segment = text.slice(match.index! + match[0].length, matches[i + 1]?.index).trim();
         const review = verdicts?.[REVIEW_ROLES[role as keyof typeof REVIEW_ROLES]];
         return <div key={role} className="fd-review">
-          <h4>{role} <span className={`validation validation-${verdict}`}>{verdict}</span></h4>
+          <h4>{ROLE_WORDS[role] ?? role} <span className={`validation validation-${verdict}`}>{VERDICT_WORDS[verdict] ?? verdict}</span></h4>
           <GatePills review={review} />
           <FindingMarkdown file={file}>{segment}</FindingMarkdown>
           <CitedCode review={review} />

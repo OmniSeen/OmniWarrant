@@ -1,3 +1,5 @@
+// First: shared code that builds sentences must have the page's translator before anything is evaluated.
+import "./i18n/install";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

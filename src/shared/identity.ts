@@ -1,3 +1,5 @@
+import { msg } from "./i18n-mark";
+
 /**
  * Everything OmniWarrant knows about places outside this repository: where its releases are published,
  * the keys they are signed with, the registry its sandbox images come from, and the links the dashboard shows.
@@ -65,7 +67,7 @@ export interface ProjectLink { kind: ProjectLinkKind; label: string; href: strin
 /** The links the sidebar shows, given the two addresses above: only those that are set, and only https addresses. */
 export function projectLinks(docs: string | undefined, source: string | undefined): ProjectLink[] {
   const links: ProjectLink[] = [];
-  if (docs?.startsWith("https://")) links.push({ kind: "docs", label: "Docs", href: docs });
-  if (source?.startsWith("https://")) links.push({ kind: "source", label: "Source code", href: source });
+  if (docs?.startsWith("https://")) links.push({ kind: "docs", label: msg("Docs"), href: docs });
+  if (source?.startsWith("https://")) links.push({ kind: "source", label: msg("Source code"), href: source });
   return links;
 }

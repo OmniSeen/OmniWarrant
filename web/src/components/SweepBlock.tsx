@@ -4,6 +4,8 @@ import type { Sweep, SweepDisposition } from "../../../src/harnesses/code-scanni
 import { DISPOSITION_LABELS, occurrenceLocation, occurrencePill, scanTally, sweepRows, sweepSentence, sweepTotals, tallyLine, totalsLine } from "../../../src/shared/sweep";
 import { GATE_LABELS } from "../review-gates";
 import { CodeSnippet, FindingMarkdown } from "./FindingContent";
+import { t } from "../i18n";
+import { tRich } from "../i18n/rich";
 
 /**
  * What a scan shows of its sweeps: the pill on a confirmed finding, the places the sweep settled in the
@@ -28,8 +30,8 @@ export function CountCheck({ scan, action }: { scan: Pick<Report, "findings" | "
   return (
     <div className={`scan-running-notice scan-count${tally.balanced ? "" : " is-open"}`} role="status">
       <span>
-        <strong>Count check</strong> · {tallyLine(tally)}.
-        {tally.merged > 0 && ` ${tally.merged} ${tally.merged === 1 ? "is" : "are"} held inside another finding as a duplicate report.`}
+        <strong>{t("Count check")}</strong> · {tallyLine(tally)}.
+        {tally.merged > 0 && ` ${tally.merged === 1 ? t("1 is held inside another finding as a duplicate report.") : t("{count} are held inside another finding as a duplicate report.", { count: tally.merged })}`}
       </span>
       {action}
     </div>
@@ -42,16 +44,16 @@ function Occurrences({ sweep, scanId, hrefFor }: { sweep: Sweep; scanId: string;
       {sweep.occurrences.map((occurrence) => (
         <li key={`${occurrence.file}:${occurrence.line}:${occurrence.endLine}`} className="fd-occurrence">
           <div className="fd-occurrence-head">
-            <span className={`fd-badge fd-badge-${TONES[occurrence.disposition]}`}>{DISPOSITION_LABELS[occurrence.disposition]}</span>
+            <span className={`fd-badge fd-badge-${TONES[occurrence.disposition]}`}>{t(DISPOSITION_LABELS[occurrence.disposition])}</span>
             <code>{occurrenceLocation(occurrence)}</code>
             {occurrence.disposition === "finding" && occurrence.findingId && hrefFor && (
-              <a href={hrefFor(`${scanId}:${occurrence.findingId}`)}>Open the finding</a>
+              <a href={hrefFor(`${scanId}:${occurrence.findingId}`)}>{t("Open the finding")}</a>
             )}
           </div>
           <FindingMarkdown file={occurrence.file}>{occurrence.reason}</FindingMarkdown>
           {occurrence.defense && (
             <CodeSnippet
-              title={`Code that stops it · ${GATE_LABELS[occurrence.defense.gate]}`}
+              title={t("Code that stops it · {gate}", { gate: GATE_LABELS[occurrence.defense.gate] })}
               location={occurrenceLocation(occurrence.defense)}
               language={occurrence.defense.file}
               source={occurrence.defense.code}
@@ -70,12 +72,12 @@ export function SweepSection({ finding, hrefFor }: { finding: FindingRecord; hre
   if (!sweep || finding.validation !== "validated") return null;
   return (
     <section className="fd-section fd-sweep">
-      <h3>Sweep</h3>
+      <h3>{t("Sweep")}</h3>
       <p className="fd-sweep-summary">{sweepSentence(sweep)}</p>
       {sweep.status === "swept" && (
         <p className="fd-sweep-pattern muted">
-          Looked for: {sweep.pattern}
-          {sweep.queries.length > 0 && <> · searched for {sweep.queries.map((query) => <code key={query}>{query}</code>)}</>}
+          {t("Looked for: {pattern}", { pattern: sweep.pattern })}
+          {sweep.queries.length > 0 && <> · {tRich("searched for {queries}", { queries: <>{sweep.queries.map((query) => <code key={query}>{query}</code>)}</> })}</>}
         </p>
       )}
       {sweep.occurrences.length > 0 && <Occurrences sweep={sweep} scanId={finding.scanId} hrefFor={hrefFor} />}
@@ -91,14 +93,13 @@ export function SweepBlock({ scan, hrefFor }: { scan: Report; hrefFor?: (key: st
   const rows = sweepRows(scan.findings);
   if (!rows.length && !scanTally(scan).candidates) return null;
   return (
-    <section className="card sweep-block" aria-label="Sweep">
+    <section className="card sweep-block" aria-label={t("Sweep")}>
       <header className="card-header">
-        <h3>Sweep</h3>
+        <h3>{t("Sweep")}</h3>
         <span className="muted truncate">{totalsLine(sweepTotals(rows))}</span>
       </header>
       <p className="card-note">
-        When a finding is confirmed, the scan searches the code for other places with the same pattern and settles each one:
-        a finding, eliminated by code it cites, or downgraded. The code is read, never run.
+        {t("When a finding is confirmed, the scan searches the code for other places with the same pattern and settles each one: a finding, eliminated by code it cites, or downgraded. The code is read, never run.")}
       </p>
       <CountCheck scan={scan} />
       {rows.length > 0 && (

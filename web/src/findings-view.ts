@@ -30,8 +30,18 @@ export function severityCounts(rows: readonly { severity: string }[]): SeverityC
   return counts;
 }
 
+/** The sentences for "so many findings of this severity": one, and any other number. */
+const COUNTED: Record<SeverityKey, readonly [string, string]> = {
+  critical: [msg("1 critical"), msg("{count} critical")],
+  high: [msg("1 high"), msg("{count} high")],
+  medium: [msg("1 medium"), msg("{count} medium")],
+  low: [msg("1 low"), msg("{count} low")],
+};
+/** "1 critical", "3 high": a count with its severity, in the page's language. */
+export const severityCount = (count: number, severity: SeverityKey): string => t(COUNTED[severity][count === 1 ? 0 : 1], { count });
+
 /** "2 critical, 0 high, 1 medium, 0 low": what a screen reader says for the counters. */
-export const countsLabel = (counts: SeverityCounts): string => SEVERITIES.map((severity) => `${counts[severity]} ${severityWord(severity).toLowerCase()}`).join(", ");
+export const countsLabel = (counts: SeverityCounts): string => SEVERITIES.map((severity) => severityCount(counts[severity], severity)).join(", ");
 
 /* ── Where a finding was found ── */
 

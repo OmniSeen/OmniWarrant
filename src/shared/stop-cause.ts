@@ -14,7 +14,7 @@
  * start or resume a run, the scope, the traffic marker and the non-destructive default are not read or changed by it.
  */
 
-import { msg } from "./i18n-mark";
+import { msg, say } from "./i18n-mark";
 import type { CapKind } from "./pentest-limits";
 import { stallBadge } from "./repetition";
 
@@ -36,20 +36,20 @@ export function readStopCause(value: unknown): StopCause | undefined {
 
 /** One sentence for each: what happened and what it means for the coverage. They are the engine's words (stop_cause.py EXPLANATIONS). */
 export const STOP_EXPLANATIONS: Record<StopCause, string> = {
-  completed: "Testing finished on its own: the work was done and nothing more was left to try.",
-  deadline: "The pentest's time limit was reached, so testing stopped there and the coverage may be partial.",
-  spend_cap: "The pentest's spend limit was reached, so testing stopped there and the coverage may be partial.",
-  token_cap: "The pentest's token limit was reached, so testing stopped there and the coverage may be partial.",
-  turn_cap: "The pentest's limit on model turns was reached, so testing stopped there and the coverage may be partial.",
-  stalled_failure: "A tester kept running the same command and getting the same failure, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on.",
-  stalled_poll: "A tester kept reading the same thing and getting the same answer, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on.",
-  constant_gate: "A route gave the same answer to every attempt, so its assignment was closed instead of trying more values on it. Nobody was asked: what was proven is kept and the run moved on.",
-  assignment_limit: "An assignment used up the share of the budget it was given, and its one extension, so it was closed. The run went on with the others, and what it did not reach was not tested.",
-  not_funded: "The run could not pay for starting this assignment: what is left above the reserve was below what an assignment has cost on average. It was closed without starting, and the run can be resumed with a fresh allowance.",
-  refused: "The model provider refused the request, so the model could not test. What it had proven before that is kept.",
-  model_error: "The model provider kept failing, or answered in a way that could not be read, so part of the testing could not be done. What was proven before that is kept.",
-  error: "The run stopped on an error before it could finish. What was proven before that is kept; the error is shown with the run.",
-  cancelled: "The run was stopped before it finished, by hand or because OmniWarrant was closed.",
+  completed: msg("Testing finished on its own: the work was done and nothing more was left to try."),
+  deadline: msg("The pentest's time limit was reached, so testing stopped there and the coverage may be partial."),
+  spend_cap: msg("The pentest's spend limit was reached, so testing stopped there and the coverage may be partial."),
+  token_cap: msg("The pentest's token limit was reached, so testing stopped there and the coverage may be partial."),
+  turn_cap: msg("The pentest's limit on model turns was reached, so testing stopped there and the coverage may be partial."),
+  stalled_failure: msg("A tester kept running the same command and getting the same failure, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on."),
+  stalled_poll: msg("A tester kept reading the same thing and getting the same answer, so its assignment was closed. Nobody was asked: what it had proven is kept and the run moved on."),
+  constant_gate: msg("A route gave the same answer to every attempt, so its assignment was closed instead of trying more values on it. Nobody was asked: what was proven is kept and the run moved on."),
+  assignment_limit: msg("An assignment used up the share of the budget it was given, and its one extension, so it was closed. The run went on with the others, and what it did not reach was not tested."),
+  not_funded: msg("The run could not pay for starting this assignment: what is left above the reserve was below what an assignment has cost on average. It was closed without starting, and the run can be resumed with a fresh allowance."),
+  refused: msg("The model provider refused the request, so the model could not test. What it had proven before that is kept."),
+  model_error: msg("The model provider kept failing, or answered in a way that could not be read, so part of the testing could not be done. What was proven before that is kept."),
+  error: msg("The run stopped on an error before it could finish. What was proven before that is kept; the error is shown with the run."),
+  cancelled: msg("The run was stopped before it finished, by hand or because OmniWarrant was closed."),
 };
 
 /** A few words for a pill, where the sentence is too long. */
@@ -127,5 +127,5 @@ export function stopBadge(data: Record<string, unknown>): string | undefined {
   const stalled = stallBadge(data);
   if (stalled) return stalled;
   const cause = readStopCause(data.stop_cause);
-  return cause && cause !== "completed" && data.status === "blocked" ? `Blocked: ${STOP_LABELS[cause]}` : undefined;
+  return cause && cause !== "completed" && data.status === "blocked" ? say("Blocked: {reason}", { reason: say(STOP_LABELS[cause]) }) : undefined;
 }

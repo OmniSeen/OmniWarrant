@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import type { ProviderModel, ProviderRef } from "../../../src/shared/providers";
 import { Check, ChevronDown, ChevronRight } from "./icons";
 import { ProviderIcon } from "./provider-icons";
+import { t } from "../i18n";
 
 /** One provider in the picker; `models` is undefined while its list loads. */
 export interface ModelGroup { ref: ProviderRef; label: string; models?: ProviderModel[]; current?: string }
@@ -23,7 +24,7 @@ export function ModelPicker({ groups, provider, model, onChange }: {
   const label = modelLabel(active, model) ?? active?.label ?? provider;
   return (
     <Menu.Root>
-      <Menu.Trigger className="control-field select-trigger composer-pill" aria-label={`Model: ${active?.label ?? provider}, ${label}`}>
+      <Menu.Trigger className="control-field select-trigger composer-pill" aria-label={t("Model: {provider}, {model}", { provider: active?.label ?? provider, model: label })}>
         <ProviderIcon provider={provider} size={14} />
         <span className="select-value">{label}</span>
         <span className="select-icon"><ChevronDown size={12} /></span>
@@ -45,8 +46,8 @@ export function ModelPicker({ groups, provider, model, onChange }: {
                   <Menu.Portal>
                     <Menu.Positioner className="select-positioner" sideOffset={6} collisionPadding={8}>
                       <Menu.Popup className="select-popup model-picker-models">
-                        {!group.models && <div className="model-picker-note">Loading models</div>}
-                        {group.models && !items.length && <div className="model-picker-note">No models listed</div>}
+                        {!group.models && <div className="model-picker-note">{t("Loading models")}</div>}
+                        {group.models && !items.length && <div className="model-picker-note">{t("No models listed")}</div>}
                         <Menu.RadioGroup value={group.ref === provider ? model ?? "" : ""} onValueChange={(value) => onChange(group.ref, String(value))}>
                           {items.map((item) => (
                             <Menu.RadioItem key={item.id} value={item.id} closeOnClick className="select-item">

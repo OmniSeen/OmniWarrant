@@ -3,6 +3,7 @@ import { emptyCommand } from "../empty-state";
 import { CopyForAgent } from "./CopyForAgent";
 import { ShieldCheck } from "./icons";
 import "./empty-state.css";
+import { t } from "../i18n";
 
 /** An icon from the shared icon module: it takes a size and a stroke width and nothing else is needed here. */
 export type EmptyStateIcon = ComponentType<{ size?: number; strokeWidth?: number }>;
@@ -43,7 +44,7 @@ export function EmptyState({
       {shown && (
         <div className="empty-command">
           <code>{shown}</code>
-          <CopyForAgent markdown={() => shown} label="Copy" className="empty-command-copy" />
+          <CopyForAgent markdown={() => shown} label={t("Copy")} className="empty-command-copy" />
         </div>
       )}
       {action}

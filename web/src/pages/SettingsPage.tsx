@@ -31,7 +31,7 @@ import { withProviderContext } from "../../../src/shared/context";
 import type { ProviderHealthMap, ProviderHealthResponse } from "../../../src/shared/fallback";
 import { fallbackPatch } from "../provider-fallback";
 import type { ContextChange } from "../components/ProviderContext";
-import { msg, t } from "../i18n";
+import { dateLocale, intlLocale, msg, t, tServer } from "../i18n";
 import { tRich } from "../i18n/rich";
 import { LanguageRow } from "../components/LanguageRow";
 
@@ -273,7 +273,7 @@ function InstructionsTab({ settings, onChange, onSave }: { settings: SettingsVie
           maxLength={12000}
           placeholder={t("e.g. Admin routes sit behind the VPN; focus on the public API and webhook handlers.")}
         />
-        <span className="settings-counter">{settings.context.length.toLocaleString()} / 12,000</span>
+        <span className="settings-counter">{settings.context.length.toLocaleString(dateLocale)} / {(12000).toLocaleString(intlLocale)}</span>
       </div>
     </section>
   );
@@ -369,8 +369,8 @@ function LimitsTab({ settings, onChange, onSave }: { settings: SettingsView; onC
         </div>
         <div className="settings-rows">
           <LimitRow title={t("Max time")} desc={t("The whole run: mapping, testing, and checking and proving findings. From 10 minutes to 8 hours.")} value={pentest.minutes} min={10} max={480} step={10} suffix="min" onSave={(minutes) => setPentest({ minutes })} />
-          <LimitRow title={t("Max spend")} desc={`${t("Model spend for the whole run. From $0.10 to $1,000. It needs the model's price (see Provider).")} ${NO_PRICE_PROTECTION}`} value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
-          <LimitRow title={t("Max requests per second")} desc={t("The most traffic sent to the target. From 0.1 to 100.")} value={pentest.maxRequestsPerSecond} min={0.1} max={100} step={1} digits={1} suffix="per second" onSave={(maxRequestsPerSecond) => setPentest({ maxRequestsPerSecond })} />
+          <LimitRow title={t("Max spend")} desc={`${t("Model spend for the whole run. From $0.10 to $1,000. It needs the model's price (see Provider).")} ${t(NO_PRICE_PROTECTION)}`} value={pentest.usd} min={0.1} max={1000} step={10} digits={2} suffix="USD" onSave={(usd) => setPentest({ usd })} />
+          <LimitRow title={t("Max requests per second")} desc={t("The most traffic sent to the target. From 0.1 to 100.")} value={pentest.maxRequestsPerSecond} min={0.1} max={100} step={1} digits={1} suffix={t("per second")} onSave={(maxRequestsPerSecond) => setPentest({ maxRequestsPerSecond })} />
         </div>
       </section>
     </>
@@ -412,7 +412,8 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
       if (patch.updateCheck !== undefined) void loadUpdate();
     } catch (failure) { setSaveError(errorMessage(failure)); }
   }
-  const { status, source, keys } = updateSummary(view, target);
+  // The reason is a sentence the server wrote: it is translated before the status line is built from it.
+  const { status, source, keys } = updateSummary(view && view.reason !== undefined ? { ...view, reason: tServer(view.reason) } : view, target);
   return (
     <section className="settings-card">
       <div className="settings-card-header">
@@ -474,7 +475,7 @@ function UpdatesCard({ settings, onChange }: { settings: SettingsView; onChange:
           <Checkbox id="settings-update-check" checked={settings.updateCheck === true} disabled={!view?.configured} onCheckedChange={checked => void save({ updateCheck: checked })} />
         </div>
       </div>
-      <ErrorBanner message={saveError ?? error ?? (view?.state === "idle" ? view.error ?? null : null)} />
+      <ErrorBanner message={saveError ?? error ?? (view?.state === "idle" && view.error !== undefined ? tServer(view.error) : null)} />
     </section>
   );
 }
@@ -534,7 +535,7 @@ function WorkspaceTab({ settings, onChange }: { settings: SettingsView; onChange
 
   async function savePort() {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setError("Dashboard port must be a whole number between 1 and 65535.");
+      setError(t("Dashboard port must be a whole number between 1 and 65535."));
       return;
     }
     setSaving(true);

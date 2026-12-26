@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatBytes, type PentestExchangeDetail, type PentestExchangeMessage } from "../../../src/shared/exchanges";
+import { intlLocale, t } from "../i18n";
 import { identityShown, identityTitle, messageFacts, messagePreview, verificationText } from "../pages/pentests/run-traffic";
 import { CopyForAgent } from "./CopyForAgent";
 import { CodeSnippet } from "./FindingContent";
@@ -18,14 +19,14 @@ function Message({ title, message }: { title: string; message: PentestExchangeMe
       <CodeSnippet title={title} language="http" source={shown} />
       {cut && (
         <button type="button" className="run-more" onClick={() => setAll(true)}>
-          Show the other {hidden.toLocaleString("en-US")} characters
+          {t("Show the other {count} characters", { count: hidden.toLocaleString(intlLocale) })}
         </button>
       )}
       <p className="exchange-facts muted">
         {messageFacts(message).join(" · ")}
-        {message.truncated && " · The body was cut when it was stored"}
+        {message.truncated && ` · ${t("The body was cut when it was stored")}`}
       </p>
-      <p className="exchange-hash muted">SHA-256 <code>{message.sha256 || "not recorded"}</code></p>
+      <p className="exchange-hash muted">SHA-256 <code>{message.sha256 || t("not recorded")}</code></p>
     </div>
   );
 }
@@ -35,16 +36,15 @@ export function ExchangeViewer({ detail }: { detail: PentestExchangeDetail }) {
   return (
     <div className="exchange-viewer">
       <div className="exchange-bar">
-        <span className={`fd-badge fd-badge-${detail.verified ? "good" : "warn"}`}>{detail.verified ? "Verified" : "Not verified"}</span>
-        <span className="muted">{detail.run === "attack" ? "Attack run" : "Control run"} · <span className="exchange-who" data-kind={detail.identityKind} title={identityTitle(detail)}>{identityShown(detail)}</span> · {formatBytes(detail.responseBytes)} answered</span>
-        <CopyForAgent markdown={() => detail.curl} label="Copy as curl" className="exchange-curl" />
+        <span className={`fd-badge fd-badge-${detail.verified ? "good" : "warn"}`}>{detail.verified ? t("Verified") : t("Not verified")}</span>
+        <span className="muted">{detail.run === "attack" ? t("Attack run") : t("Control run")} · <span className="exchange-who" data-kind={detail.identityKind} title={identityTitle(detail)}>{identityShown(detail)}</span> · {t("{size} answered", { size: formatBytes(detail.responseBytes) })}</span>
+        <CopyForAgent markdown={() => detail.curl} label={t("Copy as curl")} className="exchange-curl" />
       </div>
       {!detail.verified && <p className="exchange-warning" role="status">{verificationText(detail)}</p>}
-      <Message title="Request" message={detail.request} />
-      <Message title="Response" message={detail.response} />
+      <Message title={t("Request")} message={detail.request} />
+      <Message title={t("Response")} message={detail.response} />
       <p className="muted exchange-footnote">
-        Captured by the egress proxy while OmniWarrant ran the proof of concept. Credentials are masked, a body is cut at 32 KB, and a compressed body is shown decoded.
-        The curl text is only text: nothing here sends the request again.
+        {t("Captured by the egress proxy while OmniWarrant ran the proof of concept. Credentials are masked, a body is cut at 32 KB, and a compressed body is shown decoded. The curl text is only text: nothing here sends the request again.")}
       </p>
     </div>
   );

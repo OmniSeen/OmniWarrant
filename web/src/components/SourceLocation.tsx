@@ -6,6 +6,7 @@ import { Dialog, DialogTitle, DialogDescription } from "./controls/Dialog";
 import { Button } from "./controls/Button";
 import { ArrowUpRight, Check, ChevronDown, CommandKey, ReturnKey, X } from "./icons";
 import { ErrorBanner } from "./ui";
+import { t } from "../i18n";
 
 export function SourceLocation({ findingKey, location }: { findingKey: string; location: string }) {
   const [open, setOpen] = useState(false);
@@ -91,36 +92,36 @@ export function SourceLocation({ findingKey, location }: { findingKey: string; l
   }
 
   return <>
-    <button ref={trigger} type="button" className="fd-chip fd-mono source-location" title={`Open ${location} in editor`}
-      aria-label={`Open ${location} in editor`} aria-busy={busy} onClick={() => void activate()}>
+    <button ref={trigger} type="button" className="fd-chip fd-mono source-location" title={t("Open {location} in editor", { location })}
+      aria-label={t("Open {location} in editor", { location })} aria-busy={busy} onClick={() => void activate()}>
       <span>{location}</span><ArrowUpRight size={11} aria-hidden="true" />
     </button>
     <Dialog open={open} onOpenChange={next => { if (!next) close(); }} className="source-editor-dialog" initialFocus={selectedOption} onKeyDownCapture={navigatePicker}>
       <div className="dialog-header">
-        <DialogTitle>Open in editor</DialogTitle>
-        <Button className="icon-button editor-close" aria-label="Close editor picker" onClick={close}><X size={15} /></Button>
+        <DialogTitle>{t("Open in editor")}</DialogTitle>
+        <Button className="icon-button editor-close" aria-label={t("Close editor picker")} onClick={close}><X size={15} /></Button>
       </div>
       <DialogDescription className="editor-file">{location}</DialogDescription>
-      <div className="editor-options" role="radiogroup" aria-label="Installed editors">
+      <div className="editor-options" role="radiogroup" aria-label={t("Installed editors")}>
         {inventory?.editors.map(editor =>
           <label className="editor-option" key={editor.id}>
             <input ref={selected === editor.id ? selectedOption : undefined} type="radio" name="source-editor" value={editor.id} checked={selected === editor.id}
               onChange={() => setSelected(editor.id)} />
             {editor.icon ? <img src={editor.icon} alt="" width="32" height="32" /> : <span className="editor-initial" aria-hidden="true">{editor.name[0]}</span>}
             <span>{editor.name}</span>
-            {editor.id === inventory.automatic && <small>Default</small>}
+            {editor.id === inventory.automatic && <small>{t("Default")}</small>}
             {selected === editor.id && <Check size={14} />}
           </label>)}
       </div>
-      {!error && inventory && !inventory.editors.length && <p className="editor-empty">No supported editor detected. The cited code is available under Evidence.</p>}
+      {!error && inventory && !inventory.editors.length && <p className="editor-empty">{t("No supported editor detected. The cited code is available under Evidence.")}</p>}
       <ErrorBanner message={error} />
       {!!inventory?.editors.length && <div className="dialog-footer">
           <Button className="button primary editor-action" disabled={busy || !selected} aria-keyshortcuts="Enter" onClick={() => void confirm(false)}>
-            <span>Open</span><span className="editor-shortcut" aria-hidden="true"><kbd><ReturnKey size={14} /></kbd></span>
+            <span>{t("Open@@editor")}</span><span className="editor-shortcut" aria-hidden="true"><kbd><ReturnKey size={14} /></kbd></span>
           </Button>
           <Button className="button editor-action editor-default" disabled={busy || !selected} aria-keyshortcuts="Meta+Enter Control+Enter"
-            title="Open and set as default" onClick={() => void confirm(true)}>
-            <span>Set as default</span>
+            title={t("Open and set as default")} onClick={() => void confirm(true)}>
+            <span>{t("Set as default")}</span>
             <span className="editor-shortcut" aria-hidden="true">
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? <CommandKey size={14} /> : <ChevronDown size={14} style={{ transform: "rotate(180deg)" }} />}</kbd>
               <kbd><ReturnKey size={14} /></kbd>

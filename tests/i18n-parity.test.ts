@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkParity, extractKeys, readFrench, readSources, sortedDictionary } from "../scripts/i18n-check";
+import { checkParity, extractKeys, OTHER_LANGUAGES, readFrench, readOthers, readSources, sortedDictionary } from "../scripts/i18n-check";
 
 /**
  * The parity check, which `bun run check` runs through `bun run test` (and `bun run i18n` runs alone, for a quick answer): every sentence the interface passes to t() or marks with msg() has a French sentence, and
@@ -8,7 +8,12 @@ import { checkParity, extractKeys, readFrench, readSources, sortedDictionary } f
 
 describe("the real dashboard", () => {
   test("every sentence in the code has a French sentence, every French sentence is used, and the file is in order", () => {
-    expect(checkParity({ sources: readSources(), french: readFrench() })).toEqual([]);
+    expect(checkParity({ sources: readSources(), french: readFrench(), others: readOthers() })).toEqual([]);
+  });
+
+  test("Spanish, German and Chinese are checked too: each is empty or complete", () => {
+    expect([...OTHER_LANGUAGES]).toEqual(["es", "de", "zh"]);
+    expect(Object.keys(readOthers())).toEqual(["es", "de", "zh"]);
   });
 
   test("the check reads the dashboard's code and the shared code it displays", () => {
@@ -23,8 +28,8 @@ describe("the real dashboard", () => {
 describe("finding the sentences in a file", () => {
   const keys = (source: string) => extractKeys("x.tsx", source).keys;
 
-  test("t(), tRich() and msg() with a string are keys, in any kind of quote", () => {
-    expect(keys(`t("One"); tRich('Two', {}); msg(\`Three\`); t( "Four" )`)).toEqual(["One", "Two", "Three", "Four"]);
+  test("t(), tRich(), msg() and say() with a string are keys, in any kind of quote", () => {
+    expect(keys(`t("One"); tRich('Two', {}); msg(\`Three\`); t( "Four" ); say("Five {n}", { n })`)).toEqual(["One", "Two", "Three", "Four", "Five {n}"]);
   });
 
   test("escapes are read as the language reads them", () => {
@@ -110,5 +115,25 @@ describe("what the check reports", () => {
 
   test("a sentence the check cannot read is reported", () => {
     expect(checkParity({ sources: { "web/src/b.tsx": `t("a" + b)` }, french: {} })[0]).toContain("built by joining");
+  });
+
+  test("another language may be left empty: its screens are in English", () => {
+    expect(checkParity({ sources: source, french, others: { es: {}, zh: {} } })).toEqual([]);
+  });
+
+  test("another language with one sentence must have them all, with their placeholders", () => {
+    expect(checkParity({ sources: source, french, others: { es: { Save: "Guardar" } } })).toEqual([
+      'es.json: missing "{count} hosts" (used in web/src/a.tsx)',
+      'es.json: missing "Cancel" (used in web/src/a.tsx)',
+    ]);
+    const german = { "Cancel": "Abbrechen", "Save": "Speichern", "{count} hosts": "Hosts" };
+    expect(checkParity({ sources: source, french, others: { de: german } })).toEqual(['de.json: placeholders differ from the key\'s for "{count} hosts"']);
+    expect(checkParity({ sources: source, french, others: { de: { ...german, "{count} hosts": "{count} Hosts" } } })).toEqual([]);
+  });
+
+  test("a @@context in shared code is reported: the command line would print it", () => {
+    const sources = { "src/shared/a.ts": `msg("Open@@state");` };
+    expect(checkParity({ sources, french: { "Open@@state": "Ouvert" } })).toEqual([expect.stringContaining("@@context")]);
+    expect(checkParity({ sources: { "web/src/a.ts": `t("Open@@state");` }, french: { "Open@@state": "Ouvert" } })).toEqual([]);
   });
 });

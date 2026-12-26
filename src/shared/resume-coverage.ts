@@ -4,6 +4,8 @@
  * of the part that finished it. The screens only read that mark; what counts as finished is decided there, once.
  */
 
+import { say } from "./i18n-mark";
+
 /** The field the engine writes on such an assignment (resume.py: MARKER). */
 export const COVERED_MARKER = "covered_in_part";
 
@@ -15,11 +17,12 @@ export function coveredInPart(data: Record<string, unknown>): number | undefined
 
 /** What the assignment's row says: "Covered in part 1". */
 export function coveredLine(part: number): string {
-  return `Covered in part ${part}`;
+  return say("Covered in part {part}", { part });
 }
 
 /** What the list of assignments adds to its count: how many were not started again by the part the page shows. Empty when none. */
 export function coveredNote(parts: readonly (number | undefined)[]): string {
   const count = parts.filter((part) => part !== undefined).length;
-  return count ? `${count} covered in an earlier part` : "";
+  if (!count) return "";
+  return count === 1 ? say("1 covered in an earlier part") : say("{count} covered in an earlier part", { count });
 }

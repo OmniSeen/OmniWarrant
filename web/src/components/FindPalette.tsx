@@ -12,6 +12,7 @@ import type { ThemeChoice } from "./SidebarMenu";
 import { Clock, CommandKey, File, GitHub, Globe, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./icons";
 import { OmniWarrantAccentMark } from "./OmniWarrantMark";
 import { Severity, relative } from "./ui";
+import { msg, t } from "../i18n";
 
 interface Result {
   key: string;
@@ -25,29 +26,29 @@ interface Result {
 }
 
 const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
-  { page: "home", label: "OmniWarrant Assistant", icon: <OmniWarrantAccentMark size={16} /> },
-  { page: "dashboard", label: "Dashboard", icon: <IconNavOverview size={16} /> },
-  { page: "scans", label: "Scans", icon: <IconNavScans size={16} /> },
-  { page: "findings", label: "Findings", icon: <IconNavShield size={16} /> },
-  { page: "pentests", label: "Pentests", icon: <IconNavPentests size={16} /> },
-  { page: "scope", label: "Scope", icon: <Target size={16} /> },
-  { page: "projects", label: "Projects", icon: <IconNavProjects size={16} /> },
-  { page: "settings", label: "Settings", icon: <IconNavSettings size={16} /> },
+  { page: "home", label: msg("OmniWarrant Assistant"), icon: <OmniWarrantAccentMark size={16} /> },
+  { page: "dashboard", label: msg("Dashboard"), icon: <IconNavOverview size={16} /> },
+  { page: "scans", label: msg("Scans"), icon: <IconNavScans size={16} /> },
+  { page: "findings", label: msg("Findings"), icon: <IconNavShield size={16} /> },
+  { page: "pentests", label: msg("Pentests"), icon: <IconNavPentests size={16} /> },
+  { page: "scope", label: msg("Scope"), icon: <Target size={16} /> },
+  { page: "projects", label: msg("Projects"), icon: <IconNavProjects size={16} /> },
+  { page: "settings", label: msg("Settings"), icon: <IconNavSettings size={16} /> },
 ];
 
-/** Settings sections, each a deep link into the Settings page's tabs. */
+/** Settings sections, each a deep link into the Settings page's tabs. Their keywords are searched in English and in the page's language. */
 const SETTINGS: { label: string; href: string; keywords: string; icon: ReactNode }[] = [
-  { label: "Provider settings", href: routeHash("settings"), keywords: "provider model api key claude codex openai anthropic morph custom endpoint default", icon: <IconNavSettings size={16} /> },
-  { label: "System instructions", href: routeHash("settings", "instructions"), keywords: "system instructions prompt heading", icon: <File size={16} /> },
-  { label: "Limits", href: routeHash("settings", "limits"), keywords: "limits max agents workers spend budget cost pentest time request rate", icon: <IconNavSettings size={16} /> },
-  { label: "Workspace settings", href: routeHash("settings", "workspace"), keywords: "workspace port home folder data location restart", icon: <IconNavSettings size={16} /> },
-  { label: "Installation health", href: routeHash("settings", "health"), keywords: "installation health doctor check docker wsl buildx port images disk ready diagnose", icon: <IconNavSettings size={16} /> },
+  { label: msg("Provider settings"), href: routeHash("settings"), keywords: msg("provider model api key claude codex openai anthropic morph custom endpoint default"), icon: <IconNavSettings size={16} /> },
+  { label: msg("System instructions"), href: routeHash("settings", "instructions"), keywords: msg("system instructions prompt heading"), icon: <File size={16} /> },
+  { label: msg("Limits"), href: routeHash("settings", "limits"), keywords: msg("limits max agents workers spend budget cost pentest time request rate"), icon: <IconNavSettings size={16} /> },
+  { label: msg("Workspace settings"), href: routeHash("settings", "workspace"), keywords: msg("workspace port home folder data location restart"), icon: <IconNavSettings size={16} /> },
+  { label: msg("Installation health"), href: routeHash("settings", "health"), keywords: msg("installation health doctor check docker wsl buildx port images disk ready diagnose"), icon: <IconNavSettings size={16} /> },
 ];
 /** Theme actions, shown when they differ from the current choice. */
 const THEMES: { value: ThemeChoice; label: string; icon: ReactNode }[] = [
-  { value: "dark", label: "Switch to dark theme", icon: <Moon size={16} /> },
-  { value: "light", label: "Switch to light theme", icon: <Sun size={16} /> },
-  { value: "system", label: "Use system theme", icon: <Monitor size={16} /> },
+  { value: "dark", label: msg("Switch to dark theme"), icon: <Moon size={16} /> },
+  { value: "light", label: msg("Switch to light theme"), icon: <Sun size={16} /> },
+  { value: "system", label: msg("Use system theme"), icon: <Monitor size={16} /> },
 ];
 const LIMIT = 8;
 const NO_PENTESTS: FindIndex = { pentests: [], runs: [] };
@@ -103,7 +104,7 @@ export function FindPalette({
     const numbers = new Map([...scans].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id)).map((scan, index) => [scan.id, index + 1]));
     const out: Result[] = [];
     const add = (items: Result[]) => out.push(...items.slice(0, needle ? LIMIT : 4));
-    add(PAGES.filter((item) => match(item.label)).map((item) => ({ key: `page:${item.page}`, group: "Pages", label: item.label, href: routeHash(item.page), icon: item.icon })));
+    add(PAGES.filter((item) => match(t(item.label), item.label)).map((item) => ({ key: `page:${item.page}`, group: t("Pages"), label: t(item.label), href: routeHash(item.page), icon: item.icon })));
     const pentestRow = (entry: FindEntry): Result => ({
       key: entry.key, group: entry.group, label: entry.label, detail: entry.detail, href: entry.href, icon: ENTRY_ICONS[entry.icon],
       ...(entry.show === "shortcuts" ? { run: () => { window.setTimeout(showShortcuts, SHORTCUTS_DELAY_MS); } } : {}),
@@ -113,26 +114,27 @@ export function FindPalette({
     add(pentestEntries(pentests.pentests, match).map(pentestRow));
     add(runEntries(pentests.runs, match, relative).map(pentestRow));
     add(pentestFindingEntries(pentestFindings, match).map(pentestRow));
-    add(SETTINGS.filter((item) => match(item.label, item.keywords)).map((item) => ({
-      key: `settings:${item.href}`, group: "Settings", label: item.label, href: item.href, icon: item.icon,
+    add(SETTINGS.filter((item) => match(t(item.label), item.label, t(item.keywords), item.keywords)).map((item) => ({
+      key: `settings:${item.href}`, group: t("Settings"), label: t(item.label), href: item.href, icon: item.icon,
     })));
-    add(THEMES.filter((item) => item.value !== theme && match(item.label, "theme appearance dark light system")).map((item) => ({
-      key: `theme:${item.value}`, group: "Theme", label: item.label, icon: item.icon, run: () => onTheme(item.value),
+    const themeWords = msg("theme appearance dark light system");
+    add(THEMES.filter((item) => item.value !== theme && match(t(item.label), item.label, t(themeWords), themeWords)).map((item) => ({
+      key: `theme:${item.value}`, group: t("Theme"), label: t(item.label), icon: item.icon, run: () => onTheme(item.value),
     })));
     add(projectOptions(scans).filter((option) => match(option.label, option.value)).map((option) => ({
-      key: `project:${option.value}`, group: "Projects", label: option.label, detail: option.value,
+      key: `project:${option.value}`, group: t("Projects"), label: option.label, detail: option.value,
       href: `${routeHash("scans")}?project=${encodeURIComponent(option.value)}`, icon: <GitHub size={16} />,
     })));
     add(scans.filter((scan) => match(scan.project, scan.root, scan.model, `#${numbers.get(scan.id)}`, scan.id)).map((scan) => ({
-      key: `scan:${scan.id}`, group: "Scans", label: `Scan #${numbers.get(scan.id)} · ${scan.project}`,
+      key: `scan:${scan.id}`, group: t("Scans"), label: t("Scan #{number} · {project}", { number: numbers.get(scan.id) ?? "", project: scan.project }),
       detail: `${scan.model} · ${relative(scan.startedAt)}`, href: routeHash("scans", scan.id), icon: <IconNavScans size={16} />,
     })));
     add(findings.filter((finding) => finding.validation !== "rejected" && match(finding.title, finding.file, finding.cwe, finding.project)).map((finding) => ({
-      key: `finding:${finding.key}`, group: "Findings", label: finding.title, detail: `${finding.project} · ${finding.file}:${finding.line}`,
+      key: `finding:${finding.key}`, group: t("Findings"), label: finding.title, detail: `${finding.project} · ${finding.file}:${finding.line}`,
       href: routeHash("findings", finding.key), icon: <IconNavShield size={16} />, trailing: <Severity value={finding.severity} />,
     })));
     add(chats.filter((chat) => match(chat.title)).map((chat) => ({
-      key: `chat:${chat.id}`, group: "Chats", label: chat.title, detail: relative(chat.updatedAt), href: routeHash("home", chat.id), icon: <Clock size={16} />,
+      key: `chat:${chat.id}`, group: t("Chats"), label: chat.title, detail: relative(chat.updatedAt), href: routeHash("home", chat.id), icon: <Clock size={16} />,
     })));
     return out;
   }, [query, scans, findings, pentestFindings, pentests, chats, theme, onTheme]);
@@ -156,7 +158,7 @@ export function FindPalette({
         <BaseDialog.Backdrop className="dialog-backdrop" />
         <BaseDialog.Viewport className="find-viewport">
           <BaseDialog.Popup className="find" initialFocus={inputRef}>
-            <BaseDialog.Title className="sr-only">Find</BaseDialog.Title>
+            <BaseDialog.Title className="sr-only">{t("Find")}</BaseDialog.Title>
             <label className="find-input">
               <Search size={16} />
               <input
@@ -166,8 +168,8 @@ export function FindPalette({
                 aria-expanded="true"
                 aria-controls="find-results"
                 aria-activedescendant={results[current] ? `find-${current}` : undefined}
-                aria-label="Find pages, settings, projects, scans, pentests, findings and chats"
-                placeholder="Find pages, settings, projects, scans, pentests, findings and chats"
+                aria-label={t("Find pages, settings, projects, scans, pentests, findings and chats")}
+                placeholder={t("Find pages, settings, projects, scans, pentests, findings and chats")}
                 value={query}
                 onChange={(event) => { setQuery(event.target.value); setActive(0); }}
                 onKeyDown={(event) => {
@@ -176,10 +178,10 @@ export function FindPalette({
                   else if (event.key === "Enter") { event.preventDefault(); go(results[current]); }
                 }}
               />
-              <kbd>Esc</kbd>
+              <kbd>{t("Esc@@key")}</kbd>
             </label>
-            <div id="find-results" role="listbox" aria-label="Results" className="find-results" ref={listRef}>
-              {results.length === 0 && <p className="find-empty">No matches for “{query}”.</p>}
+            <div id="find-results" role="listbox" aria-label={t("Results")} className="find-results" ref={listRef}>
+              {results.length === 0 && <p className="find-empty">{t("No matches for “{query}”.", { query })}</p>}
               {results.map((result, index) => {
                 const header = result.group !== lastGroup;
                 lastGroup = result.group;

@@ -1,14 +1,15 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { isLoopbackHost } from "./loopback";
 
 export const providerIds = ["openai", "anthropic", "morph", "codex", "claude-code"] as const;
 export type ProviderId = typeof providerIds[number];
 export const providerDefinitions: Record<ProviderId, {label: string; defaultModel: string; description: string; pentests: boolean}> = {
-  openai: {label: "OpenAI API", defaultModel: "gpt-5-mini", description: "Uses your OpenAI API key. Billed to your OpenAI API account.", pentests: true},
-  anthropic: {label: "Anthropic API", defaultModel: "claude-sonnet-4-6", description: "Uses your Anthropic API key. Billed to your Anthropic API account.", pentests: true},
-  morph: {label: "Morph", defaultModel: "morph-glm53-744b", description: "Uses your Morph API key. Open models served by Morph, billed to your Morph account.", pentests: true},
-  codex: {label: "Codex", defaultModel: "gpt-6-sol", description: "Uses your installed Codex CLI and its existing login. ChatGPT plan limits or API billing apply based on that login.", pentests: false},
-  "claude-code": {label: "Claude Code", defaultModel: "claude-opus-4-8", description: "Uses your installed Claude Code CLI (the \"Claude Agent\" of other tools) and its Claude login. Your plan's usage limits apply.", pentests: false},
+  openai: {label: "OpenAI API", defaultModel: "gpt-5-mini", description: msg("Uses your OpenAI API key. Billed to your OpenAI API account."), pentests: true},
+  anthropic: {label: "Anthropic API", defaultModel: "claude-sonnet-4-6", description: msg("Uses your Anthropic API key. Billed to your Anthropic API account."), pentests: true},
+  morph: {label: "Morph", defaultModel: "morph-glm53-744b", description: msg("Uses your Morph API key. Open models served by Morph, billed to your Morph account."), pentests: true},
+  codex: {label: "Codex", defaultModel: "gpt-6-sol", description: msg("Uses your installed Codex CLI and its existing login. ChatGPT plan limits or API billing apply based on that login."), pentests: false},
+  "claude-code": {label: "Claude Code", defaultModel: "claude-opus-4-8", description: msg("Uses your installed Claude Code CLI (the \"Claude Agent\" of other tools) and its Claude login. Your plan's usage limits apply."), pentests: false},
 };
 
 /** Morph's OpenAI-compatible API. */
@@ -49,23 +50,23 @@ export const customEndpointSchema = z.object({
   id: z.string().regex(/^[a-f0-9-]{36}$/),
   name: z.string().trim().min(1).max(60),
   baseUrl: z.string().trim().max(2048).url()
-    .refine(value => /^https?:\/\//i.test(value), "Use an http or https URL.")
-    .refine(value => !hasLogin(value), "The address cannot hold a user name or password. Enter the key in the key field.")
-    .refine(value => !/[?#]/.test(value), "The address cannot hold a query or a fragment (what follows a ? or a #). Enter the key in the key field."),
+    .refine(value => /^https?:\/\//i.test(value), msg("Use an http or https URL."))
+    .refine(value => !hasLogin(value), msg("The address cannot hold a user name or password. Enter the key in the key field."))
+    .refine(value => !/[?#]/.test(value), msg("The address cannot hold a query or a fragment (what follows a ? or a #). Enter the key in the key field.")),
   /** "chat_completions" (POST /chat/completions) or "responses" (POST /responses). */
   api: z.enum(["chat_completions", "responses"]),
   /** "bearer": Authorization: Bearer <key>; "header": the key in `header`; "none": no key. */
   auth: z.enum(["bearer", "header", "none"]),
-  header: z.string().trim().max(100).regex(/^[A-Za-z0-9-]*$/, "Header names use letters, digits and dashes.").default(""),
+  header: z.string().trim().max(100).regex(/^[A-Za-z0-9-]*$/, msg("Header names use letters, digits and dashes.")).default(""),
 }).strict()
-  .refine(value => value.auth !== "header" || value.header.length > 0, { message: "Name the header that carries the key.", path: ["header"] })
-  .refine(value => value.auth === "none" || !sendsKeyInTheClear(value.baseUrl), { message: "A key is sent only over https, or to this machine. Use an https address, or set Authentication to None.", path: ["baseUrl"] });
+  .refine(value => value.auth !== "header" || value.header.length > 0, { message: msg("Name the header that carries the key."), path: ["header"] })
+  .refine(value => value.auth === "none" || !sendsKeyInTheClear(value.baseUrl), { message: msg("A key is sent only over https, or to this machine. Use an https address, or set Authentication to None."), path: ["baseUrl"] });
 export type CustomEndpoint = z.infer<typeof customEndpointSchema>;
 
 /** Up to this many custom endpoints may be saved. */
 export const MAX_CUSTOM_ENDPOINTS = 20;
 export const customEndpointsSchema = z.array(customEndpointSchema).max(MAX_CUSTOM_ENDPOINTS)
-  .refine(list => new Set(list.map(e => e.id)).size === list.length, "Custom endpoint ids must be unique.");
+  .refine(list => new Set(list.map(e => e.id)).size === list.length, msg("Custom endpoint ids must be unique."));
 
 /**
  * A provider reference: a base provider id, or `custom:<endpoint id>`. This is
@@ -116,3 +117,54 @@ export interface ProviderModel {
   label: string;
 }
 export interface ProviderModelsResponse { models: ProviderModel[] }
+
+/**
+ * The sentences the local server writes about a provider (its status, its model list, its key, a scan it cannot start), listed here
+ * so the dictionaries have them: the server answers in English and the dashboard finds each one again with `tServer`. A sentence that
+ * changes where the server writes it must change here too.
+ */
+export const PROVIDER_SERVER_SENTENCES: readonly string[] = [
+  // The status of a provider (src/providers/index.ts).
+  msg("{variable} is configured in the environment."),
+  msg("An API key is saved in this OmniWarrant workspace."),
+  msg("Connect an API key in OmniWarrant setup or set the provider environment variable."),
+  msg("Add the API key for {name}."),
+  msg("Add the API key for {name} in Settings."),
+  msg("Set up the custom endpoint in Settings."),
+  msg("Connect a Morph API key in Settings or set MORPH_API_KEY."),
+  msg("Connect an OpenAI API key in OmniWarrant setup or set {variable}."),
+  msg("Connect an Anthropic API key in OmniWarrant setup or set {variable}."),
+  msg("Connect a Morph API key in OmniWarrant setup or set {variable}."),
+  // The sign-in of the Codex and Claude Code programs (src/providers/subscription.ts).
+  msg("Connected through Codex with ChatGPT."),
+  msg("Connected through Codex using its saved API key. API billing applies; this is not a ChatGPT subscription."),
+  msg("Codex is reachable, but its authentication status was not recognized. Check codex login status."),
+  msg("Codex is installed, but it is not signed in. Run codex login."),
+  msg("Connected through Claude Code with Claude."),
+  msg("Claude Code is installed, but no Claude subscription login was detected."),
+  msg("Claude Code is installed, but it is not signed in."),
+  msg("{provider} was not found or could not be reached on this machine."),
+  // Listing a provider's models (src/providers/models.ts).
+  msg("Connect an OpenAI API key to list its models."),
+  msg("Connect an Anthropic API key to list its models."),
+  msg("Connect a Morph API key to list its models."),
+  msg("{provider} rejected the API key. Check it and try again."),
+  msg("{name} rejected the API key."),
+  msg("{provider} could not list models (HTTP {status})."),
+  msg("{name} could not list models (HTTP {status}). Type the model ID instead."),
+  msg("{name} could not be reached. Check the URL."),
+  msg("{name} did not return a model list. Type the model ID instead."),
+  msg("Set up the custom endpoint to list its models."),
+  msg("Add the API key for {name} to list its models."),
+  msg("Codex could not list its models. Check that Codex is installed and signed in."),
+  msg("Codex could not list its models. Update Codex and check that it is signed in."),
+  msg("Codex returned a model list OmniWarrant could not read."),
+  msg("Claude Code could not be reached. Check that it is installed."),
+  msg("The provider could not list its models."),
+  // Saving and removing a key, and choosing a model (src/server, src/core).
+  msg("Provide a nonempty API key of at most 8192 characters, without whitespace or control characters."),
+  msg("Could not check the API key. Try again."),
+  msg("Could not finish saving the API key. Check the OmniWarrant data directory and retry."),
+  msg("Could not finish removing the saved API key. Check the OmniWarrant data directory and retry."),
+  msg("{label} requires a model. Enter its model ID in Settings, under Providers."),
+];

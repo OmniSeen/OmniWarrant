@@ -12,6 +12,8 @@
  * and a short preview that the engine masked, and the dashboard masks again when it reads it (pentests.ts).
  */
 
+import { formatNumber, msg, say } from "./i18n-mark";
+
 export const ACCESS_FILE = "access-matrix.json";
 export const ACCESS_SCHEMA = "ph4.access-matrix.v1";
 
@@ -166,27 +168,27 @@ export function readAccessMatrix(value: unknown, redact: (text: string) => strin
 
 // ---------------------------------------------------------------------------------------------- words
 
-export const LEVEL_LABEL: Record<AccessLevel, string> = { high: "High", medium: "Medium", low: "Low", none: "None" };
+export const LEVEL_LABEL: Record<AccessLevel, string> = { high: msg("High"), medium: msg("Medium"), low: msg("Low"), none: msg("None") };
 export const LEVEL_MEANING: Record<AccessLevel, string> = {
-  high: "Answers look like a missing access check: it needs a look before anything else.",
-  medium: "Some answers look like a missing access check, or like shared content.",
-  low: "An identity got an answer of its own: usually how an application serves each account its data.",
-  none: "Refused, redirected or answered differently everywhere: nothing suggests a missing check.",
+  high: msg("Answers look like a missing access check: it needs a look before anything else."),
+  medium: msg("Some answers look like a missing access check, or like shared content."),
+  low: msg("An identity got an answer of its own: usually how an application serves each account its data."),
+  none: msg("Refused, redirected or answered differently everywhere: nothing suggests a missing check."),
 };
 export const OUTCOME_LABEL: Record<AccessOutcome, string> = {
-  allowed: "Answered", denied: "Refused", missing: "Not found", rejected: "Rejected", redirect: "Redirected", login_redirect: "Sent to login",
-  soft_denied: "Refusal in a 200", refused: "Blocked by the platform", error: "No answer", not_sent: "Not replayed",
+  allowed: msg("Answered"), denied: msg("Refused"), missing: msg("Not found"), rejected: msg("Rejected"), redirect: msg("Redirected"), login_redirect: msg("Sent to login"),
+  soft_denied: msg("Refusal in a 200"), refused: msg("Blocked by the platform"), error: msg("No answer"), not_sent: msg("Not replayed"),
 };
 export const SAME_LABEL: Record<AccessSame, string> = {
-  identical: "same answer as the original", same_size: "same size as the original", different: "an answer of its own", unknown: "not compared",
+  identical: msg("same answer as the original"), same_size: msg("same size as the original"), different: msg("an answer of its own"), unknown: msg("not compared"),
 };
 /** What the colour of a cell stands for. */
 export type CellTone = "same" | "own" | "refused" | "failed";
 export const TONE_LABEL: Record<CellTone, string> = {
-  same: "Received the answer meant for the original request",
-  own: "Received an answer of its own",
-  refused: "Refused, redirected or not found",
-  failed: "Failed, blocked by the platform or not replayed",
+  same: msg("Received the answer meant for the original request"),
+  own: msg("Received an answer of its own"),
+  refused: msg("Refused, redirected or not found"),
+  failed: msg("Failed, blocked by the platform or not replayed"),
 };
 
 /** The colour of a cell: what its answer amounts to, never whether it is a flaw (the session the request came from gets the same answer by design). */
@@ -198,28 +200,35 @@ export function cellTone(cell: AccessCell): CellTone {
   }
 }
 
+/** One decimal, as the page's language writes it. */
+const tenth = (value: number): string => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+
 /** A size in bytes as a person reads it: "412 B", "3.2 KB". */
-export const byteText = (size: number): string => (size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`);
+export const byteText = (size: number): string => (size < 1024 ? say("{size} B", { size }) : size < 1024 * 1024 ? say("{size} KB", { size: tenth(size / 1024) }) : say("{size} MB", { size: tenth(size / 1024 / 1024) }));
+
+/** The reasons a request got no answer, as the engine names them; any other word is shown as it came. */
+const CELL_ERRORS: Readonly<Record<string, string>> = { timeout: msg("timeout"), tls: msg("tls"), connection: msg("connection"), protocol: msg("protocol") };
+export const errorText = (error: string): string => (Object.hasOwn(CELL_ERRORS, error) ? say(CELL_ERRORS[error]!) : error);
 
 /** What a cell says in a few words: "200 · 412 B", or why there is no status. */
 export function cellText(cell: AccessCell): string {
   if (cell.outcome === "not_sent") return "—";
-  if (cell.status === 0) return cell.error ? cell.error : "no answer";
+  if (cell.status === 0) return cell.error ? errorText(cell.error) : say("no answer");
   return cell.outcome === "allowed" || cell.outcome === "soft_denied" ? `${cell.status} · ${byteText(cell.bytes)}` : String(cell.status);
 }
 
-/** What a cell says in full, for its tooltip and for a screen reader. */
-export function cellTitle(who: string, cell: AccessCell): string {
-  const name = who === ANONYMOUS ? "No credentials" : `The session of ${who}`;
-  const parts = [OUTCOME_LABEL[cell.outcome]];
+/** What a cell says in full, for its tooltip and for a screen reader. `outcome` is the screen's own word for the cell's outcome, where it has one. */
+export function cellTitle(who: string, cell: AccessCell, outcome: string = say(OUTCOME_LABEL[cell.outcome])): string {
+  const name = who === ANONYMOUS ? say("No credentials") : say("The session of {who}", { who });
+  const parts = [outcome];
   if (cell.status) parts.push(`HTTP ${cell.status}`);
-  if (cell.outcome === "allowed") parts.push(`${byteText(cell.bytes)}, ${SAME_LABEL[cell.same]}`);
-  if (cell.error) parts.push(cell.error);
-  return `${name}: ${parts.join(", ")}`;
+  if (cell.outcome === "allowed") parts.push(`${byteText(cell.bytes)}, ${say(SAME_LABEL[cell.same])}`);
+  if (cell.error) parts.push(errorText(cell.error));
+  return say("{name}: {details}", { name, details: parts.join(", ") });
 }
 
 /** The column's heading: the identity as the tester labelled it. */
-export const identityLabel = (who: string): string => (who === ANONYMOUS ? "No credentials" : who);
+export const identityLabel = (who: string): string => (who === ANONYMOUS ? say("No credentials") : who);
 
 /** The original request's status and size, for the first column. */
 export function originalText(row: AccessRow): string {
@@ -239,47 +248,61 @@ export function filterRows(rows: readonly AccessRow[], filter: AccessFilter): Ac
   });
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const routeCount = (n: number): string => (n === 1 ? say("1 route") : say("{count} routes", { count: formatNumber(n) }));
+const identityCount = (n: number): string => (n === 1 ? say("1 identity") : say("{count} identities", { count: formatNumber(n) }));
+const requestCount = (n: number): string => (n === 1 ? say("1 request") : say("{count} requests", { count: formatNumber(n) }));
+const rowCount = (n: number): string => (n === 1 ? say("1 row") : say("{count} rows", { count: formatNumber(n) }));
 
 /** The line above the table: how many routes were replayed, as how many identities, and how many rows look wrong. */
 export function matrixSummary(matrix: AccessMatrix): string {
   const { routes, requests, high, medium } = matrix.counts;
   const handed = matrix.rows.filter(row => row.handedOver).length;
-  return `${plural(routes, "route")} replayed as ${plural(matrix.identities.length, "identity", "identities")} (${plural(requests, "request")}): `
-    + `${high.toLocaleString("en-US")} rated high, ${medium.toLocaleString("en-US")} medium`
-    + (handed ? `, ${plural(handed, "row")} handed to the validator` : "") + ".";
+  const counts = {
+    routes: routeCount(routes), identities: identityCount(matrix.identities.length), requests: requestCount(requests),
+    high: formatNumber(high), medium: formatNumber(medium),
+  };
+  return handed
+    ? say("{routes} replayed as {identities} ({requests}): {high} rated high, {medium} medium, {rows} handed to the validator.", { ...counts, rows: rowCount(handed) })
+    : say("{routes} replayed as {identities} ({requests}): {high} rated high, {medium} medium.", counts);
 }
 
 /** What the tab says when there is no table to show. */
 export function emptyAccessText(matrix: AccessMatrix | undefined, live: boolean): string {
-  if (!matrix) return live ? "The platform replays the run's requests as the other identities when testing ends. Nothing is replayed while the run works." : "This run did not make an access matrix: it ran before the matrix existed, or it ended before testing finished.";
-  if (matrix.state === "skipped") return `Nothing was replayed: ${matrix.summary || "the matrix could not be made"}.`;
-  return "The run's requests were read and none of them was fit to be replayed as another identity (see below for what was left out).";
+  if (!matrix) {
+    return live
+      ? say("The platform replays the run's requests as the other identities when testing ends. Nothing is replayed while the run works.")
+      : say("This run did not make an access matrix: it ran before the matrix existed, or it ended before testing finished.");
+  }
+  if (matrix.state === "skipped") return say("Nothing was replayed: {reason}.", { reason: matrix.summary || say("the matrix could not be made") });
+  return say("The run's requests were read and none of them was fit to be replayed as another identity (see below for what was left out).");
 }
 
 /** Why requests of the run were not replayed: what they were, as a phrase that a count follows. */
 export const LEFT_OUT_TEXT: Record<string, string> = {
-  no_credential: "Sent with no credentials, so there is no identity to replay them as",
-  not_success: "Not answered with a success",
-  method: "A method the sweep does not replay (a write on an engagement that does not allow destructive tests, or a DELETE)",
-  static: "Files a browser loads (scripts, styles, images)",
-  public: "Pages that are public by nature (a login page, a health check, the documentation)",
-  action: "Looked like an action (a sign-out, a delete, a payment, a confirmation)",
-  payload: "Looked like an attack payload, not a request to replay",
-  address: "An address that could not be replayed",
-  write_body: "Writes whose body was cut, masked or too large to replay",
-  duplicate: "Another address of a route already in the matrix",
-  over_limit: "Beyond the number of rows one sweep replays",
+  no_credential: msg("Sent with no credentials, so there is no identity to replay them as"),
+  not_success: msg("Not answered with a success"),
+  method: msg("A method the sweep does not replay (a write on an engagement that does not allow destructive tests, or a DELETE)"),
+  static: msg("Files a browser loads (scripts, styles, images)"),
+  public: msg("Pages that are public by nature (a login page, a health check, the documentation)"),
+  action: msg("Looked like an action (a sign-out, a delete, a payment, a confirmation)"),
+  payload: msg("Looked like an attack payload, not a request to replay"),
+  address: msg("An address that could not be replayed"),
+  write_body: msg("Writes whose body was cut, masked or too large to replay"),
+  duplicate: msg("Another address of a route already in the matrix"),
+  over_limit: msg("Beyond the number of rows one sweep replays"),
 };
 
 /** One line for each reason, the most numerous first: the phrase, a colon and how many requests of the run it was. */
 export function leftOutLines(matrix: AccessMatrix): string[] {
-  return Object.entries(matrix.leftOut).sort((a, b) => b[1] - a[1]).map(([reason, number]) => `${LEFT_OUT_TEXT[reason] ?? `Left out (${reason})`}: ${number.toLocaleString("en-US")}`);
+  return Object.entries(matrix.leftOut).sort((a, b) => b[1] - a[1]).map(([reason, number]) => say("{text}: {count}", {
+    text: Object.hasOwn(LEFT_OUT_TEXT, reason) ? say(LEFT_OUT_TEXT[reason]!) : say("Left out ({reason})", { reason }),
+    count: formatNumber(number),
+  }));
 }
 
 export const ACCESS_NOTES: readonly string[] = [
-  "The platform replays a request a test account sent with the sessions the tester saved and with no credentials, through the same proxy as the rest of the run, so the scope, the pacing and the marker apply. Only GET, HEAD and OPTIONS are replayed unless the engagement allows destructive tests, and a DELETE never is.",
-  "A rating is a suspicion that ranks the rows. It is not a verdict: the platform does not know who owns an object, a public page answers everyone alike, and a body that changes on every request never equals itself. Rows rated high or medium are handed to the independent validator, which replays them with fresh requests and decides.",
+  msg("The platform replays a request a test account sent with the sessions the tester saved and with no credentials, through the same proxy as the rest of the run, so the scope, the pacing and the marker apply. Only GET, HEAD and OPTIONS are replayed unless the engagement allows destructive tests, and a DELETE never is."),
+  msg("A rating is a suspicion that ranks the rows. It is not a verdict: the platform does not know who owns an object, a public page answers everyone alike, and a body that changes on every request never equals itself. Rows rated high or medium are handed to the independent validator, which replays them with fresh requests and decides."),
 ];
 
 /** The path of the route that serves the matrix. */

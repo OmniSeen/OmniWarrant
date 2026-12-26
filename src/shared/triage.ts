@@ -74,7 +74,7 @@ export const triagePatchSchema = z.object({
   disclosure: z.enum(disclosureStates).optional(),
   /** The owner's rating of the finding. The model's own rating is no change: it takes the owner's off. */
   severity: z.enum(severityLevels).optional(),
-}).strict().refine(hasChange, "Provide a status, a severity, a disclosure state, a reason or a note.");
+}).strict().refine(hasChange, msg("Provide a status, a severity, a disclosure state, a reason or a note."));
 export type TriagePatch = z.infer<typeof triagePatchSchema>;
 
 /**
@@ -87,7 +87,7 @@ export const bulkTriagePatchSchema = z.object({
   reason: z.string().max(REASON_MAX).optional(),
   disclosure: z.enum(disclosureStates).optional(),
 }).strict()
-  .refine(({ keys: _keys, ...change }) => hasChange(change), "Provide a status, a disclosure state or a reason.")
+  .refine(({ keys: _keys, ...change }) => hasChange(change), msg("Provide a status, a disclosure state or a reason."))
   .refine(value => value.status !== "risk_accepted" || !!value.reason?.trim(), { message: REASON_REQUIRED, path: ["reason"] });
 export type BulkTriagePatch = z.infer<typeof bulkTriagePatchSchema>;
 

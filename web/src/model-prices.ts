@@ -1,6 +1,7 @@
 import {
   MAX_PRICE_PER_MILLION, isPricedProvider, priceKey, type ModelPrice, type PriceNumbers, type PriceView, type PriceWarning, type UsedPrice,
 } from "../../src/shared/prices";
+import { dateLocale, intlLocale, msg, t } from "./i18n";
 
 /*
  * What the price screens show and how they read what a person types. Pure functions, so the rules (what counts as a price,
@@ -13,11 +14,33 @@ export type PriceField = keyof PriceDraft;
 export const EMPTY_PRICE_DRAFT: PriceDraft = { input: "", cachedInput: "", output: "", cacheWrite: "" };
 
 export const PRICE_FIELDS: readonly { key: PriceField; label: string; hint: string; required: boolean }[] = [
-  { key: "input", label: "Input", hint: "Tokens you send that are not read from the cache.", required: true },
-  { key: "cachedInput", label: "Cached input", hint: "Tokens read back from the provider's prompt cache. Left blank, they are billed like input.", required: false },
-  { key: "output", label: "Output", hint: "Tokens the model writes.", required: true },
-  { key: "cacheWrite", label: "Cache write", hint: "Tokens written to the prompt cache, where the provider bills them apart. Left blank, they are billed like input.", required: false },
+  { key: "input", label: t("Input"), hint: t("Tokens you send that are not read from the cache."), required: true },
+  { key: "cachedInput", label: t("Cached input"), hint: t("Tokens read back from the provider's prompt cache. Left blank, they are billed like input."), required: false },
+  { key: "output", label: t("Output"), hint: t("Tokens the model writes."), required: true },
+  { key: "cacheWrite", label: t("Cache write"), hint: t("Tokens written to the prompt cache, where the provider bills them apart. Left blank, they are billed like input."), required: false },
 ];
+
+/** What can be wrong with each box, as whole sentences: a language may not put the box's name where English does. */
+const FIELD_ERRORS: Record<PriceField, { missing?: string; invalid: string; tooHigh: string }> = {
+  input: {
+    missing: msg("Enter the input price."),
+    invalid: msg("The input price must be a number such as 3 or 0.25."),
+    tooHigh: msg("The input price is above ${max} per million tokens, which no model costs. Check that it is a price per million tokens."),
+  },
+  cachedInput: {
+    invalid: msg("The cached input price must be a number such as 3 or 0.25."),
+    tooHigh: msg("The cached input price is above ${max} per million tokens, which no model costs. Check that it is a price per million tokens."),
+  },
+  output: {
+    missing: msg("Enter the output price."),
+    invalid: msg("The output price must be a number such as 3 or 0.25."),
+    tooHigh: msg("The output price is above ${max} per million tokens, which no model costs. Check that it is a price per million tokens."),
+  },
+  cacheWrite: {
+    invalid: msg("The cache write price must be a number such as 3 or 0.25."),
+    tooHigh: msg("The cache write price is above ${max} per million tokens, which no model costs. Check that it is a price per million tokens."),
+  },
+};
 
 /** A price as the settings keep it: input and output always, the other two only when typed. */
 export interface PriceInput { input: number; output: number; cachedInput?: number; cacheWrite?: number }
@@ -28,13 +51,18 @@ export function figure(value: number): string {
   return Number(value.toFixed(6)).toString();
 }
 
+/** A figure as the page's language writes it ("0.4", "0,4" in French); the boxes read either one back. */
+export function shownFigure(value: number): string {
+  return Number(value.toFixed(6)).toLocaleString(intlLocale, { maximumFractionDigits: 6, useGrouping: false });
+}
+
 /** The boxes of an entered price; a cached-input or cache-write price that was left out stays blank. */
 export function draftFromEntry(entry: Pick<ModelPrice, "input" | "output" | "cachedInput" | "cacheWrite"> | undefined): PriceDraft {
   if (!entry) return { ...EMPTY_PRICE_DRAFT };
   return {
-    input: figure(entry.input), output: figure(entry.output),
-    cachedInput: entry.cachedInput === undefined ? "" : figure(entry.cachedInput),
-    cacheWrite: entry.cacheWrite === undefined ? "" : figure(entry.cacheWrite),
+    input: shownFigure(entry.input), output: shownFigure(entry.output),
+    cachedInput: entry.cachedInput === undefined ? "" : shownFigure(entry.cachedInput),
+    cacheWrite: entry.cacheWrite === undefined ? "" : shownFigure(entry.cacheWrite),
   };
 }
 
@@ -56,16 +84,17 @@ const NUMBER = /^(\d+([.,]\d*)?|[.,]\d+)$/;
 /** Reads the four boxes. Input and output are required; the others may stay blank. The first problem found is named. */
 export function parsePriceDraft(draft: PriceDraft): DraftResult {
   const values: Partial<Record<PriceField, number>> = {};
-  for (const { key, label, required } of PRICE_FIELDS) {
+  for (const { key, required } of PRICE_FIELDS) {
     const text = draft[key].trim();
+    const errors = FIELD_ERRORS[key];
     if (text === "") {
-      if (required) return { ok: false, error: `Enter the ${label.toLowerCase()} price.` };
+      if (required) return { ok: false, error: t(errors.missing!) };
       continue;
     }
-    if (!NUMBER.test(text)) return { ok: false, error: `The ${label.toLowerCase()} price must be a number such as 3 or 0.25.` };
+    if (!NUMBER.test(text)) return { ok: false, error: t(errors.invalid) };
     const value = Number(text.replace(",", "."));
-    if (!Number.isFinite(value)) return { ok: false, error: `The ${label.toLowerCase()} price must be a number such as 3 or 0.25.` };
-    if (value > MAX_PRICE_PER_MILLION) return { ok: false, error: `The ${label.toLowerCase()} price is above $${MAX_PRICE_PER_MILLION.toLocaleString("en-US")} per million tokens, which no model costs. Check that it is a price per million tokens.` };
+    if (!Number.isFinite(value)) return { ok: false, error: t(errors.invalid) };
+    if (value > MAX_PRICE_PER_MILLION) return { ok: false, error: t(errors.tooHigh, { max: MAX_PRICE_PER_MILLION.toLocaleString(intlLocale) }) };
     values[key] = value;
   }
   return {
@@ -82,7 +111,7 @@ export function parsePriceDraft(draft: PriceDraft): DraftResult {
 export function perThousandNote(price: PriceInput): string | undefined {
   const figures = [price.input, price.output, price.cachedInput, price.cacheWrite].filter((value): value is number => value !== undefined && value > 0);
   if (!figures.some(value => value < 0.01)) return undefined;
-  return "These figures are USD per million tokens. A price listed per thousand tokens must be multiplied by 1,000: $0.003 per thousand is 3 here.";
+  return t("These figures are USD per million tokens. A price listed per thousand tokens must be multiplied by 1,000: $0.003 per thousand is 3 here.");
 }
 
 /** The list with one model's price set, replaced or (with null) removed. `model: null` is the price of every model of an endpoint. */
@@ -108,72 +137,75 @@ export function formatPriceDate(value: string, locale?: string, timeZone?: strin
   const day = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = new Date(day ? `${value}T00:00:00Z` : value);
   if (!Number.isFinite(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", ...(day ? { timeZone: "UTC" } : timeZone ? { timeZone } : {}) }).format(date);
+  return new Intl.DateTimeFormat(locale ?? dateLocale, { dateStyle: "medium", ...(day ? { timeZone: "UTC" } : timeZone ? { timeZone } : {}) }).format(date);
 }
 
 /** What the pill says about where a price comes from. `undefined` is a price still being looked up. */
 export function priceLabel(view: PriceView | undefined, locale?: string, timeZone?: string): PriceLabel {
-  if (!view) return { text: "Checking the price", tone: "muted", detail: "Looking up the price of this model." };
+  if (!view) return { text: t("Checking the price"), tone: "muted", detail: t("Looking up the price of this model.") };
   const date = view.asOf ? formatPriceDate(view.asOf, locale, timeZone) : "";
   const dated = (text: string) => (date ? `${text} · ${date}` : text);
   switch (view.source) {
     case "entered":
       return {
-        text: dated(view.anyModel ? "Entered for every model" : "Entered"), tone: "good",
-        detail: "You entered this price. It replaces any other, and costs are estimated from it.",
+        text: dated(view.anyModel ? t("Entered for every model") : t("Entered")), tone: "good",
+        detail: t("You entered this price. It replaces any other, and costs are estimated from it."),
       };
     case "published":
-      return { text: "Published by the provider", tone: "good", detail: "The provider publishes this price. Costs are estimated from it." };
+      return { text: t("Published by the provider"), tone: "good", detail: t("The provider publishes this price. Costs are estimated from it.") };
     case "builtin":
       return {
-        text: dated("Built in"), tone: "muted",
-        detail: "OmniWarrant ships this price, taken from secondary sources and not from the provider's pricing page. Check it against your invoices, or enter your own.",
+        text: dated(t("Built in")), tone: "muted",
+        detail: t("OmniWarrant ships this price, taken from secondary sources and not from the provider's pricing page. Check it against your invoices, or enter your own."),
       };
     case "unknown":
-      return { text: "No price", tone: "warn", detail: UNKNOWN_PRICE_NOTE };
+      return { text: t("No price"), tone: "warn", detail: UNKNOWN_PRICE_NOTE };
   }
 }
 
 /** What stops a run whose model has no price: the spend limit measures money, so it cannot; a count of tokens or turns and the clock can. */
-export const NO_PRICE_PROTECTION = "Without a price the spend limit cannot stop a run; the time limit and the limits on tokens and model turns do.";
+export const NO_PRICE_PROTECTION = t("Without a price the spend limit cannot stop a run; the time limit and the limits on tokens and model turns do.");
 /** Said where a model has no price, and on the run that had none. */
-export const UNKNOWN_PRICE_NOTE = `No price is known for this model, so OmniWarrant cannot estimate what a run costs. ${NO_PRICE_PROTECTION}`;
+export const UNKNOWN_PRICE_NOTE = t("No price is known for this model, so OmniWarrant cannot estimate what a run costs. {protection}", { protection: NO_PRICE_PROTECTION });
 /** Said on a run that was resumed at a different price. */
-export const PRICE_CHANGED_NOTE = "This run was resumed at a different price, so the parts before the resume were estimated at the earlier one and the total mixes the two.";
+export const PRICE_CHANGED_NOTE = t("This run was resumed at a different price, so the parts before the resume were estimated at the earlier one and the total mixes the two.");
 /** Said wherever a cost is shown. */
-export const ESTIMATE_NOTE = "A cost is always an estimate: a price per million tokens applied to the token counts the provider reports. It is not an invoice.";
+export const ESTIMATE_NOTE = t("A cost is always an estimate: a price per million tokens applied to the token counts the provider reports. It is not an invoice.");
 
 export function warningText(warning: PriceWarning): string {
   switch (warning) {
-    case "free": return "Every price is zero, so this model counts as free and the spend limit will never stop a run. Enter real prices if it costs money.";
-    case "cached-above-input": return "Cached input costs more than plain input here, which no provider charges. Check the two figures.";
-    case "below-known": return "This is clearly below the price it replaces, so runs will look cheaper than they are and the spend limit will stop them late.";
+    case "free": return t("Every price is zero, so this model counts as free and the spend limit will never stop a run. Enter real prices if it costs money.");
+    case "cached-above-input": return t("Cached input costs more than plain input here, which no provider charges. Check the two figures.");
+    case "below-known": return t("This is clearly below the price it replaces, so runs will look cheaper than they are and the spend limit will stop them late.");
   }
 }
 
 /** "$4 in · $0.4 cached · $20 out · $4 cache write", per million tokens. */
 export function priceSummary(prices: PriceNumbers): string {
-  return `$${figure(prices.input)} in · $${figure(prices.cachedInput)} cached · $${figure(prices.output)} out · $${figure(prices.cacheWrite)} cache write per million tokens`;
+  return t("${input} in · ${cached} cached · ${output} out · ${cacheWrite} cache write per million tokens", {
+    input: shownFigure(prices.input), cached: shownFigure(prices.cachedInput), output: shownFigure(prices.output), cacheWrite: shownFigure(prices.cacheWrite),
+  });
 }
 
 /** The sentence under a run's cost: which price it was estimated at, and where that price came from. */
 export function usedPriceNote(price: UsedPrice | undefined, locale?: string, timeZone?: string): string | undefined {
   if (!price) return undefined;
   const date = price.asOf ? formatPriceDate(price.asOf, locale, timeZone) : "";
-  const from = price.source === "entered" ? `the price you entered${date ? ` on ${date}` : ""}`
-    : price.source === "published" ? "the provider's published price"
-      : `OmniWarrant's built-in price${date ? ` of ${date}` : ""}`;
-  return `Estimated at ${from}: ${priceSummary(price.prices)}.`;
+  const summary = priceSummary(price.prices);
+  if (price.source === "published") return t("Estimated at the provider's published price: {summary}.", { summary });
+  if (price.source === "entered") return date ? t("Estimated at the price you entered on {date}: {summary}.", { date, summary }) : t("Estimated at the price you entered: {summary}.", { summary });
+  return date ? t("Estimated at OmniWarrant's built-in price of {date}: {summary}.", { date, summary }) : t("Estimated at OmniWarrant's built-in price: {summary}.", { summary });
 }
 
 /** Where a run's price came from, in a few words for a small card. */
 export function usedPriceShort(price: UsedPrice | undefined): string | undefined {
   if (!price) return undefined;
-  return price.source === "entered" ? "at your price" : price.source === "published" ? "at the published price" : "at the built-in price";
+  return price.source === "entered" ? t("at your price") : price.source === "published" ? t("at the published price") : t("at the built-in price");
 }
 
 /** A run's cost, worded as an estimate. */
-export const estimatedCost = (usd: number): string => `$${usd.toFixed(2)} estimated`;
+export const estimatedCost = (usd: number): string =>
+  t("${amount} estimated", { amount: Number(usd.toFixed(2)).toLocaleString(intlLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) });
 
 /** Where "set the price" leads: Settings > Provider, opened on this provider and model. A model with no per-token price leads to Settings only. */
 export function priceSettingsHref(provider?: string, model?: string): string {

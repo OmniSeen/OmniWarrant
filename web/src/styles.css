@@ -438,6 +438,18 @@ button.sidebar-link {
   height: 34px;
   padding: 0 6px;
 }
+/* The language switch is a sidebar row (a globe and the language's name); its menu marks the current one with a tick. */
+/* `button.sidebar-link` removes the outline; a keyboard user needs it back. */
+.sidebar-language:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: -2px;
+}
+.sidebar-language[data-popup-open] {
+  background: var(--hover);
+}
+.language-menu {
+  width: 200px;
+}
 /* Menu surface: radius 14, 6px padding, 36px rows with the icon on the right. */
 .sidebar-menu {
   width: 240px;

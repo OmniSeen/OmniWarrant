@@ -1,4 +1,5 @@
 import publicSuffixes from "../harnesses/pentest/engine/src/ph4/assets/public_suffixes.json";
+import { say } from "./i18n-mark";
 
 /**
  * Wildcard scope entries that are too broad to authorize. The engine refuses the same entries
@@ -48,10 +49,11 @@ export function wildcardScopeError(entry: string): string | undefined {
   if (!problem) return undefined;
   const base = wildcardBase(entry) ?? "";
   const shown = entry.trim().toLowerCase().slice(0, 80);
-  if (problem === "tld") return `"${shown}" would cover every site under .${base}, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.${base}.`;
-  if (problem === "suffix") return `"${shown}" would cover every site under ${base}, a name shared by many different owners, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.${base}.`;
-  if (problem === "address") return `"${shown}" can't be used: a wildcard works on a domain name, not an address. List an address by itself, or use a domain such as *.example.com.`;
-  return `"${shown}" is not a valid wildcard. It must be *. followed by a domain you own, such as *.example.com.`;
+  const vars = { entry: shown, base };
+  if (problem === "tld") return say("\"{entry}\" would cover every site under .{base}, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.{base}.", vars);
+  if (problem === "suffix") return say("\"{entry}\" would cover every site under {base}, a name shared by many different owners, so it can't be used. A wildcard must be followed by a domain you own, such as *.example.{base}.", vars);
+  if (problem === "address") return say("\"{entry}\" can't be used: a wildcard works on a domain name, not an address. List an address by itself, or use a domain such as *.example.com.", vars);
+  return say("\"{entry}\" is not a valid wildcard. It must be *. followed by a domain you own, such as *.example.com.", vars);
 }
 
 /** The first scope entry that is a wildcard too broad to authorize, as a sentence; undefined when none is. */

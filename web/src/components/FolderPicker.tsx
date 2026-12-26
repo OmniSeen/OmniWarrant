@@ -16,6 +16,7 @@ import {
   Input,
 } from "./controls";
 import { ErrorBanner, Spinner } from "./ui";
+import { t } from "../i18n";
 
 /** Browses directory names on the local server; selecting returns only an absolute path. */
 export function FolderPicker({
@@ -74,18 +75,18 @@ export function FolderPicker({
       initialFocus={pathInput}
     >
       <div className="dialog-header">
-        <DialogTitle>Select project folder</DialogTitle>
+        <DialogTitle>{t("Select project folder")}</DialogTitle>
         <Button
           className="icon-button"
           onClick={onClose}
-          aria-label="Close folder picker"
+          aria-label={t("Close folder picker")}
         >
           <X size={17} />
         </Button>
       </div>
       <div className="folder-picker-body">
         <DialogDescription>
-          Choose the folder you want to scan.
+          {t("Choose the folder you want to scan.")}
         </DialogDescription>
         <form
           className="folder-location"
@@ -98,7 +99,7 @@ export function FolderPicker({
         >
           <Button
             className="button icon-button"
-            aria-label="Parent folder"
+            aria-label={t("Parent folder")}
             disabled={loading || !listing?.parent}
             onClick={() => void load(listing?.parent ?? undefined, showHidden)}
           >
@@ -106,14 +107,14 @@ export function FolderPicker({
           </Button>
           <Input
             ref={pathInput}
-            aria-label="Folder path"
+            aria-label={t("Folder path")}
             value={path}
             onChange={(event) => setPath(event.target.value)}
             autoComplete="off"
             spellCheck={false}
           />
           <Button className="button" type="submit" disabled={loading}>
-            Go
+            {t("Go")}
           </Button>
         </form>
         <div className="folder-options">
@@ -122,7 +123,7 @@ export function FolderPicker({
             onClick={() => void load(undefined, showHidden)}
             disabled={loading}
           >
-            Home folder
+            {t("Home folder")}
           </Button>
           <label className="checkbox-label">
             <Checkbox
@@ -132,14 +133,14 @@ export function FolderPicker({
                 void load(listing?.path, checked);
               }}
             />
-            Show hidden
+            {t("Show hidden")}
           </label>
         </div>
         <ErrorBanner message={error} />
-        <div className="folder-list" aria-label="Folders" aria-busy={loading}>
+        <div className="folder-list" aria-label={t("Folders")} aria-busy={loading}>
           {loading ? (
             <div className="folder-empty" role="status">
-              <Spinner /> Loading folders…
+              <Spinner /> {t("Loading folders…")}
             </div>
           ) : listing?.directories.length ? (
             listing.directories.map((directory) => (
@@ -147,7 +148,7 @@ export function FolderPicker({
                 key={directory.path}
                 className="folder-row"
                 onClick={() => void load(directory.path, showHidden)}
-                aria-label={`Open folder ${directory.name}`}
+                aria-label={t("Open folder {name}", { name: directory.name })}
               >
                 <Folder size={17} />
                 <span>{directory.name}</span>
@@ -157,26 +158,26 @@ export function FolderPicker({
           ) : (
             <div className="folder-empty">
               {listing
-                ? "No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OmniWarrant reviews code on the machine it runs on."
-                : "Enter a folder path or open your home folder."}
+                ? t("No folders inside. Use this folder if it is your project. If your code is not on this machine yet, clone or copy it here first: OmniWarrant reviews code on the machine it runs on.")
+                : t("Enter a folder path or open your home folder.")}
             </div>
           )}
         </div>
         {listing?.truncated && (
           <p className="helper">
-            Some folders are not shown. Enter a path above to open one directly.
+            {t("Some folders are not shown. Enter a path above to open one directly.")}
           </p>
         )}
         {listing && (
           <p className="folder-selection">
-            <span>Selected folder</span>
+            <span>{t("Selected folder")}</span>
             <span>{listing.path}</span>
           </p>
         )}
       </div>
       <div className="dialog-footer">
         <Button className="button" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button
           className="button primary"
@@ -188,7 +189,7 @@ export function FolderPicker({
           }}
         >
           <Folder size={14} />
-          Select folder
+          {t("Select folder")}
         </Button>
       </div>
     </Dialog>

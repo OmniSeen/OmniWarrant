@@ -2,6 +2,7 @@ import type { SettingsView } from "../../src/shared/contracts";
 import { stateLabels, stateNotes, type ProviderHealth, type ProviderHealthMap } from "../../src/shared/fallback";
 import { canSetContext } from "../../src/shared/context";
 import { customRef, providerLabel, type ProviderRef } from "../../src/shared/providers";
+import { dateLocale, intlLocale, t } from "./i18n";
 
 /**
  * The fallback menu and the health badges of Settings, Provider, apart from the screen so the tests reach them. The fallback is the provider
@@ -19,7 +20,7 @@ export function fallbackMenu(settings: Pick<SettingsView, "provider" | "provider
   const endpoints = settings.customEndpoints ?? [];
   const refs: ProviderRef[] = ["openai", "morph", ...endpoints.map((endpoint) => customRef(endpoint.id))];
   return [
-    { value: NO_FALLBACK, label: "None" },
+    { value: NO_FALLBACK, label: t("None") },
     ...refs.filter((ref) => ref !== settings.provider && canSetContext(ref) && settings.providers.find((item) => item.id === ref)?.ready)
       .map((ref) => ({ value: ref, label: providerLabel(ref, endpoints) })),
   ];
@@ -40,17 +41,19 @@ export type BadgeTone = "good" | "warn" | "bad";
 /** The badge a provider's row carries: its state in words, the colour that goes with it, and what the state means. */
 export function healthBadge(health: ProviderHealth): { label: string; tone: BadgeTone; title: string } {
   return {
-    label: stateLabels[health.state], tone: health.state === "healthy" ? "good" : health.state === "degraded" ? "warn" : "bad",
-    title: `${stateNotes[health.state]} As the last pentest run that used it ended.`,
+    label: t(stateLabels[health.state]), tone: health.state === "healthy" ? "good" : health.state === "degraded" ? "warn" : "bad",
+    title: t("{note} As the last pentest run that used it ended.", { note: t(stateNotes[health.state]) }),
   };
 }
 
 /** The line under a provider's badge: when it was seen so, and what it did in that run. */
-export function healthLine(health: ProviderHealth, format: (date: Date) => string = (date) => date.toLocaleDateString()): string {
-  const when = Number.isFinite(Date.parse(health.at)) ? ` on ${format(new Date(health.at))}` : "";
-  const answered = health.served === 1 ? "answered 1 request" : `answered ${health.served.toLocaleString("en-US")} requests`;
-  const failed = health.failures ? `, failed ${health.failures === 1 ? "once" : `${health.failures.toLocaleString("en-US")} times`}` : "";
-  return `${stateLabels[health.state]}${when}, in the last pentest run that used it: ${answered}${failed}${health.lastFailure ? ` (${health.lastFailure})` : ""}.`;
+export function healthLine(health: ProviderHealth, format: (date: Date) => string = (date) => date.toLocaleDateString(dateLocale)): string {
+  const label = t(stateLabels[health.state]);
+  const state = Number.isFinite(Date.parse(health.at)) ? t("{state} on {date}", { state: label, date: format(new Date(health.at)) }) : label;
+  const answered = health.served === 1 ? t("answered 1 request") : t("answered {count} requests", { count: health.served.toLocaleString(intlLocale) });
+  const failed = !health.failures ? undefined : health.failures === 1 ? t("failed once") : t("failed {count} times", { count: health.failures.toLocaleString(intlLocale) });
+  const facts = `${[answered, failed].filter(Boolean).join(", ")}${health.lastFailure ? ` (${health.lastFailure})` : ""}`;
+  return t("{state}, in the last pentest run that used it: {facts}.", { state, facts });
 }
 
 /** The health to show for a provider: only providers that can run pentests have any, and only when a run has left one. */

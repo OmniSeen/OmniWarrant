@@ -4,6 +4,7 @@ import { RefreshCw, X } from "./icons";
 import { Spinner } from "./ui";
 import { useStaleBuild } from "../stale-build";
 import { installUpdate, loadUpdate, useUpdate } from "../update";
+import { t, tServer } from "../i18n";
 
 const dismissedKey = "omniwarrant-update-dismissed";
 
@@ -23,22 +24,24 @@ export function UpdateNotice() {
   }, []);
 
   if (target) {
-    const percent = view?.state === "downloading" && view.progress !== undefined ? ` ${Math.round(view.progress * 100)}%` : "";
-    const step = view?.state === "installing" ? "Installing" : view?.state === "restarting" ? "Restarting on" : "Downloading";
+    const step = view?.state === "installing" ? t("Installing OmniWarrant {target}…", { target })
+      : view?.state === "restarting" ? t("Restarting on OmniWarrant {target}…", { target })
+      : view?.state === "downloading" && view.progress !== undefined ? t("Downloading OmniWarrant {target}… {percent}%", { target, percent: Math.round(view.progress * 100) })
+      : t("Downloading OmniWarrant {target}…", { target });
     return (
       <div className="update-notice" role="status">
         <Spinner size={12} />
-        <span>{step} OmniWarrant {target}…{percent}</span>
+        <span>{step}</span>
       </div>
     );
   }
   if (stale) {
     return (
       <div className="update-notice" role="status">
-        <span>OmniWarrant was updated. Reload to use the latest version.</span>
+        <span>{t("OmniWarrant was updated. Reload to use the latest version.")}</span>
         <Button className="button primary" onClick={() => window.location.reload()}>
           <RefreshCw size={12} />
-          Reload
+          {t("Reload")}
         </Button>
       </div>
     );
@@ -48,16 +51,16 @@ export function UpdateNotice() {
   return (
     <div className="update-notice" role="status">
       <span className="update-notice-text">
-        <span>OmniWarrant {view.latest} is available. You have {view.current}.</span>
-        {error && <span className="update-notice-error">{error}</span>}
-        {!view.canInstall && view.reason && <span className="update-notice-how">{view.reason}</span>}
+        <span>{t("OmniWarrant {latest} is available. You have {current}.", { latest: view.latest, current: view.current })}</span>
+        {error && <span className="update-notice-error">{tServer(error)}</span>}
+        {!view.canInstall && view.reason && <span className="update-notice-how">{tServer(view.reason)}</span>}
       </span>
       {view.canInstall && (
         <Button className="button primary" onClick={() => void installUpdate()}>
-          {error ? "Try again" : "Update"}
+          {error ? t("Try again") : t("Update")}
         </Button>
       )}
-      <Button className="icon-button" aria-label="Not now" onClick={dismiss}>
+      <Button className="icon-button" aria-label={t("Not now")} onClick={dismiss}>
         <X size={12} />
       </Button>
     </div>

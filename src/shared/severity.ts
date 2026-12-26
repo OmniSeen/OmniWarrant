@@ -14,8 +14,13 @@
  * finding shows, is dropped, never shown as if it explained the severity.
  */
 
+import { fill, msg, say, type Translate } from "./i18n-mark";
+
 export const severityLevels = ["critical", "high", "medium", "low"] as const;
 export type SeverityLevel = typeof severityLevels[number];
+
+/** A level as a word inside a sentence (the stored value itself is never translated). */
+const LEVEL_WORDS: Record<SeverityLevel, string> = { critical: msg("critical"), high: msg("high"), medium: msg("medium"), low: msg("low") };
 
 export interface SeverityTrace {
   declared: SeverityLevel;
@@ -59,12 +64,12 @@ export function severityTraceOf(finding: object): SeverityTrace | undefined {
 }
 
 export const SEVERITY_STEP_HINTS = {
-  declared: "What the tester's report amounts to. The tester says how sure it is, not how severe the finding is, so this follows its confidence: the rating a finding gets when nobody validates it.",
-  validated: "What the independent validator rated by the severity rubric after replaying the finding. Empty when no validator rated it.",
-  final: "What the report shows, after the minimum for this kind of weakness. A minimum only ever raises a rating, never lowers one.",
+  declared: msg("What the tester's report amounts to. The tester says how sure it is, not how severe the finding is, so this follows its confidence: the rating a finding gets when nobody validates it."),
+  validated: msg("What the independent validator rated by the severity rubric after replaying the finding. Empty when no validator rated it."),
+  final: msg("What the report shows, after the minimum for this kind of weakness. A minimum only ever raises a rating, never lowers one."),
 } as const;
-export const SEVERITY_NOT_VALIDATED = "Not validated";
-export const SEVERITY_UNRECORDED = "This run did not record how the severity was rated.";
+export const SEVERITY_NOT_VALIDATED = msg("Not validated");
+export const SEVERITY_UNRECORDED = msg("This run did not record how the severity was rated.");
 
 export interface SeverityStep {
   key: keyof SeverityTrace;
@@ -77,23 +82,36 @@ export interface SeverityStep {
 /** The three ratings in the order they were made, for a screen to list. */
 export function severitySteps(trace: SeverityTrace): SeverityStep[] {
   return [
-    { key: "declared", label: "Declared", level: trace.declared, hint: SEVERITY_STEP_HINTS.declared },
-    { key: "validated", label: "Validated", level: trace.validated, hint: SEVERITY_STEP_HINTS.validated },
-    { key: "final", label: "Final", level: trace.final, hint: SEVERITY_STEP_HINTS.final },
+    { key: "declared", label: say("Declared"), level: trace.declared, hint: say(SEVERITY_STEP_HINTS.declared) },
+    { key: "validated", label: say("Validated"), level: trace.validated, hint: say(SEVERITY_STEP_HINTS.validated) },
+    { key: "final", label: say("Final"), level: trace.final, hint: say(SEVERITY_STEP_HINTS.final) },
   ];
 }
 
 /** The engine's note about a minimum that raised a rating ("raised from medium: CWE-918 is at least high") as a sentence. */
 export function severityNoteSentence(note: string | undefined): string {
   const text = (note ?? "").trim().replace(/\.+$/, "");
-  return text ? `Severity ${text.replace(/^raised/, "was raised")}.` : "";
+  if (!text) return "";
+  const [, from, weakness, level] = /^raised from (critical|high|medium|low): (.+) is at least (critical|high|medium|low)$/.exec(text) ?? [];
+  if (from && weakness && level) {
+    return say("Severity was raised from {from}: {weakness} is at least {level}.", { from: say(LEVEL_WORDS[from as SeverityLevel]), weakness, level: say(LEVEL_WORDS[level as SeverityLevel]) });
+  }
+  return say("Severity {note}.", { note: text.replace(/^raised/, "was raised") });
 }
 
-/** The three ratings on one line, for an agent or a written summary; empty when the finding has no trace. */
-export function severityTrailText(finding: object): string {
+/**
+ * The three ratings on one line, for an agent or a written summary; empty when the finding has no trace. English unless a screen hands
+ * over its `translate`: what an AI agent reads stays English.
+ */
+export function severityTrailText(finding: object, translate: Translate = fill): string {
   const trace = severityTraceOf(finding);
   if (!trace) return "";
   const note = (finding as { severity_note?: unknown }).severity_note;
   const raised = typeof note === "string" && note.trim() ? ` (${note.trim()})` : "";
-  return `declared ${trace.declared}, ${trace.validated ? `validated ${trace.validated}` : "not validated"}, final ${trace.final}${raised}`;
+  const word = (level: SeverityLevel) => translate(LEVEL_WORDS[level]);
+  return [
+    translate(msg("declared {level}"), { level: word(trace.declared) }),
+    trace.validated ? translate(msg("validated {level}"), { level: word(trace.validated) }) : translate(msg("not validated")),
+    translate(msg("final {level}"), { level: word(trace.final) }),
+  ].join(", ") + raised;
 }

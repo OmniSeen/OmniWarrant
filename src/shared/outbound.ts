@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fill, formatNumber, msg, say } from "./i18n-mark";
 import { isLoopbackHost, normalizeHost } from "./loopback";
 import { MORPH_BASE_URL, customRefId, isCustomRef, providerLabel, type CustomEndpoint, type ProviderRef } from "./providers";
 
@@ -21,19 +22,22 @@ export type OutboundReason = typeof outboundReasons[number];
 
 /** What each reason is called in the table of connections. */
 export const reasonLabels: Record<OutboundReason, string> = {
-  "model": "Model requests",
-  "model-list": "Model lists and prices",
-  "key-check": "API key check",
-  "connection-test": "Connection test",
-  "update-check": "Update check",
-  "update-download": "Update download",
-  "pentest-model": "Pentest model requests",
-  "image-pull": "Sandbox image download",
-  "image-build": "Sandbox image build",
-  "target-lookup": "Target address lookup",
+  "model": msg("Model requests"),
+  "model-list": msg("Model lists and prices"),
+  "key-check": msg("API key check"),
+  "connection-test": msg("Connection test"),
+  "update-check": msg("Update check"),
+  "update-download": msg("Update download"),
+  "pentest-model": msg("Pentest model requests"),
+  "image-pull": msg("Sandbox image download"),
+  "image-build": msg("Sandbox image build"),
+  "target-lookup": msg("Target address lookup"),
 };
-/** A reason's name; a code this version does not know (a record written by a newer one) is shown as it is. */
-export const reasonLabel = (reason: string): string => (reasonLabels as Record<string, string>)[reason] ?? reason;
+/** A reason's name, in the page's language; a code this version does not know (a record written by a newer one) is shown as it is. */
+export function reasonLabel(reason: string): string {
+  const label = (reasonLabels as Record<string, string>)[reason];
+  return label === undefined ? reason : say(label);
+}
 
 /**
  * Who makes the connection: OmniWarrant itself ("app"), a program it runs and that connects on its own (the Codex or
@@ -42,7 +46,7 @@ export const reasonLabel = (reason: string): string => (reasonLabels as Record<s
  */
 export const outboundVia = ["app", "cli", "engine", "docker"] as const;
 export type OutboundVia = typeof outboundVia[number];
-export const viaLabels: Record<OutboundVia, string> = { app: "OmniWarrant", cli: "Command line it runs", engine: "Pentest engine", docker: "Docker" };
+export const viaLabels: Record<OutboundVia, string> = { app: "OmniWarrant", cli: msg("Command line it runs"), engine: msg("Pentest engine"), docker: "Docker" };
 
 /** How the connection ended: it got an answer, it failed, strict offline mode refused it, or it was handed to a program. */
 export const outboundOutcomes = ["done", "failed", "refused", "started"] as const;
@@ -105,12 +109,13 @@ export function summarize(entries: readonly OutboundEntry[]): OutboundTotal[] {
 
 /** A size as people read it: 0 B, 1.5 KB, 3.2 MB. */
 export function formatBytes(bytes: number | undefined): string {
-  if (bytes === undefined) return "not measured";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
+  if (bytes === undefined) return say("not measured");
+  if (bytes < 1024) return say("{size} B", { size: bytes });
+  const units = [(size: string) => say("{size} KB", { size }), (size: string) => say("{size} MB", { size }), (size: string) => say("{size} GB", { size })];
   let value = bytes / 1024, unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${value >= 100 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit]}`;
+  const size = formatNumber(value >= 100 ? Math.round(value) : Math.round(value * 10) / 10, { maximumFractionDigits: 1, useGrouping: false });
+  return units[unit]!(size);
 }
 
 /* ---------- hosts ---------- */
@@ -195,16 +200,23 @@ export interface Destination {
 export function refusal(policy: OutboundPolicy, destination: Destination): string | undefined {
   if (!policy.strict) return undefined;
   const { provider } = policy;
-  const allowed = provider.cli ? `${provider.label}, which connects on its own` : provider.hosts.length ? provider.hosts.join(", ") : "no model provider (none is set up)";
-  const tail = `It only connects to ${allowed}. Turn the mode off in Settings, under Privacy, to allow this.`;
-  if (destination.via === "docker") return `Strict offline mode is on, so OmniWarrant cannot have Docker download or build the sandbox images. ${tail}`;
-  if (destination.via === "cli") {
-    return provider.cli && provider.cli === destination.cli ? undefined
-      : `Strict offline mode is on, so OmniWarrant cannot run ${destination.host}, which connects on its own. ${tail}`;
+  const allowed = provider.hosts.length ? provider.hosts.join(", ") : msg("no model provider (none is set up)");
+  // Each sentence is written whole, so that the dashboard can find it again in the one the server built (tServer).
+  if (destination.via === "docker") {
+    return provider.cli
+      ? fill(msg("Strict offline mode is on, so OmniWarrant cannot have Docker download or build the sandbox images. It only connects to {provider}, which connects on its own. Turn the mode off in Settings, under Privacy, to allow this."), { provider: provider.label })
+      : fill(msg("Strict offline mode is on, so OmniWarrant cannot have Docker download or build the sandbox images. It only connects to {allowed}. Turn the mode off in Settings, under Privacy, to allow this."), { allowed });
   }
-  if (isLoopbackHost(destination.host)) return undefined;
-  return provider.hosts.includes(normalizeHost(destination.host)) ? undefined
-    : `Strict offline mode is on, so OmniWarrant cannot contact ${destination.host}. ${tail}`;
+  if (destination.via === "cli") {
+    if (provider.cli && provider.cli === destination.cli) return undefined;
+    return provider.cli
+      ? fill(msg("Strict offline mode is on, so OmniWarrant cannot run {program}, which connects on its own. It only connects to {provider}, which connects on its own. Turn the mode off in Settings, under Privacy, to allow this."), { program: destination.host, provider: provider.label })
+      : fill(msg("Strict offline mode is on, so OmniWarrant cannot run {program}, which connects on its own. It only connects to {allowed}. Turn the mode off in Settings, under Privacy, to allow this."), { program: destination.host, allowed });
+  }
+  if (isLoopbackHost(destination.host) || provider.hosts.includes(normalizeHost(destination.host))) return undefined;
+  return provider.cli
+    ? fill(msg("Strict offline mode is on, so OmniWarrant cannot contact {host}. It only connects to {provider}, which connects on its own. Turn the mode off in Settings, under Privacy, to allow this."), { host: destination.host, provider: provider.label })
+    : fill(msg("Strict offline mode is on, so OmniWarrant cannot contact {host}. It only connects to {allowed}. Turn the mode off in Settings, under Privacy, to allow this."), { host: destination.host, allowed });
 }
 
 /** Thrown when strict offline mode refuses a connection. Its message is the refusal, and says nothing but the host. */

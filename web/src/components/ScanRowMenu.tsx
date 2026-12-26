@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import type { Report } from "../../../src/shared/contracts";
 import { ArrowRight, Copy, Dots, RefreshCw } from "./icons";
+import { t } from "../i18n";
 
 /** A scan row's "…" menu (company/app Scans table): view it, run it again, copy its link. */
 export function ScanRowMenu({ scan, onRerun }: { scan: Report; onRerun: (scan: Report) => void }) {
@@ -9,7 +10,7 @@ export function ScanRowMenu({ scan, onRerun }: { scan: Report; onRerun: (scan: R
     <Menu.Root>
       <Menu.Trigger
         className="row-menu-trigger"
-        aria-label={`Actions for scan of ${scan.project}`}
+        aria-label={t("Actions for scan of {project}", { project: scan.project })}
         // The row opens the scan on click; the menu must not.
         onClick={(event) => event.stopPropagation()}
       >
@@ -19,15 +20,15 @@ export function ScanRowMenu({ scan, onRerun }: { scan: Report; onRerun: (scan: R
         <Menu.Positioner className="select-positioner" side="bottom" align="end" sideOffset={6} collisionPadding={8}>
           <Menu.Popup className="sidebar-menu row-menu" onClick={(event) => event.stopPropagation()}>
             <Menu.Item className="sidebar-menu-item" onClick={() => { window.location.hash = `/scans/${encodeURIComponent(scan.id)}`; }}>
-              View scan report
+              {t("View scan report")}
               <ArrowRight size={14} />
             </Menu.Item>
             <Menu.Item className="sidebar-menu-item" disabled={scan.state === "running"} onClick={() => onRerun(scan)}>
-              Run scan again
+              {t("Run scan again")}
               <RefreshCw size={14} />
             </Menu.Item>
             <Menu.Item className="sidebar-menu-item" onClick={() => void navigator.clipboard?.writeText(link).catch(() => {})}>
-              Copy link
+              {t("Copy link")}
               <Copy size={14} />
             </Menu.Item>
           </Menu.Popup>

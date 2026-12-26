@@ -1,4 +1,9 @@
 import { noteDemo } from "./demo-mode";
+import { t, tServer } from "./i18n";
+import { fill, msg } from "../../src/shared/i18n-mark";
+
+/** The sentence for an answer that carries none. Kept in English in the error itself; errorMessage shows it in the page's language. */
+const requestFailed = (status: number): string => fill(msg("Request failed ({status})."), { status });
 
 /** A non-2xx dashboard API response; `status` is the HTTP status. */
 export class ApiError extends Error {
@@ -40,12 +45,12 @@ export async function request<T>(
       "error" in payload &&
       typeof payload.error === "string"
         ? payload.error
-        : `Request failed (${response.status}).`;
+        : requestFailed(response.status);
     throw new ApiError(message, response.status);
   }
   if (payload === null || typeof payload !== "object") {
     throw new Error(
-      "The local dashboard returned an invalid response. Please refresh and try again.",
+      msg("The local dashboard returned an invalid response. Please refresh and try again."),
     );
   }
   return payload as T;
@@ -54,7 +59,7 @@ export async function request<T>(
 /** The message of a refusal: the dashboard's own sentence when it sent one. */
 async function refusal(response: Response): Promise<ApiError> {
   const payload: unknown = await response.json().catch(() => null);
-  const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string" ? payload.error : `Request failed (${response.status}).`;
+  const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string" ? payload.error : requestFailed(response.status);
   return new ApiError(message, response.status);
 }
 
@@ -98,9 +103,10 @@ export function saveFile(blob: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/** A failure as a person reads it, in the page's language. */
 export const errorMessage = (error: unknown): string =>
   error instanceof Error && error.name === "TimeoutError"
-    ? "The local dashboard did not respond in time. Check the current state before retrying."
+    ? t("The local dashboard did not respond in time. Check the current state before retrying.")
     : error instanceof Error
-      ? error.message
-      : "Something went wrong. Please try again.";
+      ? tServer(error.message)
+      : t("Something went wrong. Please try again.");

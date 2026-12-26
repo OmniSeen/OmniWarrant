@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { isCustomRef, type CustomEndpoint } from "./providers";
 
 /*
@@ -73,7 +74,7 @@ export const isPricedProvider = (value: string): boolean => (PRICED_PROVIDER_IDS
  * cached-input or cache-write price left out is billed like plain input.
  */
 export const modelPriceSchema = z.object({
-  provider: z.string().max(80).refine(isPricedProvider, "Prices apply to OpenAI, Anthropic, Morph and custom endpoints."),
+  provider: z.string().max(80).refine(isPricedProvider, msg("Prices apply to OpenAI, Anthropic, Morph and custom endpoints.")),
   model: z.string().trim().min(1).max(200).nullable(),
   input: price,
   cachedInput: price.optional(),
@@ -91,7 +92,7 @@ export type ModelPrice = z.infer<typeof modelPriceSchema>;
 export const MAX_MODEL_PRICES = 60;
 export const priceKey = (entry: Pick<ModelPrice, "provider" | "model">) => `${entry.provider}\n${entry.model ?? ""}`;
 export const modelPricesSchema = z.array(modelPriceSchema).max(MAX_MODEL_PRICES)
-  .refine(list => new Set(list.map(priceKey)).size === list.length, "Each model can have one price.");
+  .refine(list => new Set(list.map(priceKey)).size === list.length, msg("Each model can have one price."));
 
 /** The four prices of an entry, with a blank cached-input or cache-write price filled in as plain input. */
 export function priceNumbers(entry: { input: number; cachedInput?: number | undefined; output: number; cacheWrite?: number | undefined }): PriceNumbers {

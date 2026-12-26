@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Button } from "./controls/Button";
 import { Check, Copy } from "./icons";
+import { t } from "../i18n";
 
 /** "Copy for Agent": copies markdown a coding agent can act on. */
 export function CopyForAgent({
   markdown,
-  label = "Copy for Agent",
+  label = t("Copy for Agent"),
   disabled,
   className = "",
 }: {
@@ -34,9 +35,9 @@ export function CopyForAgent({
       {state === "copied" ? <Check size={13} /> : <Copy size={13} />}
       <span aria-live="polite">
         {state === "copied"
-          ? "Copied"
+          ? t("Copied")
           : state === "failed"
-            ? "Copy failed"
+            ? t("Copy failed")
             : label}
       </span>
     </Button>

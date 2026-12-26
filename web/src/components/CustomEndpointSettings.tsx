@@ -8,6 +8,16 @@ import { Button, Dialog, DialogTitle, Input, Select } from "./controls";
 import { PriceFields } from "./ModelPrice";
 import { X } from "./icons";
 import { ErrorBanner } from "./ui";
+import { msg, t } from "../i18n";
+
+/** The checker's own words for a field that is empty, too long or not an address, listed here so the dictionaries have them. */
+export const FIELD_CHECK_SENTENCES: readonly string[] = [
+  msg("Invalid URL"),
+  msg("Too small: expected string to have >=1 characters"),
+  msg("Too big: expected string to have <=60 characters"),
+  msg("Too big: expected string to have <=100 characters"),
+  msg("Too big: expected string to have <=2048 characters"),
+];
 
 type Draft = Omit<CustomEndpoint, "id">;
 const EMPTY: Draft = { name: "", baseUrl: "", api: "chat_completions", auth: "bearer", header: "" };
@@ -61,11 +71,12 @@ export function CustomEndpointDialog({
     const id = existing?.id ?? crypto.randomUUID();
     const parsed = customEndpointSchema.safeParse({ ...draft, id, header: draft.auth === "header" ? draft.header : "" });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check the endpoint settings.");
+      const issue = parsed.error.issues[0];
+      setError(issue ? t(issue.message) : t("Check the endpoint settings."));
       return;
     }
     if (parsed.data.auth !== "none" && !key.trim() && !hasKey) {
-      setError("Enter the API key for this endpoint.");
+      setError(t("Enter the API key for this endpoint."));
       return;
     }
     // Blank boxes mean no price for the endpoint; boxes that were typed in must be a price.
@@ -127,13 +138,13 @@ export function CustomEndpointDialog({
   const form = (
     <form noValidate className="custom-endpoint-form" onSubmit={submit}>
       <label className="field">
-        <span>Name</span>
-        <Input value={draft.name} onChange={(event) => set("name", event.target.value)} placeholder="Company gateway" maxLength={60} disabled={busy} />
+        <span>{t("Name")}</span>
+        <Input value={draft.name} onChange={(event) => set("name", event.target.value)} placeholder={t("Company gateway")} maxLength={60} disabled={busy} />
       </label>
       <label className="field">
-        <span>Base URL</span>
+        <span>{t("Base URL")}</span>
         <Input value={draft.baseUrl} onChange={(event) => set("baseUrl", event.target.value)} placeholder="https://gateway.example.com/v1" spellCheck={false} inputMode="url" disabled={busy} />
-        <small>The URL before /chat/completions or /responses, usually ending in /v1.</small>
+        <small>{t("The URL before /chat/completions or /responses, usually ending in /v1.")}</small>
       </label>
       <div className="field-grid">
         <div className="field">
@@ -150,15 +161,15 @@ export function CustomEndpointDialog({
           />
         </div>
         <div className="field">
-          <span className="field-label">Authentication</span>
+          <span className="field-label">{t("Authentication")}</span>
           <Select
-            aria-label="Authentication"
+            aria-label={t("Authentication")}
             value={draft.auth}
             onValueChange={(value) => set("auth", value as Draft["auth"])}
             options={[
-              { value: "bearer", label: "API key (Bearer)" },
-              { value: "header", label: "API key in a header" },
-              { value: "none", label: "None" },
+              { value: "bearer", label: t("API key (Bearer)") },
+              { value: "header", label: t("API key in a header") },
+              { value: "none", label: t("None@@auth") },
             ]}
             disabled={busy}
           />
@@ -166,13 +177,13 @@ export function CustomEndpointDialog({
       </div>
       {draft.auth === "header" && (
         <label className="field">
-          <span>Header name</span>
+          <span>{t("Header name")}</span>
           <Input value={draft.header} onChange={(event) => set("header", event.target.value)} placeholder="api-key" spellCheck={false} disabled={busy} />
         </label>
       )}
       {draft.auth !== "none" && (
         <label className="field">
-          <span>API key</span>
+          <span>{t("API key")}</span>
           <Input
             type="password"
             // An API key, not a login: keep password managers from offering to fill or save it.
@@ -185,35 +196,35 @@ export function CustomEndpointDialog({
             autoComplete="new-password"
             spellCheck={false}
             maxLength={8192}
-            placeholder={hasKey ? "Saved. Enter a new key to replace it." : "Enter the API key"}
+            placeholder={hasKey ? t("Saved. Enter a new key to replace it.") : t("Enter the API key")}
             disabled={busy}
           />
-          <small>Saved on this machine in the workspace's credentials.json file with owner-only permissions.</small>
+          <small>{t("Saved on this machine in the workspace's credentials.json file with owner-only permissions.")}</small>
         </label>
       )}
       <div className="field">
-        <span className="field-label">Price for every model (optional)</span>
+        <span className="field-label">{t("Price for every model (optional)")}</span>
         <PriceFields draft={priceDraft} onChange={setPriceDraft} disabled={busy} />
         <small>
-          USD per million tokens. Without a price OmniWarrant cannot estimate what a pentest costs. {NO_PRICE_PROTECTION} A price set for one model
-          under Settings, Provider replaces this one for that model.
+          {t("USD per million tokens. Without a price OmniWarrant cannot estimate what a pentest costs.")} {NO_PRICE_PROTECTION}{" "}
+          {t("A price set for one model under Settings, Provider replaces this one for that model.")}
         </small>
       </div>
       <ErrorBanner message={error} />
       <div className="custom-endpoint-actions">
         {existing && (
           <Button className="button tone-danger-text" disabled={busy} onClick={() => void remove()}>
-            Remove
+            {t("Remove")}
           </Button>
         )}
         <span className="dialog-footer-spacer" />
         {!inline && (
           <Button className="button" disabled={busy} onClick={() => setOpen(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
         )}
         <Button type="submit" className="button primary" disabled={busy}>
-          {busy ? "Saving…" : existing ? "Save changes" : "Add endpoint"}
+          {busy ? t("Saving…") : existing ? t("Save changes") : t("Add endpoint")}
         </Button>
       </div>
     </form>
@@ -223,7 +234,7 @@ export function CustomEndpointDialog({
     return (
       <>
         <p className="provider-status">
-          Any OpenAI-compatible API: a gateway such as OpenRouter or LiteLLM, a cloud deployment, or a model server on this machine (vLLM, Ollama, LM Studio).
+          {t("Any OpenAI-compatible API: a gateway such as OpenRouter or LiteLLM, a cloud deployment, or a model server on this machine (vLLM, Ollama, LM Studio).")}
         </p>
         {form}
       </>
@@ -233,13 +244,13 @@ export function CustomEndpointDialog({
   return (
     <>
       <Button className="button" disabled={disabled || busy} onClick={show}>
-        Edit
+        {t("Edit")}
       </Button>
       {open && (
         <Dialog open onOpenChange={(next) => { if (!next && !busy) setOpen(false); }} dismissible={!busy}>
           <div className="dialog-header">
-            <DialogTitle>{existing ? `Edit ${existing.name}` : "Custom endpoint"}</DialogTitle>
-            <Button className="icon-button" aria-label="Close" disabled={busy} onClick={() => setOpen(false)}>
+            <DialogTitle>{existing ? t("Edit {name}", { name: existing.name }) : t("Custom endpoint")}</DialogTitle>
+            <Button className="icon-button" aria-label={t("Close")} disabled={busy} onClick={() => setOpen(false)}>
               <X size={17} />
             </Button>
           </div>

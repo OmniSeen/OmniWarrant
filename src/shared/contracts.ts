@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { customEndpointsSchema, providerIds, isCustomRef, type ProviderRef, type ProviderStatus } from "./providers";
 import { providerContextsSchema } from "./context";
 import { modelPricesSchema } from "./prices";
@@ -14,7 +15,7 @@ export type { Finding, Report, Severity, StaticRisk, Status } from "../harnesses
 export type { CweInfo } from "./knowledge";
 
 const modelSchema = z.string().trim().min(1).max(200);
-const providerRefSchema = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.").transform(value => value as ProviderRef);
+const providerRefSchema = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), msg("Unknown provider.")).transform(value => value as ProviderRef);
 /**
  * The most settings.json is read back (and so the most it is allowed to hold when it is saved). A save whose file would be larger is
  * refused, because a file that is saved but cannot be read would take every screen that needs the settings down with it.

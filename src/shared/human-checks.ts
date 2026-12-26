@@ -1,3 +1,4 @@
+import { say } from "./i18n-mark";
 import type { PentestHumanCheck, PentestHumanChecks } from "./pentest";
 
 /*
@@ -51,12 +52,12 @@ const sameCheck = (check: PentestHumanCheck) => [check.kind, check.host, check.p
 
 /** Where a check stands: host and route, or what the command that showed it left unnamed. */
 export function humanCheckWhere(check: Pick<PentestHumanCheck, "host" | "path">): string {
-  return `${check.host}${check.path}` || "a route the command did not name";
+  return `${check.host}${check.path}` || say("a route the command did not name");
 }
 
 /** "hCaptcha at app.example.com/login" */
 export function humanCheckLabel(check: Pick<PentestHumanCheck, "kind" | "host" | "path">): string {
-  return `${check.kind} at ${humanCheckWhere(check)}`;
+  return say("{kind} at {where}", { kind: check.kind, where: humanCheckWhere(check) });
 }
 
 /** The same place seen again (in another part of a run, or by another worker) is one check: the counts add up. */

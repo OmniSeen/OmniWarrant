@@ -1,4 +1,5 @@
 import { EVIDENCE_VIEWS, EVIDENCE_VIEW_LABEL, RAW_EVIDENCE_NOTE, type EvidenceView } from "../evidence-view";
+import { t } from "../i18n";
 import { Button } from "./controls/Button";
 import "./raw-evidence.css";
 
@@ -11,7 +12,7 @@ export function EvidenceViewSwitch({ label, value, onChange }: { label: string; 
     <div className="fd-view-switch" role="group" aria-label={label}>
       {EVIDENCE_VIEWS.map(view => (
         <Button key={view} aria-pressed={value === view} data-on={value === view ? "true" : "false"} onClick={() => onChange(view)}>
-          {EVIDENCE_VIEW_LABEL[view]}
+          {t(EVIDENCE_VIEW_LABEL[view])}
         </Button>
       ))}
     </div>
@@ -26,8 +27,8 @@ export function EvidenceViewSwitch({ label, value, onChange }: { label: string; 
 export function RawText({ label, text }: { label: string; text: string }) {
   return (
     <div className="fd-raw">
-      <pre className="fd-raw-text" tabIndex={0} aria-label={`${label}, raw text`}>{text}</pre>
-      <p className="fd-raw-note">{RAW_EVIDENCE_NOTE}</p>
+      <pre className="fd-raw-text" tabIndex={0} aria-label={t("{label}, raw text", { label })}>{text}</pre>
+      <p className="fd-raw-note">{t(RAW_EVIDENCE_NOTE)}</p>
     </div>
   );
 }

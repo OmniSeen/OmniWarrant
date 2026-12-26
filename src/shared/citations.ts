@@ -14,6 +14,8 @@
  * claim than the record supports.
  */
 
+import { fill, msg, say, type Translate } from "./i18n-mark";
+
 export const citationStates = ["found", "not_found", "unverifiable"] as const;
 export type CitationState = typeof citationStates[number];
 
@@ -90,33 +92,37 @@ export function withEvidenceCheck<T extends object>(finding: T): WithCheck<T> {
   return { ...rest, ...(check ? { evidence_check: check } : {}) } as WithCheck<T>;
 }
 
-const LABELS: Record<CitationState, string> = { found: "Quote verified", not_found: "Quote not found", unverifiable: "Quote not verifiable" };
+const LABELS: Record<CitationState, string> = { found: msg("Quote verified"), not_found: msg("Quote not found"), unverifiable: msg("Quote not verifiable") };
 const TONES: Record<CitationState, "good" | "warn" | "muted"> = { found: "good", not_found: "warn", unverifiable: "muted" };
-export const NOT_CHECKED_LABEL = "Not checked";
-export const NOT_CHECKED_HINT = "This run did not check whether the quoted lines were in the commands' output.";
+export const NOT_CHECKED_LABEL = msg("Not checked");
+export const NOT_CHECKED_HINT = msg("This run did not check whether the quoted lines were in the commands' output.");
 
 /** The words on the badge; a field the run did not check says so. */
-export const citationLabel = (check: QuoteCheck | undefined): string => (check ? LABELS[check.state] : NOT_CHECKED_LABEL);
+export const citationLabel = (check: QuoteCheck | undefined): string => say(check ? LABELS[check.state] : NOT_CHECKED_LABEL);
 /** Green when every line was found, amber when one was not, grey when the check could not say. */
 export const citationTone = (check: QuoteCheck | undefined): "good" | "warn" | "muted" => (check ? TONES[check.state] : "muted");
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
 /** What the badge says when it is hovered: how many lines, and for a missing one, the first of them. */
 export function citationHint(check: QuoteCheck | undefined): string {
-  if (!check) return NOT_CHECKED_HINT;
+  if (!check) return say(NOT_CHECKED_HINT);
   if (check.state === "found") {
     // A line that starts with # is the tester's own note and is not looked up, so the hint says so.
-    const note = " Lines that start with # are the tester's own notes and were not checked.";
-    return (check.lines === 1 ? "The line quoted was found in what the run's commands sent or printed."
-      : `All ${check.lines} quoted lines were found in what the run's commands sent or printed.`) + note;
+    const note = say("Lines that start with # are the tester's own notes and were not checked.");
+    const found = check.lines === 1 ? say("The line quoted was found in what the run's commands sent or printed.")
+      : say("All {lines} quoted lines were found in what the run's commands sent or printed.", { lines: check.lines });
+    return `${found} ${note}`;
   }
   if (check.state === "not_found") {
     const lost = Math.max(1, check.lines - check.found);
     const first = check.missing?.[0];
-    return `${plural(lost, "quoted line was", "quoted lines were")} not found in what the run's commands sent or printed${check.lines ? ` (of ${check.lines})` : ""}.${first ? ` For example: ${clip(first, 120)}` : ""}`;
+    const counted = !check.lines
+      ? lost === 1 ? say("1 quoted line was not found in what the run's commands sent or printed.")
+        : say("{lost} quoted lines were not found in what the run's commands sent or printed.", { lost })
+      : lost === 1 ? say("1 quoted line was not found in what the run's commands sent or printed (of {lines}).", { lines: check.lines })
+        : say("{lost} quoted lines were not found in what the run's commands sent or printed (of {lines}).", { lost, lines: check.lines });
+    return first ? `${counted} ${say("For example: {line}", { line: clip(first, 120) })}` : counted;
   }
-  return check.reason ? `Could not be checked: ${check.reason}.` : "Could not be checked.";
+  return check.reason ? say("Could not be checked: {reason}.", { reason: check.reason }) : say("Could not be checked.");
 }
 
 /** One answer in words, for a line of text: "found", "not found (2 of 4 lines)", "not verifiable". */
@@ -127,9 +133,22 @@ export function citationWords(check: QuoteCheck | undefined): string {
   return "not verifiable";
 }
 
-/** All of a finding's answers on one line ("request: found; response: not found (2 of 4 lines)"); empty when the run did not check. */
-export function citationSummary(finding: object): string {
+/** Each field's answer as a whole phrase, so that a language can agree the words with the field. */
+const SUMMARIES: Record<CitationField, Record<CitationState, string>> = {
+  request: { found: msg("request: found"), not_found: msg("request: not found ({lost} of {lines} lines)"), unverifiable: msg("request: not verifiable") },
+  response: { found: msg("response: found"), not_found: msg("response: not found ({lost} of {lines} lines)"), unverifiable: msg("response: not verifiable") },
+  validator: { found: msg("replay: found"), not_found: msg("replay: not found ({lost} of {lines} lines)"), unverifiable: msg("replay: not verifiable") },
+};
+
+/**
+ * All of a finding's answers on one line ("request: found; response: not found (2 of 4 lines)"); empty when the run did not check.
+ * English unless the screen hands its translator: the copied task for an agent stays English.
+ */
+export function citationSummary(finding: object, translate: Translate = fill): string {
   const check = evidenceCheckOf(finding);
   if (!check) return "";
-  return citationFields.filter(field => check[field]).map(field => `${field === "validator" ? "replay" : field}: ${citationWords(check[field])}`).join("; ");
+  return citationFields.flatMap(field => {
+    const answer = check[field];
+    return answer ? [translate(SUMMARIES[field][answer.state], { lost: Math.max(1, answer.lines - answer.found), lines: answer.lines })] : [];
+  }).join("; ");
 }

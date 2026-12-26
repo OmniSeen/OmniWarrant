@@ -14,6 +14,7 @@ import {
 import { providerLabel, type ProviderRef } from "../../../src/shared/providers";
 import { Input } from "./controls/Input";
 import { Select } from "./controls/Select";
+import { t } from "../i18n";
 
 /** What one change to a provider's context settings says: a value, or null for "back to the provider's default". */
 export interface ContextChange {
@@ -42,24 +43,24 @@ export function ProviderContext({ refId, settings, disabled, onChange }: {
         key={`${refId}:${saved?.windowK ?? ""}`}
         name={name}
         saved={saved?.windowK}
-        placeholder={defaults.windowK !== undefined ? String(defaults.windowK) : "Default"}
+        placeholder={defaults.windowK !== undefined ? String(defaults.windowK) : t("Default")}
         disabled={disabled}
         onChange={(windowK) => onChange({ windowK })}
       />
       {/* Where nothing can shorten the conversation (Anthropic's API) there is no choice to make: the note says why. */}
       {canCompact(refId) && (
         <label className="provider-field">
-          <span className="provider-field-label">Compaction</span>
+          <span className="provider-field-label">{t("Compaction")}</span>
           <Select
             className="provider-model"
-            aria-label={`${name} compaction`}
+            aria-label={t("{name} compaction", { name })}
             value={saved?.compaction ?? ""}
             disabled={disabled}
             onValueChange={(value) => onChange({ compaction: value === "" ? null : (value as CompactionChoice) })}
             options={[
-              { value: "", label: `Default (${defaults.compaction === "auto" ? "automatic" : "off"})` },
-              { value: "auto", label: "Automatic" },
-              { value: "off", label: "Off" },
+              { value: "", label: defaults.compaction === "auto" ? t("Default (automatic)") : t("Default (off)") },
+              { value: "auto", label: t("Automatic") },
+              { value: "off", label: t("Off") },
             ]}
           />
         </label>
@@ -89,10 +90,10 @@ function WindowField({ name, saved, placeholder, disabled, onChange }: {
   }
   return (
     <label className="provider-field">
-      <span className="provider-field-label">Context window (K)</span>
+      <span className="provider-field-label">{t("Context window (K)")}</span>
       <Input
         className="provider-model-input"
-        aria-label={`${name} context window in thousands of tokens, ${MIN_CONTEXT_WINDOW_K} to ${MAX_CONTEXT_WINDOW_K}`}
+        aria-label={t("{name} context window in thousands of tokens, {min} to {max}", { name, min: MIN_CONTEXT_WINDOW_K, max: MAX_CONTEXT_WINDOW_K })}
         aria-invalid={error ? true : undefined}
         inputMode="numeric"
         value={text}

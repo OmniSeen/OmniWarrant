@@ -9,6 +9,8 @@
  * "the same body each time". It reads what the engine wrote and invents nothing: anything that is not a mark is no mark.
  */
 
+import { fill, msg, say } from "./i18n-mark";
+
 /** What the answers were compared on: the status and the whole body, the status and the size, or the status alone. */
 export const BASES = ["body", "size", "status"] as const;
 export type GateBasis = (typeof BASES)[number];
@@ -47,20 +49,33 @@ export function readGate(value: unknown): ConstantGate | undefined {
 
 /** The answer in words, and what it was compared on: "HTTP 403, 9 bytes, the same body each time". The engine words it the same way. */
 export function gateAnswer(gate: Pick<ConstantGate, "status" | "length" | "basis">): string {
-  const size = gate.length === undefined ? "" : `, ${gate.length} ${gate.length === 1 ? "byte" : "bytes"}`;
-  const head = `HTTP ${gate.status}${size}`;
-  if (gate.basis === "body") return `${head}, the same body each time`;
-  return `${head}, compared on ${gate.basis === "size" ? "the status and the size" : "the status code only"}`;
+  const [unsized, one, many] = ANSWERS[gate.basis];
+  return say(gate.length === undefined ? unsized : gate.length === 1 ? one : many, { status: gate.status, ...(gate.length === undefined ? {} : { length: gate.length }) });
 }
 
+/** The whole sentence of an answer, by what it was compared on: with no size, a size of one byte, and any other size. */
+const ANSWERS: Readonly<Record<GateBasis, readonly [string, string, string]>> = {
+  body: [msg("HTTP {status}, the same body each time"), msg("HTTP {status}, {length} byte, the same body each time"), msg("HTTP {status}, {length} bytes, the same body each time")],
+  size: [
+    msg("HTTP {status}, compared on the status and the size"), msg("HTTP {status}, {length} byte, compared on the status and the size"),
+    msg("HTTP {status}, {length} bytes, compared on the status and the size"),
+  ],
+  status: [
+    msg("HTTP {status}, compared on the status code only"), msg("HTTP {status}, {length} byte, compared on the status code only"),
+    msg("HTTP {status}, {length} bytes, compared on the status code only"),
+  ],
+};
+
 /** The short tag on a route: "constant 403". */
-export const gateTag = (gate: ConstantGate): string => `constant ${gate.status}`;
+export const gateTag = (gate: ConstantGate): string => say("constant {status}", { status: gate.status });
 
 /** Tooltip lines for a route: what it answers, how many different requests it was seen on, and who saw it. */
 export function gateLines(gate: ConstantGate): string[] {
   return [
-    `Constant gate: ${gateAnswer(gate)}`,
-    `${gate.samples} different requests got the same answer${gate.worker ? ` (${gate.worker})` : ""}`,
+    say("Constant gate: {answer}", { answer: gateAnswer(gate) }),
+    gate.worker
+      ? say("{count} different requests got the same answer ({worker})", { count: gate.samples, worker: gate.worker })
+      : say("{count} different requests got the same answer", { count: gate.samples }),
   ];
 }
 
@@ -74,6 +89,9 @@ export function gatedRoutes(nodes: Iterable<{ kind: string; data: Record<string,
 /** The title and the detail of the trace's line for a route the engine marked ("constant_gate_warned") or unmarked ("constant_gate_lifted"). */
 export function gateTrace(lifted: boolean, route: string, line: Record<string, unknown>): { title: string; detail?: string } {
   const gate = readGate({ status: line.status, samples: line.samples, basis: line.basis, length: line.length });
-  if (lifted) return { title: `No longer a constant gate: ${route}`, ...(gate ? { detail: `It had answered ${gateAnswer(gate)}` } : {}) };
-  return { title: `Constant-gate route: ${route}`, ...(gate ? { detail: `${gate.samples} different requests all got ${gateAnswer(gate)}` } : {}) };
+  if (lifted) return { title: fill(msg("No longer a constant gate: {route}"), { route }), ...(gate ? { detail: fill(msg("It had answered {answer}"), { answer: gateAnswer(gate) }) } : {}) };
+  return {
+    title: fill(msg("Constant-gate route: {route}"), { route }),
+    ...(gate ? { detail: fill(msg("{count} different requests all got {answer}"), { count: gate.samples, answer: gateAnswer(gate) }) } : {}),
+  };
 }

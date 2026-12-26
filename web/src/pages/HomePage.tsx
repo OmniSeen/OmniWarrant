@@ -21,21 +21,36 @@ import { costLine, summarySeparator } from "../chat-notes";
 import { PentestConsentDialog } from "./pentests/PentestConsent";
 import { projectOptions } from "../project-options";
 import { currentQuery, useUrlState } from "../url-state";
-import { msg, t } from "../i18n";
+import { dateLocale, msg, t, tServer } from "../i18n";
 import "./home.css";
 
+/**
+ * The fixed lines the server writes about an answer (src/core/chats.ts and chat-tools.ts), shown here through tServer(): marked so that
+ * the dictionaries hold them. A line this build does not know is shown as it is.
+ */
+const ASSISTANT_STATUS_LINES: readonly string[] = [
+  msg("Checked the overview"), msg("Listed projects"), msg("Listed scans"), msg("Opened scan of {project}"), msg("Listed findings"), msg("Listed pentests"),
+  msg("Opened pentest {name}"), msg("Opened a pentest run"), msg("Compared two recorded exchanges"), msg("Checked pentest setup"), msg("Checked settings"),
+  msg("Listed models for {provider}"), msg("Searched {source} for “{query}”"), msg("the CWE catalogue"), msg("the OWASP testing guide"),
+  msg("Stopped the scan of {project}"), msg("Resumed the scan of {project}"), msg("Re-checked providers"), msg("Started Docker"),
+  msg("Started preparing the pentest sandbox"), msg("Stopped a pentest run"), msg("Searched for “{query}”"), msg("Listed files"), msg("Listed files matching “{filter}”"),
+  msg("Followed imports of {path}"), msg("The request was longer than the model's context window: asking again with the older messages shortened."),
+  msg("The dashboard stopped before this answer finished. Ask again to retry."), msg("Stopped by the user."),
+];
+
+// A suggestion is the person's own question: what the button says is what is sent, in the language of the page.
 const SUGGESTIONS = [
-  "Summarize my security posture",
-  "What are my critical findings right now?",
-  "What should I fix first, and why?",
-  "Check if I'm ready to run a pentest",
+  t("Summarize my security posture"),
+  t("What are my critical findings right now?"),
+  t("What should I fix first, and why?"),
+  t("Check if I'm ready to run a pentest"),
 ];
 /** A new install has nothing scanned yet: offer to get started. */
 const FIRST_SUGGESTIONS = [
-  "What can you do?",
-  "Find a project on this machine and scan it",
-  "Set up a pentest of my local app",
-  "Check if I'm ready to run a pentest",
+  t("What can you do?"),
+  t("Find a project on this machine and scan it"),
+  t("Set up a pentest of my local app"),
+  t("Check if I'm ready to run a pentest"),
 ];
 
 /** The model picked per provider, remembered in this browser. */
@@ -191,7 +206,7 @@ export function HomePage({ scans, findings, chatId, loading, refresh }: { scans:
   async function ask(text = input) {
     const message = text.trim();
     if (!message || sending || pending || loadingChat) return;
-    if (!provider) { setError("Connect a provider in Settings to ask OmniWarrant."); return; }
+    if (!provider) { setError(t("Connect a provider in Settings to ask OmniWarrant.")); return; }
     // Bind this send to the chat open right now; a switch mid-request must not
     // let the answer land in, or replace, a different conversation.
     const targetId = chat?.id ?? null;
@@ -361,16 +376,16 @@ function Answer({ message, links, deciding, onDecide }: { message: Chat["message
       {(message.actions ?? []).map((action) => (
         <ActionCard key={action.id} action={action} busy={deciding === action.id} blocked={live || (!!deciding && deciding !== action.id)} onDecide={onDecide} />
       ))}
-      {message.state === "failed" && <p className="home-error">{message.error ?? t("The provider could not answer.")}</p>}
-      {message.state === "stopped" && <p className="home-note">{message.error ?? t("Stopped.")}</p>}
+      {message.state === "failed" && <p className="home-error">{message.error ? tServer(message.error) : t("The provider could not answer.")}</p>}
+      {message.state === "stopped" && <p className="home-note">{message.error ? tServer(message.error) : t("Stopped.")}</p>}
     </div>
   );
 }
 
 function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return t("{seconds}s", { seconds });
   const m = Math.floor(seconds / 60), s = seconds % 60;
-  return s ? `${m}m ${s}s` : `${m}m`;
+  return s ? t("{minutes}m {seconds}s", { minutes: m, seconds: s }) : t("{minutes}m", { minutes: m });
 }
 
 /** company/app Home work log: "Working for 12s · 3 steps", expandable to the steps. */
@@ -387,8 +402,8 @@ function WorkLog({ steps, live, startedAt, finishedAt }: { steps: string[]; live
   const seconds = Math.max(0, Math.round((end - new Date(startedAt).getTime()) / 1000));
   const known = Number.isFinite(seconds);
   const label = live
-    ? known && seconds > 0 ? `Working for ${formatDuration(seconds)}` : "Working"
-    : known ? `Worked for ${formatDuration(seconds)}` : "Worked";
+    ? known && seconds > 0 ? t("Working for {duration}", { duration: formatDuration(seconds) }) : t("Working")
+    : known ? t("Worked for {duration}", { duration: formatDuration(seconds) }) : t("Worked");
   return (
     <div className="work-log" role={live ? "status" : undefined} aria-live={live ? "polite" : undefined}>
       <button type="button" className="work-log-toggle" aria-expanded={open} disabled={!steps.length} onClick={() => setOpen(!open)}>
@@ -399,7 +414,7 @@ function WorkLog({ steps, live, startedAt, finishedAt }: { steps: string[]; live
       {open && steps.map((step, index) => (
         <div key={index} className="work-log-step" data-tone={step.startsWith("Couldn't") ? "error" : undefined}>
           {step.startsWith("Couldn't") ? <X size={13} /> : <File size={13} />}
-          <span>{step}</span>
+          <span>{tServer(step)}</span>
         </div>
       ))}
     </div>
@@ -416,11 +431,13 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
   const [asking, setAsking] = useState(false);
   const state = busy ? "running" : cardState(action, Date.now());
   const consent = action.consent;
-  const until = validUntil(action, Date.now(), (date) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date));
+  const until = validUntil(action, Date.now(), (date) => new Intl.DateTimeFormat(dateLocale, { hour: "numeric", minute: "2-digit" }).format(date));
+  // A card's "field: value" lines show what will be saved, exactly: they are never put through the dictionary, which could translate a value that reads like a word of the interface.
+  const written = (line: string) => (/^[A-Za-z][\w.]*: /.test(line) ? line : tServer(line));
   return (
     <div className="action-card" data-state={state}>
       <div className="action-card-head">
-        <span className="action-card-title">{action.title}</span>
+        <span className="action-card-title">{written(action.title)}</span>
         {state === "done" && <span className="action-card-status">{t("Ran")}</span>}
         {state === "cancelled" && <span className="action-card-status">{t("Cancelled")}</span>}
         {state === "expired" && <span className="action-card-status">{t("Expired")}</span>}
@@ -428,13 +445,13 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
       </div>
       {action.detail.length > 0 && (
         <ul className="action-card-detail">
-          {action.detail.map((line) => <li key={line}>{line}</li>)}
+          {action.detail.map((line) => <li key={line}>{written(line)}</li>)}
         </ul>
       )}
       {until && state === "pending" && <p className="action-card-note">{until}</p>}
       {(state === "done" || state === "failed" || state === "expired") && (action.result || state === "expired") && (
         <p className={state === "failed" ? "action-card-result action-card-failed" : "action-card-result"}>
-          {action.result ?? EXPIRED_RESULT}
+          {tServer(action.result ?? EXPIRED_RESULT)}
           {action.link && state === "done" && (
             <a className="action-card-link" href={action.link}>{t("View")}<ArrowUpRight size={12} /></a>
           )}
@@ -531,7 +548,7 @@ function Composer({
           aria-label={t("Project")}
           value={project}
           onValueChange={onProjectChange}
-          options={[{ value: "all", label: "All projects", icon: <GitHub size={14} /> }, ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> }))]}
+          options={[{ value: "all", label: t("All projects"), icon: <GitHub size={14} /> }, ...projects.map((option) => ({ ...option, icon: <GitHub size={14} /> }))]}
         />
         <span className="composer-spacer" data-composer-pad="" />
         {picker ?? (
@@ -621,11 +638,11 @@ function groupByDay(sessions: ChatSummary[]) {
   const day = 86_400_000;
   const label = (value: string) => {
     const time = new Date(value).getTime();
-    if (time >= today.getTime()) return "Today";
-    if (time >= today.getTime() - day) return "Yesterday";
-    if (time >= today.getTime() - 7 * day) return "Previous 7 days";
-    if (time >= today.getTime() - 30 * day) return "Previous 30 days";
-    return "Older";
+    if (time >= today.getTime()) return t("Today");
+    if (time >= today.getTime() - day) return t("Yesterday");
+    if (time >= today.getTime() - 7 * day) return t("Previous 7 days");
+    if (time >= today.getTime() - 30 * day) return t("Previous 30 days");
+    return t("Older");
   };
   const groups: { label: string; items: ChatSummary[] }[] = [];
   for (const session of sessions) {

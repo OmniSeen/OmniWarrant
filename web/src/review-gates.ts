@@ -1,4 +1,5 @@
 import type { Finding } from "../../src/shared/contracts";
+import { t } from "./i18n";
 
 /**
  * What the view of one finding's reviews shows for the three gates: a pill per gate, and where the
@@ -16,15 +17,15 @@ type Tone = "good" | "warn" | "muted";
 /** The headings of the validation text, and the reviewer each one belongs to. */
 export const REVIEW_ROLES = { Advocate: "advocate", Validator: "validator", Judge: "judge" } as const satisfies Record<string, ReviewRole>;
 export const GATE_ORDER = ["reachable", "controlled", "capability"] as const satisfies readonly GateName[];
-export const GATE_LABELS = { reachable: "Reachable", controlled: "Attacker-controlled", capability: "New capability" } as const satisfies Record<GateName, string>;
-const ANSWERS = { pass: "yes", fail: "no", unknown: "unknown" } as const satisfies Record<GateState, string>;
+export const GATE_LABELS = { reachable: t("Reachable"), controlled: t("Attacker-controlled"), capability: t("New capability") } as const satisfies Record<GateName, string>;
+const ANSWERS = { pass: t("yes@@gate"), fail: t("no@@gate"), unknown: t("unknown@@gate") } as const satisfies Record<GateState, string>;
 // Like the verdicts beside them: what holds is green, what is unsettled is amber, what fails is muted.
 const TONES = { pass: "good", unknown: "warn", fail: "muted" } as const satisfies Record<GateState, Tone>;
 
 export interface GatePill { gate: GateName; label: string; state: GateState; text: string; tone: Tone }
 export function gatePills(gates: Gates | undefined): GatePill[] {
   if (!gates) return [];
-  return GATE_ORDER.map(gate => ({ gate, label: GATE_LABELS[gate], state: gates[gate], text: `${GATE_LABELS[gate]}: ${ANSWERS[gates[gate]]}`, tone: TONES[gates[gate]] }));
+  return GATE_ORDER.map(gate => ({ gate, label: GATE_LABELS[gate], state: gates[gate], text: t("{gate}: {answer}", { gate: GATE_LABELS[gate], answer: ANSWERS[gates[gate]] }), tone: TONES[gates[gate]] }));
 }
 
 /** `file:line`, or `file:line-endLine` for a range. */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg } from "./i18n-mark";
 import { MAX_DENY_RULES, MAX_DENY_RULE_LENGTH, denyMatch, parseDenyList, type DenyRule } from "./deny";
 
 /**
@@ -26,10 +27,10 @@ export const SCAN_FORMATS = ["nmap-xml", "httpx-jsonl", "ffuf-json", "nuclei-jso
 export type ScanFormat = (typeof SCAN_FORMATS)[number];
 
 export const SCAN_FORMAT_LABELS: Record<ScanFormat, string> = {
-  "nmap-xml": "nmap (XML, from -oX)",
-  "httpx-jsonl": "httpx (JSON lines, from -json)",
-  "ffuf-json": "ffuf (JSON, from -of json)",
-  "nuclei-jsonl": "nuclei (JSON lines, from -jsonl)",
+  "nmap-xml": msg("nmap (XML, from -oX)"),
+  "httpx-jsonl": msg("httpx (JSON lines, from -json)"),
+  "ffuf-json": msg("ffuf (JSON, from -of json)"),
+  "nuclei-jsonl": msg("nuclei (JSON lines, from -jsonl)"),
 };
 
 /** The file: a bigger one is refused, and a file that grows while it is read is read no further than this. */
@@ -168,20 +169,20 @@ const absolutePath = (value: string) => /^(\/|[A-Za-z]:[\\/])/.test(value);
  */
 export const isNetworkPath = (value: string): boolean => /^[\\/]{2}/.test(value);
 const formatChoice = z.enum(["auto", ...SCAN_FORMATS]);
-const scopeEntry = z.string().trim().min(1).max(253).regex(/^(\*\.)?[a-z0-9.-]+(:\d{1,5})?$/i, "Scope entries are host or host:port names.");
+const scopeEntry = z.string().trim().min(1).max(253).regex(/^(\*\.)?[a-z0-9.-]+(:\d{1,5})?$/i, msg("Scope entries are host or host:port names."));
 
-export const NETWORK_PATH = "Network paths are not read. Copy the file to this machine and give its local path.";
+export const NETWORK_PATH = msg("Network paths are not read. Copy the file to this machine and give its local path.");
 
 /** Importing into a pentest: the file's full path on this machine, and which tool wrote it ("auto" reads it from the file). */
 export const scanImportSchema = z.object({
-  path: z.string().trim().min(1, "Give the full path of the file.").max(4096).refine(value => !isNetworkPath(value), NETWORK_PATH).refine(absolutePath, "Give the full path of the file.").refine(value => !value.includes("\0"), "That path is not valid."),
+  path: z.string().trim().min(1, msg("Give the full path of the file.")).max(4096).refine(value => !isNetworkPath(value), NETWORK_PATH).refine(absolutePath, msg("Give the full path of the file.")).refine(value => !value.includes("\0"), msg("That path is not valid.")),
   format: formatChoice.default("auto"),
 }).strict();
 export type ScanImportRequest = z.input<typeof scanImportSchema>;
 
 /** Checking a file against a scope that is not saved yet (the new pentest assistant): nothing is stored. */
 export const scanImportCheckSchema = scanImportSchema.extend({
-  scope: z.array(scopeEntry).min(1, "Add a target first: the scan is read against the scope.").max(50),
+  scope: z.array(scopeEntry).min(1, msg("Add a target first: the scan is read against the scope.")).max(50),
   deny: z.array(z.string().max(MAX_DENY_RULE_LENGTH)).max(MAX_DENY_RULES).default([]),
 }).strict();
 export type ScanImportCheckRequest = z.input<typeof scanImportCheckSchema>;
@@ -328,8 +329,3 @@ export function readLead(value: unknown): ImportedLead | undefined {
   lead.key = leadKey(lead);
   return lead;
 }
-
-/* ── What the pieces say ── */
-
-/** "1 host" or "3 hosts". */
-export const countOf = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;

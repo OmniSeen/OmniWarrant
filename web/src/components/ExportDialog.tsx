@@ -13,6 +13,7 @@ import { Select } from "./controls/Select";
 import { X } from "./icons";
 import { ErrorBanner } from "./ui";
 import "./export.css";
+import { t } from "../i18n";
 
 /**
  * The Export window: which findings (the ones ticked, the list as it shows, or all of them), in which form (Markdown, ZIP, CSV or JSON), with
@@ -72,46 +73,46 @@ export function ExportDialog({
     <Dialog open onOpenChange={next => { if (!next && !busy) onClose(); }} dismissible={!busy}>
       <form noValidate onSubmit={submit}>
         <div className="dialog-header">
-          <DialogTitle>Export findings</DialogTitle>
-          <Button className="icon-button" aria-label="Close" disabled={busy} onClick={onClose}>
+          <DialogTitle>{t("Export findings")}</DialogTitle>
+          <Button className="icon-button" aria-label={t("Close")} disabled={busy} onClick={onClose}>
             <X size={17} />
           </Button>
         </div>
         <div className="dialog-body export-dialog">
           <DialogDescription>
-            Choose which findings to export and in what form. The file is made on this machine and saved by your browser; OmniWarrant sends it nowhere.
+            {t("Choose which findings to export and in what form. The file is made on this machine and saved by your browser; OmniWarrant sends it nowhere.")}
           </DialogDescription>
           <div className="field">
-            <span>Findings</span>
-            <Select aria-label="Which findings" value={draft.scope} disabled={busy} onValueChange={value => change({ scope: value as ExportDraft["scope"] })} options={scopeOptions(counts, labels)} />
+            <span>{t("Findings")}</span>
+            <Select aria-label={t("Which findings")} value={draft.scope} disabled={busy} onValueChange={value => change({ scope: value as ExportDraft["scope"] })} options={scopeOptions(counts, labels)} />
           </div>
           <div className="field">
-            <span>Format</span>
-            <Select aria-label="Format" value={draft.format} disabled={busy} onValueChange={value => change({ format: value as ExportDraft["format"] })} options={formatOptions()} />
-            <small>{FORMAT_INFO[draft.format].detail}</small>
+            <span>{t("Format")}</span>
+            <Select aria-label={t("Format")} value={draft.format} disabled={busy} onValueChange={value => change({ format: value as ExportDraft["format"] })} options={formatOptions()} />
+            <small>{t(FORMAT_INFO[draft.format].detail)}</small>
           </div>
-          <div className="field export-options" role="group" aria-label="What goes in the file">
+          <div className="field export-options" role="group" aria-label={t("What goes in the file")}>
             <label className="checkbox-label">
               <Checkbox
-                checked={options.evidence.on} disabled={busy || options.evidence.disabled} aria-label="Include the evidence"
+                checked={options.evidence.on} disabled={busy || options.evidence.disabled} aria-label={t("Include the evidence")}
                 onCheckedChange={value => change({ evidence: value })}
               />
-              Include the evidence: quoted source code, requests, responses and scripts
+              {t("Include the evidence: quoted source code, requests, responses and scripts")}
             </label>
             <label className="checkbox-label">
               <Checkbox
-                checked={options.evidenceFiles.on} disabled={busy || options.evidenceFiles.disabled} aria-label="Add the requests and responses the runs kept as files"
+                checked={options.evidenceFiles.on} disabled={busy || options.evidenceFiles.disabled} aria-label={t("Add the requests and responses the runs kept as files")}
                 onCheckedChange={value => change({ evidenceFiles: value })}
               />
-              Add the requests and responses the runs kept as files, each with its SHA-256 (pentests, in a ZIP)
+              {t("Add the requests and responses the runs kept as files, each with its SHA-256 (pentests, in a ZIP)")}
             </label>
             <label className="checkbox-label">
-              <Checkbox checked={options.notes.on} disabled={busy || options.notes.disabled} aria-label="Include my notes" onCheckedChange={value => change({ notes: value })} />
-              Include my notes on the findings
+              <Checkbox checked={options.notes.on} disabled={busy || options.notes.disabled} aria-label={t("Include my notes")} onCheckedChange={value => change({ notes: value })} />
+              {t("Include my notes on the findings")}
             </label>
           </div>
           <p className="helper export-summary" aria-live="polite">
-            {problem ?? `Will make ${exportSummary(draft, count, chosen)}`}
+            {problem ?? t("Will make {summary}", { summary: exportSummary(draft, count, chosen) })}
           </p>
           <ul className="export-notices">
             {exportNotices(chosen, draft).map(notice => <li key={notice}>{notice}</li>)}
@@ -121,10 +122,10 @@ export function ExportDialog({
         </div>
         <div className="dialog-footer">
           <Button className="button" disabled={busy} onClick={onClose}>
-            {saved ? "Close" : "Cancel"}
+            {saved ? t("Close") : t("Cancel")}
           </Button>
           <Button type="submit" className="button primary" disabled={busy || !!problem}>
-            {busy ? "Exporting…" : `Export ${findingsCount(count)}`}
+            {busy ? t("Exporting…") : t("Export {what}", { what: findingsCount(count) })}
           </Button>
         </div>
       </form>

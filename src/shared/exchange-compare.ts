@@ -12,6 +12,8 @@
  * and that file, and the other side follows.
  */
 
+import { fill, msg, say } from "./i18n-mark";
+
 export const IDENTITY_KINDS = ["anonymous", "account", "unknown"] as const;
 export type IdentityKind = (typeof IDENTITY_KINDS)[number];
 
@@ -25,9 +27,29 @@ const NODE = /^([oas])(\d{0,9}):([0-9a-f]{8})$/;
 const CONTROL = /[\x00-\x1f\x7f]/g;
 /** Why a body is not whole, in the words a limitation uses. */
 const REASONS: Record<string, string> = {
-  cut: "the capture kept only the start of it",
-  undecodable: "its compression could not be decoded",
-  oversize: "it is longer than what is kept after decoding",
+  cut: msg("the capture kept only the start of it"),
+  undecodable: msg("its compression could not be decoded"),
+  oversize: msg("it is longer than what is kept after decoding"),
+};
+/**
+ * What limits a comparison, said of the first or of the second exchange. Each is a whole sentence, built in English here and found again
+ * by the dashboard (tServer).
+ */
+const LIMITS = {
+  first: {
+    session: msg("first: HTTP {status} can mean that the session had expired or was missing"),
+    unsigned: msg("first: this exchange was stored without what a comparison needs, so only its status is compared"),
+    partial: msg("first: the response body is not whole ({reasons}), so the bodies are not compared"),
+    stream: msg("first: a stream or an upgraded connection, whose body is not the whole response, so the bodies are not compared"),
+    login: msg("first: the response redirects to what looks like a login page, so the session may have expired or been missing"),
+  },
+  second: {
+    session: msg("second: HTTP {status} can mean that the session had expired or was missing"),
+    unsigned: msg("second: this exchange was stored without what a comparison needs, so only its status is compared"),
+    partial: msg("second: the response body is not whole ({reasons}), so the bodies are not compared"),
+    stream: msg("second: a stream or an upgraded connection, whose body is not the whole response, so the bodies are not compared"),
+    login: msg("second: the response redirects to what looks like a login page, so the session may have expired or been missing"),
+  },
 };
 /** What a request differs in, as the comparison names it. */
 export const REQUEST_PARTS = ["method", "address", "headers", "body", "incomplete"] as const;
@@ -205,14 +227,14 @@ export function compareManifests(firstManifest: unknown, secondManifest: unknown
   };
   const sides = [["first", a], ["second", b]] as const;
   for (const [which, side] of sides) {
-    if (SESSION_STATUSES.includes(side.status)) limitations.push(`${which}: HTTP ${side.status} can mean that the session had expired or was missing`);
+    if (SESSION_STATUSES.includes(side.status)) limitations.push(fill(LIMITS[which].session, { status: side.status }));
   }
   const missing = sides.filter(([, side]) => !side.signature).map(([which]) => which);
-  for (const which of missing) limitations.push(`${which}: this exchange was stored without what a comparison needs, so only its status is compared`);
+  for (const which of missing) limitations.push(LIMITS[which].unsigned);
   if (missing.length) return result;
   const sa = a.signature!, sb = b.signature!;
   if (sa.key !== sb.key) {
-    limitations.push("the two exchanges were fingerprinted with different keys (they come from different parts of a resumed run), so only their statuses are compared");
+    limitations.push(msg("the two exchanges were fingerprinted with different keys (they come from different parts of a resumed run), so only their statuses are compared"));
     return result;
   }
 
@@ -224,16 +246,16 @@ export function compareManifests(firstManifest: unknown, secondManifest: unknown
   if (sa.request.body !== sb.request.body) differs.push("body");
   if (!(sa.request.complete && sb.request.complete)) differs.push("incomplete");
   result.request = { same: differs.length === 0, differs_in: differs, headers: headers.slice(0, 20) };
-  if (differs.length) limitations.push("the requests are not the same (method, address, headers other than credentials, or body differ, or one is incomplete): they may be different operations or resources");
+  if (differs.length) limitations.push(msg("the requests are not the same (method, address, headers other than credentials, or body differ, or one is incomplete): they may be different operations or resources"));
 
   const same = a.credentials.size === b.credentials.size && [...a.credentials].every(([header, print]) => b.credentials.get(header) === print);
   result.credentials = same ? (a.credentials.size === 0 ? "not_observed" : "same") : "different";
 
   const xa = sa.response, xb = sb.response;
   for (const [which, side] of [["first", xa], ["second", xb]] as const) {
-    if (!side.complete) limitations.push(`${which}: the response body is not whole (${side.reasons.map(item => REASONS[item]).join("; ") || REASONS.cut}), so the bodies are not compared`);
-    if (side.stream) limitations.push(`${which}: a stream or an upgraded connection, whose body is not the whole response, so the bodies are not compared`);
-    if (side.redirect === "login") limitations.push(`${which}: the response redirects to what looks like a login page, so the session may have expired or been missing`);
+    if (!side.complete) limitations.push(fill(LIMITS[which].partial, { reasons: side.reasons.map(item => REASONS[item]).join("; ") || REASONS.cut! }));
+    if (side.stream) limitations.push(LIMITS[which].stream);
+    if (side.redirect === "login") limitations.push(LIMITS[which].login);
   }
   if ([xa, xb].every(side => side.complete && !side.stream)) {
     const equal = xa.kind === xb.kind && xa.digest === xb.digest;
@@ -242,9 +264,9 @@ export function compareManifests(firstManifest: unknown, secondManifest: unknown
       const { names, truncated } = changedFields(xa, xb);
       result.changed_fields = names;
       result.fields_truncated = truncated;
-      if (!names.length) limitations.push("the bodies differ but no field could be named: the lists of fields are limited");
+      if (!names.length) limitations.push(msg("the bodies differ but no field could be named: the lists of fields are limited"));
     } else if (!equal) {
-      limitations.push("the bodies are not both JSON, so the fields that differ cannot be named");
+      limitations.push(msg("the bodies are not both JSON, so the fields that differ cannot be named"));
     }
   }
   return result;
@@ -254,32 +276,32 @@ export function compareManifests(firstManifest: unknown, secondManifest: unknown
 
 /** What a screen says of each part of a request that differs. */
 export const PART_TEXT: Record<RequestPart, string> = {
-  method: "the method", address: "the address", headers: "the headers", body: "the body", incomplete: "a capture that is not whole",
+  method: msg("the method"), address: msg("the address"), headers: msg("the headers"), body: msg("the body"), incomplete: msg("a capture that is not whole"),
 };
 
 /** What a screen says of the credentials of the two requests. */
 export const CREDENTIALS_TEXT: Record<CredentialsComparison, string> = {
-  same: "Both carried the same credentials",
-  different: "They carried different credentials",
-  not_observed: "Neither carried a credential",
-  not_comparable: "Their credentials cannot be compared",
+  same: msg("Both carried the same credentials"),
+  different: msg("They carried different credentials"),
+  not_observed: msg("Neither carried a credential"),
+  not_comparable: msg("Their credentials cannot be compared"),
 };
 
 /** The note every comparison carries, whatever it found. It is not a verdict and it says so. */
-export const COMPARISON_NOTE =
-  "This sets two recorded exchanges side by side. It is not a verdict: answers that are the same do not show a flaw (a public page is the same for everyone), "
-  + "answers that differ do not show that access control works, and different credentials do not prove different people. Check who owns the data and what each account may do.";
+export const COMPARISON_NOTE = msg(
+  "This sets two recorded exchanges side by side. It is not a verdict: answers that are the same do not show a flaw (a public page is the same for everyone), answers that differ do not show that access control works, and different credentials do not prove different people. Check who owns the data and what each account may do.",
+);
 
 /** The label a list shows for an identity, with what its kind means. */
 export function identityText(identity: string, kind: IdentityKind): string {
-  if (kind === "anonymous") return "Anonymous";
-  if (kind === "unknown") return "Unknown";
-  return identity || "Unknown";
+  if (kind === "anonymous") return say("Anonymous");
+  if (kind === "unknown") return say("Unknown");
+  return identity || say("Unknown");
 }
 
 /** What the tooltip of an identity says about how it was told. */
 export const IDENTITY_MEANING: Record<IdentityKind, string> = {
-  anonymous: "The request carried no Authorization, Cookie, X-API-Key or X-Auth-Token header, no header the engagement names and no credential in its address, apart from the headers the owner asked every request to carry, which say nothing of whose it is.",
-  account: "The request carried a credential of the engagement, or the session that logging in as this account returned.",
-  unknown: "The request carried a credential that no account of the engagement owns, so whose it was is not known.",
+  anonymous: msg("The request carried no Authorization, Cookie, X-API-Key or X-Auth-Token header, no header the engagement names and no credential in its address, apart from the headers the owner asked every request to carry, which say nothing of whose it is."),
+  account: msg("The request carried a credential of the engagement, or the session that logging in as this account returned."),
+  unknown: msg("The request carried a credential that no account of the engagement owns, so whose it was is not known."),
 };

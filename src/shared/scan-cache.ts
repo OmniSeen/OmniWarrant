@@ -1,4 +1,5 @@
 import type { Report } from "./contracts";
+import { say } from "./i18n-mark";
 
 /**
  * What a scan's model provider served from its prompt cache instead of reading again. The scan counts it as it goes
@@ -27,11 +28,11 @@ export function cacheReads(scan: Pick<Report, "provider" | "usage" | "execution"
 }
 
 /** A share of the input as a whole percentage; under one percent it says so. */
-export const cacheShare = (share: number): string => share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+export const cacheShare = (share: number): string => share > 0 && share < 0.01 ? say("<1%") : say("{percent}%", { percent: Math.round(share * 100) });
 
 /** The sentence that explains the count, for its tooltip. */
 export function cacheReadsNote(reads: CacheReads): string {
-  if (reads.tokens === 0) return "The provider read none of this scan's input from its prompt cache. A prompt shorter than the model's minimum is not cached, and a cache entry lasts five minutes.";
-  const share = reads.share === undefined ? "" : `, ${cacheShare(reads.share)} of this scan's input`;
-  return `Input tokens the provider read from its prompt cache instead of processing again${share}. Cached input is cheaper than input that is processed again.`;
+  if (reads.tokens === 0) return say("The provider read none of this scan's input from its prompt cache. A prompt shorter than the model's minimum is not cached, and a cache entry lasts five minutes.");
+  if (reads.share === undefined) return say("Input tokens the provider read from its prompt cache instead of processing again. Cached input is cheaper than input that is processed again.");
+  return say("Input tokens the provider read from its prompt cache instead of processing again, {share} of this scan's input. Cached input is cheaper than input that is processed again.", { share: cacheShare(reads.share) });
 }

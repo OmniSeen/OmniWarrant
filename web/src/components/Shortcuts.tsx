@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogTitle } from "./controls/Dialog";
 import { X } from "./icons";
 import { navigate, type Page } from "../App";
+import { msg, t } from "../i18n";
 
 /** Second key after G, per sidebar page (company/app components/v2/global/shortcuts.ts). */
 export const NAV_SHORTCUT_LETTERS: Partial<Record<Page, string>> = {
@@ -141,48 +142,51 @@ export function GlobalShortcuts({ onFind }: { onFind: () => void }) {
   return <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />;
 }
 
+/** The keys whose cap reads differently on another language's keyboard. */
+const KEY_CAPS: Readonly<Record<string, string>> = { Enter: t("Enter@@key"), Shift: t("Shift@@key"), Esc: t("Esc@@key") };
+
 /** Shortcut chips beside a sidebar item while ⌘ is held. */
 export function ShortcutHint({ keys }: { keys: string[] }) {
   return (
     <span className="shortcut-hint" aria-hidden="true">
-      {keys.map((key) => <kbd key={key}>{key}</kbd>)}
+      {keys.map((key) => <kbd key={key}>{KEY_CAPS[key] ?? key}</kbd>)}
     </span>
   );
 }
 
 const SECTIONS: { title: string; rows: [string, string[]][] }[] = [
   {
-    title: "Navigation",
+    title: msg("Navigation"),
     rows: [
-      ["Go to OmniWarrant Assistant", ["G", "H"]],
-      ["Go to Dashboard", ["G", "D"]],
-      ["Go to Scans", ["G", "S"]],
-      ["Go to Findings", ["G", "F"]],
-      ["Go to Pentests", ["G", "T"]],
-      ["Go to Scope", ["G", "C"]],
-      ["Go to Projects", ["G", "P"]],
-      ["Open Settings", [MOD, ","]],
+      [msg("Go to OmniWarrant Assistant"), ["G", "H"]],
+      [msg("Go to Dashboard"), ["G", "D"]],
+      [msg("Go to Scans"), ["G", "S"]],
+      [msg("Go to Findings"), ["G", "F"]],
+      [msg("Go to Pentests"), ["G", "T"]],
+      [msg("Go to Scope"), ["G", "C"]],
+      [msg("Go to Projects"), ["G", "P"]],
+      [msg("Open Settings"), [MOD, ","]],
     ],
   },
   {
-    title: "General",
+    title: msg("General"),
     rows: [
-      ["Find anything", [MOD, "K"]],
-      ["Search this page", ["/"]],
-      ["Toggle the sidebar", [MOD, "B"]],
-      ["Show keyboard shortcuts", ["?"]],
+      [msg("Find anything"), [MOD, "K"]],
+      [msg("Search this page"), ["/"]],
+      [msg("Toggle the sidebar"), [MOD, "B"]],
+      [msg("Show keyboard shortcuts"), ["?"]],
     ],
   },
   {
-    title: "Findings",
-    rows: [["Next or previous finding", ["↓", "↑"]]],
+    title: msg("Findings"),
+    rows: [[msg("Next or previous finding"), ["↓", "↑"]]],
   },
   {
-    title: "OmniWarrant Assistant",
+    title: msg("OmniWarrant Assistant"),
     rows: [
-      ["Send", ["Enter"]],
-      ["New line", ["Shift", "Enter"]],
-      ["Stop the answer", ["Esc"]],
+      [msg("Send"), ["Enter"]],
+      [msg("New line"), ["Shift", "Enter"]],
+      [msg("Stop the answer"), ["Esc"]],
     ],
   },
 ];
@@ -191,18 +195,18 @@ function ShortcutsHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (o
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <div className="dialog-header">
-        <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <button type="button" className="icon-button" aria-label="Close" onClick={() => onOpenChange(false)}>
+        <DialogTitle>{t("Keyboard shortcuts")}</DialogTitle>
+        <button type="button" className="icon-button" aria-label={t("Close")} onClick={() => onOpenChange(false)}>
           <X size={14} />
         </button>
       </div>
       <div className="shortcuts-help">
         {SECTIONS.map((section) => (
           <section key={section.title}>
-            <h3>{section.title}</h3>
+            <h3>{t(section.title)}</h3>
             {section.rows.map(([label, keys]) => (
               <div key={`${label}-${keys.join("")}`} className="shortcuts-row">
-                <span>{label}</span>
+                <span>{t(label)}</span>
                 <ShortcutHint keys={keys} />
               </div>
             ))}

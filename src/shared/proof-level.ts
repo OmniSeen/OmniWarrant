@@ -1,4 +1,4 @@
-import { msg } from "./i18n-mark";
+import { fill, msg, type Translate } from "./i18n-mark";
 /**
  * How far a pentest finding's proof went, what was tried without success, and what is missing.
  *
@@ -29,12 +29,12 @@ const SHORT: Record<ProofLevel, string> = {
   "not-reproduced": msg("Not reproduced"), replayed: msg("Replayed"), "poc-executed": msg("PoC run"), "poc-with-control": msg("PoC and control"),
 };
 const HINTS: Record<ProofLevel, string> = {
-  "not-reproduced": "Not reproduced: no independent replay saw the effect and no proof-of-concept script passed. Only the tester's own report supports it.",
-  replayed: "Replayed: a fresh agent replayed the steps and saw the effect. No proof-of-concept script passed.",
-  "poc-executed": "Proof of concept executed: this tool ran a script and it showed the effect, but its control run did not finish, so the script was not shown to tell an attack from a normal request.",
-  "poc-with-control": "Proof of concept and control: this tool ran a script that showed the effect, and its control run, the nearest legitimate request, did not.",
+  "not-reproduced": msg("Not reproduced: no independent replay saw the effect and no proof-of-concept script passed. Only the tester's own report supports it."),
+  replayed: msg("Replayed: a fresh agent replayed the steps and saw the effect. No proof-of-concept script passed."),
+  "poc-executed": msg("Proof of concept executed: this tool ran a script and it showed the effect, but its control run did not finish, so the script was not shown to tell an attack from a normal request."),
+  "poc-with-control": msg("Proof of concept and control: this tool ran a script that showed the effect, and its control run, the nearest legitimate request, did not."),
 };
-export const UNRECORDED_LEVEL_HINT = "This run did not record how far the finding was proven.";
+export const UNRECORDED_LEVEL_HINT = msg("This run did not record how far the finding was proven.");
 
 /** The words for a level; a finding whose run did not record one says so. */
 export const proofLevelLabel = (level: ProofLevel | undefined): string => (level ? LABELS[level] : msg("Not recorded"));
@@ -143,20 +143,31 @@ export function proofSnapshot(finding: object): ProofSnapshot {
 }
 
 const VERDICT_WORDS: Record<string, string> = {
-  validated: "replay confirmed", uncertain: "replay inconclusive", pending: "never replayed", rejected: "replay did not reproduce",
+  validated: msg("replay confirmed"), uncertain: msg("replay inconclusive"), pending: msg("never replayed"), rejected: msg("replay did not reproduce"),
 };
-const POC_WORDS: Record<string, string> = { proven: "script proven", unproven: "script not proven" };
+const POC_WORDS: Record<string, string> = { proven: msg("script proven"), unproven: msg("script not proven") };
 
-/** A snapshot in a few words: "Replayed (replay confirmed; script not proven)". */
-export function describeProof(snapshot: ProofSnapshot): string {
-  const detail = [snapshot.validation ? VERDICT_WORDS[snapshot.validation] ?? `replay ${snapshot.validation}` : "", snapshot.poc ? POC_WORDS[snapshot.poc] ?? `script ${snapshot.poc}` : ""].filter(Boolean);
-  return `${proofLevelLabel(snapshot.proof)}${detail.length ? ` (${detail.join("; ")})` : ""}`;
+/**
+ * A snapshot in a few words: "Replayed (replay confirmed; script not proven)". English unless a screen hands over its `translate`: what is
+ * saved in a run's files or written for an AI agent stays English.
+ */
+export function describeProof(snapshot: ProofSnapshot, translate: Translate = fill): string {
+  const { validation, poc } = snapshot;
+  const verdict = validation ? VERDICT_WORDS[validation] : undefined, script = poc ? POC_WORDS[poc] : undefined;
+  const detail = [
+    validation ? (verdict ? translate(verdict) : translate(msg("replay {verdict}"), { verdict: validation })) : "",
+    poc ? (script ? translate(script) : translate(msg("script {status}"), { status: poc })) : "",
+  ].filter(Boolean);
+  const level = translate(proofLevelLabel(snapshot.proof));
+  return `${level}${detail.length ? ` (${detail.join("; ")})` : ""}`;
 }
 
-/** One sentence on how a resumed run's second check changed a finding's proof, for a screen or an agent. */
-export function proofChangeText(change: ProofChange): string {
-  const verdict = change.direction === "different" ? "a different verdict" : change.direction;
-  return `Checked again after the run was resumed. Before: ${describeProof(change.was)}. Now: ${describeProof(change.now)} (${verdict}).`;
+/** One sentence on how a resumed run's second check changed a finding's proof, for a screen or an agent. English unless a screen hands over its `translate`. */
+export function proofChangeText(change: ProofChange, translate: Translate = fill): string {
+  const vars = { was: describeProof(change.was, translate), now: describeProof(change.now, translate) };
+  if (change.direction === "stronger") return translate(msg("Checked again after the run was resumed. Before: {was}. Now: {now} (stronger)."), vars);
+  if (change.direction === "weaker") return translate(msg("Checked again after the run was resumed. Before: {was}. Now: {now} (weaker)."), vars);
+  return translate(msg("Checked again after the run was resumed. Before: {was}. Now: {now} (a different verdict)."), vars);
 }
 
 /**

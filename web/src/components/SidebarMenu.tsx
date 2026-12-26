@@ -1,5 +1,6 @@
 import { File, GitHub, IconNavSettings, Monitor, Moon, Sun } from "./icons";
 import { DOCS_URL, SOURCE_URL, projectLinks } from "../../../src/shared/identity";
+import { LanguageMenu } from "./LanguageMenu";
 import { ProjectDocLinks } from "./ProjectDocs";
 import type { ThemeChoice } from "../theme";
 import { msg, t } from "../i18n";
@@ -17,8 +18,8 @@ const THEMES = [
 
 /**
  * The bottom of the sidebar, shown in place: the Docs and Source code links when
- * they exist, Settings and the theme switch. On the collapsed rail the links are icons and the theme switch
- * is one button that steps through the three themes.
+ * they exist, Settings, the language switch and the theme switch. On the collapsed rail the links and the
+ * language switch are icons and the theme switch is one button that steps through the three themes.
  */
 export function SidebarLinks({
   rail,
@@ -40,9 +41,9 @@ export function SidebarLinks({
   return (
     <>
       {LINKS.map(({ href, label, Icon }) => (
-        <a key={href} className="sidebar-link" href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={rail ? label : undefined}>
+        <a key={href} className="sidebar-link" href={href} target="_blank" rel="noopener noreferrer" aria-label={t(label)} title={rail ? t(label) : undefined}>
           <Icon size={16} />
-          <span>{label}</span>
+          <span>{t(label)}</span>
         </a>
       ))}
       <ProjectDocLinks rail={rail} />
@@ -50,6 +51,7 @@ export function SidebarLinks({
         <IconNavSettings size={16} />
         <span>{t("Settings")}</span>
       </a>
+      <LanguageMenu rail={rail} />
       {rail ? (
         <button
           type="button"

@@ -12,6 +12,9 @@ import { FindingDetail, isPentestFinding, type InboxFinding } from "./FindingsIn
 import { PentestFindingDetail } from "./PentestFindingDetail";
 import { ArrowLeft, ArrowUpRight, X } from "./icons";
 import { ErrorBanner, Loading, Status, dateTime } from "./ui";
+import { findingsCount } from "../triage-view";
+import { intlLocale, msg, t, tServer } from "../i18n";
+import { tRich } from "../i18n/rich";
 
 /**
  * The chat's side sheet (company/app citation sheet): anything an answer cites
@@ -32,7 +35,7 @@ function fullPage(entry: SheetEntry): string {
   if (entry.kind === "pentest") return pentestHref(entry.id);
   return pentestHref(entry.pentestId, "runs", entry.runId);
 }
-const TITLES: Record<SheetEntry["kind"], string> = { finding: "Finding", scan: "Scan", pentest: "Pentest", run: "Pentest run" };
+const TITLES: Record<SheetEntry["kind"], string> = { finding: msg("Finding"), scan: msg("Scan"), pentest: msg("Pentest"), run: msg("Pentest run") };
 
 export function EntitySheet({ stack, findings, scans, onPush, onBack, onClose, onSaved }: {
   stack: SheetEntry[];
@@ -56,25 +59,25 @@ export function EntitySheet({ stack, findings, scans, onPush, onBack, onClose, o
           <div className="sheet-header">
             <div className="sheet-header-title">
               {stack.length > 1 && (
-                <button type="button" className="icon-button" aria-label="Back" onClick={onBack}>
+                <button type="button" className="icon-button" aria-label={t("Back")} onClick={onBack}>
                   <ArrowLeft size={15} />
                 </button>
               )}
-              <BaseDialog.Title className="sheet-title">{current ? TITLES[current.kind] : ""}</BaseDialog.Title>
+              <BaseDialog.Title className="sheet-title">{current ? t(TITLES[current.kind]) : ""}</BaseDialog.Title>
             </div>
             <div className="sheet-header-actions">
               {current && (
                 <a className="button home-header-button" href={fullPage(current)} onClick={onClose}>
                   <ArrowUpRight size={13} />
-                  Open full page
+                  {t("Open full page")}
                 </a>
               )}
-              <BaseDialog.Close className="icon-button" aria-label="Close">
+              <BaseDialog.Close className="icon-button" aria-label={t("Close")}>
                 <X size={16} />
               </BaseDialog.Close>
             </div>
           </div>
-          <BaseDialog.Description className="sr-only">A quick look at this item. Open its full page for everything.</BaseDialog.Description>
+          <BaseDialog.Description className="sr-only">{t("A quick look at this item. Open its full page for everything.")}</BaseDialog.Description>
           <div className="sheet-entity">
             {current?.kind === "finding" && <FindingView key={current.key} findingKey={current.key} findings={findings} onSaved={onSaved} />}
             {current?.kind === "scan" && <ScanView key={current.id} scanId={current.id} scans={scans} onOpen={onPush} onChanged={onSaved} />}
@@ -106,17 +109,18 @@ function FindingView({ findingKey, findings, onSaved }: { findingKey: string; fi
   const finding = listed ?? loaded;
   if (finding && isPentestFinding(finding)) return <PentestFindingDetail finding={finding as PentestFindingRecord} onSaved={() => onSaved()} />;
   if (finding) return <FindingDetail finding={finding as FindingRecord} onSaved={() => onSaved()} />;
-  if (error || !codeKey) return <SheetMessage>{error ?? "This finding is from an older pentest run. Open its full page to see it."}</SheetMessage>;
+  if (error || !codeKey) return <SheetMessage>{error ?? t("This finding is from an older pentest run. Open its full page to see it.")}</SheetMessage>;
   return <Loading />;
 }
 
 /* ── Scan ──────────────────────────────────────────────────────────────── */
 
 function coverage(scan: Report): string | undefined {
-  if (scan.state === "running") return "This scan is still running; findings appear when it finishes.";
-  if (scan.state === "failed" || scan.state === "cancelled") return `This scan ${scan.state === "failed" ? "failed" : "was stopped"} before it finished, so its results have partial coverage.`;
-  if (scan.state === "partial") return "Some analysis did not complete, so these results have partial coverage.";
-  if (scan.inventory.limited) return "The project was larger than the file limit, so some files were not reviewed.";
+  if (scan.state === "running") return t("This scan is still running; findings appear when it finishes.");
+  if (scan.state === "failed") return t("This scan failed before it finished, so its results have partial coverage.");
+  if (scan.state === "cancelled") return t("This scan was stopped before it finished, so its results have partial coverage.");
+  if (scan.state === "partial") return t("Some analysis did not complete, so these results have partial coverage.");
+  if (scan.inventory.limited) return t("The project was larger than the file limit, so some files were not reviewed.");
   return undefined;
 }
 
@@ -124,7 +128,7 @@ function ScanView({ scanId, scans, onOpen, onChanged }: { scanId: string; scans:
   const scan = scans.find((item) => item.id === scanId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!scan) return <SheetMessage>This scan is no longer available.</SheetMessage>;
+  if (!scan) return <SheetMessage>{t("This scan is no longer available.")}</SheetMessage>;
   const number = [...scans].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id)).findIndex((item) => item.id === scan.id) + 1;
   const findings = scan.state === "running" ? [] : scan.findings.filter((finding) => finding.validation !== "rejected");
   const resumable = (scan.state === "cancelled" || scan.state === "failed" || scan.state === "partial") && scan.execution?.planVersion === 2;
@@ -141,27 +145,27 @@ function ScanView({ scanId, scans, onOpen, onChanged }: { scanId: string; scans:
   return (
     <div className="sheet-view">
       <div className="sheet-view-head">
-        <h2 className="sheet-view-title">Scan #{number} · {scan.project}</h2>
+        <h2 className="sheet-view-title">{t("Scan #{number} · {project}", { number, project: scan.project })}</h2>
         <div className="sheet-view-actions">
-          {scan.state === "running" && <button type="button" className="button" disabled={busy} onClick={() => void act("cancel")}>Stop</button>}
-          {resumable && <button type="button" className="button primary" disabled={busy} onClick={() => void act("resume")}>Resume</button>}
+          {scan.state === "running" && <button type="button" className="button" disabled={busy} onClick={() => void act("cancel")}>{t("Stop")}</button>}
+          {resumable && <button type="button" className="button primary" disabled={busy} onClick={() => void act("resume")}>{t("Resume")}</button>}
         </div>
       </div>
       <Facts items={[
-        ["Status", <Status key="s" value={scan.state} />],
-        ["Phase", scan.phase],
-        ["Model", `${scan.provider ? `${providerLabel(scan.provider as ProviderRef)} · ` : ""}${scan.model}`],
-        ["Started", dateTime(scan.startedAt)],
-        ...(scan.finishedAt ? [["Finished", dateTime(scan.finishedAt)] as [string, ReactNode]] : []),
-        ["Files", `${scan.inventory.files} reviewed`],
-        ["Folder", <code key="f" className="sheet-code">{scan.root}</code>],
+        [t("Status"), <Status key="s" value={scan.state} />],
+        [t("Phase"), tServer(scan.phase)],
+        [t("Model"), `${scan.provider ? `${providerLabel(scan.provider as ProviderRef)} · ` : ""}${scan.model}`],
+        [t("Started"), dateTime(scan.startedAt)],
+        ...(scan.finishedAt ? [[t("Finished"), dateTime(scan.finishedAt)] as [string, ReactNode]] : []),
+        [t("Files"), scan.inventory.files === 1 ? t("1 reviewed") : t("{count} reviewed", { count: scan.inventory.files })],
+        [t("Folder"), <code key="f" className="sheet-code">{scan.root}</code>],
       ]} />
       {warning && <p className="sheet-warning">{warning}</p>}
-      <ErrorBanner message={error ?? scan.error ?? null} />
+      <ErrorBanner message={error ?? (scan.error ? tServer(scan.error) : null)} />
       <section className="sheet-section">
-        <h3>Findings <span className="muted">{findings.length}</span></h3>
-        {scan.state === "running" ? <p className="muted">Findings appear when the scan finishes.</p>
-          : findings.length === 0 ? <p className="muted">No findings.</p>
+        <h3>{t("Findings")} <span className="muted">{findings.length}</span></h3>
+        {scan.state === "running" ? <p className="muted">{t("Findings appear when the scan finishes.")}</p>
+          : findings.length === 0 ? <p className="muted">{t("No findings.")}</p>
           : findings.map((finding) => (
             <SheetRow key={finding.id} severity={finding.severity} title={finding.title} meta={`${finding.file}:${finding.line}`} onClick={() => onOpen({ kind: "finding", key: `${scan.id}:${finding.id}` })} />
           ))}
@@ -205,24 +209,26 @@ function PentestView({ pentestId, findings, onOpen }: { pentestId: string; findi
       <div className="sheet-view-head"><h2 className="sheet-view-title">{pentest.name}</h2></div>
       {pentest.description && <p className="sheet-text">{pentest.description}</p>}
       <Facts items={[
-        ["Target", <code key="t" className="sheet-code">{pentest.targetUrl}</code>],
-        ["Scope", pentest.scope.length ? pentest.scope.join(", ") : "The target's host"],
-        ["Authorized by", `${pentest.authorization.authorizedBy}${pentest.authorization.reference ? ` (${pentest.authorization.reference})` : ""}`],
-        ["Budget", budgetLine(pentest.budget)],
-        ["Rules", `${pentest.rules.maxRequestsPerSecond} requests/s · ${pentest.rules.destructive ? "destructive tests allowed" : "non-destructive"}`],
+        [t("Target"), <code key="t" className="sheet-code">{pentest.targetUrl}</code>],
+        [t("Scope"), pentest.scope.length ? pentest.scope.join(", ") : t("The target's host")],
+        [t("Authorized by"), `${pentest.authorization.authorizedBy}${pentest.authorization.reference ? ` (${pentest.authorization.reference})` : ""}`],
+        [t("Budget"), budgetLine(pentest.budget)],
+        [t("Rules"), pentest.rules.destructive
+          ? t("{rate} requests/s · destructive tests allowed", { rate: pentest.rules.maxRequestsPerSecond.toLocaleString(intlLocale) })
+          : t("{rate} requests/s · non-destructive", { rate: pentest.rules.maxRequestsPerSecond.toLocaleString(intlLocale) })],
       ]} />
       <section className="sheet-section">
-        <h3>Findings <span className="muted">{own.length}</span></h3>
-        {own.length === 0 ? <p className="muted">{runs.length ? "No findings in the latest run." : "Not run yet."}</p>
+        <h3>{t("Findings")} <span className="muted">{own.length}</span></h3>
+        {own.length === 0 ? <p className="muted">{runs.length ? t("No findings in the latest run.") : t("Not run yet.")}</p>
           : own.map((finding) => <SheetRow key={finding.key} severity={finding.severity} title={finding.title} meta={finding.endpoint} onClick={() => onOpen({ kind: "finding", key: finding.key })} />)}
       </section>
       <section className="sheet-section">
-        <h3>Runs <span className="muted">{runs.length}</span></h3>
-        {runs.length === 0 ? <p className="muted">No runs yet.</p> : runs.map((run) => (
+        <h3>{t("Runs")} <span className="muted">{runs.length}</span></h3>
+        {runs.length === 0 ? <p className="muted">{t("No runs yet.")}</p> : runs.map((run) => (
           <button key={run.id} type="button" className="sheet-row" onClick={() => onOpen({ kind: "run", pentestId: pentest.id, runId: run.id })}>
             <RunStatus state={run.state} paused={run.paused} />
             <span className="sheet-row-title">{dateTime(run.startedAt)}</span>
-            <span className="sheet-row-meta">{run.findings} finding{run.findings === 1 ? "" : "s"} · {runDuration(run.startedAt, run.finishedAt)}</span>
+            <span className="sheet-row-meta">{findingsCount(run.findings)} · {runDuration(run.startedAt, run.finishedAt)}</span>
           </button>
         ))}
       </section>
@@ -239,20 +245,20 @@ function RunView({ pentestId, runId, findings, onOpen, onClose }: { pentestId: s
   const listed = new Set(findings.map((finding) => finding.key));
   return (
     <div className="sheet-view">
-      <div className="sheet-view-head"><h2 className="sheet-view-title">Run of {dateTime(run.startedAt)}</h2></div>
+      <div className="sheet-view-head"><h2 className="sheet-view-title">{t("Run of {date}", { date: dateTime(run.startedAt) })}</h2></div>
       <Facts items={[
-        ["Status", <RunStatus key="s" state={run.state} paused={run.paused} events={run.events} />],
-        ["Phase", run.phase],
-        ["Model", run.retest ? `Retest of ${run.retest.title}: no model was asked` : `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
-        ["Duration", runDuration(run.startedAt, run.finishedAt)],
-        ...(run.costUnknown ? [["Estimated cost", <>Unknown: no price for this model. <a href={priceSettingsHref(run.providerRef, run.model)} onClick={onClose}>Set one</a></>] as [string, ReactNode]]
-          : run.estimatedCostUsd !== undefined ? [["Estimated cost", money(run.estimatedCostUsd)] as [string, ReactNode]] : []),
+        [t("Status"), <RunStatus key="s" state={run.state} paused={run.paused} events={run.events} />],
+        [t("Phase"), tServer(run.phase)],
+        [t("Model"), run.retest ? t("Retest of {title}: no model was asked", { title: run.retest.title }) : `${run.provider ? `${run.provider} · ` : ""}${run.model}`],
+        [t("Duration"), runDuration(run.startedAt, run.finishedAt)],
+        ...(run.costUnknown ? [[t("Estimated cost"), tRich("Unknown: no price for this model. {link}", { link: <a href={priceSettingsHref(run.providerRef, run.model)} onClick={onClose}>{t("Set one")}</a> })] as [string, ReactNode]]
+          : run.estimatedCostUsd !== undefined ? [[t("Estimated cost"), money(run.estimatedCostUsd)] as [string, ReactNode]] : []),
       ]} />
-      <ErrorBanner message={run.error ?? null} />
+      <ErrorBanner message={run.error ? tServer(run.error) : null} />
       <section className="sheet-section">
-        <h3>Findings <span className="muted">{reported.length}</span></h3>
-        {run.state === "running" || run.state === "queued" ? <p className="muted">Findings appear when the run finishes.</p>
-          : reported.length === 0 ? <p className="muted">No findings.</p>
+        <h3>{t("Findings")} <span className="muted">{reported.length}</span></h3>
+        {run.state === "running" || run.state === "queued" ? <p className="muted">{t("Findings appear when the run finishes.")}</p>
+          : reported.length === 0 ? <p className="muted">{t("No findings.")}</p>
           : reported.map((finding) => {
             const key = `${pentestId}:${runId}:${finding.id}`;
             return <SheetRow key={key} severity={finding.severity} title={finding.title} meta={finding.endpoint} onClick={listed.has(key) ? () => onOpen({ kind: "finding", key }) : undefined} />;

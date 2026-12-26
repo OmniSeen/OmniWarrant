@@ -4,6 +4,8 @@
  * so. Nothing here reads a command: the wording is built from the kind of repeat and how many there were.
  */
 
+import { say } from "./i18n-mark";
+
 /**
  * "failure": the same command failed the same way. "poll": the same read gave the same answer, with a pause between.
  * "gate": one route answered many different requests the same way (ph4/constant_gate.py; see shared/constant-gate.ts).
@@ -14,12 +16,18 @@ export function isRepeatKind(value: unknown): value is RepeatKind {
   return value === "failure" || value === "poll" || value === "gate";
 }
 
-const WHAT: Readonly<Record<RepeatKind, string>> = { failure: "same error", poll: "same read", gate: "same answer" };
 
 /** "same error 5 times", "same read 5 times" or "same answer 8 times"; without a usable count, just "same error". */
 export function repeatPhrase(kind: RepeatKind, count: unknown): string {
-  const what = WHAT[kind];
-  return typeof count === "number" && Number.isInteger(count) && count > 0 ? `${what} ${count} ${count === 1 ? "time" : "times"}` : what;
+  const times = typeof count === "number" && Number.isInteger(count) && count > 0 ? count : undefined;
+  switch (kind) {
+    case "failure":
+      return times === undefined ? say("same error") : times === 1 ? say("same error 1 time") : say("same error {count} times", { count: times });
+    case "poll":
+      return times === undefined ? say("same read") : times === 1 ? say("same read 1 time") : say("same read {count} times", { count: times });
+    case "gate":
+      return times === undefined ? say("same answer") : times === 1 ? say("same answer 1 time") : say("same answer {count} times", { count: times });
+  }
 }
 
 /**
@@ -29,5 +37,6 @@ export function repeatPhrase(kind: RepeatKind, count: unknown): string {
  */
 export function stallBadge(data: Record<string, unknown>): string | undefined {
   if (!isRepeatKind(data.stalled)) return undefined;
-  return `${data.status === "blocked" ? "Blocked" : "Stopped early"}: ${repeatPhrase(data.stalled, data.stalled_after)}`;
+  const reason = repeatPhrase(data.stalled, data.stalled_after);
+  return data.status === "blocked" ? say("Blocked: {reason}", { reason }) : say("Stopped early: {reason}", { reason });
 }

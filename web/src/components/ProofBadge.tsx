@@ -11,8 +11,8 @@ const TONE: Record<ProofBasis, string> = { "executed-live": "good", "executed-la
 export function ProofBadge({ basis, short = false }: { basis: ProofBasis | undefined; short?: boolean }) {
   if (!basis && short) return null;
   return (
-    <span className={`fd-badge fd-badge-${basis ? TONE[basis] : "muted"}`} title={proofBasisHint(basis)}>
-      {short ? proofBasisShort(basis) : proofBasisLabel(basis)}
+    <span className={`fd-badge fd-badge-${basis ? TONE[basis] : "muted"}`} title={t(proofBasisHint(basis))}>
+      {t(short ? proofBasisShort(basis) : proofBasisLabel(basis))}
     </span>
   );
 }
@@ -23,7 +23,7 @@ export function ProofBadge({ basis, short = false }: { basis: ProofBasis | undef
  * finding that can never have one (a code scan measures nothing).
  */
 export function MeasuredImpact({ text, recorded = true, emptyText }: { text: string | undefined; recorded?: boolean; emptyText?: string }) {
-  const none = emptyText ?? (recorded ? "Not measured: the tester gave no number." : "Not recorded for this run.");
+  const none = emptyText ?? (recorded ? t("Not measured: the tester gave no number.") : t("Not recorded for this run."));
   return (
     <p className="fd-measured">
       <span className="fd-measured-label">{t("Measured impact")}</span>

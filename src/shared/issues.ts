@@ -1,5 +1,6 @@
+import { say } from "./i18n-mark";
 import type { PentestFindingRecord } from "./pentest";
-import { latestRetest, retestVerdictLabel, retestsSince } from "./retests";
+import { latestRetest, retestsSince } from "./retests";
 
 /**
  * What a screen says about an issue: one flaw followed from run to run (the ledger is src/harnesses/pentest/issues.ts). The numbers
@@ -19,9 +20,16 @@ export function seenPill(finding: Pick<PentestFindingRecord, "earlierRuns" | "fi
   const runs = finding.earlierRuns;
   if (!runs || !Number.isInteger(runs) || runs < 1) return undefined;
   const first = day(finding.firstSeenAt);
+  const one = runs === 1;
   return {
-    text: `Seen in ${runs} earlier ${runs === 1 ? "run" : "runs"}`,
-    hint: `Reported in ${runs} earlier ${runs === 1 ? "run" : "runs"} of this pentest${first ? `, the first on ${first}` : ""}. What you decided about it carries over to this run.`,
+    text: one ? say("Seen in 1 earlier run") : say("Seen in {count} earlier runs", { count: runs }),
+    hint: first
+      ? one
+        ? say("Reported in 1 earlier run of this pentest, the first on {date}. What you decided about it carries over to this run.", { date: first })
+        : say("Reported in {count} earlier runs of this pentest, the first on {date}. What you decided about it carries over to this run.", { count: runs, date: first })
+      : one
+        ? say("Reported in 1 earlier run of this pentest. What you decided about it carries over to this run.")
+        : say("Reported in {count} earlier runs of this pentest. What you decided about it carries over to this run.", { count: runs }),
     tone: "muted",
   };
 }
@@ -31,9 +39,16 @@ export function reopenedPill(finding: Pick<PentestFindingRecord, "reopened">): I
   const reopened = finding.reopened;
   if (!reopened) return undefined;
   const decided = day(reopened.at);
+  const fixed = reopened.from === "fixed";
   return {
-    text: "Found again after a fix",
-    hint: `You marked this ${reopened.from === "fixed" ? "fixed" : "resolved"}${decided ? ` on ${decided}` : ""}. This run found it again, so it is open.`,
+    text: say("Found again after a fix"),
+    hint: decided
+      ? fixed
+        ? say("You marked this fixed on {date}. This run found it again, so it is open.", { date: decided })
+        : say("You marked this resolved on {date}. This run found it again, so it is open.", { date: decided })
+      : fixed
+        ? say("You marked this fixed. This run found it again, so it is open.")
+        : say("You marked this resolved. This run found it again, so it is open."),
     tone: "warn",
   };
 }
@@ -47,14 +62,31 @@ export function retestPill(finding: { retests?: PentestFindingRecord["retests"];
   const latest = latestRetest(retestsSince(finding.retests, finding.foundAt));
   if (!latest) return undefined;
   const on = day(latest.at);
-  const when = `The latest retest${on ? ` (${on})` : ""}`;
   switch (latest.verdict) {
     case "reproduced":
-      return { text: `Retest: ${retestVerdictLabel("reproduced").toLowerCase()}`, hint: `${when} replayed this finding's proof of concept and it showed the effect again.`, tone: "warn" };
+      return {
+        text: say("Retest: reproduced"),
+        hint: on
+          ? say("The latest retest ({date}) replayed this finding's proof of concept and it showed the effect again.", { date: on })
+          : say("The latest retest replayed this finding's proof of concept and it showed the effect again."),
+        tone: "warn",
+      };
     case "not_reproduced":
-      return { text: `Retest: ${retestVerdictLabel("not_reproduced").toLowerCase()}`, hint: `${when} replayed this finding's proof of concept and it no longer showed the effect. That is not proof of a fix: open the finding to read the output.`, tone: "muted" };
+      return {
+        text: say("Retest: not reproduced"),
+        hint: on
+          ? say("The latest retest ({date}) replayed this finding's proof of concept and it no longer showed the effect. That is not proof of a fix: open the finding to read the output.", { date: on })
+          : say("The latest retest replayed this finding's proof of concept and it no longer showed the effect. That is not proof of a fix: open the finding to read the output."),
+        tone: "muted",
+      };
     default:
-      return { text: `Retest: ${retestVerdictLabel("inconclusive").toLowerCase()}`, hint: `${when} could not reach a verdict. Open the finding to see why.`, tone: "muted" };
+      return {
+        text: say("Retest: inconclusive"),
+        hint: on
+          ? say("The latest retest ({date}) could not reach a verdict. Open the finding to see why.", { date: on })
+          : say("The latest retest could not reach a verdict. Open the finding to see why."),
+        tone: "muted",
+      };
   }
 }
 
@@ -67,6 +99,9 @@ export const RETEST_LABEL: Readonly<Record<string, string>> = {
 export function retestLine(event: { event?: unknown; result?: unknown; title?: unknown; issue_id?: unknown }): string | null {
   if (event.event !== "retest") return null;
   const result = typeof event.result === "string" ? event.result : "inconclusive";
-  const name = typeof event.title === "string" && event.title ? event.title : typeof event.issue_id === "string" ? event.issue_id : "an earlier issue";
-  return `Retest, ${RETEST_LABEL[result] ?? result}: ${name}`;
+  const name = typeof event.title === "string" && event.title ? event.title : typeof event.issue_id === "string" ? event.issue_id : say("an earlier issue");
+  if (result === "reproduced") return say("Retest, still present: {name}", { name });
+  if (result === "not_reproduced") return say("Retest, no longer reproduces: {name}", { name });
+  if (result === "inconclusive") return say("Retest, inconclusive: {name}", { name });
+  return say("Retest, {result}: {name}", { result: RETEST_LABEL[result] ?? result, name });
 }

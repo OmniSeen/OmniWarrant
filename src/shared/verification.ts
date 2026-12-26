@@ -1,4 +1,4 @@
-import { msg } from "./i18n-mark";
+import { msg, say } from "./i18n-mark";
 /**
  * How far a pentest finding's proof went, on a scale of 0 to 4, and whether it counts as verified.
  *
@@ -24,6 +24,9 @@ import { msg } from "./i18n-mark";
  *   what the dashboard's retest keeps, so until there is one no finding reaches 4.
  *
  * A code scan reads source and runs nothing: it has no level and is never "verified" (see inboxVerification).
+ *
+ * The words here are marked for translation (./i18n-mark). What the report and the copied task for an agent write
+ * (evidenceLevelLine, needsLine, verificationLabel) stays English: the screens translate the label themselves.
  */
 
 export const evidenceLevels = [0, 1, 2, 3, 4] as const;
@@ -48,44 +51,45 @@ const LEVEL_NAMES: Record<EvidenceLevel, string> = {
   0: msg("Not replayed"), 1: msg("Validator only"), 2: msg("Proof of concept and control"), 3: msg("Proof of concept, control and linked traffic"), 4: msg("Retested"),
 };
 const LEVEL_NOTES: Record<EvidenceLevel, string> = {
-  0: "nothing but the tester's own report supports it: no independent replay saw the effect and no proof-of-concept script passed with its control run",
-  1: "an independent replay saw the effect, and no proof-of-concept script passed with its control run",
-  2: "this tool ran a proof-of-concept script twice itself: the effect showed in the attack run and did not in the control run",
-  3: "as level 2, and the requests of both runs are linked to the finding with the SHA-256 of what was stored, and the lines quoted as its request and response were found in what the run's commands sent or printed",
-  4: "as level 3, and a later retest reproduced the effect",
+  0: msg("nothing but the tester's own report supports it: no independent replay saw the effect and no proof-of-concept script passed with its control run"),
+  1: msg("an independent replay saw the effect, and no proof-of-concept script passed with its control run"),
+  2: msg("this tool ran a proof-of-concept script twice itself: the effect showed in the attack run and did not in the control run"),
+  3: msg("as level 2, and the requests of both runs are linked to the finding with the SHA-256 of what was stored, and the lines quoted as its request and response were found in what the run's commands sent or printed"),
+  4: msg("as level 3, and a later retest reproduced the effect"),
 };
 export const UNRECORDED_LEVEL = msg("Not recorded");
-export const UNRECORDED_LEVEL_HINT = "This run did not record how far the finding was proven, and its record does not say.";
+export const UNRECORDED_LEVEL_HINT = msg("This run did not record how far the finding was proven, and its record does not say.");
 /** Said under level 3 and 4: the dashboard does not hash the files again, a request opened under Linked traffic is checked. */
-const FILES_NOTE = "The run checked the stored files against their hashes; each request is checked again when it is opened under Linked traffic.";
+const FILES_NOTE = msg("The run checked the stored files against their hashes; each request is checked again when it is opened under Linked traffic.");
 
 /** The name of a level; a finding whose record does not place it says so. */
 export const evidenceLevelName = (level: EvidenceLevel | undefined): string => (level === undefined ? UNRECORDED_LEVEL : LEVEL_NAMES[level]);
 /** "Level 2" for a crowded list row. */
-export const evidenceLevelShort = (level: EvidenceLevel | undefined): string => (level === undefined ? UNRECORDED_LEVEL : `Level ${level}`);
+export const evidenceLevelShort = (level: EvidenceLevel | undefined): string => (level === undefined ? say(UNRECORDED_LEVEL) : say("Level {level}", { level }));
 /** "2 of 4, Proof of concept and control", as the report writes it. */
 export const evidenceLevelLine = (level: EvidenceLevel | undefined): string => (level === undefined ? UNRECORDED_LEVEL : `${level} of ${TOP_LEVEL}, ${LEVEL_NAMES[level]}`);
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 /** What a level means and what it does not claim. */
 export function evidenceLevelHint(level: EvidenceLevel | undefined): string {
-  if (level === undefined) return UNRECORDED_LEVEL_HINT;
-  return `Level ${level} of ${TOP_LEVEL}, ${LEVEL_NAMES[level]}: ${LEVEL_NOTES[level]}.${level >= 3 ? ` ${FILES_NOTE}` : ""}`;
+  if (level === undefined) return say(UNRECORDED_LEVEL_HINT);
+  const hint = say("Level {level} of {top}, {name}: {note}.", { level, top: TOP_LEVEL, name: say(LEVEL_NAMES[level]), note: say(LEVEL_NOTES[level]) });
+  return level >= 3 ? `${hint} ${say(FILES_NOTE)}` : hint;
 }
 
 const NEEDS: Record<Exclude<Missing, "rejected">, string> = {
-  replay: "an independent replay that saw the effect",
-  script: "a proof-of-concept script that showed the effect, with a control run that did not",
-  "attack-traffic": "the attack run's decisive request linked to the finding with the SHA-256 of what was stored",
-  "control-traffic": "the control run's request linked to the finding with the SHA-256 of what was stored",
-  files: "the stored files of the linked requests to match their SHA-256",
-  "request-quote": "the quoted request to be found in what the run's commands sent or printed",
-  "response-quote": "the quoted response to be found in what the run's commands printed",
-  "replay-quote": "the replay's quoted evidence to be found in what the run's commands printed",
-  retest: "a later retest that reproduced the effect",
-  "retest-failed": "a later retest that reproduced the effect (the latest one did not reproduce it)",
+  replay: msg("an independent replay that saw the effect"),
+  script: msg("a proof-of-concept script that showed the effect, with a control run that did not"),
+  "attack-traffic": msg("the attack run's decisive request linked to the finding with the SHA-256 of what was stored"),
+  "control-traffic": msg("the control run's request linked to the finding with the SHA-256 of what was stored"),
+  files: msg("the stored files of the linked requests to match their SHA-256"),
+  "request-quote": msg("the quoted request to be found in what the run's commands sent or printed"),
+  "response-quote": msg("the quoted response to be found in what the run's commands printed"),
+  "replay-quote": msg("the replay's quoted evidence to be found in what the run's commands printed"),
+  retest: msg("a later retest that reproduced the effect"),
+  "retest-failed": msg("a later retest that reproduced the effect (the latest one did not reproduce it)"),
 };
-export const REJECTED_LINE = "The independent replay did not see the effect, so the finding stays at level 0.";
+export const REJECTED_LINE = msg("The independent replay did not see the effect, so the finding stays at level 0.");
 
 /** What the next level still needs, as one sentence, or "" when nothing stands in its way (or there is no next level). */
 export function needsLine(found: EvidenceAssessment | undefined): string {
@@ -98,31 +102,31 @@ export function needsLine(found: EvidenceAssessment | undefined): string {
 /** The needs of the next level, one sentence each, for a list on a screen. */
 export function needsList(found: EvidenceAssessment | undefined): string[] {
   if (!found) return [];
-  if (found.missing.includes("rejected")) return [REJECTED_LINE];
-  return found.level < TOP_LEVEL ? found.missing.filter((code): code is Exclude<Missing, "rejected"> => code in NEEDS).map(code => sentence(NEEDS[code])) : [];
+  if (found.missing.includes("rejected")) return [say(REJECTED_LINE)];
+  return found.level < TOP_LEVEL ? found.missing.filter((code): code is Exclude<Missing, "rejected"> => code in NEEDS).map(code => sentence(say(NEEDS[code]))) : [];
 }
 
 const STATE_LABELS: Record<Verification, string> = {
-  verified: "Verified by proof of concept", validated: "Validated by replay", unverified: "Unverified", blocked: "Blocked",
+  verified: msg("Verified by proof of concept"), validated: msg("Validated by replay"), unverified: msg("Unverified"), blocked: msg("Blocked"),
 };
-const STATE_SHORT: Record<Verification, string> = { verified: "Verified", validated: "Validated", unverified: "Unverified", blocked: "Blocked" };
+const STATE_SHORT: Record<Verification, string> = { verified: msg("Verified"), validated: msg("Validated"), unverified: msg("Unverified"), blocked: msg("Blocked") };
 const STATE_HINTS: Record<Verification, string> = {
-  verified: "Verified: this tool ran the proof-of-concept script itself, with a control run, and it was proven.",
-  validated: "Validated: an independent replay saw the effect, but no proof-of-concept script passed.",
-  unverified: "Unverified: nothing confirmed it. No independent replay saw the effect and no proof-of-concept script passed.",
-  blocked: "Blocked: a check was tried and could not reach a verdict (the independent replay could not complete the steps, or the lines it quoted are not in the run's records), and no proof-of-concept script passed.",
+  verified: msg("Verified: this tool ran the proof-of-concept script itself, with a control run, and it was proven."),
+  validated: msg("Validated: an independent replay saw the effect, but no proof-of-concept script passed."),
+  unverified: msg("Unverified: nothing confirmed it. No independent replay saw the effect and no proof-of-concept script passed."),
+  blocked: msg("Blocked: a check was tried and could not reach a verdict (the independent replay could not complete the steps, or the lines it quoted are not in the run's records), and no proof-of-concept script passed."),
 };
 /** For a code scan: the second pass over the code is the only check there is, and nothing is ever run. */
 const CODE_HINTS: Partial<Record<Verification, string>> = {
-  validated: "Validated: a second pass over the code agreed. The code was read, never run.",
-  unverified: "Unverified: no second pass over the code confirmed it. The code was read, never run.",
+  validated: msg("Validated: a second pass over the code agreed. The code was read, never run."),
+  unverified: msg("Unverified: no second pass over the code confirmed it. The code was read, never run."),
 };
-export const UNRECORDED_STATE = "Not recorded";
+export const UNRECORDED_STATE = msg("Not recorded");
 
 export const verificationLabel = (state: Verification | undefined): string => (state ? STATE_LABELS[state] : UNRECORDED_STATE);
 export const verificationShort = (state: Verification | undefined): string => (state ? STATE_SHORT[state] : UNRECORDED_STATE);
 export const verificationHint = (state: Verification | undefined, source: "pentest" | "code" = "pentest"): string =>
-  state ? (source === "code" ? CODE_HINTS[state] : undefined) ?? STATE_HINTS[state] : "This finding's record does not say what checked it.";
+  state ? (source === "code" ? CODE_HINTS[state] : undefined) ?? STATE_HINTS[state] : msg("This finding's record does not say what checked it.");
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const validations: readonly unknown[] = ["validated", "uncertain", "pending", "rejected"];
@@ -307,10 +311,13 @@ export function evidenceLevelCounts(findings: readonly object[]): Record<Evidenc
 /** "0" and "4" are those levels alone; "1+", "2+" and "3+" are that level and everything above it. */
 export const levelFilters = ["all", "0", "1+", "2+", "3+", "4"] as const;
 export type LevelFilter = typeof levelFilters[number];
-const LEVEL_FILTER_LABELS: Record<LevelFilter, string> = {
-  all: "Any", "0": "0 · Not replayed", "1+": "1 or more", "2+": "2 or more", "3+": "3 or more", "4": "4 · Retested",
-};
-export const levelFilterOptions = (): { value: LevelFilter; label: string }[] => levelFilters.map(value => ({ value, label: LEVEL_FILTER_LABELS[value] }));
+/** "Any", a level by its number and name ("0 · Not replayed"), or "that level or more", in the page's language. */
+function levelFilterLabel(value: LevelFilter): string {
+  if (value === "all") return say("Any");
+  if (value === "0" || value === "4") return `${value} · ${say(LEVEL_NAMES[value === "0" ? 0 : 4])}`;
+  return say("{count} or more", { count: value.slice(0, -1) });
+}
+export const levelFilterOptions = (): { value: LevelFilter; label: string }[] => levelFilters.map(value => ({ value, label: levelFilterLabel(value) }));
 const isLevelFilter = (value: string): value is LevelFilter => (levelFilters as readonly string[]).includes(value);
 
 /**
@@ -325,7 +332,7 @@ export function matchesLevel(level: EvidenceLevel | undefined, filter: string): 
 
 export type VerificationFilter = "all" | Verification;
 export const verificationFilterOptions = (): { value: VerificationFilter; label: string }[] => [
-  { value: "all", label: "Any" }, ...verificationStates.map(value => ({ value, label: STATE_SHORT[value] })),
+  { value: "all", label: say("Any") }, ...verificationStates.map(value => ({ value, label: say(STATE_SHORT[value]) })),
 ];
 /** A filter this build does not know keeps everything; a finding whose record does not place it never passes one that names a state. */
 export const matchesVerification = (state: Verification | undefined, filter: string): boolean =>

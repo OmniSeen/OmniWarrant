@@ -8,14 +8,15 @@ import { Button } from "./controls/Button";
 import { Dialog, DialogTitle } from "./controls/Dialog";
 import { Notes, ShieldCheck } from "./icons";
 import "./project-docs.css";
+import { msg, t } from "../i18n";
 
 /**
  * The project's own documents, CHANGELOG.md and SECURITY.md at the repository root, are compiled into
  * the dashboard. Nothing is fetched, so they work offline and send nothing anywhere.
  */
 const DOCS = [
-  { key: "release-notes", label: "Release notes", Icon: Notes, text: releaseNotes(changelog) },
-  { key: "security", label: "Report a vulnerability", Icon: ShieldCheck, text: withoutTitle(security) },
+  { key: "release-notes", label: msg("Release notes"), Icon: Notes, text: releaseNotes(changelog) },
+  { key: "security", label: msg("Report a vulnerability"), Icon: ShieldCheck, text: withoutTitle(security) },
 ] as const;
 
 const COMPONENTS: Components = {
@@ -34,20 +35,20 @@ export function ProjectDocLinks({ rail }: { rail: boolean }) {
   return (
     <>
       {DOCS.map(({ key, label, Icon }) => (
-        <button key={key} type="button" className="sidebar-link" aria-label={label} title={rail ? label : undefined} onClick={() => setOpen(key)}>
+        <button key={key} type="button" className="sidebar-link" aria-label={t(label)} title={rail ? t(label) : undefined} onClick={() => setOpen(key)}>
           <Icon size={16} />
-          <span>{label}</span>
+          <span>{t(label)}</span>
         </button>
       ))}
       <Dialog open={current !== undefined} onOpenChange={(next) => { if (!next) setOpen(null); }} className="project-doc-dialog" initialFocus={close}>
         <div className="dialog-header">
-          <DialogTitle>{current?.label}</DialogTitle>
+          <DialogTitle>{current && t(current.label)}</DialogTitle>
         </div>
         <div className="dialog-body project-doc">
           {current && <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{current.text}</Markdown>}
         </div>
         <div className="dialog-footer">
-          <Button ref={close} className="button" onClick={() => setOpen(null)}>Close</Button>
+          <Button ref={close} className="button" onClick={() => setOpen(null)}>{t("Close")}</Button>
         </div>
       </Dialog>
     </>

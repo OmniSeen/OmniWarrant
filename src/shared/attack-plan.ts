@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { msg } from "./i18n-mark";
+import { fill, formatNumber, msg, say } from "./i18n-mark";
 
 /**
  * The attack plan: which families of weakness a pentest's testers are assigned.
@@ -55,16 +55,19 @@ export const ATTACK_FAMILIES: readonly AttackFamily[] = [
 const BY_KEY = new Map<string, AttackFamily>(ATTACK_FAMILIES.map(family => [family.key, family]));
 /** The family a name stands for, or undefined. */
 export const attackFamily = (key: string): AttackFamily | undefined => BY_KEY.get(key);
-const labelOf = (key: string): string => attackFamily(key)?.label.toLowerCase() ?? key;
+const labelOf = (key: string): string => {
+  const label = attackFamily(key)?.label;
+  return label === undefined ? key : say(label).toLowerCase();
+};
 const isKnown = (name: unknown): name is AttackFamilyKey => typeof name === "string" && BY_KEY.has(name);
 
 export const KEEP_ONE_FAMILY = msg("Keep at least one attack family: a pentest that tests nothing has no use.");
 
 /** A name as a message quotes it: cut short and in quotes, since it is typed text and not words of ours. */
 const quoted = (name: unknown): string => JSON.stringify(String(name).slice(0, 60));
-const FAMILY_NAMES = `The families are ${ATTACK_FAMILY_KEYS.join(", ")}.`;
+const FAMILY_NAMES = ATTACK_FAMILY_KEYS.join(", ");
 /** A name that is not a family, as a message: the name and the names that are. */
-const notAFamily = (name: unknown): string => `${quoted(name)} is not an attack family. ${FAMILY_NAMES}`;
+const notAFamily = (name: unknown): string => fill(msg("{name} is not an attack family. The families are {families}."), { name: quoted(name), families: FAMILY_NAMES });
 
 /**
  * What a pentest saves of its plan: the families left out, each at most once. An unknown name is refused (never guessed at: it could
@@ -126,30 +129,31 @@ export function planProblem(skip: readonly string[], workers?: number): string |
  */
 export function storedPlanProblem(plan: unknown): string | null {
   if (plan === undefined) return null;
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return "This pentest's attack plan cannot be read.";
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return msg("This pentest's attack plan cannot be read.");
   const fields = Object.keys(plan);
   const stray = fields.find(field => field !== "skip");
-  if (stray !== undefined) return `This pentest's attack plan has a field the engine does not know: ${quoted(stray)}.`;
+  if (stray !== undefined) return fill(msg("This pentest's attack plan has a field the engine does not know: {field}."), { field: quoted(stray) });
   const skip = (plan as { skip?: unknown }).skip;
   if (skip === undefined) return null;
-  if (!Array.isArray(skip)) return "This pentest's attack plan must list the families to leave out.";
+  if (!Array.isArray(skip)) return msg("This pentest's attack plan must list the families to leave out.");
   const unknown = skip.find(name => !isKnown(name));
-  if (unknown !== undefined) return `This pentest's attack plan lists ${quoted(unknown)}, which is not an attack family. ${FAMILY_NAMES}`;
+  if (unknown !== undefined) return fill(msg("This pentest's attack plan lists {name}, which is not an attack family. The families are {families}."), { name: quoted(unknown), families: FAMILY_NAMES });
   return new Set(skip).size >= ATTACK_FAMILY_KEYS.length ? KEEP_ONE_FAMILY : null;
 }
 
 /** The list of names as words: "access control", "access control and injection", "a, b and c". Commas only when a name has an "and" in it. */
 export function wordList(names: readonly string[]): string {
   if (names.length < 2) return names.join("");
-  if (names.some(name => name.includes(" and "))) return names.join(", ");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  if (names.some(name => name.includes(" and ") || name.includes(" et "))) return names.join(", ");
+  return say("{list} and {last}", { list: names.slice(0, -1).join(", "), last: names[names.length - 1] ?? "" });
 }
 
 /** One line for the review, the run's setup and the command line: how many families are tested, and which are left out. */
 export function planSummary(skip: readonly string[]): string {
   const left = normalizeSkip(skip);
-  if (!left.length) return `All ${ATTACK_FAMILY_KEYS.length} families`;
-  return `${ATTACK_FAMILY_KEYS.length - left.length} of ${ATTACK_FAMILY_KEYS.length} families, leaving out ${wordList(left.map(labelOf))}`;
+  const total = ATTACK_FAMILY_KEYS.length;
+  if (!left.length) return say("All {total} families", { total });
+  return say("{kept} of {total} families, leaving out {left}", { kept: total - left.length, total, left: wordList(left.map(labelOf)) });
 }
 
 /**
@@ -159,8 +163,10 @@ export function planSummary(skip: readonly string[]): string {
 export function planWarning(skip: readonly string[]): string | null {
   const left = normalizeSkip(skip);
   if (!left.length) return null;
-  return `Leaving out ${wordList(left.map(labelOf))} lowers what this pentest covers: nothing is assigned to ${left.length === 1 ? "it" : "them"}, so a report with no finding there does not mean there is no weakness. `
-    + "The testers are told not to test " + (left.length === 1 ? "it." : "them.");
+  const names = wordList(left.map(labelOf));
+  return left.length === 1
+    ? say("Leaving out {names} lowers what this pentest covers: nothing is assigned to it, so a report with no finding there does not mean there is no weakness. The testers are told not to test it.", { names })
+    : say("Leaving out {names} lowers what this pentest covers: nothing is assigned to them, so a report with no finding there does not mean there is no weakness. The testers are told not to test them.", { names });
 }
 
 /** What the plan is not: said under the warning, so that nobody takes a family left out for a block on requests. */
@@ -220,9 +226,9 @@ export function estimatePlan(skip: readonly string[], limits: PlanLimits): PlanE
   };
 }
 
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 /** Dollars as a person reads them: whole above ten, cents below. */
-const dollars = (amount: number): string => `$${amount >= 10 ? Math.round(amount).toLocaleString("en-US") : amount.toFixed(2)}`;
+const dollars = (amount: number): string =>
+  say("${amount}", { amount: amount >= 10 ? formatNumber(Math.round(amount)) : formatNumber(Number(amount.toFixed(2)), { minimumFractionDigits: 2 }) });
 
 /**
  * The estimate as sentences for the screens: what the plan does to the length of the run and to its spend. Each one says what it
@@ -231,15 +237,28 @@ const dollars = (amount: number): string => `$${amount >= 10 ? Math.round(amount
 export function estimateLines(estimate: PlanEstimate, limits: PlanLimits): { time: string; spend: string } {
   const total = estimate.checked.length;
   const testers = Math.max(1, Math.floor(limits.testers));
-  if (!total) return { time: "No family is kept, so no assignment would run.", spend: "No family is kept, so nothing would be spent on testing." };
+  if (!total) return { time: say("No family is kept, so no assignment would run."), spend: say("No family is kept, so nothing would be spent on testing.") };
+  const later = estimate.startLater.length;
   const start = total === 1
-    ? "The one assignment starts at once."
+    ? say("The one assignment starts at once.")
     : total <= testers
-      ? `All ${total} assignments start together.`
-      : `The first ${testers} start together; the ${estimate.startLater.length === 1 ? "last one starts" : `other ${estimate.startLater.length} start`} when a tester is free (${estimate.rounds} rounds).`;
+      ? say("All {total} assignments start together.", { total })
+      : later === 1
+        ? say("The first {testers} start together; the last one starts when a tester is free ({rounds} rounds).", { testers, rounds: estimate.rounds })
+        : say("The first {testers} start together; the other {later} start when a tester is free ({rounds} rounds).", { testers, later, rounds: estimate.rounds });
+  const share = Math.round(TESTING_SHARE_OF_SPEND * 100);
+  const amount = dollars(estimate.usdEach);
   return {
-    time: `The run stops at ${plural(limits.minutes, "minute")} whatever the plan. ${start} A shorter plan usually finishes sooner, and none takes longer than the limit.`,
-    spend: `The run stops at ${dollars(limits.usd)} whatever the plan, and testing gets ${Math.round(TESTING_SHARE_OF_SPEND * 100)}% of it. Each of the ${plural(total, "assignment")} starts with about ${dollars(estimate.usdEach)}. Leaving a family out gives its share to the others and does not lower the limit.`,
+    time: [
+      limits.minutes === 1 ? say("The run stops at 1 minute whatever the plan.") : say("The run stops at {minutes} minutes whatever the plan.", { minutes: limits.minutes }),
+      start,
+      say("A shorter plan usually finishes sooner, and none takes longer than the limit."),
+    ].join(" "),
+    spend: [
+      say("The run stops at {amount} whatever the plan, and testing gets {share}% of it.", { amount: dollars(limits.usd), share }),
+      total === 1 ? say("Each of the 1 assignment starts with about {amount}.", { amount }) : say("Each of the {total} assignments starts with about {amount}.", { total, amount }),
+      say("Leaving a family out gives its share to the others and does not lower the limit."),
+    ].join(" "),
   };
 }
 
@@ -269,6 +288,6 @@ export function readRecordedPlan(value: unknown): RecordedPlan | undefined {
 export function recordedPlanText(value: unknown): string | undefined {
   const plan = readRecordedPlan(value);
   if (!plan) return undefined;
-  if (!plan.skipped.length) return `All ${plan.families.length} families`;
-  return `${plan.families.length} of ${plan.families.length + plan.skipped.length} families; left out by the owner: ${wordList(plan.skipped)}`;
+  if (!plan.skipped.length) return say("All {total} families", { total: plan.families.length });
+  return say("{kept} of {total} families; left out by the owner: {left}", { kept: plan.families.length, total: plan.families.length + plan.skipped.length, left: wordList(plan.skipped.map(labelOf)) });
 }

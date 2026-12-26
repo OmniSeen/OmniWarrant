@@ -11,15 +11,16 @@
  */
 
 import { identityKindOf, type IdentityKind } from "./exchange-compare";
+import { formatNumber, msg, say } from "./i18n-mark";
 
 export const EXCHANGE_ROLES = ["baseline", "proof", "control"] as const;
 export type ExchangeRole = (typeof EXCHANGE_ROLES)[number];
 
 /** What each role means, in the words the screen and the report use. */
 export const ROLE_MEANING: Record<ExchangeRole, string> = {
-  baseline: "An earlier request of the attack run to the same route: how the target answers without the attack",
-  proof: "The request of the attack run that the script judged: the target's answer shows the effect",
-  control: "The nearest legitimate request, in the control run: the same check must fail on it",
+  baseline: msg("An earlier request of the attack run to the same route: how the target answers without the attack"),
+  proof: msg("The request of the attack run that the script judged: the target's answer shows the effect"),
+  control: msg("The nearest legitimate request, in the control run: the same check must fail on it"),
 };
 
 /** The engine's exchange identifiers: "x-" and ten hexadecimal digits. Nothing else is ever a folder name under evidence/. */
@@ -249,10 +250,13 @@ export function methodsOf(rows: readonly PentestExchange[]): string[] {
   return [...new Set(rows.map(row => row.method))].sort();
 }
 
+/** A fixed number of decimals, as the page's language writes it. */
+const decimals = (value: number, digits: number): string => formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
+
 /** A size as a person reads it. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return say("{size} B", { size: bytes });
+  if (bytes < 1024 * 1024) return say("{size} KB", { size: decimals(bytes / 1024, bytes < 10 * 1024 ? 1 : 0) });
+  return say("{size} MB", { size: decimals(bytes / (1024 * 1024), 1) });
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fill, formatNumber, msg, say } from "./i18n-mark";
 import { canRunPentests, customRefId, isCustomRef, providerIds, type CustomEndpoint, type PentestApi, type ProviderRef } from "./providers";
 
 /**
@@ -23,17 +24,17 @@ export type CompactionChoice = (typeof compactionChoices)[number];
 
 /** One provider's choices. A key that is missing means "the provider's default" (contextDefaults). */
 export const providerContextSchema = z.object({
-  windowK: z.number().int().min(MIN_CONTEXT_WINDOW_K, `The context window is at least ${MIN_CONTEXT_WINDOW_K}K.`).max(MAX_CONTEXT_WINDOW_K, `The context window is at most ${MAX_CONTEXT_WINDOW_K}K.`).optional(),
+  windowK: z.number().int().min(MIN_CONTEXT_WINDOW_K, fill(msg("The context window is at least {min}K."), { min: MIN_CONTEXT_WINDOW_K })).max(MAX_CONTEXT_WINDOW_K, fill(msg("The context window is at most {max}K."), { max: MAX_CONTEXT_WINDOW_K })).optional(),
   compaction: z.enum(compactionChoices).optional(),
 }).strict();
 export type ProviderContext = z.infer<typeof providerContextSchema>;
 
 /** Up to this many providers may hold a choice: the built-in ones and every custom endpoint. */
 const MAX_CONTEXT_ENTRIES = providerIds.length + 20;
-const providerRefKey = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), "Unknown provider.");
+const providerRefKey = z.string().refine(value => (providerIds as readonly string[]).includes(value) || isCustomRef(value), msg("Unknown provider."));
 /** The choices of every provider that has any, keyed by provider ref (`openai`, `morph`, `custom:<endpoint id>`). */
 export const providerContextsSchema = z.record(providerRefKey, providerContextSchema)
-  .refine(map => Object.keys(map).length <= MAX_CONTEXT_ENTRIES, "Too many providers have a context setting.");
+  .refine(map => Object.keys(map).length <= MAX_CONTEXT_ENTRIES, msg("Too many providers have a context setting."));
 export type ProviderContexts = z.infer<typeof providerContextsSchema>;
 
 /**
@@ -74,7 +75,7 @@ export function canCompact(ref: ProviderRef): boolean {
 
 /** The window as a person reads it: 128000 is "128K", 1050000 is "1,050K". */
 export function windowLabel(tokens: number): string {
-  return `${Math.round(tokens / 1000).toLocaleString("en-US")}K`;
+  return `${formatNumber(Math.round(tokens / 1000))}K`;
 }
 
 /**
@@ -85,9 +86,9 @@ export function parseWindowK(text: string): { windowK?: number; error?: string }
   const trimmed = text.trim();
   if (!trimmed) return {};
   const typed = trimmed.replace(/\s*k$/i, "");
-  if (!/^\d{1,7}$/.test(typed)) return { error: `Enter a whole number of thousands of tokens, from ${MIN_CONTEXT_WINDOW_K} to ${MAX_CONTEXT_WINDOW_K}, or leave it empty for the default.` };
+  if (!/^\d{1,7}$/.test(typed)) return { error: say("Enter a whole number of thousands of tokens, from {min} to {max}, or leave it empty for the default.", { min: MIN_CONTEXT_WINDOW_K, max: MAX_CONTEXT_WINDOW_K }) };
   const windowK = Number(typed);
-  if (windowK < MIN_CONTEXT_WINDOW_K || windowK > MAX_CONTEXT_WINDOW_K) return { error: `The context window is from ${MIN_CONTEXT_WINDOW_K}K to ${MAX_CONTEXT_WINDOW_K}K.` };
+  if (windowK < MIN_CONTEXT_WINDOW_K || windowK > MAX_CONTEXT_WINDOW_K) return { error: say("The context window is from {min}K to {max}K.", { min: MIN_CONTEXT_WINDOW_K, max: MAX_CONTEXT_WINDOW_K }) };
   return { windowK };
 }
 
@@ -145,22 +146,26 @@ export function contextSummary(ref: ProviderRef, contexts: ProviderContexts | un
   const saved = contexts?.[ref];
   const resolved = runContext(ref, contexts);
   const window = resolved.windowTokens === undefined
-    ? `${windowLabel(ENGINE_WINDOW_TOKENS)} (the engine's default)`
-    : `${windowLabel(resolved.windowTokens)}${saved?.windowK === undefined ? " (default)" : ""}`;
-  const compaction = resolved.compaction ? "automatic" : "off";
-  return `Context window ${window}, compaction ${compaction}${saved?.compaction === undefined ? " (default)" : ""}.`;
+    ? say("Context window {size} (the engine's default)", { size: windowLabel(ENGINE_WINDOW_TOKENS) })
+    : saved?.windowK === undefined
+      ? say("Context window {size} (default)", { size: windowLabel(resolved.windowTokens) })
+      : say("Context window {size}", { size: windowLabel(resolved.windowTokens) });
+  const compaction = saved?.compaction === undefined
+    ? (resolved.compaction ? say("compaction automatic (default)") : say("compaction off (default)"))
+    : (resolved.compaction ? say("compaction automatic") : say("compaction off"));
+  return say("{window}, {compaction}.", { window, compaction });
 }
 
 /** What compaction does for this provider, in a sentence, so the person knows who shortens the conversation and when. */
 export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<CustomEndpoint, "id" | "api">[], contexts: ProviderContexts | undefined): string {
-  if (!canCompact(ref)) return "Compaction is not available on Anthropic's API: the conversation is never shortened, because Claude's earlier thinking is only valid in a conversation that is left as it was. A smaller window still lowers how much one command's output may carry.";
+  if (!canCompact(ref)) return say("Compaction is not available on Anthropic's API: the conversation is never shortened, because Claude's earlier thinking is only valid in a conversation that is left as it was. A smaller window still lowers how much one command's output may carry.");
   const resolved = runContext(ref, contexts);
-  if (!resolved.compaction) return "Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.";
-  const percent = `${Math.round(COMPACTION_RATIO * 100)}%`;
-  const clearing = `${Math.round(CLEARING_RATIO * 100)}%`;
+  if (!resolved.compaction) return say("Compaction is off: nothing shortens the conversation, so a long pentest can outgrow the model's window. A smaller window still lowers how much one command's output may carry.");
+  const percent = Math.round(COMPACTION_RATIO * 100);
+  const clearing = Math.round(CLEARING_RATIO * 100);
   return providerApi(ref, endpoints) === "chat_completions"
-    ? `This endpoint has no compaction of its own, so OmniWarrant clears the oldest command outputs from what it sends once the conversation reaches ${clearing} of the window, and from ${percent} it also replaces the earlier part of the conversation with a summary. The scope, the rules and the test accounts are written again from the engagement before every request, so a summary never holds them. A request the endpoint refuses as too long is shortened and sent once more. The outputs are cleared only from what is sent: the run's record keeps them in full.`
-    : `The provider shortens the conversation itself once it reaches ${percent} of the window. If it refuses the request, the run goes on without compaction and says so.`;
+    ? say("This endpoint has no compaction of its own, so OmniWarrant clears the oldest command outputs from what it sends once the conversation reaches {clearing}% of the window, and from {percent}% it also replaces the earlier part of the conversation with a summary. The scope, the rules and the test accounts are written again from the engagement before every request, so a summary never holds them. A request the endpoint refuses as too long is shortened and sent once more. The outputs are cleared only from what is sent: the run's record keeps them in full.", { clearing, percent })
+    : say("The provider shortens the conversation itself once it reaches {percent}% of the window. If it refuses the request, the run goes on without compaction and says so.", { percent });
 }
 
 /**
@@ -170,5 +175,5 @@ export function compactionNote(ref: ProviderRef, endpoints: readonly Pick<Custom
 export function contextWarning(ref: ProviderRef, contexts: ProviderContexts | undefined): string | undefined {
   const resolved = runContext(ref, contexts);
   if (!resolved.compaction || resolved.windowTokens !== undefined) return undefined;
-  return `No window is set, so compaction would start only at ${Math.floor(ENGINE_WINDOW_TOKENS * COMPACTION_RATIO).toLocaleString("en-US")} tokens. Enter your model's own window so it starts in time.`;
+  return say("No window is set, so compaction would start only at {tokens} tokens. Enter your model's own window so it starts in time.", { tokens: formatNumber(Math.floor(ENGINE_WINDOW_TOKENS * COMPACTION_RATIO)) });
 }
