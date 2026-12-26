@@ -41,6 +41,7 @@ import { readProviderHealthFile } from "./provider-health";
 import { LocalPentests, type PentestModel, type PentestsOptions } from "../harnesses/pentest/pentests";
 import { BenchService, type BenchServiceOptions } from "../harnesses/pentest/bench/service";
 import { Docker } from "../harnesses/pentest/docker";
+import { LabService } from "./labs";
 import { BENCH_BUSY } from "../shared/bench";
 import { version } from "../../package.json";
 
@@ -116,6 +117,8 @@ export class LocalWorkspace {
   readonly pentests: LocalPentests;
   /** The benchmark bench, over its own folder of pentests (src/harnesses/pentest/bench). */
   readonly bench: BenchService;
+  /** The local practice labs, started and stopped from the dashboard. */
+  readonly labs: LabService;
   /** Saved clients and scopes, kept on this machine (src/core/scope-library.ts). Nothing in it is consent. */
   readonly scopes: ScopeLibrary;
   /** The person's GitHub account, when they connect one (src/core/github.ts). */
@@ -162,6 +165,7 @@ export class LocalWorkspace {
       },
       ...options.bench,
     });
+    this.labs = new LabService({ home: this.home, docker: options.pentests?.docker ?? new Docker(), outbound: this.outbound });
     this.chats = new LocalChats({
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model),

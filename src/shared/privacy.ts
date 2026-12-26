@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "github" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -82,6 +82,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       line: msg("Only when you press Download or Update on the Benchmarks page, git downloads that benchmark's challenges from its publisher: from github.com, or from huggingface.co for TarantuBench."),
       note: msg("Nothing of yours is sent: no source code, finding, target or key. The publisher sees your IP address, as with any download. Strict offline mode refuses it."),
       state: "off", stateLabel: msg("Only when you ask"), reasons: ["bench-download"],
+    },
+    {
+      id: "labs", title: msg("Local practice labs"),
+      line: msg("Only when you press Start on a local lab, git downloads the lab's repository from github.com and Docker downloads or builds its images, which may download packages."),
+      note: msg("Nothing of yours is sent. Those servers see your IP address, as with any download. Strict offline mode refuses it."),
+      state: "off", stateLabel: msg("Only when you ask"), reasons: ["lab-download"],
     },
     {
       id: "github", title: "GitHub",

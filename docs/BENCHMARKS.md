@@ -2,6 +2,8 @@
 
 A benchmark measures OmniWarrant on a public test suite, to see where it stands (decision 11 in `DECISIONS.md`). It only measures: no prompt, mode or heuristic of the product is tuned to a benchmark, and the bench changes nothing about how a pentest is run or checked.
 
+The practice labs of the same Targets step are a separate thing: **Start** and **Stop** there run them with Docker on this computer, ports on 127.0.0.1 only, and a lab that asks for access to the computer is not run.
+
 It is run by you, from the dashboard: **Benchmarks** in the sidebar, or **Benchmarks** under the practice targets in the Targets step of a new pentest. No automated test runs it for real.
 
 ## What you need

@@ -43,6 +43,7 @@ import { BackupError } from "../core/backup";
 import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
 import { benchRoute, type DashboardBench } from "./bench";
+import { labRoute, type DashboardLabs } from "./labs";
 import { githubRoute, type DashboardGitHub } from "./github";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
 import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
@@ -60,6 +61,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   scopes?: DashboardLibrary;
   /** The Benchmarks page (src/server/bench.ts). */
   bench?: DashboardBench;
+  /** The local practice labs (src/server/labs.ts). */
+  labs?: DashboardLabs;
   /** The GitHub page: the connection, and "Analyze" on a repository (src/server/github.ts). */
   github?: DashboardGitHub; analyzeRepository?: LocalWorkspace["analyzeRepository"]; auditPublicRepository?: LocalWorkspace["auditPublicRepository"];
 }
@@ -312,6 +315,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         // The Benchmarks page (src/server/bench.ts): a benchmark starts only with the consent dialog's answer.
         const benchmarked = await benchRoute({ path, method, request, bench: workspace.bench, body, json });
         if (benchmarked) return benchmarked;
+        const lab = await labRoute({ path, method, request, labs: workspace.labs, body, json });
+        if (lab) return lab;
         // The GitHub page (src/server/github.ts).
         const github = await githubRoute({
           path, method, request, github: workspace.github, analyze: workspace.analyzeRepository?.bind(workspace), audit: workspace.auditPublicRepository?.bind(workspace), body, json,

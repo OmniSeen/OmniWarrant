@@ -5,6 +5,7 @@ import { engagementInputSchema, scopeError } from "../src/shared/pentest";
 import {
   HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS, PRACTICE_CATEGORIES, PRACTICE_TARGETS, practiceScopeEntry, type PracticeCategory, type PracticeTarget,
 } from "../src/shared/practice-targets";
+import { LAB_RECIPES } from "../src/shared/labs";
 import { EMPTY_SETUP, engagementFrom, launchTargets, type Authorization, type Setup } from "../web/src/pages/pentests/NewPentest";
 import {
   filterPractice, practiceAdded, practiceAddresses, practiceAuthorization, practiceNote, practiceRateProblem, withPracticeTarget,
@@ -75,36 +76,15 @@ describe("the catalog", () => {
   });
 
   for (const lab of LOCAL_PRACTICE_LABS) {
-    test(`${lab.id}: an address on this machine, a command, and ports on 127.0.0.1 wherever the command names them`, () => {
+    test(`${lab.id}: an address on this machine, and no command for the person to type`, () => {
       if (lab.localUrl !== undefined) expect(["localhost", "127.0.0.1"]).toContain(targetUrl(lab.localUrl)!.hostname);
       // bWAPP's page is the one link known only over plain HTTP.
       expect(new URL(lab.docsUrl).protocol).toBe(lab.id === "bwapp" ? "http:" : "https:");
-      expect(lab.dockerCommand.trim()).not.toBe("");
-      const published = [...lab.dockerCommand.matchAll(/\s-p\s+(\S+)/g)].map((match) => match[1]!);
-      for (const port of published) expect(port, lab.id).toStartWith("127.0.0.1:");
-      // The claim on screen that only this machine can reach the lab is made exactly when the command itself sets it.
-      expect(lab.loopbackOnly).toBe(published.length > 0);
-    });
-
-    test(`${lab.id}: its commands can be pasted one by one into PowerShell, macOS or Linux`, () => {
-      const lines = lab.dockerCommand.split("\n");
-      for (const line of lines) {
-        // No chaining, no Unix-only folder or tool, no script of the project's, and the Compose that every Docker install has.
-        expect(line).toMatch(/^(git clone |cd |mkdir [a-z_]+$|docker |mvn )/);
-        expect(line).not.toMatch(/&&|\|\||;|\\|\/tmp\b|\.sh\b|(^|\s)\.\/|docker-compose\s|mkdir -p/);
-      }
-      // Whatever builds or composes needs the project's files: its repository is cloned and entered first.
-      const build = lines.findIndex((line) => /^mvn |^docker (compose|build)\b/.test(line));
-      if (build >= 0) {
-        const clone = lines.findIndex((line) => /^git clone -c core\.autocrlf=input https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(line));
-        expect(clone).toBeGreaterThanOrEqual(0);
-        expect(clone).toBeLessThan(build);
-        const folder = lines[clone]!.split("/").at(-1)!.replace(/\.git$/, "");
-        expect(lines[clone + 1]!.split("/")[0]).toBe(`cd ${folder}`);
-      }
-      // An image that is not the project's own names who published it.
-      const image = /^docker run .*\s((?:raesene|santosomar|ianwijaya)\/\S+)$/.exec(lines.at(-1)!)?.[1];
-      expect(lab.imagePublisher).toBe(image?.split("/")[0]);
+      expect("dockerCommand" in lab).toBe(false);
+      // An image that is not the project's own names who published it (the recipes are in labs.ts).
+      const recipe = LAB_RECIPES[lab.id]!;
+      const publisher = recipe.kind === "image" ? /^(raesene|santosomar|ianwijaya)\//.exec(recipe.image)?.[1] : undefined;
+      expect(lab.imagePublisher).toBe(publisher);
     });
   }
 
@@ -259,7 +239,9 @@ describe("where it is in the new pentest assistant", () => {
     expect(wizard).toContain("practiceNote(setup.targets)]");
   });
 
-  test("the picker only draws: it asks the server nothing, starts no lab and touches no consent", () => {
+  test("the picker only draws: it asks the server nothing itself and touches no consent; a lab starts from its button alone", () => {
+      // Start and Stop live apart, and neither they nor the picker answer a consent.
+      expect(read("web/src/pages/pentests/practice-labs.tsx")).not.toMatch(/setAuthorization|confirmed|PentestConsent|Checkbox|useEffect/);
     const code = read("web/src/pages/pentests/PracticePicker.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code).not.toMatch(/\brequest\b|\bfetch\b|setAuthorization|confirmed|PentestConsent|Checkbox/);
     // What it shows of the live check comes from practice-live.tsx, which asks the local server two things and no consent.
