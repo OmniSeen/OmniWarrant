@@ -293,11 +293,23 @@ export class Outbound {
   private async exclusive(work: () => Promise<void>): Promise<void> {
     if (this.unlocked) return work();
     let started = false;
-    try { await whileLocked(join(this.options.home, OUTBOUND_LOCK), () => { started = true; return work(); }, { waitMs: LOCK_WAIT_MS }); }
-    catch (error) {
-      if (started) throw error;
-      this.unlocked = true;
-      await work();
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      try {
+        await whileLocked(join(this.options.home, OUTBOUND_LOCK), () => { started = true; return work(); }, { waitMs: Math.max(0, deadline - Date.now()) });
+        return;
+      } catch (error) {
+        if (started) throw error;
+        // Windows answers EPERM, EACCES or EBUSY for a moment while a lock file is being removed or scanned: that is not a lock that cannot
+        // be taken, and giving up on it would write without the lock for good.
+        if (["EPERM", "EACCES", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "") && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+          continue;
+        }
+        this.unlocked = true;
+        await work();
+        return;
+      }
     }
   }
 
