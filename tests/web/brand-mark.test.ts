@@ -6,16 +6,7 @@ import { join } from "node:path";
 import { LocalWorkspace } from "../../src/core/workspace";
 import { startDashboard } from "../../src/server";
 import { securityHeaders } from "../../src/server/security";
-import {
-  MARK_CENTER,
-  MARK_DOT_PATH,
-  MARK_DOT_RADIUS,
-  MARK_BODY_PATH,
-  MARK_PATH,
-  MARK_RING_RADIUS,
-  MARK_SHIELD_POINTS,
-  MARK_VIEW_BOX,
-} from "../../web/src/brand-mark";
+import { MARK_BODY_PATH, MARK_DOT_PATH, MARK_PATH, MARK_VIEW_BOX } from "../../web/src/brand-mark";
 import { composite, contrastRatio, parseColor, themeTokens, tokenColor, type Rgb, type Tokens } from "./contrast";
 
 const root = join(import.meta.dir, "../..");
@@ -40,98 +31,22 @@ function dashboardSources(): { file: string; text: string }[] {
     .map(name => ({ file: `web/${name}`, text: readFileSync(join(web, name), "utf8") }));
 }
 
-/** Whether a point is inside a polygon (ray casting). */
-function inside(point: readonly [number, number], polygon: readonly (readonly [number, number])[]): boolean {
-  const [x, y] = point;
-  let result = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i]!;
-    const [xj, yj] = polygon[j]!;
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) result = !result;
-  }
-  return result;
-}
-
-/** The distance from a point to a segment. */
-function distanceToSegment([px, py]: readonly [number, number], [ax, ay]: readonly [number, number], [bx, by]: readonly [number, number]): number {
-  const length2 = (bx - ax) ** 2 + (by - ay) ** 2;
-  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / length2));
-  return Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
-}
-
-/** The least distance from a point to the outline of the shield. */
-function distanceToShield(point: readonly [number, number]): number {
-  return Math.min(
-    ...MARK_SHIELD_POINTS.map((from, index) => distanceToSegment(point, from, MARK_SHIELD_POINTS[(index + 1) % MARK_SHIELD_POINTS.length]!)),
-  );
-}
-
 describe("the geometry of the mark", () => {
   const grid = Number(MARK_VIEW_BOX.split(" ")[2]);
+  const points = (path: string) => path.match(/[\d.]+ [\d.]+/g)!.map(pair => pair.split(" ").map(Number) as [number, number]);
 
   test("sits on a square grid with room to spare on every side, so that it is never clipped at any size", () => {
-    expect(MARK_VIEW_BOX).toBe("0 0 24 24");
-    const xs = MARK_SHIELD_POINTS.map(([x]) => x);
-    const ys = MARK_SHIELD_POINTS.map(([, y]) => y);
-    expect(Math.min(...xs)).toBeGreaterThanOrEqual(1.5);
-    expect(Math.max(...xs)).toBeLessThanOrEqual(grid - 1.5);
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(1.5);
-    expect(Math.max(...ys)).toBeLessThanOrEqual(grid - 1.5);
+    expect(MARK_VIEW_BOX).toBe("0 0 240 240");
+    const all = points(MARK_PATH).flat();
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...all)).toBeLessThanOrEqual(grid - 3);
   });
 
-  test("is a shield with a ring cut out of it and a dot in the ring, none of them touching the next", () => {
-    // The ring is wholly inside the shield and stays clear of its edge, so that no sliver of the shield is left thinner than the ring is wide.
-    const [cx, cy] = MARK_CENTER;
-    for (let degrees = 0; degrees < 360; degrees += 5) {
-      const angle = (degrees * Math.PI) / 180;
-      const onRing: [number, number] = [cx + MARK_RING_RADIUS * Math.cos(angle), cy + MARK_RING_RADIUS * Math.sin(angle)];
-      expect(inside(onRing, MARK_SHIELD_POINTS), `${degrees} degrees`).toBe(true);
-      expect(distanceToShield(onRing), `${degrees} degrees`).toBeGreaterThanOrEqual(1.5);
-    }
-    expect(inside(MARK_CENTER, MARK_SHIELD_POINTS)).toBe(true);
-    // The dot is inside the ring with a gap all round, or the ring and the dot would run into one blob at small sizes.
-    expect(MARK_RING_RADIUS - MARK_DOT_RADIUS).toBeGreaterThanOrEqual(2);
-    expect(MARK_DOT_RADIUS).toBeGreaterThan(1);
-  });
-
-  test("keeps the shape of a shield: wider at the shoulders than at the hem, with the hem cut in a W", () => {
-    const [top, rightShoulder, rightSide, rightPoint, notch, leftPoint, leftSide, leftShoulder] = MARK_SHIELD_POINTS as [
-      [number, number], [number, number], [number, number], [number, number], [number, number], [number, number], [number, number], [number, number],
-    ];
-    // Left and right mirror each other around the middle of the grid.
-    expect(top[0]).toBe(grid / 2);
-    expect(notch[0]).toBe(grid / 2);
-    expect(rightShoulder[0] + leftShoulder[0]).toBe(grid);
-    expect(rightSide[0] + leftSide[0]).toBe(grid);
-    expect(rightPoint[0] + leftPoint[0]).toBe(grid);
-    expect(rightShoulder[1]).toBe(leftShoulder[1]);
-    expect(rightPoint[1]).toBe(leftPoint[1]);
-    // The two points of the hem hang below the notch between them, which is what makes the W.
-    expect(rightPoint[1]).toBeGreaterThan(notch[1]);
-    expect(top[1]).toBeLessThan(rightShoulder[1]);
-    expect(rightPoint[0] - leftPoint[0]).toBeLessThan(rightSide[0] - leftSide[0]);
-  });
-
-  test("is written as one path of three shapes that matches the numbers above", () => {
+  test("is made of closed outlines, with the pupil on its own so that the welcome screen can bring it in last", () => {
     expect(MARK_PATH).toBe(MARK_BODY_PATH + MARK_DOT_PATH);
-    const shapes = MARK_PATH.split("M").slice(1);
-    expect(shapes).toHaveLength(3);
-    // The shield.
-    const outline = shapes[0]!.replace(/Z$/, "").split("L").map(point => point.split(" ").map(Number));
-    expect(outline).toEqual(MARK_SHIELD_POINTS.map(point => [...point]));
-    // The ring and the dot: a circle each, as two half turns, starting at the top of the circle.
-    const circle = /^([\d.]+) ([\d.]+)a([\d.]+) \3 0 1 0 0 ([\d.]+)a\3 \3 0 1 0 0 -\4Z$/;
-    for (const [shape, radius] of [[shapes[1]!, MARK_RING_RADIUS], [shapes[2]!, MARK_DOT_RADIUS]] as const) {
-      const found = circle.exec(shape);
-      expect(found, shape).not.toBeNull();
-      const [, x, y, r, diameter] = found!;
-      expect([Number(x), Number(y) + Number(r)]).toEqual([...MARK_CENTER]);
-      expect(Number(r)).toBe(radius);
-      expect(Number(diameter)).toBe(2 * radius);
-    }
-    // The shield and its ring are what the welcome screen draws first; the dot is drawn on its own.
-    expect(MARK_BODY_PATH.split("M")).toHaveLength(3);
-    expect(MARK_DOT_PATH.split("M")).toHaveLength(2);
+    expect(MARK_PATH).toMatch(/^(M[\d. LQ]+Z)+$/);
+    // The pupil sits in the middle of the mark, not out on the crest.
+    for (const [x, y] of points(MARK_DOT_PATH)) expect(Math.hypot(x - grid / 2, y - grid / 2)).toBeLessThan(grid / 4);
   });
 });
 
@@ -147,7 +62,7 @@ describe("the tab icon", () => {
   });
 
   test("is a small drawing and nothing else: no script, no picture, no event handler and no address to load from", () => {
-    expect(favicon.length).toBeLessThan(2048);
+    expect(favicon.length).toBeLessThan(20_000);
     expect(favicon).not.toMatch(/<script|<image|<foreignObject|<use\b|\son\w+\s*=|\bhref\s*=|url\(|@import|<!ENTITY|<!DOCTYPE/i);
     // The one address in it is the XML namespace, which is a name and not something the browser fetches.
     expect(favicon.match(/https?:\/\/[^"'\s)]+/g)).toEqual(["http://www.w3.org/2000/svg"]);

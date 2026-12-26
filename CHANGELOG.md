@@ -55,6 +55,7 @@ How to keep it up to date:
 
 ### Changed
 
+- **A new logo**, chosen by the owner: an eye in a crest ending in a "W", in the sidebar, the welcome screen and the tab icon.
 - The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
 - **Audit a public repository** no longer asks for the "I am authorized" box or an "Authorized by" name: it only reads code. A short note stays and blocks nothing; the scan keeps the link (older scans also show who confirmed them).
 - Claude Code is also labelled "Claude Agent" (the name other tools give it) on its row in Settings · Provider, in first-run setup and in the provider search, so it can be found under that name.
