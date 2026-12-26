@@ -21,6 +21,9 @@ import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
 import type { GitHubConnection } from "./github";
+import type { ScopeLibrary } from "./scope-library";
+import type { LabView } from "../shared/labs";
+import { HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
@@ -58,6 +61,10 @@ export interface ChatActions {
   analyzeRepository?(repository: string): Promise<Report>;
   /** Downloads a public repository named by a link and scans it, as Audit does. */
   auditRepository?(link: string): Promise<Report>;
+  /** The practice labs of New pentest's list, which run on this computer in Docker. */
+  labs?: { list(): Promise<LabView[]>; start(id: string): Promise<void>; stop(id: string): Promise<void> };
+  /** Saved clients and scopes (the Scope page). Nothing in it is consent. */
+  scopes?: Pick<ScopeLibrary, "list" | "createClient" | "createScope" | "removeScope">;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -131,6 +138,13 @@ const specs = [
   { name: "list_github_repositories", description: "The repositories of the person's connected GitHub account, newest push first. Asks GitHub. Empty query lists them all.", args: z.object({ query: text(200), limit: z.number().int().min(1).max(100) }) },
   { name: "connect_github", description: "Connect or disconnect the person's GitHub account, so their repositories can be scanned. this_computer uses the GitHub login Git already saved on this computer (nothing to type; that login can usually write, OmniWarrant only reads with it): use it when they say GitHub is already connected on their computer. own_app asks GitHub for a code to approve, with the person's own read-only GitHub App. disconnect removes the connection. Shown to the user as a Run / Cancel card.", args: z.object({ method: z.enum(["this_computer", "own_app", "disconnect"]) }) },
   { name: "scan_github_repository", description: "Download a GitHub repository and scan its code: one of the person's own as owner/name (needs a connected account), or any public one by its https://github.com link. The code is read, never run. Shown to the user as a Run / Cancel card.", args: z.object({ repository: text(300).min(1) }) },
+  // Practice targets and saved scopes
+  { name: "list_practice", description: "The deliberately vulnerable applications a pentest can be tried on: local labs (with whether each is running, and its address) and hosted sites that allow testing (with their request-rate limit). Start here when the person wants to try or learn a pentest and names no target.", args: z.object({}) },
+  { name: "control_lab", description: "Start or stop a local practice lab from list_practice. Starting downloads its images if missing and runs it on this computer. Shown to the user as a Run / Cancel card.", args: z.object({ lab_id: id, action: z.enum(["start", "stop"]) }) },
+  { name: "list_scopes", description: "The Scope page: saved clients and authorization scopes (who authorized which hosts, and until when). A saved scope is never consent for a pentest.", args: z.object({}) },
+  { name: "save_scope", description: "Save a new authorization scope on the Scope page, from what the person said. Never invent who authorized it, the date or the hosts: ask. Empty client_name saves it under no client; a new name creates that client. Dates are YYYY-MM-DD; empty valid_until means no end. Shown to the user as a Run / Cancel card.", args: z.object({ name: text(120).min(1), client_name: text(120), authorized_by: text(200).min(1), authorized_on: text(10).min(1), valid_until: text(10), reference: text(200), hosts: text(4000).min(1), excluded_hosts: text(4000), notes: text(2000) }) },
+  { name: "delete_scope", description: "Erase one entry of that page (list_scopes gives its id). Pentests already set up from it keep what they were given. Shown to the user as a Run / Cancel card.", args: z.object({ scope_id: id }) },
+  { name: "set_online_checks", description: "Turn on or off the two optional checks that reach the internet: live availability of the hosted practice sites, and looking for a new version of OmniWarrant. Both are off unless the person asks. Shown to the user as a Run / Cancel card.", args: z.object({ practice_live_check: z.enum(["unchanged", "on", "off"]), update_check: z.enum(["unchanged", "on", "off"]) }) },
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"];
@@ -140,7 +154,7 @@ export type ChatToolName = typeof specs[number]["name"];
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks"]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -408,6 +422,23 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       const list = await actions.github.repositories(), query = String(a.query).trim().toLowerCase();
       const matched = list.repositories.filter(item => !query || item.fullName.toLowerCase().includes(query));
       return { result: { total: matched.length, repositories: matched.slice(0, Number(a.limit)), truncated: list.truncated, link: "#/github" }, step: "Listed GitHub repositories" };
+    }
+    case "list_practice": {
+      if (scope) throw pentestsOutside(scope);
+      const states = new Map((await actions.labs?.list().catch(() => []) ?? []).map(lab => [lab.id, lab.status]));
+      return {
+        result: {
+          localLabs: LOCAL_PRACTICE_LABS.map(lab => ({ id: lab.id, name: lab.name, url: lab.localUrl, status: states.get(lab.id) ?? "cannot be started from here" })),
+          hostedSites: HOSTED_PRACTICE_TARGETS.map(site => ({ id: site.id, name: site.name, urls: site.urls, requestsPerSecond: site.requestsPerSecond, warnings: site.warnings, rules: site.policyUrl })),
+          link: "#/pentests/new",
+        },
+        step: "Listed practice targets",
+      };
+    }
+    case "list_scopes": {
+      if (scope) throw pentestsOutside(scope);
+      if (!actions.scopes) throw new Error("Saved scopes are not available here.");
+      return { result: { ...await actions.scopes.list(), link: "#/scope" }, step: "Listed saved scopes" };
     }
     default: throw new Error(`Unknown tool ${name}.`);
   }

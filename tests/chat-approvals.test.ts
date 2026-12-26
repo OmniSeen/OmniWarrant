@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UntrustedReads, confirmedAfterUntrustedRead, needsCard, ownDataTools, untrustedWarning } from "../src/core/chat-approvals";
+import { UntrustedReads, confirmedAfterUntrustedRead, needsCard, ownDataTools, performCard, prepareCard, untrustedWarning } from "../src/core/chat-approvals";
 import { chatToolSet, confirmedTools, runChatTool, type ChatActions } from "../src/core/chat-tools";
 import { LocalChats } from "../src/core/chats";
 import { LocalWorkspace } from "../src/core/workspace";
@@ -872,4 +872,24 @@ test("a card to resume or stop a scan says so when there is nothing to resume or
   expect(errors[3]).toContain("limited to demo");
   expect(errors[4]).toContain("pentests are not included");
   expect(h.cards(chat)).toEqual([]);
+});
+
+test("the Assistant saves a scope and changes an online check only from a card", async () => {
+  const saved: unknown[] = [], patches: unknown[] = [];
+  const actions = {
+    getSettings: async () => ({ practiceLiveCheck: false }), updateSettings: async (patch: unknown) => { patches.push(patch); return {}; },
+    scopes: { list: async () => ({ clients: [], scopes: [] }), createClient: async () => ({ id: "c1" }), createScope: async (input: { name: string }) => { saved.push(input); return input; }, removeScope: async () => {} },
+  } as unknown as Parameters<typeof prepareCard>[0];
+  const asked = { name: "Shop", client_name: "Acme", authorized_by: "Jane Doe", authorized_on: "2026-01-05", valid_until: "", reference: "T-1", hosts: "shop.example.com", excluded_hosts: "", notes: "" };
+  const card = await prepareCard(actions, "save_scope", asked);
+  expect(card.detail.join(" ")).toContain("never counts as confirming");
+  expect(saved).toHaveLength(0);
+  expect((await performCard(actions, card)).result).toBe("Saved the scope Shop.");
+  expect(saved[0]).toMatchObject({ clientId: "c1", include: ["shop.example.com"], validUntil: null });
+  await expect(prepareCard(actions, "save_scope", { ...asked, authorized_by: "" })).rejects.toThrow();
+
+  const checks = await prepareCard(actions, "set_online_checks", { practice_live_check: "on", update_check: "unchanged" });
+  expect(patches).toHaveLength(0);
+  await performCard(actions, checks);
+  expect(patches).toEqual([{ practiceLiveCheck: true }]);
 });

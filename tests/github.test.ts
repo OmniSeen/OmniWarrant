@@ -90,8 +90,9 @@ async function everyFile(folder: string): Promise<{ path: string; text: string }
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) found.push(...await everyFile(path));
-    // A lock of the outbound record may vanish between the listing and the read: there is nothing in it to look at.
-    else found.push({ path, text: await readFile(path, "utf8").catch(error => { if (error.code === "ENOENT") return ""; throw error; }) });
+    // The outbound record's lock comes and goes while it is read (on Windows, opening it can be refused): it holds no data.
+    else if (entry.name.startsWith("outbound.lock")) continue;
+    else found.push({ path, text: await readFile(path, "utf8") });
   }
   return found;
 }

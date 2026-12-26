@@ -8,6 +8,8 @@ import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, tri
 import { canRunPentests, customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
 import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/github";
+import { LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
+import { scopeInputSchema } from "../shared/scope-library";
 import {
   NOTHING_ASKED, asProvider, changesAnything, confirmedTools, findingLink, inScope, outsideScope, pentestsOutside, performAction, prepareAction, scanLink, settingsOutside, statusWords, triageChange,
   type ChatActions, type ChatScope, type PreparedAction,
@@ -53,6 +55,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   "start_scan", "update_settings", "update_finding", "start_docker",
   // The GitHub connection's state and its cards: the account's own name and states.
   "get_github", "connect_github", "scan_github_repository",
+  // The built-in practice list, and the scopes the person typed.
+  "list_practice", "control_lab", "list_scopes", "save_scope", "delete_scope", "set_online_checks",
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
 ]);
 
@@ -114,7 +118,7 @@ export function untrustedWarning(reads: UntrustedReads): string {
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
-const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository"]);
+const approvalTools = new Set(["update_settings", "start_scan", "update_finding", "start_docker", "resume_scan", "cancel_scan", "cancel_pentest_run", "prepare_pentest_sandbox", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks"]);
 
 /** Validates a tool call into a card: the pentest cards of chat-tools, and the ones of this file. */
 export async function prepareCard(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, reads: UntrustedReads = new UntrustedReads()): Promise<PreparedAction> {
@@ -139,6 +143,10 @@ function prepareApproval(actions: ChatActions, name: string, a: Record<string, u
     case "prepare_pentest_sandbox": return prepareSandbox(actions, scope);
     case "connect_github": return prepareGitHubConnection(actions, a, scope);
     case "scan_github_repository": return prepareRepositoryScan(actions, a, scope);
+    case "control_lab": return prepareLab(actions, a, scope);
+    case "save_scope": return prepareSaveScope(actions, a, scope);
+    case "delete_scope": return prepareDeleteScope(actions, a, scope);
+    case "set_online_checks": return prepareOnlineChecks(actions, a, scope);
     default: throw new Error(`${name} does not need confirmation.`);
   }
 }
@@ -155,6 +163,10 @@ function performApproval(actions: ChatActions, action: { tool: string; payload: 
     case "prepare_pentest_sandbox": return performSandbox(actions);
     case "connect_github": return performGitHubConnection(actions, action.payload);
     case "scan_github_repository": return performRepositoryScan(actions, action.payload);
+    case "control_lab": return performLab(actions, action.payload);
+    case "save_scope": return performSaveScope(actions, action.payload);
+    case "delete_scope": return performDeleteScope(actions, action.payload);
+    case "set_online_checks": return performOnlineChecks(actions, action.payload);
     default: throw new Error(`Unknown action ${action.tool}.`);
   }
 }
@@ -604,4 +616,107 @@ async function performRepositoryScan(actions: ChatActions, payload: Record<strin
   if (!start) throw new Error("GitHub is not available here.");
   const scan = await start(input.repository);
   return { result: `Downloaded ${input.repository} and started a scan.`, link: scanLink(scan.id) };
+}
+
+/* ── Practice labs ──────────────────────────────────────────────────────── */
+
+const labPayloadSchema = z.object({ id: z.string().min(1), action: z.enum(["start", "stop"]) }).strict();
+
+async function prepareLab(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  const payload = labPayloadSchema.parse({ id: a.lab_id, action: a.action });
+  const lab = LOCAL_PRACTICE_LABS.find(item => item.id === payload.id);
+  if (!lab || !actions.labs) throw new Error("That lab cannot be started from here. Use an id from list_practice.");
+  return {
+    tool: "control_lab", title: `${payload.action === "start" ? "Start" : "Stop"} the practice lab ${lab.name}`,
+    detail: payload.action === "start"
+      ? ["Downloads its images if they are missing (this can be large), then runs it in Docker on this computer only.", ...(lab.localUrl ? [`Address once it runs: ${lab.localUrl}`] : [])]
+      : ["Stops it and removes its containers."],
+    payload,
+  };
+}
+
+async function performLab(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { id, action } = labPayloadSchema.parse(payload);
+  if (!actions.labs) throw new Error("Practice labs are not available here.");
+  const lab = LOCAL_PRACTICE_LABS.find(item => item.id === id);
+  await actions.labs[action](id);
+  return { result: action === "start" ? `Starting ${lab?.name ?? id}. It can take a few minutes; list_practice shows when it runs.` : `Stopped ${lab?.name ?? id}.`, link: "#/pentests/new" };
+}
+
+/* ── Saved scopes ───────────────────────────────────────────────────────── */
+
+const saveScopePayloadSchema = z.object({ scope: z.record(z.string(), z.unknown()), client: z.string() }).strict();
+const hostList = (value: unknown) => String(value ?? "").split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
+
+async function prepareSaveScope(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  if (!actions.scopes) throw new Error("Saved scopes are not available here.");
+  const parsed = scopeInputSchema.safeParse({
+    name: a.name, authorizedBy: a.authorized_by, authorizedOn: a.authorized_on, validUntil: String(a.valid_until ?? "") || null,
+    reference: a.reference ?? "", include: hostList(a.hosts), exclude: hostList(a.excluded_hosts), notes: a.notes ?? "",
+  });
+  if (!parsed.success) throw new Error(parsed.error.issues.slice(0, 3).map(issue => issue.message).join(" "));
+  const value = parsed.data, client = String(a.client_name ?? "").trim();
+  return {
+    tool: "save_scope", title: `Save the scope ${value.name}`,
+    detail: [
+      `Client: ${client || "none"}`, `Authorized by: ${value.authorizedBy}, on ${value.authorizedOn}${value.validUntil ? `, until ${value.validUntil}` : ""}`,
+      ...(value.reference ? [`Reference: ${value.reference}`] : []), `Hosts it covers: ${value.include.join(", ")}`,
+      ...(value.exclude.length ? [`Never test: ${value.exclude.join(", ")}`] : []),
+      "A record of what was agreed. Using it in a pentest never counts as confirming that pentest.",
+    ],
+    payload: { scope: value, client },
+  };
+}
+
+async function performSaveScope(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { scope, client } = saveScopePayloadSchema.parse(payload);
+  if (!actions.scopes) throw new Error("Saved scopes are not available here.");
+  let clientId: string | null = null;
+  if (client) {
+    const known = (await actions.scopes.list()).clients.find(item => item.name.trim().toLowerCase() === client.toLowerCase());
+    clientId = (known ?? await actions.scopes.createClient({ name: client })).id;
+  }
+  const saved = await actions.scopes.createScope({ ...scope, clientId });
+  return { result: `Saved the scope ${saved.name}.`, link: "#/scope" };
+}
+
+async function prepareDeleteScope(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw pentestsOutside(scope);
+  const found = (await actions.scopes?.list())?.scopes.find(item => item.id === String(a.scope_id));
+  if (!found) throw new Error("There is no saved scope with that id. Use one from list_scopes.");
+  return { tool: "delete_scope", title: `Delete the scope ${found.name}`, detail: [`Hosts: ${found.include.join(", ")}`, "Pentests already set up from it keep what they were given. This can't be undone."], payload: { id: found.id } };
+}
+
+async function performDeleteScope(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  const { id } = z.object({ id: z.string().min(1) }).strict().parse(payload);
+  if (!actions.scopes) throw new Error("Saved scopes are not available here.");
+  await actions.scopes.removeScope(id);
+  return { result: "Deleted the scope.", link: "#/scope" };
+}
+
+/* ── Optional online checks ─────────────────────────────────────────────── */
+
+const onlinePayloadSchema = z.object({ practiceLiveCheck: z.boolean().optional(), updateCheck: z.boolean().optional() }).strict();
+
+async function prepareOnlineChecks(actions: ChatActions, a: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
+  if (scope) throw settingsOutside(scope);
+  const current = await actions.getSettings();
+  const payload: z.infer<typeof onlinePayloadSchema> = {}, lines: string[] = [];
+  const add = (key: "practiceLiveCheck" | "updateCheck", asked: unknown, on: string, off: string) => {
+    if (asked !== "on" && asked !== "off") return;
+    if ((current[key] ?? false) === (asked === "on")) return;
+    payload[key] = asked === "on";
+    lines.push(asked === "on" ? on : off);
+  };
+  add("practiceLiveCheck", a.practice_live_check, "Live availability on: OmniWarrant asks the hosted practice sites whether they answer, while you look at the list.", "Live availability off.");
+  add("updateCheck", a.update_check, "Update check on: OmniWarrant asks the update source for the newest version a few times a day. Nothing about you is sent.", "Update check off.");
+  if (!lines.length) throw new Error("Nothing to change: those checks are already set that way.");
+  return { tool: "set_online_checks", title: "Change the online checks", detail: lines, payload };
+}
+
+async function performOnlineChecks(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
+  await actions.updateSettings(onlinePayloadSchema.parse(payload));
+  return { result: "Updated the online checks.", link: "#/settings/privacy" };
 }
