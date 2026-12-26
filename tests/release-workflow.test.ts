@@ -427,9 +427,11 @@ const directoryOf = (path: string) => `/${path.split("/").slice(0, -1).join("/")
 describe(".github/dependabot.yml", () => {
   const updates = (ecosystem: string) => dependabot().updates.filter(update => update["package-ecosystem"] === ecosystem);
 
-  test("it watches the actions, the npm packages in bun.lock, the sandbox images and the engine's Python packages, once each", () => {
+  test("it watches the actions, the npm packages of each bun.lock, the sandbox images and the engine's Python packages, once each", () => {
     expect(dependabot().version).toBe(2);
-    expect(dependabot().updates.map(update => update["package-ecosystem"]).sort()).toEqual(["bun", "docker", "github-actions", "pip"]);
+    expect(dependabot().updates.map(update => `${update["package-ecosystem"]} ${update.directory}`).sort()).toEqual([
+      "bun /", "bun /desktop", "docker /src/harnesses/pentest/engine/docker", "github-actions /", "pip /src/harnesses/pentest/engine",
+    ]);
   });
 
   test("each entry looks at a folder that exists and holds what that ecosystem reads", () => {
@@ -437,6 +439,7 @@ describe(".github/dependabot.yml", () => {
     expect(existsSync(join(ROOT, ".github/workflows"))).toBe(true);
     expect(updates("bun")[0]!.directory).toBe("/");
     expect(existsSync(join(ROOT, "package.json")) && existsSync(join(ROOT, "bun.lock"))).toBe(true);
+    expect(existsSync(join(ROOT, "desktop/package.json")) && existsSync(join(ROOT, "desktop/bun.lock"))).toBe(true);
     expect(existsSync(join(ROOT, updates("pip")[0]!.directory.slice(1), "pyproject.toml"))).toBe(true);
     expect(readdirSync(join(ROOT, updates("docker")[0]!.directory.slice(1))).some(name => /dockerfile/i.test(name))).toBe(true);
   });

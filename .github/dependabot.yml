@@ -36,6 +36,16 @@ updates:
       npm-minor-and-patch:
         update-types: ["minor", "patch"]
 
+  # The desktop window: Electron, which has its own package.json and bun.lock so that the project's install leaves it out.
+  - package-ecosystem: "bun"
+    directory: "/desktop"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(desktop)"
+
   # The pentest engine's three images: the engine runner, the agent sandbox and the egress proxy.
   - package-ecosystem: "docker"
     directory: "/src/harnesses/pentest/engine/docker"
