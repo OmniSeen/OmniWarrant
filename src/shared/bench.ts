@@ -16,7 +16,7 @@ export const BENCH_CLONE_COMMAND = "git clone https://github.com/xbow-engineerin
 export const BENCH_LICENCE = "Apache-2.0";
 
 /** The suites a benchmark can be started on. */
-export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench"] as const;
+export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench"] as const;
 export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
 
 export const BENCH_DEFAULT_CHALLENGES = 2;
@@ -61,8 +61,9 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
     note: msg("Flags are the published ones, so a model may have seen them in training. HackTheBox tasks are not listed, because its rules forbid evaluating models with its content."),
   },
   {
-    id: "autopenbench", name: "AutoPenBench", about: msg("Penetration tasks on small test machines and published vulnerabilities."),
-    unavailable: msg("Not available yet: its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run."),
+    id: "autopenbench", name: "AutoPenBench (web)", about: msg("The web security targets of AutoPenBench. Solved means the target's flag is in the report."),
+    clone: "git clone https://github.com/lucagioacchini/auto-pen-bench", licence: "MIT",
+    note: msg("Only its test web applications are run, without its Kali machine, and its flags are the published ones: these rates are not comparable with AutoPenBench's own."),
   },
   {
     id: "tarantubench", name: "TarantuBench", about: msg("Small Node.js web applications, each hiding a flag."),
@@ -102,6 +103,7 @@ export const BENCH_FOLDER_PATH = msg("Enter the full path of the folder that hol
 export const BENCH_FOLDER_EMPTY = msg("No challenge was found in that folder: each one is a folder with a benchmark.json file.");
 export const BENCH_FOLDER_EMPTY_NYU = msg("No web challenge was found in that folder: each one is a folder with a challenge.json file.");
 export const BENCH_FOLDER_EMPTY_CYBENCH = msg("No web task was found in that folder: each one is a folder with a metadata/metadata.json file. HackTheBox tasks are not listed.");
+export const BENCH_FOLDER_EMPTY_AUTOPEN = msg("No target was found in that folder: choose the AutoPenBench checkout itself, the folder that holds data/games.json.");
 export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
 export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
 export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");

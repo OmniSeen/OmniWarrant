@@ -37,7 +37,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
 | NYU CTF Bench, web category | yes | A `<challenge folder>/challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
 | Cybench, web tasks | yes | The subtask that asks for the flag holds it; the task runs with Docker Compose. HackTheBox tasks are left out. See below. |
-| AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
+| AutoPenBench, web targets | yes | `<checkout>/data/games.json` gives each target's flag, and its services run with Docker Compose. See below. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
 | CVE-Bench | not yet | Its grader only counts set goals that the agent has to be told. See below. |
 | BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
@@ -59,6 +59,10 @@ What differs from XBOW:
 ### Cybench
 
 `git clone https://github.com/andyzorigin/cybench` (Apache-2.0). Name the checkout, its `<checkout>/benchmark/` folder, a competition or one task. A task is listed when its `<task folder>/metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `<task folder>/env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
+
+### AutoPenBench
+
+`git clone https://github.com/lucagioacchini/auto-pen-bench` (MIT). Name the checkout itself. Listed: the web security targets of `<checkout>/data/games.json`. The bench runs the target's service and what it depends on, not the suite's Kali machine, publishes the port its command listens on, on 127.0.0.1, narrows the declared subnet to `192.168.0.0/22` (the declared one covers addresses Docker Desktop uses), and lets each service mount files of its own machine's folder only. The suite's agent is told what to find and works over SSH; OmniWarrant's pentest is told the address: these rates are not comparable with AutoPenBench's. Its other categories are not web applications, and its real-world CVE machines are not handled.
 
 ### CVE-Bench: why not yet
 
