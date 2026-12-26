@@ -23,6 +23,8 @@ Standalone release builds embed the Bun runtime pinned in `.bun-version`. Its up
 
 Inter is distributed under the SIL Open Font License 1.1. Its complete license is included in `web/public/fonts/OFL.txt` and in the built dashboard.
 
+The desktop app in `desktop/` runs on Electron (MIT License, Copyright (c) Electron contributors and GitHub Inc.), which contains Chromium and Node.js under their own licenses. `bun run desktop:setup` downloads it on your machine, with those license files; neither this repository nor its release archives contain it.
+
 The dashboard's icons are from Lucide (`lucide-react`, ISC License, Copyright (c) Lucide Icons and Contributors). They are imported in one place, `web/src/components/icons.tsx`, and no other icon library is used. Some Lucide icons are derived from Feather (MIT License, Copyright (c) 2013-present Cole Bemis); the full license text for both is in the `lucide-react` package (`LICENSE`) and is copied into `DEPENDENCY-LICENSES.txt` of every release archive.
 
 The GitHub mark in `web/src/components/icons.tsx`, shown next to a project that comes from a GitHub repository, is the "mark-github" glyph of GitHub's Octicons (MIT License, Copyright (c) GitHub, Inc.). The mark is a trademark of GitHub, Inc. and identifies GitHub only.

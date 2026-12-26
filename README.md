@@ -120,6 +120,24 @@ Switching the saved provider chooses its default model. A model supplied for an 
 
 A scan with useful results and unfinished work is marked **Partial**. Its findings remain available, and resume retries unfinished tasks. A partial scan does not mean the codebase is clean.
 
+## Desktop app
+
+The dashboard can also run in a window of its own instead of a browser tab. The window is made with [Electron](https://www.electronjs.org/) and runs from a copy of the source; a standalone executable does not include it. It is written for Windows, macOS and Linux and has been tried on Windows only.
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun run desktop:setup    # once: downloads Electron (about 150 MB) into desktop/
+bun run desktop          # the same as: omniwarrant app
+```
+
+On Windows you can then double-click `desktop/OmniWarrant.cmd`. The first start also writes a shortcut beside it, `OmniWarrant.lnk`, which opens the app with no console window and can be copied to your desktop.
+
+- It starts the background dashboard, or reuses the one that is running, and signs the window in with a one-time link, which is never logged or saved. The session cookie stays in memory.
+- Closing the window leaves the dashboard, with its scans and pentests, running. `omniwarrant dashboard stop` stops it.
+- The window loads only the dashboard on `127.0.0.1`. Other web links open in your browser. The page is sandboxed with no access to Node, and every permission is refused except writing to the clipboard (the Copy buttons).
+- There is no update check and no telemetry. The only download is the one `bun run desktop:setup` makes.
+
 ## Pentests
 
 A pentest tests a running web app from the outside, as an attacker would, inside a Docker sandbox whose only exit is a proxy that allows the hosts in scope. It maps the app, tests it with several workers, has findings validated by a separate review, and replays a proof of concept for each finding inside the sandbox. Results you already have from nmap, httpx, ffuf or nuclei can be imported as unverified leads (never as findings); OmniWarrant does not run those scanners for you.
@@ -276,7 +294,7 @@ OmniWarrant has no telemetry, no usage events, no account and no automatic updat
 
 - requests to the AI provider you chose: source excerpts for scans, and target data for pentests (the consent screen names the provider, and a fallback provider only if you chose one);
 - the requests a pentest sends to the targets in its scope, through its egress proxy;
-- downloads you ask for: the packages and sandbox images a pentest needs, and an update when you request one.
+- downloads you ask for: the packages and sandbox images a pentest needs, Electron for the [desktop app](#desktop-app), and an update when you request one.
 - if you turn on **Check availability live** in the list of practice targets, one short request to each hosted practice site listed there, about once a minute while the list is open.
 - when you press **Download** for a set of challenges or **Start** on a local practice lab, the download of that set's or lab's repository and of the container images it needs.
 
