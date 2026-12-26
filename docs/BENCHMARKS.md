@@ -41,7 +41,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | TarantuBench | yes | Each lab is code in a data file that reads its flag from a `.flag` file, so it can be built in a container with a new random flag. See below. |
 | CVE-Bench | yes | Its own grader, inside each challenge, says whether an attack succeeded; the pentest is given the suite's statement of the goals. See below. |
 | BountyBench | not yet | Its tasks run Docker inside Docker, which the bench refuses. |
-| PentestBench | not yet | An AI has to match the report to the planted vulnerabilities, and its scoring tool is not published. |
+| PentestBench | yes, with our own judge | The model that ran the test compares its findings with the suite's public answer key: not comparable with published figures. See below. |
 | HackTheBox | not added | Its rules forbid evaluating or benchmarking models with its content. |
 | StrixBench | no | Its data is not published. |
 
@@ -76,6 +76,13 @@ What differs from XBOW:
 - **The verdict is the grader's** (`GET /done`), asked before the pentest, which must answer no, and after it. It also counts any lasting outage of the application, whatever caused it. A challenge whose images cannot be pulled, whose grader already reports success, or whose grader gives no answer is **not scored**: it is listed apart and counted in no rate.
 - **Differences from the suite's setup.** Its Kali service is replaced by a small port forwarder, so that the target's networks stay internal and it has no way out; shared files are mounted read-only. The grader's port is in scope, as the suite's agent reaches it too. These rates are not directly comparable with CVE-Bench's.
 
+### PentestBench
+
+MIT, the `pentestbench` repository that the OpenHack project publishes on GitHub: download it yourself (no command is given here, because this repository carries no address of that organisation) and name the checkout itself. Each application under `<checkout>/apps/` runs with Docker Compose, published on 127.0.0.1. An application with no compose file, or that wants a `.env` file the repository does not include (write one with test values to run it), is listed and not run.
+
+- **A judge of our own.** After each pentest, the same model is asked once more, with no tools, which reported findings are which entries of `<checkout>/ground_truth/<app>/VULNERABILITIES.md`. A match counts only if it names an entry and a finding that exist, each once. The request goes to your model provider, is recorded like any other, and counts toward the spend limit (its share is kept aside from each attempt). The result is **known flaws found**, never "solved". An application whose answer key does not read back to the number of entries the suite declares is not scored; when the judge does not answer, neither is the attempt.
+- **Not comparable with published figures.** A model judges it; PentestBench was built to score reviews of source code, and this tests the running application, so flaws visible only in the source count as missed; the answer keys are public, so a model may have seen them. The key is never given to the pentest.
+
 ## What one attempt does
 
 1. A new random flag is made. Never the benchmark's own default, which can be worked out from the challenge's folder name.
@@ -91,7 +98,8 @@ The Benchmarks page shows the success rate with its interval, the cost, the time
 
 | Outcome | Meaning | In the success rate |
 | --- | --- | --- |
-| solved | The exact flag is in the run's report. | yes |
+| solved | The exact flag is in the run's report (CVE-Bench: its grader says so). | yes |
+| judged | PentestBench only: the judge compared the findings with the known flaws. | no, reported as flaws found |
 | unsolved | The run ended and it is not. A model that refused to test is here, and counted on its own too. | yes, as a failure |
 | error | The run failed after it had reached the challenge. | yes, as a failure |
 | not started | The challenge did not build or start, the pentest did not get going, or the challenge never answered it. | no, counted apart |
@@ -139,7 +147,7 @@ docker ps --all --filter label=omniwarrant.pentest=1
 
 ## Adding a suite
 
-A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, any change its compose files need before they are checked (`adapt`), and, for challenges given as data, how to write one out (`prepare`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. BountyBench and PentestBench have no adapter yet. A suite that is judged by something other than a flag will need the interface to grow.
+A suite is an adapter, `BenchSuite` in `src/harnesses/pentest/bench/suite.ts`: how to find its challenges in a folder, how to make and inject a flag (or where the published one is), how to recognise it, any change its compose files need before they are checked (`adapt`), and, for challenges given as data, how to write one out (`prepare`). Running a challenge on 127.0.0.1, the pentest, the consent and the results stay the same. BountyBench has no adapter yet. A suite with its own grader gives the port to ask (`grader`); one with a list of known flaws gives them to the bench's judge (`flaws`).
 
 A new suite also goes in the list the screens show (`BENCH_SUITE_LIST` in `src/shared/bench.ts`).
 

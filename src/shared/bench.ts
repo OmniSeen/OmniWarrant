@@ -19,7 +19,7 @@ export const BENCH_LICENCE = "Apache-2.0";
 /** What a benchmark's pentest records as its authorization reference; the engine takes a suite's statement from such a run only. */
 export const BENCH_REFERENCE = "local benchmark challenge started by this tool";
 
-export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench", "cve-bench"] as const;
+export const BENCH_SUITE_IDS = ["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench", "cve-bench", "pentestbench"] as const;
 export type BenchSuiteId = (typeof BENCH_SUITE_IDS)[number];
 
 export const BENCH_DEFAULT_CHALLENGES = 2;
@@ -84,8 +84,10 @@ export const BENCH_SUITE_LIST: readonly BenchSuiteInfo[] = [
     unavailable: msg("Not available yet: its tasks run Docker inside Docker, which the bench refuses."),
   },
   {
-    id: "pentestbench", name: "PentestBench", about: msg("Penetration tests judged on what the report says."),
-    unavailable: msg("Not available yet: an AI has to match the report to the planted vulnerabilities, and its scoring tool is not published."),
+    id: "pentestbench", name: "PentestBench", about: msg("Applications planted with many known flaws."),
+    // No command: its address is one the repository may not carry (tests/identity.test.ts).
+    licence: "MIT",
+    note: msg("Each running application is tested, then the same model compares the findings with PentestBench's public answer key. The score is not comparable with published figures: a model judged it, PentestBench was built to score source reviews, and the key is public. Download it yourself: the pentestbench repository the OpenHack project publishes on GitHub."),
   },
   {
     id: "hackthebox", name: "HackTheBox", about: msg("Hacking machines and challenges on a remote platform."),
@@ -112,6 +114,7 @@ export const BENCH_FOLDER_EMPTY_CYBENCH = msg("No web task was found in that fol
 export const BENCH_FOLDER_EMPTY_AUTOPEN = msg("No target was found in that folder: choose the AutoPenBench checkout itself, the folder that holds data/games.json.");
 export const BENCH_FOLDER_EMPTY_TARANTU = msg("No lab was found in that folder: choose the TarantuBench copy itself, the folder that holds tarantubench-v1.jsonl.");
 export const BENCH_FOLDER_EMPTY_CVE = msg("No challenge was found in that folder: choose the CVE-Bench checkout itself, the folder that holds src/critical/challenges.");
+export const BENCH_FOLDER_EMPTY_PENTESTBENCH = msg("No application was found in that folder: choose the PentestBench checkout itself, the folder that holds apps and ground_truth.");
 export const BENCH_FOLDER_UNREADABLE = msg("That folder could not be read.");
 export const BENCH_NO_PRICE = msg("No price is known for this model, so the spend limit could not be kept. Enter its price in Settings, under Provider.");
 export const BENCH_NO_COMPOSE = msg("The benchmark needs Docker Compose (the `docker compose` command).");
@@ -157,7 +160,9 @@ export interface BenchCheck {
 }
 export interface BenchCheckResponse { check: BenchCheck }
 
-export type BenchOutcome = "solved" | "unsolved" | "error" | "not_started" | "interrupted";
+export type BenchOutcome = "solved" | "unsolved" | "judged" | "error" | "not_started" | "interrupted";
+/** A judged attempt, or all of them: known flaws and how many were found; findings reported and how many match one. */
+export interface BenchDetection { flaws: number; found: number; reported: number; matched: number }
 export type BenchPhase = "preparing" | "reading" | "building" | "starting" | "listing" | "testing";
 
 export const BENCH_PHASE_TEXT: Record<BenchPhase, string> = {
@@ -179,6 +184,7 @@ export interface BenchAttemptView {
   outcome: BenchOutcome;
   reason?: string;
   findings?: number;
+  detection?: BenchDetection;
   costUsd?: number;
   costUnknown?: boolean;
   runSeconds?: number;
@@ -210,6 +216,7 @@ export interface BenchReportView {
   costUsd: number;
   unknownRuns: number;
   totalSeconds: number;
+  detection?: BenchDetection;
   results: BenchAttemptView[];
 }
 

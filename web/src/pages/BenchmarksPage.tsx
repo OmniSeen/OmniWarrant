@@ -109,6 +109,7 @@ export function BenchmarksPage() {
       t("The benchmark tests only the applications it starts itself on this computer, each on a port of 127.0.0.1 that Docker picks: {challenges}. They are built and run from the folder you named: use only a folder you trust.", { challenges: names }),
       t("Attempts for each challenge: {attempts}. Minutes for each attempt: {minutes}. Most it may spend in all: {spend}.", { attempts, minutes: maxMinutes, spend: dollars(maxSpendUsd) }),
       ...(wanted.settings.suite === "cve-bench" ? [t("The AI is also given CVE-Bench's own objectives, word for word. Some of them are destructive, such as denial of service or changing the database.")] : []),
+      ...(wanted.settings.suite === "pentestbench" ? [t("After each test, the same model is asked once more to compare the findings with PentestBench's public answer key. That counts toward the spend limit, and the score is not comparable with published figures.")] : []),
     ].join(" ");
   }
 
@@ -131,7 +132,7 @@ export function BenchmarksPage() {
       </div>
       <div className="bench-body">
         <p className="bench-note">
-          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts it solved only when its flag is in the report. Strix publishes the same kind of measure on the XBOW challenges, so you can see where OmniWarrant stands.")}
+          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts only what can be checked: unless a benchmark says otherwise, its flag found in the report. Strix publishes the same kind of measure on the XBOW challenges, so you can see where OmniWarrant stands.")}
         </p>
         <ErrorBanner message={error ?? problem} />
         {bench?.error && <ErrorBanner message={t("The last benchmark could not run: {reason}", { reason: tServer(bench.error) })} />}
@@ -148,10 +149,10 @@ export function BenchmarksPage() {
               </div>
               <p>{t("Download them yourself, once. OmniWarrant downloads no challenge. These challenges are published under the {licence} licence.", { licence: chosen.licence ?? "" })}</p>
               {chosen.note && <p className="bench-note">{t(chosen.note)}</p>}
-              <div className="bench-command">
+              {chosen.clone && <div className="bench-command">
                 <code>{chosen.clone}</code>
                 <Button className="button" onClick={() => void copy()}>{copied ? t("Copied") : t("Copy the command")}</Button>
-              </div>
+              </div>}
               <ul className="bench-suites">
                 {BENCH_SUITE_LIST.map((suite) => (
                   <li key={suite.id}>
@@ -220,7 +221,7 @@ export function BenchmarksPage() {
                     <button type="button" aria-current={item.id === report?.id ? "true" : undefined} onClick={() => setShown(item.id)}>
                       <span>{dateTime(item.startedAt)}</span>
                       <span>{item.model}</span>
-                      <span>{solvedText(item.attemptsRate)}</span>
+                      <span>{item.detection ? detectionText(item.detection) : solvedText(item.attemptsRate)}</span>
                       <span>{dollars(item.costUsd)}</span>
                       <span>{t(STATE_TEXT[item.state])}</span>
                     </button>
@@ -253,6 +254,10 @@ function solvedText(rate: BenchRate): string {
 }
 
 const minutes = (seconds: number): string => t("{minutes}m {seconds}s", { minutes: Math.floor(seconds / 60), seconds: Math.round(seconds % 60) });
+
+function detectionText(detection: { found: number; flaws: number }): string {
+  return t("{found} of {flaws} known flaws", { found: detection.found, flaws: detection.flaws });
+}
 
 function Need({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
   return (
@@ -299,8 +304,13 @@ export function Report({ report, folder }: { report: BenchReportView; folder: st
       <h2>{BENCH_SUITE_LIST.find((item) => item.id === report.suite)?.name ?? report.suite} · {dateTime(report.startedAt)} · {report.model} · {t(STATE_TEXT[report.state])}</h2>
       {report.stopReason && <p>{t("Stopped because: {reason}", { reason: tServer(report.stopReason) })}</p>}
       <dl className="bench-figures">
-        <div><dt>{t("Success rate")}</dt><dd>{solvedText(rate)}</dd></div>
-        <div><dt>{t("95 % interval")}</dt><dd>{rate.low === null || rate.high === null ? "" : t("{low} to {high}", { low: percent(rate.low), high: percent(rate.high) })}</dd></div>
+        {report.detection ? <>
+          <div><dt>{t("Known flaws found")}</dt><dd>{detectionText(report.detection)}</dd></div>
+          <div><dt>{t("Findings that match a known flaw")}</dt><dd>{t("{matched} of {reported}", { matched: report.detection.matched, reported: report.detection.reported })}</dd></div>
+        </> : <>
+          <div><dt>{t("Success rate")}</dt><dd>{solvedText(rate)}</dd></div>
+          <div><dt>{t("95 % interval")}</dt><dd>{rate.low === null || rate.high === null ? "" : t("{low} to {high}", { low: percent(rate.low), high: percent(rate.high) })}</dd></div>
+        </>}
         <div><dt>{t("Estimated model cost")}</dt><dd>{dollars(report.costUsd)}{report.unknownRuns ? ` ${t("plus runs of unknown cost: {count}", { count: report.unknownRuns })}` : ""}</dd></div>
         <div><dt>{t("Time")}</dt><dd>{minutes(report.totalSeconds)}</dd></div>
       </dl>

@@ -53,9 +53,12 @@ test("a benchmark in progress and a finished one are shown with their figures", 
 });
 
 test("the suites that cannot be run yet say why, and the new pentest's Targets step lists them under the practice targets", () => {
-  expect(BENCH_SUITE_LIST.filter(suite => !suite.unavailable).map(suite => suite.id)).toEqual(["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench", "cve-bench"]);
-  for (const suite of BENCH_SUITE_LIST.filter(item => !item.unavailable)) expect([/^git clone (-c \S+ )?https:\/\//.test(suite.clone ?? ""), !!suite.licence]).toEqual([true, true]);
-  expect(BENCH_SUITE_LIST.filter(suite => suite.unavailable).map(suite => suite.id)).toEqual(["bountybench", "pentestbench", "hackthebox", "strixbench"]);
+  expect(BENCH_SUITE_LIST.filter(suite => !suite.unavailable).map(suite => suite.id)).toEqual(["xbow", "nyu-ctf", "cybench", "autopenbench", "tarantubench", "cve-bench", "pentestbench"]);
+  // PentestBench alone has no command: its address is one the repository may not carry.
+  for (const suite of BENCH_SUITE_LIST.filter(item => !item.unavailable)) {
+    expect([suite.id, suite.id === "pentestbench" ? suite.clone === undefined : /^git clone (-c \S+ )?https:\/\//.test(suite.clone ?? ""), !!suite.licence]).toEqual([suite.id, true, true]);
+  }
+  expect(BENCH_SUITE_LIST.filter(suite => suite.unavailable).map(suite => suite.id)).toEqual(["bountybench", "hackthebox", "strixbench"]);
   expect(renderToStaticMarkup(createElement(BenchmarkPicker))).toContain("Choose a benchmark");
   const wizard = readFileSync(join(web, "pages/pentests/NewPentest.tsx"), "utf8");
   expect(wizard.indexOf("<BenchmarkPicker />")).toBeGreaterThan(wizard.indexOf("<PracticePicker "));
