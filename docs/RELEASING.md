@@ -82,7 +82,7 @@ The component list names every package in the executables with its exact version
 
 Every `uses:` in `.github/workflows/` names a full commit, with the release it is in a comment (`# v4.4.0`): a version tag can be moved to other code, a commit cannot. `tests/release-workflow.test.ts` fails when an action is not pinned, when one action is pinned to two commits, when the checkout of a job that can write or holds a secret keeps its credentials, or when a workflow that pull requests start can write.
 
-`.github/dependabot.yml` proposes updates every week for the actions, the npm packages (`package.json` and `bun.lock`), the sandbox images' base images and the engine's Python package. An update is proposed only a week after its release, and a pinned action's commit and comment are moved together. Review each proposal like any other change.
+`.github/dependabot.yml` proposes updates every week for the actions, the npm packages (`package.json` and `bun.lock`), the desktop window's Electron (`desktop/`), the sandbox images' base images and the engine's Python package. An update is proposed only a week after its release, and a pinned action's commit and comment are moved together. Review each proposal like any other change.
 
 To pin an action by hand, take the commit that the release tag points at in the action's own repository (`git ls-remote --tags <repository-url> <tag>`; for an annotated tag use the line ending in `^{}`) and write it with the release in a comment.
 
