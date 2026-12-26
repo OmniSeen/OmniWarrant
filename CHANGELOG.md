@@ -6,7 +6,11 @@ OmniWarrant starts from the upstream release 2.1.1 (see `NOTICE.md`). It has not
 
 How to keep it up to date:
 
-- Add each change under `## [Unreleased]`, in the same pull request that makes it.
+- Add each change under `## [Unreleased]
+
+### Changed
+
+- The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
 - Use only these headings: Added, Changed, Deprecated, Removed, Fixed, Security.
 - Security is also where every change to a pentest safeguard goes (authorization, consent, traffic marker, scope and pacing, non-destructive default, the record), including a change that makes one stricter. Say which safeguard changed and how. A change that would weaken one is not accepted (see `docs/PENTEST-SAFEGUARDS.md`).
 - To publish a release, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` above it. The release notes are that section.

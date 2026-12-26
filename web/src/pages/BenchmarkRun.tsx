@@ -1,13 +1,15 @@
 import { useState, type ComponentType } from "react";
 import {
-  BENCH_PHASE_TEXT, BENCH_STEP_IDS, BENCH_STEP_TEXT, BENCH_SUITE_LIST, type BenchCurrentView, type BenchProgress, type BenchReportView, type BenchStepState, type BenchStepView,
+  BENCH_PHASE_TEXT, BENCH_STEP_IDS, BENCH_STEP_TEXT, BENCH_SUITE_LIST, type BenchCurrentView, type BenchProgress, type BenchReportView, type BenchStepState, type BenchStepView, type BenchSuiteId,
 } from "../../../src/shared/bench";
+import { PUBLISHED_RESULTS } from "../../../src/shared/published-results";
 import { Button } from "../components/controls/Button";
 import { ArrowLeft, Check, CheckCircle2, CircleAlert, CircleSlash, Clock, Minus, RefreshCw, Square, X, XCircle } from "../components/icons";
 import { dateTime } from "../components/ui";
 import { msg, t, tServer } from "../i18n";
-import { costPerSolved, dollars, exportCsv, exportJson, PUBLISHED_SCORES, STATE_TEXT, TILE_TEXT, tiles, timing, type Tile, type TileStatus } from "./benchmark-view";
+import { costPerSolved, dollars, exportCsv, exportJson, STATE_TEXT, TILE_TEXT, tiles, timing, type Tile, type TileStatus } from "./benchmark-view";
 import { percentText } from "./BenchmarkCards";
+import { PublishedResults } from "./PublishedResults";
 
 type Icon = ComponentType<{ size?: number }>;
 const TILE_ICON: Record<TileStatus, Icon> = {
@@ -52,7 +54,6 @@ export function BenchmarkRun({ report, running, folder, challenge, stopDisabled,
   const selected = all.find((tile) => tile.id === challenge) ?? all.find((tile) => tile.status === "running") ?? all.find((tile) => tile.attempts.length) ?? all[0];
   const rate = report.challengesRate;
   const perSolved = costPerSolved(report);
-  const published = PUBLISHED_SCORES[report.suite];
   const spent = running?.spentUsd !== undefined ? running.spentUsd + (report.current?.costUsd ?? 0) : report.costUsd;
   const live = !!running && report.state === "running";
 
@@ -130,23 +131,10 @@ export function BenchmarkRun({ report, running, folder, challenge, stopDisabled,
 
       {selected && <Detail tile={selected} current={report.current?.challenge === selected.id ? report.current : undefined} now={now} />}
 
-      {published && (
+      {report.suite in PUBLISHED_RESULTS && (
         <section className="bench-card" aria-label={t("Where you stand")}>
           <h2>{t("Where you stand")}</h2>
-          <ul className="bench-compare">
-            {[
-              { who: t("This pass"), solved: rate.solved, of: rate.ran },
-              { who: published.who, solved: published.solved, of: published.of },
-            ].map((row) => (
-              <li key={row.who}>
-                <span>{row.who}</span>
-                <div className="progress-track"><div className="progress-fill" style={{ width: `${row.of ? (row.solved / row.of) * 100 : 0}%` }} /></div>
-                <strong>{row.of ? `${row.solved}/${row.of} (${percentText(row.solved / row.of)})` : "—"}</strong>
-              </li>
-            ))}
-          </ul>
-          <p className="bench-note">{t("Published score: {model}, source: {source}.", { model: published.model, source: published.source })}</p>
-          <p className="bench-note">{t("The conditions differ: the model, the number of challenges and attempts, and the limits are not the same, and the published number of attempts per challenge is not stated. Read it as a landmark, not a ranking.")}</p>
+          <PublishedResults suite={report.suite as BenchSuiteId} report={report} />
         </section>
       )}
 

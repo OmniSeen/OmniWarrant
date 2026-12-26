@@ -413,3 +413,8 @@
   gap: 10px;
   padding: 4px 0;
 }
+
+.bench-published td { vertical-align: top; }
+.bench-published td .progress-track { min-width: 90px; margin-top: 4px; }
+.bench-published td small { display: block; }
+.bench-published tr[data-mine] td { background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 600; }

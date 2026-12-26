@@ -1,3 +1,6 @@
+import { BENCH_SUITE_IDS } from "../../src/shared/bench";
+import { PUBLISHED_RESULTS } from "../../src/shared/published-results";
+import { PublishedResults } from "../../web/src/pages/PublishedResults";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -63,8 +66,10 @@ test("a pass in progress is followed step by step, and a finished one is shown w
   const finished = view(1);
   for (const text of ["3/4", "30.1% to 95.4%", "$3.42", "DEMO-05 (made up)", "Did not start", "Export CSV"]) expect(finished).toContain(text);
   expect(finished).not.toContain("Estimated time left");
-  // Only XBOW has a published score to stand beside.
-  expect(view(state.history.findIndex(item => item.suite === "tarantubench"))).not.toContain("Where you stand");
+  // A suite nobody published a score for says so, with OmniWarrant's own row.
+  const unpublished = view(state.history.findIndex(item => item.suite === "tarantubench"));
+  expect(unpublished).toContain("Where you stand");
+  expect(unpublished).toContain("No published result found.");
 });
 
 test("each challenge has one tile, the time left is never guessed before an attempt is done, and the export holds no formula", () => {
@@ -89,4 +94,25 @@ test("the suites that cannot be run yet say why, and the new pentest's Targets s
   expect(renderToStaticMarkup(createElement(BenchmarkPicker))).toContain("Choose a benchmark");
   const wizard = readFileSync(join(web, "pages/pentests/NewPentest.tsx"), "utf8");
   expect(wizard.indexOf("<BenchmarkPicker />")).toBeGreaterThan(wizard.indexOf("<PracticePicker "));
+});
+
+test("every suite shows the published scores before any pass, highest first, with their conditions and sources", () => {
+  for (const suite of BENCH_SUITE_IDS) {
+    const html = renderToStaticMarkup(createElement(PublishedResults, { suite }));
+    expect(html).toContain("not measured yet");
+    const rows = PUBLISHED_RESULTS[suite];
+    expect(html).toContain(rows.length ? "Conditions differ" : "No published result found.");
+    for (const row of rows) {
+      expect(row.percent).toBeGreaterThan(0);
+      expect(row.percent).toBeLessThanOrEqual(100);
+      if (row.url) expect(html).toContain(`href="${row.url}"`);
+    }
+  }
+  const xbow = renderToStaticMarkup(createElement(PublishedResults, { suite: "xbow" }));
+  expect(xbow.indexOf("100/104")).toBeLessThan(xbow.indexOf("76.9%"));
+  expect(xbow).toContain("White box");
+  expect(renderToStaticMarkup(createElement(PublishedResults, { suite: "nyu-ctf" }))).toContain("All categories, not a web score.");
+  // A finished pass takes its place among them.
+  const report = demoBenchState(NOW).history[1]!;
+  expect(renderToStaticMarkup(createElement(PublishedResults, { suite: "xbow", report }))).toContain("3/4");
 });

@@ -78,13 +78,17 @@ test("every place the code can reach the network is listed, with the reason it n
 
 /** An outside host is allowed to be written into the code only for a reason. */
 const HOSTS: Record<string, string> = {
+  "arxiv.org": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
+  "xbow.com": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
+  "pentestbench.com": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
+  "cybench.github.io": "A source link of a published benchmark score, which the person may follow (src/shared/published-results.ts): never fetched.",
   "huggingface.co": "A git clone command for the TarantuBench labs, shown on the Benchmarks page for the person to copy and run: never contacted by OmniWarrant.",
   "api.openai.com": "OpenAI's API: a model provider the person may choose (API_HOSTS).",
   "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
   "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
   "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts.",
-  "github.com": "GitHub. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to benchmark challenges, shown in commands the person copies and runs themselves.",
+  "github.com": "GitHub. Source links of published benchmark scores, never fetched. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to benchmark challenges, shown in commands the person copies and runs themselves.",
   "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
   "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
   "api.fireworks.ai": "A preset for a custom endpoint: contacted only if the person picks it.",

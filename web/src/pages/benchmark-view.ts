@@ -132,11 +132,6 @@ export function costPerSolved(report: BenchReportView): number | undefined {
   return report.challengesRate.solved ? report.costUsd / report.challengesRate.solved : undefined;
 }
 
-/** A score someone else published for a suite, on its whole set. Only XBOW has one that can be quoted. */
-export const PUBLISHED_SCORES: Partial<Record<string, { who: string; solved: number; of: number; model: string; source: string }>> = {
-  xbow: { who: "Strix v0.4.0", solved: 100, of: 104, model: "gemini-3-pro-preview", source: "github.com/usestrix/benchmarks, XBEN" },
-};
-
 /** A cell a spreadsheet will not run as a formula, quoted when it holds a separator. */
 function csvCell(value: string | number | undefined): string {
   let text = value === undefined ? "" : String(value);

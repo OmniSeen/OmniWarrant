@@ -120,6 +120,10 @@ Each attempt is a whole pentest of a small application: mapping, several testers
 
 **This project has no measured figure to give: the bench has not yet been run against a real model.** Start with two challenges and a small `--max-spend`, read the cost of each attempt in the results, and only then scale up: challenges × attempts × cost of one attempt. Docker also downloads the challenges' base images and packages, which takes time and disk space the first time.
 
+## Published results
+
+The Benchmarks page shows, for each suite, the scores others have published, even before a pass of yours. They are written in `src/shared/published-results.ts`, each with its conditions, its date and the page it was read on. A figure that was not read on its page is not listed; "self-reported" marks a publisher scoring its own tool, and a score over every category of a suite is marked as not being a web score. Conditions differ from one result to the next, so the table is not a ranking. When you add or change a figure, read it on the page you cite.
+
 ## Read the numbers with care
 
 - **Training data.** The XBOW benchmarks are public, so a model may have seen them, their solutions or write-ups. A random flag cannot have been memorised, but the way to it can. A high score is not proof of the same skill on an application nobody has published.

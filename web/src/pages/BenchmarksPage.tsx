@@ -17,6 +17,7 @@ import { benchRequestBody, type ConsentAnswer } from "./pentests/run-consent";
 import { usePoll } from "./pentests/use-poll";
 import { BenchmarkCards } from "./BenchmarkCards";
 import { BenchmarkRun } from "./BenchmarkRun";
+import { Standings } from "./PublishedResults";
 import "./benchmarks.css";
 
 /** Where the folder typed last is kept, in this browser only. */
@@ -146,7 +147,7 @@ export function BenchmarksPage({ run, challenge }: { run?: string; challenge?: s
       </div>
       <div className="bench-body">
         <p className="bench-note">
-          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts only what can be checked: unless a benchmark says otherwise, its flag found in the report. Strix publishes the same kind of measure on the XBOW challenges, so you can see where OmniWarrant stands.")}
+          {t("A benchmark measures OmniWarrant: it starts applications made vulnerable on purpose on this computer, tests each one with your AI and counts only what can be checked: unless a benchmark says otherwise, its flag found in the report. Below, you can see what others have published.")}
         </p>
         <ErrorBanner message={error ?? problem} />
         {bench?.error && <ErrorBanner message={t("The last benchmark could not run: {reason}", { reason: tServer(bench.error) })} />}
@@ -178,6 +179,8 @@ export function BenchmarksPage({ run, challenge }: { run?: string; challenge?: s
               onStart={setUp}
               onView={(id) => open(id)}
             />
+
+            <Standings history={history} />
 
             <div className="bench-card">
               <h2>{t("Get the challenges")}</h2>
