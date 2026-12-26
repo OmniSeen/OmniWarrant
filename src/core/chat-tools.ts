@@ -28,6 +28,8 @@ import { BENCH_SUITE_IDS, BENCH_SUITE_LIST, BENCH_TARGETS, BENCH_DEFAULT_CHALLEN
 import type { LabView } from "../shared/labs";
 import { HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
 import type { ProviderQuota } from "../shared/quota";
+import { INTEL_OFF, type IntelService } from "./intel";
+import { describeIntelQuery, intelArgumentSchema } from "../shared/intel";
 
 /**
  * Home chat tools: everything a person can do in the dashboard, as typed tool
@@ -74,6 +76,8 @@ export interface ChatActions {
   bench?: Pick<BenchService, "state" | "check" | "start" | "stop" | "download">;
   /** A backup of the data folder, as Settings > Data makes one. */
   createBackup?(): Promise<unknown>;
+  /** Public vulnerability databases (src/core/intel.ts). Offered only while the person has switched lookups on. */
+  intel?: Pick<IntelService, "lookup">;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -163,7 +167,7 @@ const specs = [
   { name: "create_backup", description: "Make a backup of OmniWarrant's data on this computer. Shown to the user as a Run / Cancel card.", args: z.object({}) },
 ] as const;
 
-export type ChatToolName = typeof specs[number]["name"];
+export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup";
 /**
  * Tools that always wait for the person's Run / Cancel decision. update_finding,
  * start_docker, resume_scan, cancel_scan, cancel_pentest_run and prepare_pentest_sandbox
@@ -174,12 +178,18 @@ export const confirmedTools = new Set<string>(["create_pentest", "update_pentest
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
-/** The dashboard tools, plus the scan's read-only source tools when a project is selected. */
-export function chatToolSet(withSource: boolean): ToolSet {
+const lookupSpec = {
+  name: "vuln_lookup",
+  description: "Look up known vulnerabilities in the public NVD, CISA KEV, FIRST EPSS, OSV and GitHub advisory databases: by CVE or GHSA identifier, by product name and version, or by package name, ecosystem and version. Only those words leave this computer, so give a plain product or package name and nothing else: never a host, an address, a path, code or anything about a project. A record is not proof that anything is affected.",
+  args: intelArgumentSchema,
+};
+
+/** The dashboard tools, plus the scan's read-only source tools when a project is selected, plus the lookup while it is switched on. */
+export function chatToolSet(withSource: boolean, extra: { lookups?: boolean } = {}): ToolSet {
   const source = withSource
     ? scanTools.map(tool => ({ name: tool.name, description: `Selected project source: ${tool.description}`, args: scanToolArgumentSchemas[tool.name as keyof typeof scanToolArgumentSchemas] as unknown as z.ZodObject<z.ZodRawShape> }))
     : [];
-  return createToolSet([...specs.map(spec => ({ name: spec.name, description: spec.description, args: spec.args as unknown as z.ZodObject<z.ZodRawShape> })), ...source]);
+  return createToolSet([...[...specs, ...(extra.lookups ? [lookupSpec] : [])].map(spec => ({ name: spec.name, description: spec.description, args: spec.args as unknown as z.ZodObject<z.ZodRawShape> })), ...source]);
 }
 
 /* ── Links and compact views ────────────────────────────────────────────── */
@@ -296,7 +306,7 @@ export interface ChatToolResult { result: unknown; step: string }
  * Runs a tool that does not need confirmation. Throws with a readable message on failure.
  * A tool that waits for Run (confirmedTools) never runs from here: it becomes a card (prepareCard) and runs from performCard.
  */
-export async function runChatTool(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope): Promise<ChatToolResult> {
+export async function runChatTool(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope, signal?: AbortSignal): Promise<ChatToolResult> {
   if (confirmedTools.has(name)) throw new Error(`${name} needs the person's approval on a Run / Cancel card, so it cannot run directly.`);
   const a = args as Record<string, never>;
   const pentestTools = new Set(["list_pentests", "get_pentest", "get_pentest_run", "compare_exchanges", "cancel_pentest_run", "start_docker", "prepare_pentest_sandbox"]);
@@ -388,6 +398,12 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
       if (scope) throw outsideScope(scope);
       const listing = await listDirectories({ path: String(a.path) || undefined });
       return { result: { ...listing, directories: listing.directories.slice(0, 300) }, step: `Looked in ${listing.path}` };
+    }
+    case "vuln_lookup": {
+      if (!actions.intel) throw new Error(INTEL_OFF);
+      // Public records and nothing of the person's, so a project-limited chat may use it too. The service refuses while lookups are off.
+      const answer = await actions.intel.lookup(a, { ...(signal ? { signal } : {}) });
+      return { result: answer, step: `Looked up known vulnerabilities for ${describeIntelQuery(answer.query).slice(0, 100)}` };
     }
     case "knowledge_lookup": {
       // The catalogue is part of the program and holds nothing about any project, so a project-limited chat may use it.

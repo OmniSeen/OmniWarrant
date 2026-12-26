@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { intelArgumentSchema } from "../../shared/intel";
 
 const sourceString = z.string().max(12000);
 const sourceOffset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -105,3 +106,17 @@ export function createToolSet(specs: { name: string; description: string; args: 
     },
   };
 }
+
+const lookupArguments = intelArgumentSchema.strict();
+const lookupTool = createToolSet([{ name: "vuln_lookup", description: "Look up known vulnerabilities of a declared dependency in the public NVD, CISA KEV, FIRST EPSS, OSV and GitHub advisory databases. Give only a package or product name, its ecosystem and version, or a CVE or GHSA identifier: nothing else from the project.", args: intelArgumentSchema }]);
+
+/**
+ * The source tools and the vulnerability lookup, for an assignment that holds a dependency manifest while the person has
+ * switched lookups on (src/core/intel.ts). The source tools are exactly those of `scanToolSet`.
+ */
+export const lookupScanToolSet: ToolSet = {
+  definitions: [...scanToolSet.definitions, ...lookupTool.definitions],
+  callSchema: z.discriminatedUnion("name", [...scanToolCallSchema.options, z.object({ name: z.literal("vuln_lookup"), args: lookupArguments }).strict()]) as unknown as z.ZodType<ToolCall>,
+  argumentSchema: name => name === "vuln_lookup" ? lookupTool.argumentSchema(name) : scanToolSet.argumentSchema(name),
+  parse: (name, input) => name === "vuln_lookup" ? lookupTool.parse(name, input) : scanToolSet.parse(name, input),
+};

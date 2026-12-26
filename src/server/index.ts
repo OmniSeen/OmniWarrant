@@ -44,6 +44,7 @@ import { backupRoute, backupStatus, type DashboardBackups } from "./backups";
 import { exportRoute } from "./exports";
 import { benchRoute, type DashboardBench } from "./bench";
 import { labRoute, type DashboardLabs } from "./labs";
+import { toolsRoute, type DashboardTools } from "./tools";
 import { githubRoute, type DashboardGitHub } from "./github";
 import { libraryRoute, type DashboardLibrary } from "./scope-library";
 import { DEMO_HEADER, DEMO_HEADER_VALUE, DemoRefusal, DemoUnavailable, demoRequestError } from "../shared/demo";
@@ -64,6 +65,8 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   bench?: DashboardBench;
   /** The local practice labs (src/server/labs.ts). */
   labs?: DashboardLabs;
+  /** Settings > Tools (src/server/tools.ts). */
+  toolsView?: DashboardTools["toolsView"]; saveNvdKey?: DashboardTools["saveNvdKey"]; removeNvdKey?: DashboardTools["removeNvdKey"];
   /** The GitHub page: the connection, and "Analyze" on a repository (src/server/github.ts). */
   github?: DashboardGitHub; analyzeRepository?: LocalWorkspace["analyzeRepository"]; auditPublicRepository?: LocalWorkspace["auditPublicRepository"];
 }
@@ -319,6 +322,8 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
         if (benchmarked) return benchmarked;
         const lab = await labRoute({ path, method, request, labs: workspace.labs, body, json });
         if (lab) return lab;
+        const tools = await toolsRoute({ path, method, request, tools: workspace.toolsView ? workspace as DashboardTools : undefined, body, json });
+        if (tools) return tools;
         // The GitHub page (src/server/github.ts).
         const github = await githubRoute({
           path, method, request, github: workspace.github, analyze: workspace.analyzeRepository?.bind(workspace), audit: workspace.auditPublicRepository?.bind(workspace), body, json,

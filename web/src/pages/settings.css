@@ -622,3 +622,14 @@
   font-weight: 500;
   color: var(--fg);
 }
+
+/* Settings > Tools: a secret typed once, with its buttons on the same line. */
+.tools-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tools-key .control-field {
+  flex: 1;
+  min-width: 0;
+}

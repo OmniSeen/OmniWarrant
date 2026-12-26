@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SettingsResponse, SettingsView } from "../../../src/shared/contracts";
 import { formatBytes, reasonLabel, viaLabels } from "../../../src/shared/outbound";
-import { connectionRows, outcomeLabel, type PrivacyResponse, type PrivacyView } from "../../../src/shared/privacy";
+import { connectionRows, outcomeLabel, type PrivacyChannel, type PrivacyResponse, type PrivacyView } from "../../../src/shared/privacy";
+import { msg } from "../../../src/shared/i18n-mark";
 import { errorMessage, request } from "../api";
 import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
@@ -13,6 +14,12 @@ import { tRich } from "../i18n/rich";
 /** How many of the newest connections are listed under the table. */
 const LATEST = 20;
 const size = (bytes: number | undefined) => (bytes === undefined ? "—" : formatBytes(bytes));
+/** The words of each channel's switch: its name for a screen reader, and the short one beside the box. */
+const SWITCHES: Record<NonNullable<PrivacyChannel["setting"]>, { name: string; short: string }> = {
+  updateCheck: { name: msg("Check for updates automatically"), short: msg("Check automatically") },
+  vulnLookups: { name: msg("Turn on vulnerability lookups"), short: msg("Look up vulnerabilities") },
+  webSearch: { name: msg("Turn on web search"), short: msg("Allow web search") },
+};
 
 /**
  * Settings · Privacy: the one place that says what can leave this machine and shows what did. The record is OmniWarrant's own,
@@ -41,7 +48,7 @@ export function PrivacyTab({ onChange }: { onChange: (next: SettingsView) => voi
     return () => controller.abort();
   }, [load]);
 
-  async function save(patch: { strictOffline?: boolean; updateCheck?: boolean }) {
+  async function save(patch: { strictOffline?: boolean; updateCheck?: boolean; vulnLookups?: boolean; webSearch?: boolean }) {
     setSaving(true);
     setError(null);
     try {
@@ -111,10 +118,10 @@ export function PrivacyTab({ onChange }: { onChange: (next: SettingsView) => voi
               </div>
               <div className="privacy-channel-control">
                 <span className="privacy-state" data-state={channel.state}>{tServer(channel.stateLabel)}</span>
-                {channel.setting === "updateCheck" && (
+                {channel.setting && (
                   <label className="privacy-switch">
-                    <Checkbox checked={channel.state === "on"} disabled={saving} aria-label={t("Check for updates automatically")} onCheckedChange={(checked) => void save({ updateCheck: checked })} />
-                    {t("Check automatically")}
+                    <Checkbox checked={channel.state === "on"} disabled={saving} aria-label={t(SWITCHES[channel.setting].name)} onCheckedChange={(checked) => void save({ [channel.setting!]: checked })} />
+                    {t(SWITCHES[channel.setting].short)}
                   </label>
                 )}
               </div>

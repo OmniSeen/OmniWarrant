@@ -26,6 +26,7 @@ import { dataVersionSummary } from "../../../src/shared/data";
 import { secretsSummary } from "../../../src/shared/secrets";
 import { PrivacyTab } from "./PrivacyTab";
 import { SkillsTab } from "./SkillsTab";
+import { ToolsTab } from "./ToolsTab";
 import { DataTab } from "./DataTab";
 import { withProviderContext } from "../../../src/shared/context";
 import type { ProviderHealthMap, ProviderHealthResponse } from "../../../src/shared/fallback";
@@ -35,11 +36,12 @@ import { dateLocale, intlLocale, msg, t, tServer } from "../i18n";
 import { tRich } from "../i18n/rich";
 import { LanguageRow } from "../components/LanguageRow";
 
-/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/skills, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
+/** Settings tabs are routes: #/settings (Provider), #/settings/instructions, #/settings/skills, #/settings/tools, #/settings/limits, #/settings/workspace, #/settings/data, #/settings/privacy, #/settings/health. */
 export const SETTINGS_TABS = [
   ["provider", msg("Provider")],
   ["instructions", msg("System instructions")],
   ["skills", msg("Skills")],
+  ["tools", msg("Tools")],
   ["limits", msg("Limits")],
   ["workspace", msg("Workspace")],
   ["data", msg("Data")],
@@ -226,6 +228,8 @@ export function SettingsPage({ tab: requested }: { tab?: string }) {
               {tab === "instructions" && <InstructionsTab settings={settings} onChange={(context) => setSettings({ ...settings, context })} onSave={(context) => void save({ context })} />}
 
               {tab === "skills" && <SkillsTab settings={settings} onChange={setSettings} />}
+
+              {tab === "tools" && <ToolsTab settings={settings} onChange={setSettings} />}
 
               {tab === "limits" && <LimitsTab settings={settings} onChange={setSettings} onSave={save} />}
               {tab === "workspace" && <WorkspaceTab settings={settings} onChange={setSettings} />}

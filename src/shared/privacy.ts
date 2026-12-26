@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "account";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -19,7 +19,7 @@ export interface PrivacyChannel {
   state: ChannelState;
   stateLabel: string;
   /** The setting that switches it, when there is one. */
-  setting?: "updateCheck";
+  setting?: "updateCheck" | "vulnLookups" | "webSearch";
   /** The codes of the record that belong to it. */
   reasons: OutboundReason[];
 }
@@ -37,6 +37,12 @@ export interface ChannelInput {
   github?: boolean;
   /** The live availability check of the practice sites is on. Off until the person turns it on in the list of practice targets. */
   practiceLiveCheck?: boolean;
+  /** Vulnerability lookups are on. Off until the person turns them on. */
+  vulnLookups?: boolean;
+  /** Web search by the model provider is on. Off until the person turns it on. */
+  webSearch?: boolean;
+  /** At least one MCP server is switched on. Off until the person adds one and switches it on. */
+  mcp?: boolean;
 }
 
 /** What the model line says in setup, before a provider has been chosen. */
@@ -100,6 +106,24 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       line: msg("Only when you press Show my quota, then each time a page that shows it opens, or when you ask the Assistant: asks your connected providers what is left of your account. Claude Code and Codex are run on this computer to answer; OpenRouter, DeepSeek, Moonshot AI, SiliconFlow and Morph are asked with your key for them."),
       note: msg("No source code, finding or target data is sent, and each key goes only to its own provider. Strict offline mode refuses it."),
       state: "off", stateLabel: msg("Only when you ask"), reasons: ["quota-check"],
+    },
+    {
+      id: "vuln-lookups", title: msg("Vulnerability lookups"),
+      line: msg("Only while they are on: the Assistant, code scans and pentests ask the NVD (services.nvd.nist.gov), CISA (www.cisa.gov), FIRST (api.first.org), OSV (api.osv.dev) and GitHub (api.github.com) about known vulnerabilities. Each request carries only a CVE or GHSA identifier, a product name and version, or a package name and version, which can be the name of a private package. A saved NVD key goes to the NVD only."),
+      note: msg("No source code, finding, target or account is sent. Each service sees your IP address. Answers are kept on this computer. Strict offline mode refuses it."),
+      state: input.vulnLookups ? "on" : "off", stateLabel: input.vulnLookups ? msg("On") : msg("Off until you turn it on"), setting: "vulnLookups", reasons: ["vuln-lookup"],
+    },
+    {
+      id: "web-search", title: msg("Web search"),
+      line: msg("Only while it is on: when the Assistant or a pentest searches the web, your model provider runs the search on its own servers (OpenAI and Anthropic with their search tool, Claude Code with WebSearch). The model writes the search words, which may hold names, versions, error messages or other data from your targets or questions. OpenAI is asked to answer from its index only, without opening live pages."),
+      note: msg("OmniWarrant itself connects only to the provider. Each search is recorded. Code scans never search. Strict offline mode turns it off."),
+      state: input.webSearch ? "on" : "off", stateLabel: input.webSearch ? msg("On") : msg("Off until you turn it on"), setting: "webSearch", reasons: ["web-search"],
+    },
+    {
+      id: "mcp", title: msg("MCP servers"),
+      line: msg("Only the servers you add and switch on in Settings, and only through the Assistant: every tool call waits for your Run, and carries the tool's name and the arguments shown on the card. A command server is a program that runs on this computer with your rights and connects wherever it likes; a web server receives the calls at the address you typed."),
+      note: msg("Pentests never use them: their traffic would skip the scope and the marker. Strict offline mode refuses command servers and any address other than this computer."),
+      state: input.mcp ? "on" : "off", stateLabel: input.mcp ? msg("On") : msg("Off until you add one"), reasons: ["mcp"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
   ];

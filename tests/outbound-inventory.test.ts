@@ -87,7 +87,7 @@ const HOSTS: Record<string, string> = {
   "api.anthropic.com": "Anthropic's API: a model provider the person may choose (API_HOSTS).",
   "api.morphllm.com": "Morph's API: a model provider the person may choose (API_HOSTS).",
   "morphllm.com": "Morph's public price list, read to apply the spend limit when Morph is the chosen provider (API_HOSTS).",
-  "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts.",
+  "api.github.com": "GitHub's API. For the person's own account, once they connect it on the GitHub page (src/core/github.ts: the account's name and the repositories their GitHub App may read). For updates, only when the owner has set a repository and a signing key in src/shared/identity.ts. And for its public advisory database, only while vulnerability lookups are on (off by default; src/core/intel.ts).",
   "github.com": "GitHub. Source links of published benchmark scores, never fetched. For the person's own account: the sign-in by code and the download of the repository they press Analyze on (src/core/github.ts), and links to create and install their GitHub App, which are never fetched. For updates, the release repository's downloads, under the same condition as above. Also links to practice labs' projects and to benchmark challenges, shown in commands the person copies and runs themselves.",
   "api.cerebras.ai": "A preset for a custom endpoint (web/src/provider-presets.ts): contacted only if the person picks it and adds a key.",
   "api.deepseek.com": "A preset for a custom endpoint: contacted only if the person picks it.",
@@ -209,6 +209,10 @@ const HOSTS: Record<string, string> = {
   "pwning.owasp-juice.shop": "A link to a practice target's published rules or documentation, shown to the person. Never fetched.",
   "www.itsecgames.com": "A link to a practice lab's documentation (bWAPP), shown to the person. Never fetched.",
   "a.com": "A placeholder in a form.",
+  "services.nvd.nist.gov": "The NVD CVE API, asked about an identifier or a product and version, only while vulnerability lookups are on (off by default; src/core/intel.ts).",
+  "www.cisa.gov": "CISA's Known Exploited Vulnerabilities catalogue, downloaded only while vulnerability lookups are on (off by default; src/core/intel.ts).",
+  "api.first.org": "FIRST's EPSS scores, asked by CVE identifier only while vulnerability lookups are on (off by default; src/core/intel.ts).",
+  "api.osv.dev": "OSV, asked about a package and version or an identifier only while vulnerability lookups are on (off by default; src/core/intel.ts).",
   "platform.openai.com": "A link to OpenAI's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",
   "platform.claude.com": "A link to Anthropic's billing page, shown where a balance cannot be read with an API key (src/shared/quota.ts): never fetched.",
 };
@@ -306,6 +310,8 @@ test("nothing that reaches outside is on in a new workspace: no automatic update
     const settings = await workspace.getConfiguration();
     expect(settings.updateCheck).not.toBe(true);
     expect(settings.practiceLiveCheck).not.toBe(true);
+    expect(settings.vulnLookups).not.toBe(true);
+    expect(settings.webSearch).not.toBe(true);
     expect(automaticChecksOn(settings.updateCheck, {})).toBe(false);
     // Strict offline mode is a choice that is made, never a default: it is off, and nothing is recorded until something connects.
     expect(settings.strictOffline).not.toBe(true);

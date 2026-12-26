@@ -234,7 +234,7 @@ describe("a skill's text", () => {
 
 describe("the page", () => {
   test("is a tab of Settings, a route like the others, between the instructions and the limits", () => {
-    expect(SETTINGS_TABS.map(([key]) => key)).toEqual(["provider", "instructions", "skills", "limits", "workspace", "data", "privacy", "health"]);
+    expect(SETTINGS_TABS.map(([key]) => key)).toEqual(["provider", "instructions", "skills", "tools", "limits", "workspace", "data", "privacy", "health"]);
     expect(SETTINGS_TABS.find(([key]) => key === "skills")![1]).toBe("Skills");
     const page = readFileSync(join(ROOT, "web/src/pages/SettingsPage.tsx"), "utf8");
     expect(page).toContain('{tab === "skills" && <SkillsTab settings={settings} onChange={setSettings} />}');

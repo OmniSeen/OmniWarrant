@@ -25,7 +25,9 @@ import { triageState, type Report, type TriageMap } from "../harnesses/code-scan
 import { SETTINGS_FILE_MAX_BYTES, settingsSchema, settingsPatchSchema, startScanSchema, triagePatchSchema, type FindingRecord, type Settings, type SettingsView, type StartScanInput, type TriagePatch } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey, type BulkTriagePatch } from "../shared/triage";
 import type { PentestFindingRecord } from "../shared/pentest";
-import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, type ApiCredentials, type CredentialProvider } from "./credentials";
+import { readCredentials, effectiveCredentials, saveCredential, removeCredential as deleteSavedCredential, readToolSecret, saveToolSecret, removeToolSecret, type ApiCredentials, type CredentialProvider } from "./credentials";
+import { IntelService } from "./intel";
+import type { ToolsView } from "../shared/tools";
 import { cweInfo } from "./knowledge";
 import { LocalChats } from "./chats";
 import { ScopeLibrary } from "./scope-library";
@@ -77,6 +79,8 @@ export interface WorkspaceOptions {
   github?: Partial<Omit<GitHubOptions, "home" | "outbound">>;
   /** What the live check of the practice sites connects with, for tests; the runtime's own fetch when absent. */
   practiceFetch?: Fetcher;
+  /** What vulnerability lookups connect with, for tests; the runtime's own fetch when absent. Still through the gate. */
+  intelFetch?: Fetcher;
   /** How provider quotas are read (src/core/quota.ts): tests give it a fake runner and a fake fetch. */
   quota?: Pick<QuotaDeps, "runner" | "send" | "now">;
 }
@@ -129,6 +133,8 @@ export class LocalWorkspace {
   readonly scopes: ScopeLibrary;
   /** The person's GitHub account, when they connect one (src/core/github.ts). */
   readonly github: GitHubConnection;
+  /** Vulnerability lookups (src/core/intel.ts). Off until the person turns them on in Settings. */
+  readonly intel: IntelService;
 
   constructor(options: WorkspaceOptions = {}) {
     this.home = dataHome(options.home);
@@ -140,6 +146,13 @@ export class LocalWorkspace {
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
     this.github = new GitHubConnection({ home: this.home, outbound: this.outbound, ...options.github });
+    this.intel = new IntelService({
+      home: this.home,
+      send: this.outbound.fetch("vuln-lookup", options.intelFetch),
+      // Asked at each lookup, so turning the switch off stops the next one.
+      enabled: async () => (await this.getConfiguration()).vulnLookups === true,
+      apiKey: () => readToolSecret(this.home, "nvd"),
+    });
     // Written only while no backup or restore works on the data folder, like everything else that writes to it.
     this.scopes = new ScopeLibrary({ home: this.home, beforeWrite: () => this.backups.refuseNewWork() });
     this.pentests = new LocalPentests({
@@ -151,6 +164,8 @@ export class LocalWorkspace {
       contextSizes: async () => (await this.getConfiguration()).contextSizes,
       // The same for the skills turned off in Settings > Skills.
       skillsOff: async () => (await this.getConfiguration()).skillsOff,
+      // The same for vulnerability lookups: made here, on this computer, only while the owner has switched them on.
+      lookups: async () => (await this.getConfiguration()).vulnLookups === true ? (request, keep) => this.intel.lookup(request, keep) : undefined,
       outbound: this.outbound,
       // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
       controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: servingPorts() }),
@@ -199,6 +214,7 @@ export class LocalWorkspace {
         scopes: this.scopes,
         bench: this.bench,
         createBackup: () => this.backups.create(),
+        intel: this.intel,
       },
       // The Assistant does not start an answer while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),
@@ -456,7 +472,7 @@ export class LocalWorkspace {
     const github = await this.github.status().then(status => status.connected, () => false);
     return {
       strictOffline: settings.strictOffline === true, provider, logPath: this.outbound.path,
-      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true }),
+      channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true }),
       ...await this.outbound.log(),
     };
   }
@@ -629,6 +645,18 @@ export class LocalWorkspace {
   async enableSecrets(): Promise<{ settings: SettingsView; change: SecretsChange }> {
     const change = await enableSecrets(this.home);
     return { settings: await this.getSettings(), change };
+  }
+  /** What Settings > Tools shows. Whether a key is saved, never the key. */
+  async toolsView(): Promise<ToolsView> {
+    return { nvdKey: !!(await readToolSecret(this.home, "nvd")) };
+  }
+  async saveNvdKey(key: string): Promise<ToolsView> {
+    await saveToolSecret(this.home, "nvd", key);
+    return this.toolsView();
+  }
+  async removeNvdKey(): Promise<ToolsView> {
+    await removeToolSecret(this.home, "nvd");
+    return this.toolsView();
   }
   /**
    * Checks a key before it is saved by listing the provider's models with it.
@@ -842,7 +870,8 @@ export class LocalWorkspace {
     const store = new Store(report.root, this.home);
     const entry: ActiveScan = {report, abort, control, done: Promise.resolve(report)};
     this.active.set(report.id, entry);
-    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, onChange() {}})
+    const lookup = settings.vulnLookups === true ? (input: Record<string, unknown>, signal: AbortSignal) => this.intel.lookup(input, { signal }) : undefined;
+    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, ...(lookup ? { lookup } : {}), onChange() {}})
       .catch(error => {
         // Lock acquisition can fail before the scanner's own error handler. Never overwrite another owner's report.
         report.state = "failed"; report.phase = "Scan could not start";

@@ -230,7 +230,7 @@ test("the dashboard serves the Privacy screen read-only, and the switch is a set
   expect(text).not.toContain("fixture-openai-test");
   const view = (JSON.parse(text) as PrivacyResponse).privacy;
   expect(view.strictOffline).toBe(false);
-  expect(view.channels.map(channel => channel.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "quota", "account"]);
+  expect(view.channels.map(channel => channel.id)).toEqual(["model", "fallback", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "quota", "vuln-lookups", "web-search", "mcp", "account"]);
   expect(view.totals).toMatchObject([{ host: "api.openai.com", reason: "model-list", via: "app", calls: 1 }]);
   // Read-only: the record cannot be written or cleared through the API, and a change needs the dashboard's own header.
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) expect((await call("/privacy", method, {})).status, method).toBe(405);

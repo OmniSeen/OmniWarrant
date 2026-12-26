@@ -73,6 +73,7 @@ const READ_KINDS: Readonly<Record<string, string>> = {
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
   list_folders: "folder names", list_models: "model lists", list_github_repositories: "repository names and descriptions",
+  vuln_lookup: "vulnerability records",
 };
 
 /**

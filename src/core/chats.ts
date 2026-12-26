@@ -306,7 +306,7 @@ export class LocalChats {
       const options: AgentOptions<z.infer<typeof answerSchema>> = {
         name: "OmniWarrant chat",
         system: CHAT_SYSTEM,
-        tools: chatToolSet(!!project),
+        tools: chatToolSet(!!project, { lookups: !!actions.intel && run.settings.vulnLookups === true }),
         // Read when a request starts, so a second try gives the model the shorter conversation.
         get prompt() { return chatPrompt({ root: run.root, scope, overview, files: project ? [...project.files.keys()] : [], history: renderHistory(history), question: run.question }); },
         schema: answerSchema,
@@ -343,7 +343,7 @@ export class LocalChats {
                     : "Shown to the user as a Run / Cancel card. It has NOT run. Tell the user what it will do and that they can run it from the card.",
                 };
               }
-              const outcome = await runChatTool(actions, name, args, scope);
+              const outcome = await runChatTool(actions, name, args, scope, run.signal);
               step(outcome.step);
               return outcome.result;
             } catch (error) {

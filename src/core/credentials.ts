@@ -16,7 +16,10 @@ export type ApiCredentials = { openai?: string; anthropic?: string; morph?: stri
 export const credentialVariables: Record<string, string> = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", morph: "MORPH_API_KEY" };
 /** The GitHub connection's tokens (src/core/github.ts): saved like provider keys, and never handed to a model provider. */
 const GITHUB_SLOTS: readonly string[] = ["github", "github-refresh"];
-const slotName = (key: string) => (credentialProviders as readonly string[]).includes(key) || GITHUB_SLOTS.includes(key) || /^custom:[a-f0-9-]{36}$/.test(key);
+/** What the tools keep: the optional NVD key (src/core/intel.ts) and each MCP server's secrets (src/core/mcp/registry.ts). Never handed to a model provider. */
+export type ToolSlot = "nvd" | `mcp:${string}`;
+const toolSlot = (key: string) => key === "nvd" || /^mcp:[a-f0-9-]{36}$/.test(key);
+const slotName = (key: string) => (credentialProviders as readonly string[]).includes(key) || GITHUB_SLOTS.includes(key) || toolSlot(key) || /^custom:[a-f0-9-]{36}$/.test(key);
 const slotSchema = z.string().refine(slotName, "Unknown credential slot.");
 const keySchema = z.string().trim().min(1).max(8192).regex(/^[^\s\u0000-\u001f\u007f]+$/);
 /** What is in the file: a key, or the same key sealed (src/core/secrets.ts), which is longer. */
@@ -49,7 +52,28 @@ async function readStored(directory: string): Promise<Record<string, string>> {
  * a key leaves it as it is.
  */
 export async function readCredentials(home?: string): Promise<ApiCredentials> {
-  return Object.fromEntries(Object.entries(await readSlots(home)).filter(([slot]) => !GITHUB_SLOTS.includes(slot)));
+  return Object.fromEntries(Object.entries(await readSlots(home)).filter(([slot]) => !GITHUB_SLOTS.includes(slot) && !toolSlot(slot)));
+}
+
+/** For the tool that owns the slot only. Never put this result in an API response, report, or log. */
+export async function readToolSecret(home: string | undefined, slot: ToolSlot): Promise<string | undefined> {
+  return (await readSlots(home))[slot];
+}
+
+/** A secret of a tool: any text, kept as one token so the file's rules for keys hold for it too. */
+export async function saveToolSecret(home: string | undefined, slot: ToolSlot, value: string): Promise<void> {
+  if (!toolSlot(slot)) throw new Error("Unknown credential slot.");
+  const parsed = keySchema.safeParse(value);
+  if (!parsed.success) throw new Error("That secret is empty, too long, or holds spaces or control characters.");
+  await rewrite(home, (kept, vault) => {
+    if (vault.on) for (const [name, saved] of Object.entries(kept)) if (!isSealed(saved)) kept[name] = vault.seal(aadCredential(name), saved);
+    kept[slot] = vault.seal(aadCredential(slot), parsed.data);
+  });
+}
+
+export async function removeToolSecret(home: string | undefined, slot: ToolSlot): Promise<void> {
+  if (!toolSlot(slot)) throw new Error("Unknown credential slot.");
+  await rewrite(home, kept => { delete kept[slot]; });
 }
 
 async function readSlots(home?: string): Promise<Record<string, string>> {

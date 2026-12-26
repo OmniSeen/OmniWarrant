@@ -17,7 +17,7 @@ export { isLoopbackHost, normalizeHost };
 /** Why OmniWarrant connects somewhere. Every code is explained on the Privacy screen (src/shared/privacy.ts). */
 export const outboundReasons = [
   "model", "model-list", "key-check", "connection-test", "update-check", "update-download", "pentest-model", "image-pull", "image-build", "target-lookup",
-  "github-sign-in", "github-list", "github-download", "practice-check", "bench-download", "lab-download", "quota-check",
+  "github-sign-in", "github-list", "github-download", "practice-check", "bench-download", "lab-download", "quota-check", "vuln-lookup", "web-search", "mcp",
 ] as const;
 export type OutboundReason = typeof outboundReasons[number];
 
@@ -37,6 +37,9 @@ export const reasonLabels: Record<OutboundReason, string> = {
   "bench-download": msg("Benchmark challenges download"),
   "lab-download": msg("Practice lab download"),
   "quota-check": msg("Provider quota check"),
+  "vuln-lookup": msg("Vulnerability lookup"),
+  "web-search": msg("Web search by the model provider"),
+  "mcp": msg("MCP server"),
   "github-sign-in": msg("GitHub sign-in"),
   "github-list": msg("GitHub repository list"),
   "github-download": msg("GitHub repository download"),
