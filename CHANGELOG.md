@@ -6,16 +6,7 @@ OmniWarrant starts from the upstream release 2.1.1 (see `NOTICE.md`). It has not
 
 How to keep it up to date:
 
-- Add each change under `## [Unreleased]
-
-### Added
-
-- The Assistant now works much more of the dashboard: GitHub (connect, list repositories, download and scan one), the practice labs, saved scopes, benchmarks (list, download, run, stop), the two optional online checks and backups. It asks for what is missing and guides a pentest step by step. Every action that changes something still waits for a click on its card, and starting a pentest or a benchmark still goes through the consent dialog.
-- GitHub can be connected with the login Git already saved on this computer, only when asked. That login can usually change repositories; OmniWarrant only reads with it and keeps no copy.
-
-### Changed
-
-- The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
+- Add each change under `## [Unreleased]`, in the same pull request that makes it.
 - Use only these headings: Added, Changed, Deprecated, Removed, Fixed, Security.
 - Security is also where every change to a pentest safeguard goes (authorization, consent, traffic marker, scope and pacing, non-destructive default, the record), including a change that makes one stricter. Say which safeguard changed and how. A change that would weaken one is not accepted (see `docs/PENTEST-SAFEGUARDS.md`).
 - To publish a release, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` above it. The release notes are that section.
@@ -24,6 +15,8 @@ How to keep it up to date:
 
 ### Added
 
+- The Assistant now works much more of the dashboard: GitHub (connect, list repositories, download and scan one), the practice labs, saved scopes, benchmarks (list, download, run, stop), the two optional online checks and backups. It asks for what is missing and guides a pentest step by step. Every action that changes something still waits for a click on its card, and starting a pentest or a benchmark still goes through the consent dialog.
+- GitHub can be connected with the login Git already saved on this computer, only when asked. That login can usually change repositories; OmniWarrant only reads with it and keeps no copy.
 - Benchmarks can be followed step by step. The home shows one card for each suite (to download, ready, running or unavailable), its last score and a small curve of the earlier passes. A pass has its own page: status, model, time elapsed and estimated time left, spend against its limit, Stop, the score with its 95 % interval, one tile for each challenge with filters, and for each challenge the real steps with their times, the latest commands and findings of the one in progress, and a JSON or CSV export. XBOW shows the score Strix published, with its source and a note that the conditions differ. The runner records each step in the pass's results file; no flag, credential or command output is kept there. The demonstration shows a pass in progress and finished passes of several suites.
 - **Start** and **Stop** on each local practice lab: OmniWarrant runs it with Docker from a fixed recipe, every port on 127.0.0.1, its containers labelled `omniwarrant.lab`, and shows Starting, Running, Stopped or the last lines of an error. **Use** fills the target once the lab runs. A lab whose compose file asks for access to the computer is shown Unavailable and not run, as is OWASP Security Shepherd, which needs a Maven build. The start commands to copy are gone. Strict offline mode refuses a start, which is on the Privacy screen and in the record of outbound connections.
 - **Download** on the Benchmarks page: the challenges of each suite that can be run, PentestBench included, are downloaded by OmniWarrant when you press the button, with progress, Cancel, Update and Remove, and the challenges folder is filled in by itself. PentestBench's missing `.env` files are written with test values. The commands to copy are gone from that page. Git is needed; strict offline mode refuses the download, and it is on the Privacy screen and in the record of outbound connections.
@@ -61,6 +54,7 @@ How to keep it up to date:
 
 ### Changed
 
+- The Benchmarks page's "Where you stand" panel compares each suite with every published score that was read, not with Strix alone: a table sorted by score, with each result's conditions, date and source link, and OmniWarrant's last pass among them, or "not measured yet". It shows before any pass. The figures are in `src/shared/published-results.ts`; the links are never fetched by OmniWarrant.`, in the same pull request that makes it.
 - **Audit a public repository** no longer asks for the "I am authorized" box or an "Authorized by" name: it only reads code. A short note stays and blocks nothing; the scan keeps the link (older scans also show who confirmed them).
 - Claude Code is also labelled "Claude Agent" (the name other tools give it) on its row in Settings · Provider, in first-run setup and in the provider search, so it can be found under that name.
 - The description of Claude Code in Settings · Provider now says that it is what other tools call the "Claude Agent": `Uses your installed Claude Code CLI (the "Claude Agent" of other tools) and its Claude login. Your plan's usage limits apply.`
