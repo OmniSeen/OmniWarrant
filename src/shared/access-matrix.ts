@@ -66,7 +66,24 @@ export interface AccessRow {
   note: string;
 }
 
+/** Why access control could not be tested (engine, ph4/account_check.py). */
+export const CONTROL_REASONS = {
+  too_few_accounts: msg("Fewer than two different test accounts were given."),
+  not_replayed: msg("The platform had no recorded request to check the sign-ins with (HTTPS is read only when the run records it)."),
+  not_signed_in: msg("Fewer than two of the test accounts were seen to sign in."),
+  same_session: msg("The sessions saved for the test accounts are one and the same."),
+} as const;
+export type ControlReason = keyof typeof CONTROL_REASONS;
+
+export interface AccessControl {
+  tested: boolean;
+  reason: ControlReason;
+  accounts: { label: string; role: string; organisation: string; signedIn: boolean }[];
+}
+
 export interface AccessMatrix {
+  /** Whether the test accounts were checked well enough to test access control; null for a run made before the check. */
+  control: AccessControl | null;
   state: AccessState;
   /** One sentence for the run's journal: what was replayed. Or why nothing was. */
   summary: string;
@@ -98,6 +115,19 @@ function readCell(value: unknown): AccessCell | undefined {
   return {
     outcome: oneOf(ACCESS_OUTCOMES, data.outcome, "error"), status: Math.min(count(data.status), 999), bytes: count(data.bytes),
     same: oneOf(ACCESS_SAME, data.same, "unknown"), type: text(data.type, 80), preview: text(data.preview, 300), ...(error ? { error } : {}),
+  };
+}
+
+function readControl(value: unknown): AccessControl | null {
+  const data = record(value);
+  if (!data || (data.state !== "tested" && data.state !== "not_tested")) return null;
+  return {
+    tested: data.state === "tested",
+    reason: oneOf(Object.keys(CONTROL_REASONS) as ControlReason[], data.reason, "not_replayed"),
+    accounts: (Array.isArray(data.accounts) ? data.accounts : []).slice(0, 10).flatMap(item => {
+      const account = record(item);
+      return account ? [{ label: text(account.label, 80), role: text(account.role, 80), organisation: text(account.organisation, 80), signedIn: account.signed_in === true }] : [];
+    }),
   };
 }
 
@@ -152,6 +182,7 @@ export function readAccessMatrix(value: unknown, redact: (text: string) => strin
   const left = record(data.left_out) ?? {};
   const rows = (Array.isArray(data.rows) ? data.rows : []).slice(0, MAX_ROWS).flatMap(item => { const row = readRow(item, columns); return row ? [row] : []; });
   return {
+    control: readControl(data.access_control),
     state: oneOf(ACCESS_STATES, data.state, "skipped"), summary: text(data.summary, 400), note: text(data.note, 400), at: text(data.at, 40),
     engagementId: text(data.engagement_id, 64), scope: Array.isArray(data.scope) ? data.scope.map(item => text(item, 253)).filter(Boolean).slice(0, 50) : [],
     destructive: data.destructive === true, methods: Array.isArray(data.methods) ? data.methods.map(item => text(item, 12)).filter(Boolean).slice(0, 8) : [],
