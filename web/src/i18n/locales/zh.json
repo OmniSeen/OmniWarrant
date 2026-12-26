@@ -1336,7 +1336,7 @@
   "Insecure deserialization": "不安全的反序列化",
   "Install Claude Code and sign in with claude.": "请安装 Claude Code 并用 claude 登录。",
   "Install Codex and run codex login.": "请安装 Codex 并运行 codex login。",
-  "Install Docker above to start one; this command shows whether Docker is ready.": "请先安装上面的 Docker 以启动一个；此命令显示 Docker 是否就绪。",
+  "Install Docker above to start one.": "在上方安装 Docker 即可开始。",
   "Install the Docker buildx plugin (Docker Desktop includes it; on Linux, for example, sudo apt-get install docker-buildx-plugin).": "请安装 Docker buildx 插件（Docker Desktop 自带；Linux 上例如 sudo apt-get install docker-buildx-plugin）。",
   "Install the app": "安装应用",
   "Install the app on your account and choose the repositories it may read.": "在你的账户上安装该应用，并选择它可以读取的仓库。",

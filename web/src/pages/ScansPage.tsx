@@ -5,7 +5,6 @@ import { Tooltip } from "../components/controls/Tooltip";
 import { useEffect, useState } from "react";
 import { useRequestGate } from "../use-request-gate";
 import { ArrowLeft, Code, GitHub, Play, RefreshCw, Search } from "../components/icons";
-import { EMPTY_COMMANDS } from "../empty-state";
 import type { Report } from "../../../src/shared/contracts";
 import { navigate } from "../App";
 import { useUrlState } from "../url-state";
@@ -292,7 +291,6 @@ export function ScansPage({
               <EmptyState
                 title={scans.length ? t("No matching scans") : t("No scans yet")}
                 icon={scans.length ? Search : Code}
-                command={scans.length ? undefined : EMPTY_COMMANDS.scan}
                 action={
                   !scans.length && (
                     <Button

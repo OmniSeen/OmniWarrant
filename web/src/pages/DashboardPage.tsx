@@ -1,7 +1,6 @@
 import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { ArrowRight, IconNavOverview, Play, RefreshCw } from "../components/icons";
-import { EMPTY_COMMANDS } from "../empty-state";
 import { ProviderIcon } from "../components/provider-icons";
 import type { ProviderRef } from "../../../src/shared/providers";
 import { openNewScan } from "./NewScanPage";
@@ -166,7 +165,6 @@ export function DashboardPage({
           <EmptyState
             title={t("Nothing to show yet")}
             icon={IconNavOverview}
-            command={EMPTY_COMMANDS.scan}
             action={
               <Button className="button primary" onClick={() => openNewScan()}>
                 <Play size={12} />

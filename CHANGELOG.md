@@ -63,6 +63,7 @@ How to keep it up to date:
 
 ### Removed
 
+- The terminal commands to copy on empty screens: each has its button.
 - The upstream project's demo animation.
 - Everything that tied the app to the upstream project's services: its update repository and signing key, its image registry, the installer event sent to its server, the hosted account and mailbox (the account settings tab, `/api/account`), the Pro page and the links to its site. Outside addresses now live in one file, `src/shared/identity.ts`, empty until the owner publishes something, and empty means the feature is off. A test fails if one of the upstream addresses or its key comes back.
 

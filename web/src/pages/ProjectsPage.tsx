@@ -4,7 +4,6 @@ import { Button } from "../components/controls/Button";
 import { Tooltip } from "../components/controls/Tooltip";
 import { openNewScan } from "./NewScanPage";
 import { ChevronRight, Folder, GitHub, Play, Plus } from "../components/icons";
-import { EMPTY_COMMANDS } from "../empty-state";
 import { dateTime, EmptyState, Loading, relative, SearchField, Status } from "../components/ui";
 import { projectOptions } from "../project-options";
 import { useUrlState } from "../url-state";
@@ -64,7 +63,6 @@ export function ProjectsPage({
         <EmptyState
           title={t("No projects yet")}
           icon={Folder}
-          command={EMPTY_COMMANDS.scan}
           action={
             <Button className="button primary" onClick={() => setScanPath("")}>
               <Play size={12} />

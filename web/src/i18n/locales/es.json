@@ -1336,7 +1336,7 @@
   "Insecure deserialization": "Deserialización insegura",
   "Install Claude Code and sign in with claude.": "Instala Claude Code e inicia sesión con claude.",
   "Install Codex and run codex login.": "Instala Codex y ejecuta codex login.",
-  "Install Docker above to start one; this command shows whether Docker is ready.": "Instala Docker (arriba) para iniciar uno; este comando muestra si Docker está listo.",
+  "Install Docker above to start one.": "Instale Docker arriba para iniciar uno.",
   "Install the Docker buildx plugin (Docker Desktop includes it; on Linux, for example, sudo apt-get install docker-buildx-plugin).": "Instala el plugin Docker buildx (Docker Desktop lo incluye; en Linux, por ejemplo, sudo apt-get install docker-buildx-plugin).",
   "Install the app": "Instalar la app",
   "Install the app on your account and choose the repositories it may read.": "Instala la app en tu cuenta y elige los repositorios que puede leer.",

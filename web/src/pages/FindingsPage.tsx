@@ -4,7 +4,6 @@ import { Button } from "../components/controls/Button";
 import { Checkbox } from "../components/controls/Checkbox";
 import { Select } from "../components/controls/Select";
 import { File, GitHub, Globe, Play, RefreshCw } from "../components/icons";
-import { EMPTY_COMMANDS } from "../empty-state";
 import { openNewScan } from "./NewScanPage";
 import { routeHash } from "../App";
 import { currentQuery, useUrlState } from "../url-state";
@@ -119,7 +118,6 @@ export function FindingsPage({
           <EmptyState
             title={t("No findings yet")}
             icon={File}
-            command={EMPTY_COMMANDS.scan}
             action={
               <Button className="button primary" onClick={() => openNewScan()}>
                 <Play size={12} />

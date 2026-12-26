@@ -175,10 +175,9 @@ describe("the convention: a page with nothing to show uses the shared empty scre
     for (const { path, line } of bare) expect(/match/i.test(line) || line.includes("nothingNextText"), `${path}: ${line.trim()}`).toBe(true);
   });
 
-  test("the screens only offer commands from the one list, so each has been checked against the command line", () => {
-    const offered = files.flatMap((file) => [...file.text.matchAll(/command=\{([^}]*)\}/g)].map((match) => ({ path: file.path, expression: match[1]! })));
-    expect(offered.length).toBeGreaterThan(0);
-    for (const { path, expression } of offered) expect(expression, path).toContain("EMPTY_COMMANDS.");
+  test("no screen hands the person a command to copy: everything is done from the dashboard", () => {
+    const offered = files.filter((file) => /<EmptyState\b[^>]*\bcommand=|^\s*command=\{/m.test(file.text)).map((file) => file.path);
+    expect(offered).toEqual([]);
   });
 
   test("the shared screen is exported from the one place the other pieces come from", () => {
