@@ -145,13 +145,25 @@ export class McpRegistry {
 
   /** The tools of every server that is switched on. One that fails is named with the reason; the others still answer. */
   async tools(signal?: AbortSignal): Promise<McpListing[]> {
-    return Promise.all((await this.enabled()).map(async server => {
+    return this.listing(await this.enabled(), signal);
+  }
+
+  /** The same for these servers alone, so that no other is started or contacted: a pentest's ticked servers. */
+  async toolsOf(ids: readonly string[], signal?: AbortSignal): Promise<McpListing[]> {
+    return this.listing((await this.enabled()).filter(server => ids.includes(server.id)), signal);
+  }
+
+  private listing(servers: McpServer[], signal?: AbortSignal): Promise<McpListing[]> {
+    return Promise.all(servers.map(async server => {
       try { return { server: server.name, tools: await this.using(server, connection => connection.listTools(signal)) }; }
       catch (error) { return { server: server.name, tools: [], error: error instanceof Error ? error.message : "The server could not be reached." }; }
     }));
   }
 
-  /** One call on a server that is switched on. Only an approved card reaches this (src/core/chat-approvals.ts). */
+  /**
+   * One call on a server that is switched on. Only an approved card reaches this (src/core/chat-approvals.ts), and a pentest
+   * for the servers ticked at its consent (src/harnesses/pentest/mcp-bridge.ts).
+   */
   async call(name: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<McpResult> {
     const server = (await this.enabled()).find(item => item.name === name);
     if (!server) throw new McpError("That MCP server is not switched on.");

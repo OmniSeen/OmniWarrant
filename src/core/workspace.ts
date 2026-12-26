@@ -196,6 +196,8 @@ export class LocalWorkspace {
         return search && (async (words, keep) => search(searchWords(words, keep), AbortSignal.timeout(200_000)));
       },
       outbound: this.outbound,
+      // The MCP servers: a run reaches only those ticked at its consent.
+      mcp: this.mcp,
       // Asked each time a run starts or resumes: the dashboards' own ports, which the sandbox never reaches (the egress proxy refuses them).
       controlPorts: async () => controlPorts({ home: this.home, saved: (await this.getConfiguration()).port, running: servingPorts() }),
       ...options.pentests,

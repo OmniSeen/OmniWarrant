@@ -4,8 +4,9 @@ import { msg } from "./i18n-mark";
 
 /*
  * MCP servers the person adds in Settings > Tools: programs on this computer (stdio) or web addresses (Streamable HTTP)
- * that offer tools. A server does nothing until it is switched on, only the Assistant uses it, and every call waits for
- * the person's Run (src/core/mcp). Pentests never use them: their traffic would skip the scope and the marker.
+ * that offer tools. A server does nothing until it is switched on. The Assistant's every call waits for the person's Run
+ * (src/core/mcp). A pentest calls only the servers ticked at its consent, from this computer, with arguments that name no
+ * address, host or target (src/harnesses/pentest/mcp-bridge.ts): their traffic would skip the scope and the marker.
  */
 
 export const MCP_MAX_SERVERS = 20;

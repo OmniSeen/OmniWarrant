@@ -57,7 +57,7 @@ export function McpServers() {
       <div className="settings-card-header">
         <div>
           <h2>{t("MCP servers")}</h2>
-          <p>{t("Tools from servers you add, for the Assistant only: each call waits for your Run. Pentests never use them.")}</p>
+          <p>{t("Tools from servers you add. The Assistant's calls wait for your Run. A pentest uses only the servers you tick on its consent screen.")}</p>
           <p>{t("A command server is a program that runs on this computer with your rights. Add only programs you trust.")}</p>
         </div>
       </div>

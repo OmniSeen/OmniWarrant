@@ -61,6 +61,7 @@ export function dashboardApproval(
       authorizedBy: consent.authorizedBy.trim(), reference: (pentest.authorization.reference ?? "").trim(), targets: [...consent.targets],
       ...(consent.excluded?.length ? { excluded: [...consent.excluded] } : {}),
       ...(consent.providers?.length ? { providers: [...consent.providers] } : {}),
+      ...(consent.mcp?.length ? { mcp: consent.mcp.map(server => ({ ...server })) } : {}),
       ...(consent.addresses ? { addresses: checkedTable(consent.addresses, consent.targets, at) } : {}),
     },
   };

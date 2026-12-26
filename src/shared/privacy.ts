@@ -121,8 +121,8 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
     },
     {
       id: "mcp", title: msg("MCP servers"),
-      line: msg("Only the servers you add and switch on in Settings, and only through the Assistant: every tool call waits for your Run, and carries the tool's name and the arguments shown on the card. A command server is a program that runs on this computer with your rights and connects wherever it likes; a web server receives the calls at the address you typed."),
-      note: msg("Pentests never use them: their traffic would skip the scope and the marker. Strict offline mode refuses command servers and any address other than this computer."),
+      line: msg("Only the servers you add and switch on in Settings. The Assistant's every tool call waits for your Run. A pentest calls only the servers you tick on its consent screen, without asking again, and sends the tool's name and the arguments the tester wrote. A command server is a program that runs on this computer with your rights and connects wherever it likes; a web server receives the calls at the address you typed."),
+      note: msg("A pentest refuses arguments that name an address, a host or the target, and benchmarks never use a server. Strict offline mode refuses command servers and any address other than this computer."),
       state: input.mcp ? "on" : "off", stateLabel: input.mcp ? msg("On") : msg("Off until you add one"), reasons: ["mcp"],
     },
     { id: "account", title: msg("Account and telemetry"), line: msg("OmniWarrant has no account, no telemetry, no usage events and no crash reports, and sends nothing to the people who make it."), note: msg("There is nothing to turn off."), state: "never", stateLabel: msg("Never"), reasons: [] },
