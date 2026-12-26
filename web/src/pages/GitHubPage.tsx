@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { isNamedAuthorizer } from "../../../src/shared/authorizer";
 import type { ScanResponse, SettingsResponse } from "../../../src/shared/contracts";
 import { GITHUB_MESSAGES, appSlug, installUrl, repositoryLink, type GitHubRepositoriesResponse, type GitHubStatus, type GitHubStatusResponse } from "../../../src/shared/github";
 import { providerLabel } from "../../../src/shared/providers";
 import { errorMessage, request } from "../api";
 import { routeHash } from "../App";
 import { Button } from "../components/controls/Button";
-import { Checkbox } from "../components/controls/Checkbox";
 import { Input } from "../components/controls/Input";
 import { CircleAlert, GitHub, Play, RefreshCw } from "../components/icons";
 import { ErrorBanner, Loading, SearchField, Spinner, relative } from "../components/ui";
@@ -23,7 +21,7 @@ const NEW_REPOSITORY = "https://github.com/new";
 
 type Started = (scan: ScanResponse["scan"]) => void;
 
-/** "Run this scan again" of an audit: back to its form with the link filled in, where the confirmation is asked again. */
+/** "Run this scan again" of an audit: back to its form with the link filled in, which downloads the repository again. */
 export const openPublicAudit = (link: string) => { window.location.hash = `/github/public?link=${encodeURIComponent(link)}`; };
 
 /** A link that leaves for GitHub in a new tab; the dashboard itself never loads it. */
@@ -33,7 +31,7 @@ const Outside = ({ href, children, className }: { href: string; children: string
 
 /**
  * GitHub, in two parts: "My repositories" (connect an account, then scan one of its repositories) and "Audit a public
- * repository" (scan one named by a link, after confirming being authorized to). Both only read code, on this machine
+ * repository" (scan one named by a link). Both only read code, on this machine
  * (src/core/github.ts). Opening the page reads this machine only; GitHub is reached once the person asks.
  */
 export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Started }) {
@@ -285,29 +283,22 @@ export function GitHubPage({ tab, onStarted }: { tab?: string; onStarted: Starte
   );
 }
 
-/**
- * Audit a public repository from its link. Nothing starts until the person says who authorized it and ticks the box, which
- * is empty every time: on arriving, after a change of link and after an attempt. The server refuses it without them and
- * keeps them with the scan.
- */
+/** Audit a public repository from its link. Only its code is read, so the note informs and nothing is asked to be ticked. */
 function PublicAudit({ ai, onStarted, onError }: { ai: string; onStarted: Started; onError: (message: string | null) => void }) {
   const [link, setLink] = useState(() => hashParts().params.get("link") ?? "");
-  const [authorizedBy, setAuthorizedBy] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const [running, setRunning] = useState(false);
   const known = !!repositoryLink(link);
-  const ready = known && confirmed && isNamedAuthorizer(authorizedBy) && !running;
+  const ready = known && !running;
 
   async function audit(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
     setRunning(true);
-    setConfirmed(false);
     onError(null);
     try {
       const result = await request<ScanResponse>("/github/audit", {
         method: "POST",
-        body: JSON.stringify({ link: link.trim(), authorization: { confirmed: true, authorizedBy: authorizedBy.trim() } }),
+        body: JSON.stringify({ link: link.trim() }),
         timeoutMs: 11 * 60_000,
       });
       onStarted(result.scan);
@@ -328,7 +319,7 @@ function PublicAudit({ ai, onStarted, onError }: { ai: string; onStarted: Starte
       <form className="github-form" onSubmit={audit} noValidate>
         <label className="field">
           <span className="field-label">{t("Repository link")}</span>
-          <Input value={link} onChange={(event) => { setLink(event.target.value); setConfirmed(false); }} placeholder="https://github.com/owner/repository" maxLength={500} autoComplete="off" spellCheck={false} />
+          <Input value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://github.com/owner/repository" maxLength={500} autoComplete="off" spellCheck={false} />
         </label>
         {link.trim() && !known && <p className="helper" role="status">{t(GITHUB_MESSAGES.badLink)}</p>}
         <div className="authz-notice" role="note">
@@ -337,14 +328,6 @@ function PublicAudit({ ai, onStarted, onError }: { ai: string; onStarted: Starte
             <p>{t("Reading public code is fine. Testing the running service needs its owner's permission, and report what you find privately to the maintainers.")}</p>
           </div>
         </div>
-        <label className="field">
-          <span className="field-label">{t("Authorized by")}</span>
-          <Input value={authorizedBy} onChange={(event) => setAuthorizedBy(event.target.value)} maxLength={200} autoComplete="off" />
-        </label>
-        <label className="checkbox-label">
-          <Checkbox checked={confirmed} disabled={running} onCheckedChange={setConfirmed} />
-          {t("I am authorized to audit this repository")}
-        </label>
         <Button type="submit" className="button primary" disabled={!ready}>
           {running ? <Spinner size={12} /> : <Play size={12} />}
           {running ? t("Copying…") : t("Audit")}

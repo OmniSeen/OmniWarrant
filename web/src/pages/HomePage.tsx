@@ -470,6 +470,7 @@ function ActionCard({ action, busy, blocked, onDecide }: { action: ChatAction; b
         <PentestConsentDialog
           open={asking}
           targets={consent.targets}
+          destructive={consent.destructive}
           excluded={consent.excluded}
           providers={consent.providers}
           authorizedBy={consent.authorizedBy}

@@ -110,6 +110,7 @@ export function RetestSection({ finding, form }: { finding: PentestFindingRecord
       <PentestConsentDialog
         open={asking}
         targets={pentest.data ? consentTargets(pentest.data.pentest.targetUrl, pentest.data.pentest.scope) : []}
+        destructive={pentest.data?.pentest.rules.destructive}
         excluded={pentest.data?.pentest.deny}
         action={msg("Retest")}
         authorizedBy={pentest.data?.pentest.authorization.authorizedBy}

@@ -7,7 +7,7 @@ OmniWarrant is an offensive-security tool: a pentest sends real attack traffic t
 - Test only systems you own, or systems whose owner has given you permission for this kind of test (a contract, a written scope, or a bug bounty program that allows it).
 - OmniWarrant makes you confirm that permission before a pentest is saved, asks again before every run starts or resumes, and asks again when the target or the scope changes. These checks protect you and the target's owner. Do not work around them, and do not send changes that remove or weaken them.
 - Every request a pentest sends carries the header `X-OmniWarrant-Engagement: <engagement id>`. A system owner can use it to recognise the test and block it. Do not strip it.
-- A pentest reaches only the hosts in its scope, at a limited request rate, and by default it makes no destructive change.
+- A pentest reaches only the hosts in its scope, at a limited request rate, and by default it makes no destructive change (the exceptions, throwaway benchmark challenges and local practice labs, are in `docs/PENTEST-SAFEGUARDS.md`).
 - Testing a system you are not allowed to test is illegal in most places, whatever the tool does.
 - Source scans only read code. The proof of concept a scan writes is text for you to run yourself, against a system you own or may test. OmniWarrant does not run it.
 

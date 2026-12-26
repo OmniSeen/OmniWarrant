@@ -682,7 +682,7 @@ export class LocalWorkspace {
       return located.map(({ report, finding }) => ({...finding, ...triageState(finding, triage.get(report.root)!), ...liveOf(live.get(report.root)!, finding.id), key: `${report.id}:${finding.id}`, scanId: report.id, project: report.project, root: report.root, cweInfo: cweInfo(finding.cwe, finding.cweClaimed)}));
     };
   }
-  /** `audit` is the confirmation recorded with a scan of a public repository (auditPublicRepository). */
+  /** `audit` is recorded with a scan of a public repository (auditPublicRepository): the link it came from. */
   async startScan(input: StartScanInput, audit?: Report["audit"]): Promise<Report> {
     const valid = startScanSchema.parse(input);
     return this.exclusive(() => this.startingWork(async () => {
@@ -717,17 +717,13 @@ export class LocalWorkspace {
     const { path } = await this.github.download(repository, folder => this.scanning(folder));
     return this.startScan({ path });
   }
-  /**
-   * Scans a public repository named by a link, once the person has confirmed they are authorized to audit it and named who
-   * authorized it. Who, when and which link are kept with the scan. Only the code is read: nothing is ever tested online.
-   */
+  /** Scans a public repository named by a link, which is kept with the scan. Only the code is read: nothing is ever tested online. */
   async auditPublicRepository(input: unknown): Promise<Report> {
     const request = publicAuditSchema.safeParse(input);
-    if (!request.success) throw new GitHubError(400, GITHUB_MESSAGES.notConfirmed);
-    const confirmedAt = new Date().toISOString();
+    if (!request.success) throw new GitHubError(400, GITHUB_MESSAGES.badLink);
     await this.readyToScan();
     const { path, link } = await this.github.downloadPublic(request.data.link, folder => this.scanning(folder));
-    return this.startScan({ path }, { link, authorizedBy: request.data.authorization.authorizedBy, confirmedAt });
+    return this.startScan({ path }, { link });
   }
   /** Asked before anything is downloaded: with no AI ready there would be nothing to scan it with. */
   private async readyToScan(): Promise<void> {

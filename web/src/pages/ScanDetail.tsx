@@ -420,8 +420,8 @@ function Overview({ scan }: { scan: Report }) {
         </div>
         {scan.audit && (
           <div className="detail-path">
-            <span className="fact-label">{t("Audit authorized by")}</span>
-            <span>{scan.audit.authorizedBy} · {dateTime(scan.audit.confirmedAt)} · <code>{scan.audit.link}</code></span>
+            <span className="fact-label">{scan.audit.authorizedBy ? t("Audit authorized by") : t("Audited repository")}</span>
+            <span>{scan.audit.authorizedBy && scan.audit.confirmedAt ? `${scan.audit.authorizedBy} · ${dateTime(scan.audit.confirmedAt)} · ` : ""}<code>{scan.audit.link}</code></span>
           </div>
         )}
         <div className="detail-path">

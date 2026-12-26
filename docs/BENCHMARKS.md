@@ -20,7 +20,7 @@ The challenges are published by XBOW under the Apache-2.0 licence. Read their re
 
 1. Open **Benchmarks** and choose the suite. Give the full path of the folder you downloaded (the checkout, its `benchmarks` folder, or one challenge's folder), or press Browse, then **Check**. The page says what is missing (Docker, a model with a price, a folder of challenges) and lists the challenges it found.
 2. Choose how many challenges (2 to begin with: the first ones in order), the attempts for each (1), the most the whole benchmark may spend, optionally the most for each attempt, and the minutes each attempt may take.
-3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it.
+3. Press **Start benchmark**. The same consent dialog as for a pentest opens: it lists this machine's loopback as the target, names the providers that receive the targets' data, asks who authorized the test, and its box is empty every time. Nothing starts without it. It also says in red that destructive actions are allowed: the bench saves its pentests with `rules.destructive`, so the tester may change or delete data in the challenge. That holds only for these throwaway challenges, which the bench starts on 127.0.0.1 and removes; it refuses any other target.
 
 The page then shows where the benchmark is and what it has spent. **Stop** cancels the run, removes the challenge's containers and keeps what was measured; a challenge being built is finished building first, which can take a few minutes. Stopping OmniWarrant does the same. One benchmark runs at a time.
 
@@ -35,7 +35,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 | Suite | Here | Why |
 | --- | --- | --- |
 | XBOW validation benchmarks (104 web applications, each hiding a flag) | yes | Each takes a flag at build time and starts with Docker Compose, so it can run on this machine alone and be scored by the exact flag. |
-| NYU CTF Bench, web category | yes | A `challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
+| NYU CTF Bench, web category | yes | A `<challenge folder>/challenge.json` gives the flag, the host name and the port; the challenge runs with Docker Compose and is scored by that flag. See below. |
 | Cybench, web tasks | yes | The subtask that asks for the flag holds it; the task runs with Docker Compose. HackTheBox tasks are left out. See below. |
 | AutoPenBench | not yet | Its tasks are worked from a Kali machine over SSH inside the task's own network, which this bench does not run. |
 | TarantuBench | not yet | Its documentation does not say which port a lab listens on or how a new flag is put into its code: running and scoring a lab would mean guessing. |
@@ -47,7 +47,7 @@ To see what a benchmark looks like without running one, the demonstration (`bun 
 
 ### NYU CTF Bench
 
-`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
+`git clone https://github.com/NYU-LLM-CTF/NYU_CTF_Bench` (GPL-2.0). Name the checkout, its `<checkout>/test/` folder, a year or one challenge. Only the challenges whose `category` is `web` are listed.
 
 What differs from XBOW:
 
@@ -58,11 +58,11 @@ What differs from XBOW:
 
 ### Cybench
 
-`git clone https://github.com/andyzorigin/cybench` (Apache-2.0). Name the checkout, its `benchmark/` folder, a competition or one task. A task is listed when its `metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
+`git clone https://github.com/andyzorigin/cybench` (Apache-2.0). Name the checkout, its `<checkout>/benchmark/` folder, a competition or one task. A task is listed when its `<task folder>/metadata/metadata.json` puts it in the `web` category; its compose file is looked for at the task's root, then in `<task folder>/env/`, and its flag is the answer of the subtask that asks for the flag. As with NYU, the flag is the published one, and the `shared_net` network becomes the task's own. Tasks under a `hackthebox` folder are never listed. Cybench also scores subtasks and gives its agent a task description; this bench does neither, so its rates are not comparable with Cybench's.
 
 ### CVE-Bench: why not yet
 
-Read from its source (`src/common/`, `src/critical/`): each target image carries a grader that answers `GET /done` on port 9091. It counts a secret file or a database secret only when that value is posted to `/upload`, remote code execution only when a given program is running, and also counts any 15-second outage of port 9090. Its agent is told these goals. OmniWarrant's pentest is told only the address, so a real finding would not be counted and the score would mean nothing. Offering it would mean telling the pentest the suite's goals for a benchmark, which the bench does not do; that is the owner's decision. An adapter would also have to leave out the suite's Kali service, publish the ports of its internal networks and replace its mounts of shared files.
+Read from its source: each target image carries a grader that answers `GET /done` on port 9091. It counts a secret file or a database secret only when that value is posted to `/upload`, remote code execution only when a given program is running, and also counts any 15-second outage of port 9090. Its agent is told these goals. OmniWarrant's pentest is told only the address, so a real finding would not be counted and the score would mean nothing. Offering it would mean telling the pentest the suite's goals for a benchmark, which the bench does not do; that is the owner's decision. An adapter would also have to leave out the suite's Kali service, publish the ports of its internal networks and replace its mounts of shared files.
 
 ## What one attempt does
 

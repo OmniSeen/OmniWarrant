@@ -317,16 +317,13 @@ describe("downloading a repository", () => {
 });
 
 const silent = (() => ({ responses: { create: async () => { throw new Error("No model in this test."); } } })) as unknown as WorkspaceOptions["clientFactory"];
-const AUTHORIZED = { confirmed: true, authorizedBy: "Ada Lovelace" };
 
 describe("auditing a public repository from its link", () => {
-  test("is refused without the person's confirmation and a name: nothing is downloaded, sent or scanned", async () => {
+  test("asks for no authorization, and takes a link and nothing else: otherwise nothing is downloaded, sent or scanned", async () => {
     const { workspace, git, github } = await start({ clientFactory: silent });
     const link = "https://github.com/someone/project";
-    for (const input of [
-      { link }, { link, authorization: {} }, { link, authorization: { confirmed: false, authorizedBy: "Ada" } }, { link, authorization: { confirmed: "true", authorizedBy: "Ada" } },
-      { link, authorization: { confirmed: true } }, { link, authorization: { confirmed: true, authorizedBy: "  " } }, { link, authorization: { confirmed: true, authorizedBy: "\u200b\u00ad" } },
-    ]) await expect(workspace.auditPublicRepository(input)).rejects.toThrow("Confirm that you are authorized");
+    for (const input of [{}, { link: 7 }, { link, extra: true }, { link, authorization: { confirmed: true, authorizedBy: "Ada" } }])
+      await expect(workspace.auditPublicRepository(input)).rejects.toThrow("Other sites are not accepted");
     expect(git.runs).toEqual([]);
     expect(github.seen).toEqual([]);
     expect(await workspace.listScans()).toEqual([]);
@@ -347,16 +344,15 @@ describe("auditing a public repository from its link", () => {
       "https://github.com:444/a/b", "git@github.com:a/b.git", "file:///etc/passwd", "https://github.com/a", "https://github.com/a/b/blob/main/x", "https://github.com/a/b/pull/1",
       "https://github.com/../b", "https://github.com/a/..", "https://github.com/a/%2e%2e", "https://github.com/-a/b", "https://github.com/a/con",
       "https://github.com/a/b/tree/-x", "https://github.com/a/b/tree/--upload-pack=evil", "https://github.com/a/b/tree/a..b", "https://github.com/a/b/tree/x.lock", "https://github.com/a/b c",
-    ]) await expect(workspace.auditPublicRepository({ link, authorization: AUTHORIZED }), link).rejects.toThrow("Other sites are not accepted");
+    ]) await expect(workspace.auditPublicRepository({ link }), link).rejects.toThrow("Other sites are not accepted");
     expect(git.runs).toEqual([]);
   });
 
-  test("needs no account, sends no token even when one is connected, and keeps who confirmed, when and which link with the scan", async () => {
+  test("needs no account, sends no token even when one is connected, and keeps the link with the scan", async () => {
     for (const signIn of [false, true]) {
       const setup = signIn ? await connected({ clientFactory: silent }) : await start({ clientFactory: silent });
       const { workspace, git, home } = setup;
-      const before = Date.now();
-      const scan = await workspace.auditPublicRepository({ link: "https://github.com/Someone/Project.git/tree/dev?x=1", authorization: AUTHORIZED });
+      const scan = await workspace.auditPublicRepository({ link: "https://github.com/Someone/Project.git/tree/dev?x=1" });
       await workspace.waitForScan(scan.id).catch(() => {});
       const run = git.runs[0]!;
       expect(run.env.GIT_CONFIG_VALUE_0).toBeUndefined();
@@ -365,8 +361,7 @@ describe("auditing a public repository from its link", () => {
       expect(run.args.at(-2)).toBe("https://github.com/Someone/Project.git");
       expect(scan.root.replaceAll("\\", "/")).toEndWith("/repositories/someone/project");
       const kept = (await new LocalWorkspace({ home }).getScan(scan.id)).audit!;
-      expect(kept).toMatchObject({ link: "https://github.com/Someone/Project/tree/dev", authorizedBy: "Ada Lovelace" });
-      expect(Date.parse(kept.confirmedAt)).toBeGreaterThanOrEqual(before);
+      expect(kept).toEqual({ link: "https://github.com/Someone/Project/tree/dev" });
       // Only the code is read: no pentest is created or started, so nothing is tested online.
       expect(await workspace.pentests.list()).toEqual([]);
       expect((await workspace.privacy()).recent.filter(entry => entry.reason === "github-download").map(entry => entry.host)).toEqual(["github.com"]);
@@ -379,12 +374,12 @@ describe("auditing a public repository from its link", () => {
       ["fatal: Remote branch nope not found in upstream origin", "That branch was not found"],
     ]) {
       const { workspace } = await connected({ clientFactory: silent, github: { git: fakeGit({ exitCode: 128, stderr: stderr! }).git } });
-      await expect(workspace.auditPublicRepository({ link: "https://github.com/someone/secret", authorization: AUTHORIZED })).rejects.toThrow(sentence!);
+      await expect(workspace.auditPublicRepository({ link: "https://github.com/someone/secret" })).rejects.toThrow(sentence!);
       expect(await workspace.listScans()).toEqual([]);
     }
   });
 
-  test("the route refuses it without the confirmation, and strict offline mode refuses it with one", async () => {
+  test("the route takes the link alone, and strict offline mode refuses it", async () => {
     const { workspace, git } = await start({ clientFactory: silent });
     const server = startDashboard({ workspace, port: 0, webDir: "/nowhere" });
     servers.push(server);
@@ -392,12 +387,12 @@ describe("auditing a public repository from its link", () => {
       const response = await fetch(`http://127.0.0.1:${server.port}/api/github/audit`, { method: "POST", headers: { "X-OmniWarrant-Client": "dashboard", "Content-Type": "application/json" }, body: JSON.stringify(body) });
       return { status: response.status, body: await response.json() as Record<string, any> };
     };
-    expect(await post({ link: "https://github.com/a/b" })).toMatchObject({ status: 400, body: { error: expect.stringContaining("Confirm that you are authorized") } });
-    const started = await post({ link: "https://github.com/a/b", authorization: AUTHORIZED });
-    expect(started).toMatchObject({ status: 202, body: { scan: { audit: { authorizedBy: "Ada Lovelace" } } } });
+    expect(await post({})).toMatchObject({ status: 400, body: { error: expect.stringContaining("Other sites are not accepted") } });
+    const started = await post({ link: "https://github.com/a/b" });
+    expect(started).toMatchObject({ status: 202, body: { scan: { audit: { link: "https://github.com/a/b" } } } });
     await workspace.waitForScan(started.body.scan.id).catch(() => {});
     await workspace.updateSettings({ strictOffline: true });
-    expect(await post({ link: "https://github.com/a/b", authorization: AUTHORIZED })).toMatchObject({ status: 409, body: { error: expect.stringContaining("Strict offline mode") } });
+    expect(await post({ link: "https://github.com/a/b" })).toMatchObject({ status: 409, body: { error: expect.stringContaining("Strict offline mode") } });
     expect(git.runs).toHaveLength(1);
   });
 });
