@@ -159,7 +159,7 @@ describe("the convention: a page with nothing to show uses the shared empty scre
       "pages/DashboardPage.tsx", "pages/ScansPage.tsx", "pages/ProjectsPage.tsx", "pages/FindingsPage.tsx", "pages/ScopePage.tsx", "pages/PrivacyTab.tsx",
       "pages/pentests/PentestList.tsx", "pages/pentests/PentestDetail.tsx", "pages/pentests/PentestRunPage.tsx", "pages/pentests/RunTraffic.tsx",
       "pages/pentests/RunAccess.tsx", "pages/pentests/RunCost.tsx", "pages/pentests/RunCoverage.tsx", "pages/pentests/RunSafeguards.tsx",
-      "pages/pentests/RunGraph.tsx", "pages/pentests/PentestUsage.tsx", "components/ReportView.tsx", "pages/McpServers.tsx", "pages/MemoryTab.tsx",
+      "pages/pentests/RunGraph.tsx", "pages/pentests/RunAgents.tsx", "pages/pentests/PentestUsage.tsx", "components/ReportView.tsx", "pages/McpServers.tsx", "pages/MemoryTab.tsx",
     ];
     for (const path of uses) {
       const file = files.find((entry) => entry.path === path);

@@ -194,7 +194,7 @@ describe("the French dictionary", () => {
       "Actions", "Agents", "Budget", "Cache", "Clients", "Compaction", "Conditions", "Cross-site scripting", "Date", "Destination", "Source", "Docker buildx", "Format", "Instructions", "Journal", "Message", "Minimal", "Organisation",
       "Mutations", "Navigation", "OK", "Pages", "Pause", "Phase", "Route", "Routes", "Signature", "Source map", "Trace", "Types", "Verdict", "info", "ok", "tls",
       // Nothing but values and punctuation, or a name.
-      "{confidence} ({note}).", "{window}, {compaction}.", "{role} (2FA)",
+      "{confidence} ({note}).", "{window}, {compaction}.", "{role} (2FA)", "MCP", "Agent {number}",
     ]);
     expect(same.filter((key) => !allowed.has(key))).toEqual([]);
   });
