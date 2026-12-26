@@ -11,6 +11,10 @@ How to keep it up to date:
 - Security is also where every change to a pentest safeguard goes (authorization, consent, traffic marker, scope and pacing, non-destructive default, the record), including a change that makes one stricter. Say which safeguard changed and how. A change that would weaken one is not accepted (see `docs/PENTEST-SAFEGUARDS.md`).
 - To publish a release, rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD` and start a new empty `[Unreleased]` above it. The release notes are that section.
 
+### Fixed
+
+- The chosen reasoning effort now reaches pentests (the engine, its side calls and the provider test) instead of a fixed "high" or none, and the Assistant keeps it for another model of the same provider.
+
 ## [Unreleased]
 
 ### Added

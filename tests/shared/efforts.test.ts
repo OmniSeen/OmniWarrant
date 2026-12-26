@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 import { acceptedEffort, effortsFor } from "../../src/shared/efforts";
 import { createClient } from "../../src/providers";
+import { testConnection } from "../../src/providers/connection-test";
 
 const FULL = ["low", "medium", "high", "xhigh", "max"] as const;
 
@@ -64,4 +65,12 @@ test("the client sends the effort in the service's own field, and none to an unk
   expect(await sent("https://openrouter.ai/api/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", { effort: "high" }, undefined]);
   expect(await sent("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", undefined, "high"]);
   expect(await sent("https://gateway.example/v1", "openai/gpt-oss-120b")).toEqual(["openai/gpt-oss-120b", undefined, undefined]);
+});
+
+test("the provider test sends the effort it is given on Chat Completions", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  await testConnection({ provider: ref as `custom:${string}`, label: "E", api: "chat_completions", baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", key: "", reasoningEffort: "high", chatEffort: { reasoning_effort: "high" } }, {
+    send: async (_url, init) => { if (init.body) bodies.push(JSON.parse(String(init.body))); return Response.json({}, { status: 500 }); },
+  });
+  expect(bodies[0]).toMatchObject({ model: "openai/gpt-oss-120b", reasoning_effort: "high" });
 });

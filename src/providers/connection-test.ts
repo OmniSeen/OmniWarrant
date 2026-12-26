@@ -45,6 +45,8 @@ export interface TestTarget {
   key: string;
   /** The reasoning effort the engine sends on the Responses API. */
   reasoningEffort?: string;
+  /** The fields that carry it on Chat Completions (shared/efforts.ts). */
+  chatEffort?: Record<string, unknown>;
   /** Ask the endpoint's model list for the context window. False for OpenAI, whose list does not report one. */
   listsWindow?: boolean;
 }
@@ -123,7 +125,7 @@ function requestBody(target: TestTarget, step: Step, cap: CapField): Record<stri
   const messages: { role: string; content: string }[] = [{ role: "system", content: INSTRUCTIONS }, { role: "user", content: prompt }];
   if (step === "report-in-prompt") messages.push({ role: "user", content: schemaNote() });
   return {
-    model: target.model, messages, tools: [{ type, function: { name, description, parameters, strict } }], tool_choice: toolChoice, [cap]: MAX_ANSWER_TOKENS,
+    model: target.model, messages, tools: [{ type, function: { name, description, parameters, strict } }], tool_choice: toolChoice, [cap]: MAX_ANSWER_TOKENS, ...target.chatEffort,
     ...(step === "report" ? { response_format: { type: "json_schema", json_schema: { name: "findings", strict: true, schema: REPORT_SCHEMA } } } : {}),
   };
 }

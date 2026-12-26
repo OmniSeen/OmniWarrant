@@ -1,4 +1,5 @@
 import { meterPrice, UsageMeter } from "./chat-usage";
+import { acceptedEffort, chatEffortFields } from "../shared/efforts";
 import { realpath, stat } from "node:fs/promises";
 import { readQuotas, type QuotaDeps } from "./quota";
 import type { ProviderQuota } from "../shared/quota";
@@ -240,8 +241,8 @@ export class LocalWorkspace {
     const current = await this.getConfiguration();
     const switched = provider !== current.provider;
     const chosen = model ?? (switched ? await this.modelFor(provider, current) : current.model);
-    // Reasoning effort belongs to the configured provider's model; drop it for any other.
-    const keepReasoning = !switched && chosen === current.model;
+    // The chosen effort belongs to the configured provider (another of its models takes it as far as it can); drop it for any other.
+    const keepReasoning = !switched;
     this.requireModel(provider, chosen, current);
     const settings = settingsSchema.parse({...current, provider, model: chosen, ...(keepReasoning ? {} : {reasoning: undefined})});
     await this.allowProvider(settings);
@@ -329,11 +330,14 @@ export class LocalWorkspace {
     const model = input.model ?? await this.modelFor(provider, settings);
     this.requireModel(provider, model, settings);
     const gate = this.outbound.fetch("connection-test");
+    const endpoints = settings.customEndpoints ?? [];
+    const chosen = provider === settings.provider ? settings.reasoning : undefined;
+    const effort = acceptedEffort(provider, model, chosen, endpoints);
     // The engine speaks the Responses API to OpenAI and Chat Completions to Morph; a custom endpoint says which it takes.
     const target = endpoint ? {provider, label, api: endpoint.api, baseUrl: endpoint.baseUrl, model, key, listsWindow: true}
       : provider === "morph" ? {provider, label, api: "chat_completions" as const, baseUrl: MORPH_BASE_URL, model, key, listsWindow: true}
       : {provider, label, api: "responses" as const, baseUrl: OPENAI_BASE_URL, model, key};
-    return testConnection(target, {send: endpoint ? endpointRequest(endpoint, gate) : gate, ...(input.signal ? {signal: input.signal} : {})});
+    return testConnection({...target, ...(effort ? {reasoningEffort: effort, chatEffort: chatEffortFields(provider, model, chosen, endpoints)} : {})}, {send: endpoint ? endpointRequest(endpoint, gate) : gate, ...(input.signal ? {signal: input.signal} : {})});
   }
   /**
    * The model pentests run on: the default provider when it can run them (OpenAI,
@@ -371,27 +375,30 @@ export class LocalWorkspace {
     const price = await this.priceViewFor(settings, provider, model);
     const priced = (price.source === "entered" || price.source === "published") && price.prices
       ? {prices: price.prices, priceSource: price.source, ...(price.asOf ? {priceAsOf: price.asOf} : {})} : {};
+    // The effort chosen in Settings goes with the provider it was chosen for, to the engine and so to every sub-agent.
+    const effort = provider === settings.provider ? acceptedEffort(provider, model, settings.reasoning, endpoints) : undefined;
+    const chosenEffort = effort ? {reasoningEffort: effort} : {};
     if (provider === "openai") {
       // Opt-in for organizations approved for OpenAI's Daybreak program (e.g. daybreak_blue): an explicit
       // program fails for organizations without it, so it is never sent unless this is set.
       const program = process.env.OMNIWARRANT_OPENAI_CYBER_PROGRAM?.trim();
       const accessProgram = program && /^[a-z_]{1,40}$/.test(program) ? program : undefined;
-      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: "high", context, ...(accessProgram ? {accessProgram} : {}), ...priced};
+      return {ok: true, label: "the OpenAI API", ref: provider, model, api: "responses", key: credentials.openai!, reasoningEffort: effort ?? "high", context, ...(accessProgram ? {accessProgram} : {}), ...priced};
     }
     if (provider === "anthropic") {
       // Claude on Anthropic's own API, spoken natively by the engine (engine/src/ph4/anthropic_compat.py): its thinking, its prompt cache and its
       // refusals come through. The target's data goes to Anthropic: the hand-over is recorded against api.anthropic.com, and strict offline
       // mode allows it only while Anthropic is the chosen provider.
-      return {ok: true, label: providerLabel("anthropic"), ref: provider, model, api: "anthropic_messages", baseUrl: ANTHROPIC_BASE_URL, key: credentials.anthropic!, reasoningEffort: "high", context, ...priced};
+      return {ok: true, label: providerLabel("anthropic"), ref: provider, model, api: "anthropic_messages", baseUrl: ANTHROPIC_BASE_URL, key: credentials.anthropic!, reasoningEffort: effort ?? "high", context, ...priced};
     }
     if (provider === "morph") {
       // Morph publishes its prices, so the spend limit applies to every Morph model.
-      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...priced};
+      return {ok: true, label: "Morph", ref: provider, model, api: "chat_completions", baseUrl: MORPH_BASE_URL, key: credentials.morph!, context, ...chosenEffort, ...priced};
     }
     const endpoint = endpoints.find(e => e.id === customRefId(provider))!;
     return {
       ok: true, label: endpoint.name, ref: provider, model, api: endpoint.api, baseUrl: endpoint.baseUrl, key: credentials[customKeyName(endpoint.id)] ?? "", context,
-      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...priced,
+      ...(endpoint.auth === "header" ? {authHeader: endpoint.header} : {}), ...(endpoint.auth === "none" ? {noAuth: true} : {}), ...chosenEffort, ...priced,
     };
   }
   /**
