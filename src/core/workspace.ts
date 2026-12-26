@@ -1,3 +1,6 @@
+import { CodeTools } from "../harnesses/code-scanning/analysers";
+import type { Project } from "../harnesses/code-scanning/project";
+import type { CodeTool, CodeToolsResponse } from "../shared/code-tools";
 import { meterPrice, UsageMeter } from "./chat-usage";
 import { acceptedEffort, chatEffortFields } from "../shared/efforts";
 import { realpath, stat } from "node:fs/promises";
@@ -145,6 +148,7 @@ export class LocalWorkspace {
   /** The person's GitHub account, when they connect one (src/core/github.ts). */
   readonly github: GitHubConnection;
   /** Vulnerability lookups (src/core/intel.ts). Off until the person turns them on in Settings. */
+  private readonly codeTools: CodeTools;
   readonly intel: IntelService;
   /** What pentests remember, as Settings shows and edits it (harnesses/pentest/memory.ts). */
   get pentestMemory() { return this.pentests.memory; }
@@ -161,6 +165,7 @@ export class LocalWorkspace {
     this.modelLister = options.listModels ?? listProviderModels;
     this.checkEndpointKey = options.checkEndpointKey ?? (options.listModels ? undefined : checkEndpointKey);
     this.github = new GitHubConnection({ home: this.home, outbound: this.outbound, ...options.github });
+    this.codeTools = new CodeTools({ outbound: this.outbound });
     this.intel = new IntelService({
       home: this.home,
       send: this.outbound.fetch("vuln-lookup", options.intelFetch),
@@ -695,6 +700,15 @@ export class LocalWorkspace {
     return { settings: await this.getSettings(), change };
   }
   /** What Settings > Tools shows. Whether a key is saved, never the key. */
+  /** Whether the image of each optional code analysis tool is here (Settings > Tools). */
+  async analysers(): Promise<CodeToolsResponse> {
+    return { analysers: await this.codeTools.states() };
+  }
+  /** Builds one tool's image: only ever on the person's request. */
+  async buildAnalyser(tool: CodeTool): Promise<CodeToolsResponse> {
+    await this.codeTools.build(tool);
+    return this.analysers();
+  }
   async toolsView(): Promise<ToolsView> {
     return { nvdKey: !!(await readToolSecret(this.home, "nvd")) };
   }
@@ -924,7 +938,9 @@ export class LocalWorkspace {
     this.active.set(report.id, entry);
     const lookup = settings.vulnLookups === true ? (input: Record<string, unknown>, signal: AbortSignal) => this.intel.lookup(input, { signal }) : undefined;
     const packages = settings.vulnLookups === true ? (list: PackageVersion[], signal: AbortSignal) => this.intel.packages(list, { signal }) : undefined;
-    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, ...(lookup ? { lookup } : {}), ...(packages ? { packages } : {}), onChange() {}})
+    const tools = { static: settings.staticAnalysis === true, binaries: settings.binaryAnalysis === true };
+    const analyse = tools.static || tools.binaries ? (project: Project, signal: AbortSignal) => this.codeTools.run(project, tools, signal) : undefined;
+    entry.done = scan({report, store, client, signal: abort.signal, control, ...settings, limits, ...(lookup ? { lookup } : {}), ...(packages ? { packages } : {}), ...(analyse ? { analyse } : {}), onChange() {}})
       .catch(error => {
         // Lock acquisition can fail before the scanner's own error handler. Never overwrite another owner's report.
         report.state = "failed"; report.phase = "Scan could not start";

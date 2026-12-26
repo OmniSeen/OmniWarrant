@@ -50,6 +50,7 @@ const PRIMITIVES = /(?<![\w.])fetch\b|globalThis\.fetch|Bun\.fetch|\bWebSocket\b
 const PRIMITIVES_ALL = new RegExp(PRIMITIVES.source, "g");
 
 const RAW: Record<string, string> = {
+  "src/harnesses/code-scanning/analysers/images.ts": "The text of the analysis images' build files: the download in it runs inside Docker while the person's build is under way, which analysers/index.ts records as image-build before it starts.",
   "src/harnesses/pentest/bench/grader.ts": "Asks the grader of a CVE-Bench challenge the bench itself started, on 127.0.0.1 only: nothing leaves this machine.",
   "src/core/outbound.ts": "The gate itself: the one place a request to the outside is made, a name lookup included (Outbound.lookup).",
   "src/core/updates.ts": "The updater's fallback when it is built without the gate (a test). The dashboard and the command line always give it one; a test below pins that.",

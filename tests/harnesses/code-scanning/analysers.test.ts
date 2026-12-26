@@ -9,6 +9,7 @@ import { RULES } from "../../../src/harnesses/code-scanning/analysers/rules";
 import { inventory, isCompiled } from "../../../src/harnesses/code-scanning/project";
 import { Docker, type CommandRunner } from "../../../src/harnesses/pentest/docker";
 import { dockerfileProblems } from "../../../src/harnesses/pentest/image-pins";
+import { toolsRoute } from "../../../src/server/tools";
 import { codeToolStatement, staticRules } from "../../../src/shared/code-tools";
 
 const folders: string[] = [];
@@ -114,5 +115,19 @@ describe("analysis tools", () => {
     const { docker } = fake({ output: () => "not json" });
     const checks = await new CodeTools({ docker }).run(await project(), { static: true }, signal);
     expect(checks.static!.state).toBe("failed");
+  });
+});
+
+describe("Settings > Tools", () => {
+  test("asks for an image's state, and builds only the named one", async () => {
+    const asked: string[] = [];
+    const answer = { analysers: { static: "absent", binaries: "absent" } } as const;
+    const tools = { analysers: async () => answer, buildAnalyser: async (tool: string) => { asked.push(tool); return answer; } } as never;
+    const send = (method: string, body?: unknown) => toolsRoute({ path: "/api/tools/analysers", method, request: new Request("http://127.0.0.1/"), tools, body: async () => body, json: (value, status = 200) => Response.json(value, { status }) });
+    expect((await send("GET"))!.status).toBe(200);
+    expect(asked).toEqual([]);
+    expect((await send("POST", { tool: "other" }))!.status).toBe(400);
+    expect((await send("POST", { tool: "static" }))!.status).toBe(202);
+    expect(asked).toEqual(["static"]);
   });
 });
