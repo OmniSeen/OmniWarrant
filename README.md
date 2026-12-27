@@ -1,5 +1,12 @@
 # OmniWarrant
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/omniwarrant-logo-dark.png">
+    <img src="docs/assets/omniwarrant-logo-light.png" alt="OmniWarrant" width="520">
+  </picture>
+</p>
+
 OmniWarrant is a local AI security tool. It reviews the source code of a project, and it pentests running web apps that you are authorized to test. Pick a project or a target, connect your own AI model provider, and review the findings in a browser dashboard or in your terminal.
 
 It runs on your machine. It has no account, no server of its own and no telemetry. What leaves the machine is only what you set up yourself (see [Privacy](#privacy)).

@@ -10,7 +10,7 @@ import { projectOptions } from "../project-options";
 import { showShortcuts } from "./Shortcuts";
 import type { ThemeChoice } from "./SidebarMenu";
 import { Clock, CommandKey, File, GitHub, Globe, IconNavBenchmarks, IconNavPentests, IconNavProjects, IconNavOverview, IconNavScans, IconNavSettings, IconNavShield, Monitor, Moon, Plus, Search, Sun, Target } from "./icons";
-import { OmniWarrantAccentMark } from "./OmniWarrantMark";
+import { OmniWarrantMark } from "./OmniWarrantMark";
 import { Severity, relative } from "./ui";
 import { msg, t } from "../i18n";
 
@@ -26,7 +26,7 @@ interface Result {
 }
 
 const PAGES: { page: Page; label: string; icon: ReactNode }[] = [
-  { page: "home", label: msg("OmniWarrant Assistant"), icon: <OmniWarrantAccentMark size={16} /> },
+  { page: "home", label: msg("OmniWarrant Assistant"), icon: <OmniWarrantMark size={16} /> },
   { page: "dashboard", label: msg("Dashboard"), icon: <IconNavOverview size={16} /> },
   { page: "scans", label: msg("Scans"), icon: <IconNavScans size={16} /> },
   { page: "findings", label: msg("Findings"), icon: <IconNavShield size={16} /> },

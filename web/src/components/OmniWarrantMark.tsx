@@ -11,15 +11,3 @@ export function OmniWarrantMark({ size = 14 }: { size?: number }) {
     </svg>
   );
 }
-
-/**
- * The same mark in the accent color (`--accent`), for the Assistant. The color comes from the stylesheet and not from
- * `currentColor`, because a sidebar link sets its icons' text color for its own states.
- */
-export function OmniWarrantAccentMark({ size = 14 }: { size?: number }) {
-  return (
-    <svg viewBox={MARK_VIEW_BOX} width={size} height={size} fill="currentColor" fillRule="evenodd" aria-hidden="true" className="omniwarrant-mark omniwarrant-mark-accent">
-      <path d={MARK_PATH} />
-    </svg>
-  );
-}

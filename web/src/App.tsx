@@ -20,7 +20,7 @@ import { request, errorMessage } from "./api";
 import { ErrorBanner } from "./components/ui";
 import { NoProviderBanner } from "./components/NoProviderBanner";
 import { GitHubPage } from "./pages/GitHubPage";
-import { OmniWarrantAccentMark, OmniWarrantMark } from "./components/OmniWarrantMark";
+import { OmniWarrantMark } from "./components/OmniWarrantMark";
 import {
   IconNavOverview,
   IconNavBenchmarks,
@@ -81,7 +81,7 @@ export function navigate(page: Page, id?: string, sub?: string) {
 export { replaceRoute };
 
 const NAV_ITEMS = [
-  { page: "home", label: msg("OmniWarrant Assistant"), Icon: OmniWarrantAccentMark },
+  { page: "home", label: msg("OmniWarrant Assistant"), Icon: OmniWarrantMark },
   { page: "dashboard", label: msg("Dashboard"), Icon: IconNavOverview },
   { page: "scans", label: msg("Scans"), Icon: IconNavScans },
   { page: "findings", label: msg("Findings"), Icon: IconNavShield },

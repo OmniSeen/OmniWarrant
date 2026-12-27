@@ -51,14 +51,15 @@ describe("the geometry of the mark", () => {
 });
 
 describe("the tab icon", () => {
-  test("draws the same mark as the app does, in the accent color of each theme", () => {
+  test("draws the same mark as the app does, black on a light theme and white on a dark one", () => {
     expect(/<path d="([^"]+)"/.exec(favicon)?.[1]).toBe(MARK_PATH);
     expect(favicon).toContain(`viewBox="${MARK_VIEW_BOX}"`);
     expect(favicon).toContain("fill-rule:evenodd");
     const light = /path\{fill:(#[0-9a-f]{6});/i.exec(favicon)?.[1];
     const dark = /prefers-color-scheme:dark\)\{path\{fill:(#[0-9a-f]{6})\}/i.exec(favicon)?.[1];
-    expect(light?.toLowerCase()).toBe(themes.light["--accent"]?.toLowerCase());
-    expect(dark?.toLowerCase()).toBe(themes.dark["--accent"]?.toLowerCase());
+    // The owner's logo is black and white: no accent color.
+    expect(light).toBe("#000000");
+    expect(dark).toBe("#ffffff");
   });
 
   test("is a small drawing and nothing else: no script, no picture, no event handler and no address to load from", () => {
@@ -175,11 +176,10 @@ describe("the app", () => {
     expect(welcome).toContain("MARK_BODY_PATH");
     expect(welcome).toContain("MARK_DOT_PATH");
     expect(welcome).toContain("MARK_VIEW_BOX");
-    // The Assistant, in the sidebar and in the palette, is the accent mark.
-    expect(read("src/App.tsx")).toMatch(/page: "home", label: msg\("OmniWarrant Assistant"\), Icon: OmniWarrantAccentMark/);
-    expect(read("src/components/FindPalette.tsx")).toMatch(/page: "home", label: msg\("OmniWarrant Assistant"\), icon: <OmniWarrantAccentMark /);
-    // The accent mark takes its color from the stylesheet: a sidebar link sets `color` on its icons, which would win over currentColor.
-    expect(styles).toMatch(/\.omniwarrant-mark-accent\s*\{\s*fill:\s*var\(--accent\);\s*\}/);
+    // The Assistant, in the sidebar and in the palette, is the same mark, in the color of the text around it.
+    expect(read("src/App.tsx")).toMatch(/page: "home", label: msg\("OmniWarrant Assistant"\), Icon: OmniWarrantMark/);
+    expect(read("src/components/FindPalette.tsx")).toMatch(/page: "home", label: msg\("OmniWarrant Assistant"\), icon: <OmniWarrantMark /);
+    expect(styles).not.toMatch(/omniwarrant-mark-accent/);
   });
 
   test("has no page, link or style left for the hosted offer's Pro page", () => {

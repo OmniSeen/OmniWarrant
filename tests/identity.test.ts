@@ -86,7 +86,8 @@ test("no address of an OpenHack service is left anywhere in the repository", () 
     if (bytes) for (const pattern of forbiddenIn(bytes)) found.push(`${file}: ${pattern}`);
   }
   expect(found).toEqual([]);
-});
+  // It reads every file of the repository: a busy machine takes more than the default five seconds.
+}, 60_000);
 
 test("the search for an OpenHack address is not fooled by a NUL byte, UTF-16, a literal in pieces or another top-level domain", () => {
   const address = `https://telemetry.${brand}.com/event`;

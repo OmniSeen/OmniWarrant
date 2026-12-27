@@ -42,7 +42,7 @@
   --danger-line: #ffd1d1;
   --success: #1a7f37;
   --amber: #b25e00;
-  /* The brand accent: the Assistant's mark (and the favicon, web/public/favicon.svg, which repeats these two values).
+  /* The accent of what is live (a working agent, a click in the live browser). The logo is black and white and does not use it.
      At least 4.5:1 on every surface; tests/web/brand-mark.test.ts checks it. */
   --accent: #5b3fd1;
   --critical: #ff4d4f;
@@ -290,10 +290,6 @@ code {
 .brand .omniwarrant-mark {
   margin: 0 1px;
   color: var(--fg-strong);
-}
-/* The Assistant's mark: the accent color, whatever color the surrounding link gives its icons. */
-.omniwarrant-mark-accent {
-  fill: var(--accent);
 }
 .collapse-toggle {
   width: 28px;
