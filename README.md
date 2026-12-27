@@ -7,6 +7,14 @@
   </picture>
 </p>
 
+<p align="center">
+  <img src="docs/assets/screenshots/dashboard.webp" alt="Dashboard: the open findings by severity and what to fix first" width="410">
+  <img src="docs/assets/screenshots/findings.webp" alt="A finding from a source scan: severity, weakness class, evidence and data flow" width="410">
+  <img src="docs/assets/screenshots/pentest-graph.webp" alt="A pentest run: the routes of the target and where its findings are" width="410">
+  <img src="docs/assets/screenshots/assistant.webp" alt="The Assistant" width="410">
+</p>
+<p align="center"><sub>Screenshots of the built-in demonstration: every name and finding in them is made up.</sub></p>
+
 OmniWarrant is a local AI security tool. It reviews the source code of a project, and it pentests running web apps that you are authorized to test. Pick a project or a target, connect your own AI model provider, and review the findings in a browser dashboard or in your terminal.
 
 It runs on your machine. It has no account, no server of its own and no telemetry. What leaves the machine is only what you set up yourself (see [Privacy](#privacy)).
