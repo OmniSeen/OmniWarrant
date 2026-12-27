@@ -292,10 +292,10 @@ let checkPatterns: CheckPattern[] | undefined;
 /** The listed sentences that have placeholders, the one with the most words of its own first. */
 function patterns(): CheckPattern[] {
   if (checkPatterns) return checkPatterns;
-  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   checkPatterns = CHECK_TEXTS.filter(key => /\{\w+\}/.test(key)).map(key => {
     const parts = key.split(/\{(\w+)\}/);
-    const source = parts.map((part, index) => (index % 2 === 0 ? escape(part) : `(${SLOTS[part] ?? "[\\s\\S]*?"})`)).join("");
+    const source = parts.map((part, index) => (index % 2 === 0 ? literal(part) : `(${SLOTS[part] ?? "[\\s\\S]*?"})`)).join("");
     return { key, pattern: new RegExp(`^${source}$`), names: parts.filter((_, index) => index % 2 === 1), fixed: parts.filter((_, index) => index % 2 === 0).join("").length };
   }).sort((a, b) => b.fixed - a.fixed);
   return checkPatterns;

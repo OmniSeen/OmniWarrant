@@ -124,6 +124,8 @@ test("the batch lookup sends names and versions only, marks exploited ones, and 
 test("each gap question is asked only where the source has its shape", () => {
   const samples = ["coupon.redeem(user)", "openai.chat.completions.create(x)", "sendmail(row.name)", "req.headers.host", "redirect_uri", "where: req.body", "requests.get(url)", 'resource "aws_instance" "a" {}', "int main(void);\nsrc/a.c"];
   expect(GAP_QUESTIONS).toHaveLength(samples.length);
-  samples.forEach((sample, index) => expect(extraReviewChecks(sample)).toContain(GAP_QUESTIONS[index]!.question));
+  samples.forEach((sample, index) => {
+    expect(extraReviewChecks(sample)).toContain(GAP_QUESTIONS[index]!.question);
+  });
   expect(extraReviewChecks("export const add = (a, b) => a + b;")).toEqual([]);
 });
