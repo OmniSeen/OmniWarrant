@@ -78,6 +78,8 @@ export class LocalChats {
         const answering = this.running.get(id);
         const chat = chatSchema.parse(JSON.parse(await readRegular(this.file(id), 16 * 1024 * 1024)));
         if (attempt < 3 && answering && this.running.get(id) !== answering) continue;
+        // A finished answer is saved a moment before its run is let go: wait for that, so that a chat read as done takes the next message.
+        if (answering && !chat.messages.some(message => message.state === "pending")) await answering.done.catch(() => {});
         return this.visible(chat);
       }
     } catch (error) {
