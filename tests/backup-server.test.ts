@@ -27,7 +27,8 @@ afterEach(async () => {
 const put = async (root: string, path: string, content: string) => {
   const file = join(root, ...path.split("/"));
   await mkdir(join(file, ".."), { recursive: true });
-  await writeFile(file, content);
+  // Owner only, as the app writes it: elsewhere than on Windows, saved keys that others can read are refused.
+  await writeFile(file, content, { mode: 0o600 });
 };
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 

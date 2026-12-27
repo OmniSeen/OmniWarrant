@@ -237,6 +237,16 @@ function Get-SignedMessage([string]$Archive, [string]$Sha256) {
     return , ([System.Text.Encoding]::ASCII.GetBytes("$Archive`n$Sha256`n"))
 }
 
+# Not Get-FileHash: Windows PowerShell started from a PowerShell 7 window does not find that command.
+function Get-Sha256([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { return ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() }
+        finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Get-ReleaseFile([string]$Url, [string]$Path) {
     # A progress bar makes Windows PowerShell download many times slower.
     $ProgressPreference = 'SilentlyContinue'
@@ -398,7 +408,7 @@ function Install-OmniWarrant {
         if (($null -eq $line) -or ($line -cnotmatch '^([0-9a-f]{64})[ \t]+(\S+)$')) { Stop-Installer 'Invalid release checksum file; nothing was installed.' }
         if ($Matches[2] -cne $archive) { Stop-Installer 'Invalid release checksum file; nothing was installed.' }
         $expected = $Matches[1]
-        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $work $archive)).Hash.ToLowerInvariant()
+        $actual = Get-Sha256 (Join-Path $work $archive)
         if ($actual -cne $expected) { Stop-Installer 'Checksum mismatch; nothing was installed.' }
         # The checksum came from the same place as the archive, so it only catches a damaged download. The signature is what shows
         # that OmniWarrant published the archive: it covers the archive's name and SHA-256, and nothing is unpacked before it has been checked.

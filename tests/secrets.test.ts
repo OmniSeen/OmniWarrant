@@ -92,7 +92,8 @@ describe("where the key lives", () => {
     expect(keyFileFor("/clients/a", { OMNIWARRANT_SECRET_KEY_FILE: "/usb/key" }, "linux", user)).toBe(resolve("/usb/key"));
     // Windows paths are not case sensitive.
     expect(keyFileFor("C:\\Clients\\A", {}, "win32", "C:\\Users\\Ana")).toBe(keyFileFor("c:\\clients\\a", {}, "win32", "C:\\Users\\Ana"));
-    expect(keyFileFor("C:\\Users\\Ana\\.OmniWarrant", {}, "win32", "C:\\Users\\Ana")).toMatch(/secret\.key$/);
+    // Joined as this computer joins paths, so that the comparison holds where the separator is not a backslash.
+    expect(keyFileFor(join("C:\\Users\\Ana", ".OmniWarrant"), {}, "win32", "C:\\Users\\Ana")).toMatch(/secret\.key$/);
   });
   test("a new key file is made once, readable by its owner only, and an existing one is never overwritten", async () => {
     const { keyFile } = await folder();

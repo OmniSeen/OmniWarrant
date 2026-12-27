@@ -72,7 +72,8 @@ export function damaged(sealed: string): string {
 /** Every byte of every file under a folder, as text: what a copy of the folder would carry. */
 export async function everything(path: string): Promise<string> {
   const parts: string[] = [];
-  for (const name of await readdir(path, { recursive: true })) {
+  // Sorted: a folder is not listed in the same order every time on every system.
+  for (const name of (await readdir(path, { recursive: true })).sort()) {
     const full = join(path, name);
     if ((await stat(full)).isFile()) parts.push(await readFile(full, "utf8"));
   }
