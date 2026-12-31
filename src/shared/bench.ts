@@ -154,6 +154,7 @@ export const BENCH_SPEND_REACHED = msg("the spend limit was reached");
 export const BENCH_UNKNOWN_COST = msg("a run's cost could not be estimated, so the spend limit can no longer be kept");
 export const BENCH_BROKEN_SETUP = msg("3 attempts in a row failed on the pentest's side; check the model and Docker before going on");
 export const BENCH_INTERRUPTED = msg("interrupted");
+export const BENCH_PLAN_LIMIT = msg("the plan's usage limit was reached");
 
 /* ── Requests ── */
 

@@ -187,7 +187,7 @@ describe("the French dictionary", () => {
       "Pentests", "Pentest", "Description", "Impact", "Menu", "Notes", "Type", "Standard", "Injection", "Validation", "Note", "Client", "2FA", "GitHub", "Clickjacking", "Cross-site scripting (XSS)", "Documentation", "Local", "{count} note", "{count} notes", "· {messageCount} message", "· {messageCount} messages",
       "name@example.com", "C:\\scans\\httpx.jsonl", "pay.example.com\n*.billing.example.com\n10.0.0.0/8", "/api/v2/payments/refund, status.example.com",
       "app.example.com, http://localhost:3000", "name@company.com", "staging.example.com, api.staging.example.com", "pay.example.com, *.billing.example.com, 10.0.0.0/8",
-      "app.example.com\n*.staging.example.com\n203.0.113.0/24", "pay.example.com\n10.0.0.0/8",
+      "app.example.com\n*.staging.example.com\n203.0.113.0/24", "pay.example.com\n10.0.0.0/8", "curl 'https://app.example.com/me' -H 'cookie: session=…'",
       // Words French writes as English does, on their own or counted.
       "1 client", "1 mutation", "1 occurrence", "1 pentest", "1 route", "1 type", "{count} agent", "{count} agents", "{count} clients", "{count} min", "{count} minute", "{count} minutes",
       "{count} mutations", "{count} occurrences", "{count} passes", "{count} pentests", "{count} routes", "{count} types",
