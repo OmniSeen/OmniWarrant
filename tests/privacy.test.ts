@@ -9,7 +9,7 @@ const channel = (patch: Partial<ChannelInput>, id: string) => privacyChannels(in
 
 test("the Privacy screen lists every way out, one line each, and none of them is on by default", () => {
   const channels = privacyChannels(input());
-  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "accounts", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "quota", "vuln-lookups", "web-search", "mcp", "mailbox", "callback", "tunnel", "account"]);
+  expect(channels.map(item => item.id)).toEqual(["model", "fallback", "accounts", "model-lists", "connection-test", "updates", "sandbox", "targets", "practice-check", "benchmarks", "labs", "github", "quota", "vuln-lookups", "web-search", "mcp", "mcp-access", "mailbox", "callback", "tunnel", "account"]);
   for (const item of channels) {
     expect(item.line.length, item.id).toBeGreaterThan(20);
     expect(item.title.length, item.id).toBeGreaterThan(3);
@@ -19,6 +19,8 @@ test("the Privacy screen lists every way out, one line each, and none of them is
   expect(channels.filter(item => item.state === "on")).toEqual([]);
   expect(channel({}, "updates")).toMatchObject({ state: "off", stateLabel: "Only when you ask", setting: "updateCheck" });
   expect(channel({}, "account")).toMatchObject({ state: "never", stateLabel: "Never" });
+  expect(channel({}, "mcp-access")).toMatchObject({ state: "off", stateLabel: "Off until you turn it on", reasons: ["mcp-access"] });
+  expect(channel({ mcpAccess: true }, "mcp-access")).toMatchObject({ state: "on", stateLabel: "On" });
 });
 
 test("GitHub is off until the person connects an account, and the screen says what each step sends", () => {

@@ -8,6 +8,7 @@ import { DOCKER_INSTALL_URL } from "../shared/pentest";
 import { REASON_REQUIRED, disclosureLabel, disclosureStates, severityLevels, triageStatuses } from "../shared/triage";
 import { canRunPentests, customRef, endpointAddress, isCustomRef, providerLabel, type ProviderRef } from "../shared/providers";
 import type { CardConsent } from "./chat-consent";
+import { reachCardTools } from "./chat-reach-specs";
 import { manageTools, performManage, prepareManage, type CardSecrets } from "./chat-manage";
 import { COMPUTER_LOGIN_NOTE, repositoryLink, repositoryName } from "../shared/github";
 import { LOCAL_PRACTICE_LABS } from "../shared/practice-targets";
@@ -71,6 +72,8 @@ export const ownDataTools: ReadonlySet<string> = new Set([
   // Backup names, and the cards that act on them, on the skills, the look, the test accounts and the attack plan.
   "list_backups", ...manageTools,
   "create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note",
+  // A price, and the other cards of chat-reach.ts: they return a state and a link.
+  "get_price", ...reachCardTools,
 ]);
 
 /** What each reading tool returns, in the words of the card's warning. Anything not listed is "other content". */
@@ -80,6 +83,7 @@ const READ_KINDS: Readonly<Record<string, string>> = {
   list_findings: "findings", get_finding: "findings", get_scan: "scan results", compare_exchanges: "recorded traffic",
   list_pentests: "pentest results", get_pentest: "pentest results", get_pentest_run: "pentest results",
   list_folders: "folder names", list_skills: "skill descriptions", list_models: "model lists", list_github_repositories: "repository names and descriptions",
+  get_status: "the installation's status", get_report: "a report", get_run_data: "recorded traffic", get_pentest_memory: "pentest memory",
   vuln_lookup: "vulnerability records", web_search: "web search results", list_mcp_tools: "MCP tool descriptions", use_mcp_tool: "MCP results",
 };
 
@@ -377,7 +381,11 @@ async function performSettings(actions: ChatActions, payload: Record<string, unk
 
 /* ── Scans ──────────────────────────────────────────────────────────────── */
 
-const scanPayloadSchema = z.object({ path: z.string().min(1), provider: z.string(), model: z.string().optional() }).strict();
+const scanPayloadSchema = z.object({
+  path: z.string().min(1), provider: z.string(), model: z.string().optional(),
+  focus: z.string().max(4000).optional(), workers: z.number().int().min(1).max(100).optional(), steps: z.number().int().min(1).max(30).optional(),
+  reasoning: z.enum(reasoningEfforts).optional(), maxScanUsd: z.number().min(1).max(1000).optional(),
+}).strict();
 
 /** The folder a scan would read, as the scanner resolves it (workspace.ts startScan), with the same messages. */
 async function scanFolder(path: string): Promise<string | undefined> {
@@ -406,6 +414,14 @@ async function prepareScan(actions: ChatActions, a: Record<string, unknown>, sco
   const model = a.model ? String(a.model) : using === settings.provider ? settings.model : settings.models?.[using];
   const label = providerLabel(using, settings.customEndpoints);
   const subscription = using === "codex" || using === "claude-code";
+  // The options this scan was given of its own. What is left empty, 0 or "unchanged" stays as Settings has it.
+  const focus = String(a.focus ?? "").trim();
+  const workers = Number(a.workers ?? 0) || undefined, steps = Number(a.steps ?? 0) || undefined;
+  const maxScanUsd = Number(a.max_usd ?? 0) || undefined;
+  if (maxScanUsd !== undefined && maxScanUsd < 1) throw new Error("A scan's spend limit is at least 1 dollar.");
+  const asked = a.reasoning && a.reasoning !== "unchanged" ? z.enum(reasoningEfforts).parse(a.reasoning) : undefined;
+  const reasoning = asked && model ? acceptedEffort(using, model, asked, settings.customEndpoints) : asked;
+  const most = workers ?? settings.workers;
   return {
     tool: "start_scan", title: `Start a code scan of ${basename(folder) || folder}`,
     detail: [
@@ -414,17 +430,25 @@ async function prepareScan(actions: ChatActions, a: Record<string, unknown>, sco
       `Source excerpts are sent to ${label}. The code is read, never run.`,
       ...(settings.providers.find(item => item.id === using)?.ready === false ? [`${label} is not connected yet, so the scan will not start until you connect it in Settings.`] : []),
       subscription
-        ? `Limits: up to ${Math.min(settings.workers, 8)} agents at once, on your ${label} plan.`
-        : `Limits: ${usd(settings.maxScanUsd ?? SCAN_SPEND_FALLBACK)} per scan where the model's price is known, up to ${settings.workers} agents at once.`,
+        ? `Limits: up to ${Math.min(most, 8)} agents at once, on your ${label} plan.`
+        : `Limits: ${usd(maxScanUsd ?? settings.maxScanUsd ?? SCAN_SPEND_FALLBACK)} per scan where the model's price is known, up to ${most} agents at once.`,
+      ...(steps ? [`Steps: at most ${steps} for each agent.`] : []),
+      ...(reasoning ? [`Reasoning effort: ${reasoning}.`] : []),
+      ...(focus ? [`Focus of this scan, added to your custom instructions: ${shown(focus)}`] : []),
     ],
     // The card starts what it showed, even if the default provider or model changes before Run.
-    payload: { path: folder, provider: using, ...(model ? { model } : {}) },
+    payload: {
+      path: folder, provider: using, ...(model ? { model } : {}), ...(focus ? { focus } : {}), ...(workers ? { workers } : {}), ...(steps ? { steps } : {}),
+      ...(reasoning ? { reasoning } : {}), ...(maxScanUsd ? { maxScanUsd } : {}),
+    },
   };
 }
 
 async function performScan(actions: ChatActions, payload: Record<string, unknown>): Promise<{ result: string; link: string }> {
-  const input = scanPayloadSchema.parse(payload);
-  const scan = await actions.startScan({ path: input.path, provider: asProvider(input.provider), ...(input.model ? { model: input.model } : {}) });
+  const { focus, provider, path, ...options } = scanPayloadSchema.parse(payload);
+  // The focus goes after the saved instructions, which stay: together they are the scan's context, cut to what a scan takes.
+  const context = focus ? [(await actions.getSettings()).context, focus].filter(Boolean).join("\n\n").slice(0, 12_000) : undefined;
+  const scan = await actions.startScan({ path, provider: asProvider(provider), ...options, ...(context ? { context } : {}) });
   return { result: `Started a scan of ${scan.project}.`, link: scanLink(scan.id) };
 }
 

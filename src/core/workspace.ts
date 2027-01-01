@@ -3,10 +3,10 @@ import type { Project } from "../harnesses/code-scanning/project";
 import type { CodeTool, CodeToolsResponse } from "../shared/code-tools";
 import { meterPrice, UsageMeter } from "./chat-usage";
 import { acceptedEffort, chatEffortFields } from "../shared/efforts";
-import { realpath, stat } from "node:fs/promises";
+import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { readQuotas, type QuotaDeps } from "./quota";
 import type { ProviderQuota } from "../shared/quota";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { z } from "zod";
 import { reasoningEfforts, type AgentClient } from "../harnesses/code-scanning/openai";
 import { createClient, defaultModel, providerStatuses, requireProvider, subscriptionAccounts } from "../providers";
@@ -40,7 +40,9 @@ import type { PackageVersion } from "../shared/intel";
 import { McpRegistry } from "./mcp/registry";
 import type { ToolsView } from "../shared/tools";
 import { cweInfo } from "./knowledge";
+import { ExternalAccess, type ExternalCall } from "./external-access";
 import { LocalChats } from "./chats";
+import type { ChatActions } from "./chat-tools";
 import { ScopeLibrary } from "./scope-library";
 import { DataBackups, type BackupOptions } from "./backup";
 import { GitHubConnection, GitHubError, type GitHubOptions } from "./github";
@@ -62,6 +64,10 @@ import { Docker } from "../harnesses/pentest/docker";
 import { LabService } from "./labs";
 import { BENCH_BUSY } from "../shared/bench";
 import { version } from "../../package.json";
+import type { DoctorReport } from "../shared/doctor";
+import { buildExport } from "./findings-export";
+import { openFindingSource } from "../server/editors";
+import { exportSource, scanReportFile } from "../server/exports";
 
 /** Only a settings file that is not readable JSON stops OmniWarrant; the message says which file and both ways out. */
 const oversizedSettings = (home: string) => `Saved OmniWarrant settings are too large to be read (the most is ${SETTINGS_FILE_MAX_BYTES / 1024} KiB). Shorten ${join(home, "settings.json")}, or delete it to start again with the default settings.`;
@@ -145,6 +151,7 @@ export class LocalWorkspace {
   }
 
   private readonly chats: LocalChats;
+  private readonly external: ExternalAccess;
   /** Backing up and restoring this data folder (src/core/backup.ts). Refused while this process runs a scan or a pentest. */
   readonly backups: DataBackups;
   /** Pentests run the Python pentest harness; they use the OpenAI API key and OpenAI model from settings. */
@@ -162,6 +169,8 @@ export class LocalWorkspace {
   readonly intel: IntelService;
   /** What pentests remember, as Settings shows and edits it (harnesses/pentest/memory.ts). */
   get pentestMemory() { return this.pentests.memory; }
+  /** The dashboard's installation check, which knows the port it listens on; set by what starts the dashboard. */
+  installCheck?: () => Promise<DoctorReport>;
   /** The MCP servers the person added (src/core/mcp). Each is off until switched on. */
   readonly mcp: McpRegistry;
 
@@ -239,47 +248,76 @@ export class LocalWorkspace {
       ...options.bench,
     });
     this.labs = new LabService({ home: this.home, docker: options.pentests?.docker ?? new Docker(), outbound: this.outbound });
+    // What the Assistant may do, and an AI app connected by MCP through the same tools.
+    const actions: ChatActions = {
+      listScans: () => this.listScans(),
+      getScan: id => this.getScan(id),
+      startScan: input => this.startScan(input),
+      resumeScan: id => this.resumeScan(id),
+      cancelScan: id => this.cancelScan(id),
+      listFindings: () => this.listFindings(),
+      getFinding: (scanId, findingId) => this.getFinding(scanId, findingId),
+      updateFinding: (scanId, findingId, patch) => this.updateFinding(scanId, findingId, patch),
+      getSettings: () => this.getSettings(),
+      updateSettings: patch => this.updateSettings(patch),
+      refreshProviders: () => this.refreshProviders(),
+      listModels: provider => this.listModels(provider),
+      quota: provider => this.quota(provider),
+      pentests: this.pentests,
+      github: this.github,
+      analyzeRepository: repository => this.analyzeRepository(repository),
+      auditRepository: link => this.auditPublicRepository({ link }),
+      labs: { list: () => this.labs.list(), start: id => this.labs.start(id), stop: id => this.labs.stop(id) },
+      scopes: this.scopes,
+      bench: this.bench,
+      createBackup: () => this.backups.create(),
+      receivers: {
+        view: () => this.receiversView(), save: (kind, patch) => this.saveReceiver(kind, patch), draft: draft => draftMailbox(this.home, draft),
+        tunnelProgram: async () => (await this.tunnelProgram()).program, enableTunnel: file => this.enableTunnel(file),
+      },
+      backups: {
+        list: () => this.backups.list(),
+        inspect: async name => this.backups.inspect(await this.backups.named(name)),
+        restore: async name => this.backups.restore(await this.backups.named(name)),
+      },
+      intel: this.intel,
+      mcp: this.mcp,
+      reach: {
+        doctor: async () => {
+          if (!this.installCheck) throw new Error("The installation check runs from the dashboard or with omniwarrant doctor.");
+          return this.installCheck();
+        },
+        privacy: () => this.privacy(),
+        providerHealth: () => this.providerHealth(),
+        subscriptions: async () => this.subscriptionView(),
+        subscriptionAction: (id, input) => this.subscriptionAction(id, input),
+        usage: days => this.pentests.usageOverview(days),
+        toolsView: () => this.toolsView(),
+        analysers: () => this.analysers(),
+        buildAnalyser: tool => this.buildAnalyser(tool),
+        modelPrice: (provider, model) => this.modelPrice(provider, model),
+        testProvider: (provider, model) => this.testProvider(provider, model ? { model } : {}),
+        mcp: this.mcp,
+        memory: this.pentests.memory,
+        updateFindings: patch => this.updateFindings(patch),
+        openSource: async (scanId, findingId) => openFindingSource(await this.getFinding(scanId, findingId)),
+        scanReport: id => scanReportFile(this, id, new Date(), version),
+        exportFindings: request => buildExport(exportSource(this), request, { now: new Date(), version }),
+        writeExport: (name, body) => this.writeExport(name, body),
+      },
+    };
     this.chats = new LocalChats({
       home: this.home,
       client: (provider, model) => this.chatClient(provider, model, true),
       price: settings => this.chatPrice(settings),
       searcher: settings => this.webSearcher({ provider: settings.provider, model: settings.model }),
-      actions: {
-        listScans: () => this.listScans(),
-        getScan: id => this.getScan(id),
-        startScan: input => this.startScan(input),
-        resumeScan: id => this.resumeScan(id),
-        cancelScan: id => this.cancelScan(id),
-        listFindings: () => this.listFindings(),
-        getFinding: (scanId, findingId) => this.getFinding(scanId, findingId),
-        updateFinding: (scanId, findingId, patch) => this.updateFinding(scanId, findingId, patch),
-        getSettings: () => this.getSettings(),
-        updateSettings: patch => this.updateSettings(patch),
-        refreshProviders: () => this.refreshProviders(),
-        listModels: provider => this.listModels(provider),
-        quota: provider => this.quota(provider),
-        pentests: this.pentests,
-        github: this.github,
-        analyzeRepository: repository => this.analyzeRepository(repository),
-        auditRepository: link => this.auditPublicRepository({ link }),
-        labs: { list: () => this.labs.list(), start: id => this.labs.start(id), stop: id => this.labs.stop(id) },
-        scopes: this.scopes,
-        bench: this.bench,
-        createBackup: () => this.backups.create(),
-        receivers: {
-          view: () => this.receiversView(), save: (kind, patch) => this.saveReceiver(kind, patch), draft: draft => draftMailbox(this.home, draft),
-          tunnelProgram: async () => (await this.tunnelProgram()).program, enableTunnel: file => this.enableTunnel(file),
-        },
-        backups: {
-          list: () => this.backups.list(),
-          inspect: async name => this.backups.inspect(await this.backups.named(name)),
-          restore: async name => this.backups.restore(await this.backups.named(name)),
-        },
-        intel: this.intel,
-        mcp: this.mcp,
-      },
+      actions,
       // The Assistant does not start an answer while a backup or a restore works on the data folder.
       refuseStart: () => this.backups.refuseNewWork(),
+    });
+    this.external = new ExternalAccess({
+      actions, chats: this.chats, settings: () => this.getConfiguration(),
+      record: app => this.outbound.handOver("mcp-access", { host: app, via: "cli" }),
     });
     this.backups = new DataBackups({ home: this.home, busy: operation => this.workInProgress(operation), ...options.backups });
   }
@@ -564,7 +602,7 @@ export class LocalWorkspace {
       channels: privacyChannels({ provider, updateCheck: automaticChecksOn(settings.updateCheck), updatesConfigured: updatesConfigured(), fallback: !!settings.pentestFallback, github, practiceLiveCheck: settings.practiceLiveCheck === true, vulnLookups: settings.vulnLookups === true, webSearch: settings.webSearch === true,
         mailbox: !!(receivers?.mailbox.imap || receivers?.mailbox.trapUrl), callback: !!(receivers?.callback.lab || receivers?.callback.own), tunnel: !!receivers?.callback.tunnel,
         // A servers file that cannot be read says so where the servers are listed; here it only means none is used.
-        mcp: (await this.mcp.enabled().catch(() => [])).length > 0 }),
+        mcp: (await this.mcp.enabled().catch(() => [])).length > 0, mcpAccess: settings.mcpAccess === true }),
       ...await this.outbound.log(),
     };
   }
@@ -581,6 +619,9 @@ export class LocalWorkspace {
   createChat(input: ChatAsk) { return this.chats.create(input); }
   sendChatMessage(id: string, input: ChatAsk) { return this.chats.send(id, input); }
   decideChatAction(id: string, actionId: string, input: unknown) { return this.chats.decide(id, actionId, input); }
+  /** What an AI app connected by MCP is offered, and one call of it (src/core/external-access.ts). */
+  externalTools() { return this.external.tools(); }
+  externalCall(input: ExternalCall, signal?: AbortSignal) { return this.external.call(input, signal); }
   stopChat(id: string) { return this.chats.stop(id); }
   deleteChat(id: string) { return this.chats.remove(id); }
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -802,6 +843,22 @@ export class LocalWorkspace {
     return this.getSettings();
   }
   /** Who the signed-in command-line providers are, for Settings only: returned as read, never written or logged. */
+  /** Saves a file the Assistant made in the workspace's exports folder, never over an earlier one, and returns its full path. */
+  private async writeExport(name: string, body: string | Uint8Array): Promise<string> {
+    const folder = join(this.home, "exports");
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const safe = basename(name), dot = safe.lastIndexOf("."), stem = dot > 0 ? safe.slice(0, dot) : safe, ending = dot > 0 ? safe.slice(dot) : "";
+    for (let copy = 1; ; copy++) {
+      const path = join(folder, copy === 1 ? safe : `${stem}-${copy}${ending}`);
+      try {
+        await writeFile(path, body, { mode: 0o600, flag: "wx" });
+        return path;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || copy >= 100) throw error;
+      }
+    }
+  }
+
   subscriptionView(stored = false) { return stored ? this.subscriptions.stored() : this.subscriptions.view(); }
   subscriptionAction(id: SubscriptionId, input: SubscriptionActionInput) { return this.subscriptions.act(id, input); }
   async providerAccounts() {

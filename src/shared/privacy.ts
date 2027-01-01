@@ -10,7 +10,7 @@ import { formatBytes, reasonLabel, viaLabels, type OutboundEntry, type OutboundR
 export type ChannelState = "used" | "on" | "off" | "never";
 
 export interface PrivacyChannel {
-  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "account" | "mailbox" | "callback" | "tunnel" | "accounts";
+  id: "model" | "fallback" | "model-lists" | "connection-test" | "updates" | "sandbox" | "targets" | "practice-check" | "benchmarks" | "labs" | "github" | "quota" | "vuln-lookups" | "web-search" | "mcp" | "mcp-access" | "account" | "mailbox" | "callback" | "tunnel" | "accounts";
   title: string;
   /** One line: where it goes and what it carries. */
   line: string;
@@ -46,6 +46,8 @@ export interface ChannelInput {
   callback?: boolean;
   /** A temporary address for callbacks is switched on. Off until the person asks. */
   tunnel?: boolean;
+  /** An AI app may work OmniWarrant (src/core/external-access.ts). Off until the person turns it on. */
+  mcpAccess?: boolean;
   /** At least one MCP server is switched on. Off until the person adds one. */
   mcp?: boolean;
 }
@@ -130,6 +132,12 @@ export function privacyChannels(input: ChannelInput): PrivacyChannel[] {
       line: msg("Only the servers you add and switch on in Settings. The Assistant's every tool call waits for your Run. A pentest calls only the servers you tick on its consent screen, without asking again, and sends the tool's name and the arguments the tester wrote. A command server is a program that runs on this computer with your rights and connects wherever it likes; a web server receives the calls at the address you typed."),
       note: msg("A pentest refuses arguments that name an address, a host or the target, and benchmarks never use a server. Strict offline mode refuses command servers and any address other than this computer."),
       state: input.mcp ? "on" : "off", stateLabel: input.mcp ? msg("On") : msg("Off until you add one"), reasons: ["mcp"],
+    },
+    {
+      id: "mcp-access", title: msg("AI apps connected to OmniWarrant"),
+      line: msg("Only while it is on: an AI app you connect on this computer, such as Claude Code or the Claude app, reads what it asks OmniWarrant for (projects, findings with the code they quote, pentest results, settings) and sends it to its own provider. What changes something or starts a scan or a pentest waits for your Run."),
+      note: msg("OmniWarrant itself sends nothing: the app does, under its own terms. Keys and passwords are never handed over. Each call is recorded. Strict offline mode refuses it."),
+      state: input.mcpAccess ? "on" : "off", stateLabel: input.mcpAccess ? msg("On") : msg("Off until you turn it on"), reasons: ["mcp-access"],
     },
     {
       id: "mailbox", title: msg("Mailbox for pentests"),

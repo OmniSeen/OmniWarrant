@@ -62,7 +62,9 @@ describe("off until switched on", () => {
   test("a new workspace has none, offers no tool and says so on the Privacy screen", async () => {
     const { workspace } = await fixture();
     expect(await workspace.mcp.list()).toEqual([]);
-    expect(chatToolSet(false).definitions.some(tool => tool.name.includes("mcp"))).toBe(false);
+    // No tool that reaches a server is offered; managing the saved servers (manage_mcp_server) waits for a card like any change.
+    const offered = chatToolSet(false).definitions.map(tool => tool.name);
+    for (const name of ["list_mcp_tools", "use_mcp_tool"]) expect(offered).not.toContain(name);
     expect((await workspace.privacy()).channels.find(channel => channel.id === "mcp")).toMatchObject({ state: "off" });
   });
 

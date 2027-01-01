@@ -112,6 +112,12 @@ export async function getDashboardStatus(workspace: Pick<LocalWorkspace, "home">
   return { state: "unmanaged", url, activeScans, detail: "This dashboard was started without local lifecycle controls. Stop it in its original terminal." };
 }
 
+/** Where the running dashboard of this data folder answers, with the token that proves the caller is this computer's user. */
+export async function dashboardAccess(home: string, port: number): Promise<{ url: string; token: string } | undefined> {
+  const runtime = await readRuntime(home, port);
+  return runtime ? { url: dashboardUrl(port), token: runtime.token } : undefined;
+}
+
 export { runtimePorts } from "../core/dashboard-ports";
 
 /** Who answers on a port: nobody, an OmniWarrant dashboard of this data folder, or another program. Only local requests are made. */
@@ -232,6 +238,7 @@ export async function runDashboard(workspace: LocalWorkspace, port: number, noOp
         refreshProviders: options.refresh, sandbox: workspace.pentests.sandboxState,
         port: { occupant: async checked => checked === port ? "this dashboard" : portOccupant(workspace, checked), runningPort: port },
       });
+      workspace.installCheck = () => diagnose({ refresh: false });
       const sessionKey = await loadSessionKey(workspace.home, port);
       server = startDashboard({ workspace, port, updater, diagnose, lifecycle: { home: workspace.home, instanceId: runtime.instanceId, token: runtime.token, activeScans: () => workspace.activeScanCount, shutdown: stop, sessionKey } });
       try { await atomicJson(runtimePath(workspace.home, port), runtime); }

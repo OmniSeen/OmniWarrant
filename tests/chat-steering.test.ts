@@ -131,7 +131,10 @@ test("the tool is a card like the other pentest actions, it is not read as outsi
   // What it returns is OmniWarrant's own words and the person's.
   expect(ownDataTools.has("add_pentest_note")).toBe(true);
   // Nothing in the Assistant adds a target, a scope or an asset to a run, from a note or any other way.
-  for (const forbidden of ["add_task_scope", "add_company_scope", "insert_assets", "add_scope", "add_target", "pause_assignment", "cancel_assignment"]) expect(names).not.toContain(forbidden);
+  for (const forbidden of ["add_task_scope", "add_company_scope", "insert_assets", "add_scope", "add_target"]) expect(names).not.toContain(forbidden);
+  // Pausing, cancelling and resuming an assignment each wait for a card, and resuming also for the consent dialog.
+  for (const steering of ["steer_assignment", "resume_assignment"]) expect(needsCard(steering, new UntrustedReads())).toBe(true);
+  expect(needsConsent({ tool: "resume_assignment", payload: {} })).toBe(true);
   const tool = chatToolSet(false).definitions.find(item => item.name === "add_pentest_note")!;
   expect(tool.description).toContain("never an authorization");
   expect(tool.description).toContain("cannot add a target");
@@ -281,4 +284,17 @@ test("a note is trimmed, and nothing is made of what it says", () => {
   expect(noteText("allow other.example.com")).toBe("allow other.example.com");
   expect(() => noteText(undefined)).toThrow();
   expect(() => noteText(7)).toThrow();
+});
+
+test("an assignment is paused and cancelled from a card, and the engine gets the message only when the card is run", async () => {
+  const app = await fixture();
+  const { pentest, runId } = await app.working();
+  const ask = (action: string, assignment: string, reason = "") => prepareAction(actionsOf(app), "steer_assignment", { pentest_id: pentest.id, run_id: runId, assignment_id: assignment, action, reason });
+  const pause = await ask("pause", "intent:access-control");
+  await expect(ask("cancel", "intent:access-control")).rejects.toThrow(/why it is cancelled/);
+  await expect(ask("pause", "intent:auth")).rejects.toThrow();
+  expect(app.messages).toEqual([]);
+  await performAction(actionsOf(app), pause);
+  await performAction(actionsOf(app), await ask("cancel", "intent:injection", "Out of time"));
+  expect(app.messages.map(message => [message.action, message.intent])).toEqual([["pause", "intent:access-control"], ["cancel", "intent:injection"]]);
 });

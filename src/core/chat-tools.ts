@@ -8,6 +8,7 @@ import { listDirectories } from "../server/directories";
 import type { FindingRecord, Settings, SettingsView, StartScanInput, TriagePatch, settingsPatchSchema } from "../shared/contracts";
 import type { ChatConsentRequest } from "../shared/chat";
 import { ATTACK_FAMILY_KEYS } from "../shared/attack-plan";
+import { MAX_PENTEST_WORKERS } from "../shared/pentest-workers";
 import type { BackupInfo, BackupListing, RestoreReport } from "../shared/backup";
 import { denyError, normalizeDeny, splitDeny } from "../shared/deny";
 import { COMPARISON_NOTE } from "../shared/exchange-compare";
@@ -24,6 +25,8 @@ import { CARD_PROVIDERS_CHANGED, CONSENT_REQUIRED, boundConsent, needsConsent, r
 import { performOwnerNote, prepareOwnerNote } from "./chat-steering";
 import { disclosureStates, severityLevels, statusLabel, triageStatuses } from "../shared/triage";
 import { lookupKnowledge } from "./knowledge";
+import { reachCardSpecs, reachCardTools, reachReadSpecs, reachReadTools } from "./chat-reach-specs";
+import { performReach, prepareReach, runReach, type ReachActions } from "./chat-reach";
 import type { GitHubConnection } from "./github";
 import type { ScopeLibrary } from "./scope-library";
 import type { ReceiverPatch, ReceiversView, TunnelProgram } from "../shared/receivers";
@@ -67,7 +70,9 @@ export interface ChatActions {
   quota?(provider?: ProviderRef): Promise<ProviderQuota[]>;
   pentests: Pick<LocalPentests, "list" | "get" | "getRun" | "create" | "update" | "remove" | "startRun" | "resumeRun" | "cancelRun" | "setup" | "startDocker" | "prepare" | "findings" | "runFindings" | "updateFinding" | "compareRunExchanges">
     // What names the model providers on a card that starts or resumes a run (or creates a pentest and starts it). A caller without it names none.
-    & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment" | "skills" | "changeAccount">>;
+    & Partial<Pick<LocalPentests, "consentProviders" | "defaultConsentProviders" | "controlAssignment" | "skills" | "skill" | "changeAccount"
+      | "runActivity" | "runTraffic" | "runExchange" | "runCoverage" | "runAccessMatrix" | "runRecord" | "runUsage" | "reportMarkdown" | "reportBundle" | "runHar"
+      | "scanImports" | "importScan" | "removeScanImport" | "retestIssue" | "retestHistory">>;
   /** The GitHub connection of the GitHub page; a caller without it offers no GitHub action. */
   github?: Pick<GitHubConnection, "status" | "repositories" | "connect" | "connectFromComputer" | "disconnect">;
   /** Downloads one of the person's repositories and scans it, as the Analyze button does. */
@@ -77,7 +82,7 @@ export interface ChatActions {
   /** The practice labs of New pentest's list, which run on this computer in Docker. */
   labs?: { list(): Promise<LabView[]>; start(id: string): Promise<void>; stop(id: string): Promise<void> };
   /** Saved clients and scopes (the Scope page). Nothing in it is consent. */
-  scopes?: Pick<ScopeLibrary, "list" | "createClient" | "createScope" | "removeScope">;
+  scopes?: Pick<ScopeLibrary, "list" | "createClient" | "createScope" | "removeScope"> & Partial<Pick<ScopeLibrary, "updateClient" | "removeClient" | "updateScope">>;
   /** The Benchmarks page's service. */
   bench?: Pick<BenchService, "state" | "check" | "start" | "stop" | "download">;
   /** The mailbox and callback receiver of Settings > Tools. Nothing here reads or takes the mailbox password. */
@@ -96,12 +101,25 @@ export interface ChatActions {
   intel?: Pick<IntelService, "lookup">;
   /** The MCP servers the person switched on (src/core/mcp). Offered only while there is one. */
   mcp?: Pick<McpRegistry, "enabled" | "tools" | "call">;
+  /** The rest of the dashboard (chat-reach.ts). A caller without it offers none of those tools' actions. */
+  reach?: ReachActions;
 }
 
 const id = z.string().trim().min(1).max(200);
 const text = (max: number) => z.string().max(max);
 const severity = z.enum(["all", "critical", "high", "medium", "low"]);
 const status = z.enum(["all", "closed", ...triageStatuses]);
+
+/** The options New pentest has beyond its first screen. Empty strings, 0 and "unchanged" leave each at its default (or as it is). */
+const pentestOptionArgs = {
+  notes: text(4000).optional().describe("Your own instructions for the testers: what to look at closely, what to leave alone. They cannot widen the scope or lift a rule"),
+  workers: z.number().int().min(0).max(MAX_PENTEST_WORKERS).optional().describe("How many testers work at once; 0 for the default"),
+  recon_minutes: z.number().min(0).max(60).optional().describe("Minutes spent mapping the app first; 0 for the default"),
+  poc: z.enum(["unchanged", "required", "attach", "off"]).optional().describe("Whether a finding needs a proof of concept"),
+  source_folder: text(4096).optional().describe("Full path of the app's source code, which the tester may then read; the model provider sees excerpts"),
+  scan_leads_scan_id: text(100).optional().describe("A code scan of that folder whose open findings become leads to prove"),
+  accept_invalid_certificates: z.enum(["unchanged", "yes", "no"]).optional().describe("yes only for a target with a self-signed certificate"),
+};
 
 const specs = [
   // Reading
@@ -128,7 +146,14 @@ const specs = [
     source: z.enum(["cwe", "wstg"]), query: text(200).min(1).describe("An id or keywords"), limit: z.number().int().min(1).max(20).describe("How many matches: 5 is a good default, 20 the most"),
   }) },
   // Acting immediately (start_scan and update_settings are the exception: they are confirmed on a card, like the pentest ones below)
-  { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. Shown to the user as a Run / Cancel card.", args: z.object({ path: text(4096).min(1), provider: text(80), model: text(200) }) },
+  { name: "start_scan", description: "Start a code scan of a local folder. Empty provider and model use the defaults. This scan can be given options of its own: focus (what to look at closely, added to the saved custom instructions), workers, steps, reasoning and max_usd; leave them empty, 0 or unchanged to use the settings. Shown to the user as a Run / Cancel card.", args: z.object({
+    path: text(4096).min(1), provider: text(80), model: text(200),
+    focus: text(4000).optional().describe("What this scan should look at closely, in your own words; empty for none"),
+    workers: z.number().int().min(0).max(100).optional().describe("The most agents at once; 0 for the setting"),
+    steps: z.number().int().min(0).max(30).optional().describe("The most steps one agent takes; 0 for the setting"),
+    reasoning: z.enum(["unchanged", "low", "medium", "high", "xhigh", "max"]).optional().describe("The model's effort; unchanged for the setting"),
+    max_usd: z.number().min(0).max(1000).optional().describe("The most this scan may spend, from 1 dollar, where the price is known; 0 for the setting"),
+  }) },
   { name: "cancel_scan", description: "Stop a running scan. It can be resumed later. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({ scan_id: id }) },
   { name: "resume_scan", description: "Resume a stopped or interrupted scan from its checkpoint. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({ scan_id: id }) },
   { name: "update_finding", description: "Triage a finding: set its status, the reason for it, its severity, where a report of it stands (disclosure) and/or replace its note. Statuses: open, fixed, false_positive, risk_accepted (needs a reason), duplicate; resolved and dismissed are older names. Shown as a Run / Cancel card once this answer, or an earlier one in this chat, has read findings, scan or pentest results, project files, project names or folder names.", args: z.object({
@@ -153,13 +178,15 @@ const specs = [
     excluded_hosts: text(4000).optional().describe("Comma-separated hosts, domains (*.example.com), addresses or ranges (10.0.0.0/8) the test must never reach even inside the scope, such as a payment or production host; empty for none"),
     description: text(2000), authorized_by: text(200).min(1).describe("Who authorized this test, as the user said"), reference: text(200),
     destructive: z.boolean(), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480), budget_usd: z.number().min(0).max(1000),
-    start_run: z.boolean(),
+    start_run: z.boolean(), ...pentestOptionArgs,
   }) },
   { name: "update_pentest", description: "Edit a pentest. Empty strings, 0 and \"unchanged\" leave a field as is. budget_minutes is the whole run. Shown as a Run / Cancel card; moving the target or scope, adding excluded hosts, or naming a new authorizer, also opens the consent dialog.", args: z.object({
     pentest_id: id, name: text(120), target_url: text(2048), scope: text(4000), description: text(2000), authorized_by: text(200),
     excluded_hosts: text(4000).optional().describe("Comma-separated hosts, domains, addresses or ranges to ADD to the pentest's excluded hosts (never reached, even inside the scope). The existing ones stay: taking one off the list is done in the pentest's Settings, never from here"),
     destructive: z.enum(["unchanged", "yes", "no"]), max_requests_per_second: z.number().min(0).max(100), budget_minutes: z.number().min(0).max(480),
-    budget_usd: z.number().min(0).max(1000),
+    budget_usd: z.number().min(0).max(1000), ...pentestOptionArgs,
+    model_provider: text(80).optional().describe("With `model`: the provider this pentest runs on; empty leaves it as it is"), model: text(200).optional(),
+    fallback_provider: text(80).optional().describe("With `fallback_model`: a second provider that answers when the first cannot; it also sees the target's data. none removes it"), fallback_model: text(200).optional(),
   }) },
   { name: "delete_pentest", description: "Delete a pentest and its runs. Shown as a Run / Cancel card.", args: z.object({ pentest_id: id }) },
   { name: "start_pentest_run", description: "Start a pentest run against a saved pentest. Shown as a card; running it opens the consent dialog where the user confirms they are authorized.", args: z.object({ pentest_id: id }) },
@@ -189,11 +216,13 @@ const specs = [
   { name: "list_backups", description: "The backups in OmniWarrant's backup folder, with their names and dates.", args: z.object({}) },
   { name: "restore_backup", description: "Replace OmniWarrant's data with one of the backups of list_backups. What is there now is saved first. Shown to the user as a Run / Cancel card.", args: z.object({ name: id }) },
   // Settings > Skills, the look of the window, and what a saved pentest tests with
-  { name: "list_skills", description: "The pentest skills of Settings > Skills: written procedures the tester may load, and whether each is on.", args: z.object({}) },
+  { name: "list_skills", description: "The pentest skills of Settings > Skills: written procedures the tester may load, and whether each is on. With `name`, the whole text of one.", args: z.object({ name: text(100).optional().describe("One skill to read; empty to list them") }) },
   { name: "set_skills", description: "Turn pentest skills on or off. Names from list_skills, comma-separated; empty for none. Shown to the user as a Run / Cancel card.", args: z.object({ turn_on: text(4000), turn_off: text(4000) }) },
   { name: "set_appearance", description: "Change the theme or the language of the person's dashboard window. Shown to the user as a Run / Cancel card.", args: z.object({ theme: z.enum(["unchanged", "system", "light", "dark"]), language: z.enum(["unchanged", "en", "fr", "es", "de", "zh"]) }) },
   { name: "manage_test_account", description: "Add, edit or remove a test account of a saved pentest. get_pentest lists the accounts (label and role only); account is its place in that list from 1, 0 when adding. Never ask for a username, password or one-time-code secret and never accept one in the chat: the person types them on the card. change_sign_in asks for a new username and password when editing; one_time_code also asks for the authenticator secret. Empty label or role leaves it as is. Shown to the user as a Run / Cancel card.", args: z.object({ pentest_id: id, action: z.enum(["add", "edit", "remove"]), account: z.number().int().min(0).max(10), label: text(80), role: text(80), change_sign_in: z.boolean(), one_time_code: z.boolean() }) },
   { name: "set_attack_plan", description: "Choose which families of weakness a saved pentest's testers leave out in its next runs; an empty list tests all. get_pentest shows the current plan (attackPlan.skip; none means every family). Shown to the user as a Run / Cancel card.", args: z.object({ pentest_id: id, leave_out: z.array(z.enum(ATTACK_FAMILY_KEYS)).max(ATTACK_FAMILY_KEYS.length) }) },
+  // The rest of the dashboard (chat-reach.ts)
+  ...reachReadSpecs, ...reachCardSpecs,
 ] as const;
 
 export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup" | "web_search" | "list_mcp_tools" | "use_mcp_tool";
@@ -203,7 +232,7 @@ export type ChatToolName = typeof specs[number]["name"] | "vuln_lookup" | "web_s
  * wait too, but only once the chat has read text from outside OmniWarrant
  * (confirmedAfterUntrustedRead in chat-approvals.ts).
  */
-export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "restore_backup", "set_skills", "set_appearance", "manage_test_account", "set_attack_plan", "set_callbacks", "fill_mailbox"]);
+export const confirmedTools = new Set<string>(["create_pentest", "update_pentest", "delete_pentest", "start_pentest_run", "resume_pentest_run", "add_pentest_note", "update_settings", "start_scan", "connect_github", "scan_github_repository", "control_lab", "save_scope", "delete_scope", "set_online_checks", "download_benchmark", "start_benchmark", "stop_benchmark", "create_backup", "use_mcp_tool", "restore_backup", "set_skills", "set_appearance", "manage_test_account", "set_attack_plan", "set_callbacks", "fill_mailbox", ...reachCardTools]);
 const sourceToolNames = new Set(Object.keys(scanToolArgumentSchemas));
 export const isSourceTool = (name: string) => sourceToolNames.has(name);
 
@@ -363,6 +392,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
   const a = args as Record<string, never>;
   const pentestTools = new Set(["list_pentests", "get_pentest", "get_pentest_run", "compare_exchanges", "cancel_pentest_run", "start_docker", "prepare_pentest_sandbox"]);
   if (scope && pentestTools.has(name)) throw pentestsOutside(scope);
+  if (reachReadTools.has(name)) return runReach(actions, name, args, scope);
   switch (name as ChatToolName) {
     case "get_overview": return { result: await chatOverview(actions, scope), step: "Checked the overview" };
     case "list_projects": return { result: (await chatOverview(actions, scope)).projects, step: "Listed projects" };
@@ -565,6 +595,7 @@ export async function runChatTool(actions: ChatActions, name: string, args: Reco
     case "list_skills": {
       if (scope) throw settingsOutside(scope);
       if (!actions.pentests.skills) throw new Error("Skills are not available here.");
+      if (a.name && actions.pentests.skill) return { result: { skill: await actions.pentests.skill(String(a.name)), link: "#/settings/skills" }, step: "Listed skills" };
       const skills = (await actions.pentests.skills()).skills.map(({ name, origin, enabled, problem, description }) => ({ name, origin, enabled, ...(problem ? { problem } : {}), description }));
       return { result: { skills, link: "#/settings/skills" }, step: "Listed skills" };
     }
@@ -607,13 +638,13 @@ function consentFor(kind: ChatConsentRequest["kind"], targetUrl: string, scope: 
   };
 }
 /** What the dialog must name for a run of this pentest as it stands now, with the providers that would see its data now. */
-function consentNow(kind: "start" | "resume", pentest: { targetUrl: string; scope: readonly string[]; deny: readonly string[]; authorization: { authorizedBy?: string; reference?: string } }, providers: readonly string[] | undefined): ChatConsentRequest {
+export function consentNow(kind: "start" | "resume", pentest: { targetUrl: string; scope: readonly string[]; deny: readonly string[]; authorization: { authorizedBy?: string; reference?: string } }, providers: readonly string[] | undefined): ChatConsentRequest {
   return consentFor(kind, pentest.targetUrl, pentest.scope, pentest.authorization, pentest.deny, providers);
 }
 /** The line a card shows for the model providers that will see the target's data; none when the pentest's model is not set up yet. */
-const providersLine = (providers: readonly string[] | undefined): string[] => (providers?.length ? [`Model providers that receive the target's data: ${providers.join(", ")}`, ...(namesWebSearch(providers) ? ["Web search is on: the tester writes search words, which may include data from the target, and the provider searches with them."] : [])] : []);
+export const providersLine = (providers: readonly string[] | undefined): string[] => (providers?.length ? [`Model providers that receive the target's data: ${providers.join(", ")}`, ...(namesWebSearch(providers) ? ["Web search is on: the tester writes search words, which may include data from the target, and the provider searches with them."] : [])] : []);
 /** The line a card shows for the hosts the owner excluded; none when nothing is excluded. */
-const excludedLine = (excluded: readonly string[]): string[] => (excluded.length ? [`Excluded, never reached even inside the scope: ${excluded.join(", ")}`] : []);
+export const excludedLine = (excluded: readonly string[]): string[] => (excluded.length ? [`Excluded, never reached even inside the scope: ${excluded.join(", ")}`] : []);
 /**
  * The line a card shows for the rules a run goes by: whether destructive tests are allowed, how fast requests go, and whether invalid
  * certificates are accepted. A card that starts or resumes a run, or edits these rules, says them in words so that the person who
@@ -621,8 +652,8 @@ const excludedLine = (excluded: readonly string[]): string[] => (excluded.length
  */
 const rulesLine = (rules: { destructive: boolean; maxRequestsPerSecond: number; acceptInvalidTls?: boolean }): string =>
   `Rules: ${rules.destructive ? "destructive tests allowed (data may be changed or deleted)" : "non-destructive"} · ${rules.maxRequestsPerSecond} requests/s${rules.acceptInvalidTls ? " · invalid TLS certificates accepted" : ""}`;
-const CONSENT_LINE = "Running it opens a dialog where you confirm you are authorized to test these targets.";
-const authorizer = (authorization: { authorizedBy: string; reference: string }) => `${authorization.authorizedBy}${authorization.reference ? ` (${authorization.reference})` : ""}`;
+export const CONSENT_LINE = "Running it opens a dialog where you confirm you are authorized to test these targets.";
+export const authorizer = (authorization: { authorizedBy: string; reference: string }) => `${authorization.authorizedBy}${authorization.reference ? ` (${authorization.reference})` : ""}`;
 
 /**
  * The pentest's excluded hosts with those the Assistant asked to add, or undefined when that changes nothing. The Assistant
@@ -635,6 +666,28 @@ function addedExclusions(current: readonly string[], asked: unknown): string[] |
   return merged.join(",") === current.join(",") ? undefined : merged;
 }
 
+/** The options of pentestOptionArgs that were given, as the engagement takes them. */
+function pentestOptions(a: Record<string, unknown>) {
+  return {
+    ...(Number(a.workers) ? { workers: Number(a.workers) } : {}),
+    ...(Number(a.recon_minutes) ? { reconMinutes: Number(a.recon_minutes) } : {}),
+    ...(a.poc && a.poc !== "unchanged" ? { poc: a.poc as "required" | "attach" | "off" } : {}),
+    ...(a.source_folder ? { sourcePath: String(a.source_folder) } : {}),
+    ...(a.scan_leads_scan_id ? { scanLeads: { scanId: String(a.scan_leads_scan_id) } } : {}),
+  };
+}
+const ruleOptions = (a: Record<string, unknown>) => ({
+  ...(a.notes ? { notes: String(a.notes) } : {}),
+  ...(a.accept_invalid_certificates === "yes" || a.accept_invalid_certificates === "no" ? { acceptInvalidTls: a.accept_invalid_certificates === "yes" } : {}),
+});
+/** What a card says about those options, so that the person reads them in words. */
+const optionLines = (input: { rules?: { notes?: string | undefined; acceptInvalidTls?: boolean | undefined } | undefined; sourcePath?: string | undefined; workers?: number | undefined }): string[] => [
+  ...(input.rules?.notes ? [`Instructions for the testers: ${input.rules.notes}`] : []),
+  ...(input.sourcePath ? [`Source code the tester reads (the model provider sees excerpts): ${input.sourcePath}`] : []),
+  ...(input.workers ? [`Testers at once: ${input.workers}`] : []),
+  ...(input.rules?.acceptInvalidTls ? ["Invalid certificates are accepted."] : []),
+];
+
 /** Limits the model left at 0 come from the Settings defaults for new pentests, then the engine's. */
 function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefaults"] = {}): EngagementInput {
   const scope = splitScope(String(a.scope));
@@ -642,9 +695,10 @@ function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefa
   const input: EngagementInput = {
     name: String(a.name), description: String(a.description), targetUrl: String(a.target_url), scope, ...(deny.length ? { deny } : {}),
     authorization: { authorizedBy: String(a.authorized_by), reference: String(a.reference), confirmed: true },
-    rules: { destructive: Boolean(a.destructive), scanners: true, acceptInvalidTls: false, maxRequestsPerSecond: Number(a.max_requests_per_second) || d.maxRequestsPerSecond || 20, notes: "" },
+    rules: { destructive: Boolean(a.destructive), scanners: true, acceptInvalidTls: false, maxRequestsPerSecond: Number(a.max_requests_per_second) || d.maxRequestsPerSecond || 20, notes: "", ...ruleOptions(a) },
     budget: { minutes: Number(a.budget_minutes) || d.minutes || 120, usd: Number(a.budget_usd) || d.usd || 200 },
     ...(d.poc ? { poc: d.poc } : {}),
+    ...pentestOptions(a),
   };
   const parsed = engagementInputSchema.safeParse(input);
   if (!parsed.success) throw new Error(parsed.error.issues.slice(0, 3).map(issue => issue.message).join(" "));
@@ -658,6 +712,7 @@ function engagementFromArgs(a: Record<string, unknown>, d: Settings["pentestDefa
 /** Validates a risky tool call into a card. Throws with a readable message when it can't run. */
 export async function prepareAction(actions: ChatActions, name: string, args: Record<string, unknown>, scope?: ChatScope): Promise<PreparedAction> {
   const a = args;
+  if (reachCardTools.has(name)) return prepareReach(actions, name, a, scope);
   if (scope) throw pentestsOutside(scope);
   if (name === "start_benchmark") {
     const { request, providers } = await benchPlan(actions, a);
@@ -685,6 +740,7 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       detail: [
         `Name: ${input.name}`, `Scope: ${input.scope?.length ? input.scope.join(", ") : "the target's host"}`, ...excludedLine(input.deny ?? []), `Authorized by: ${input.authorization.authorizedBy}${input.authorization.reference ? ` (${input.authorization.reference})` : ""}`,
         ...providersLine(providers),
+        ...optionLines(input),
         `Budget: ${input.budget?.minutes} min, $${input.budget?.usd} · ${input.rules?.maxRequestsPerSecond} requests/s · ${input.rules?.destructive ? "destructive tests allowed" : "non-destructive"}`,
         CONSENT_LINE,
       ],
@@ -707,7 +763,10 @@ export async function prepareAction(actions: ChatActions, name: string, args: Re
       // New exclusions are saved under the pentest's own authorization, which the consent dialog the card opens is where the person confirms.
       ...(a.authorized_by ? { authorization: { ...pentest.authorization, authorizedBy: String(a.authorized_by), confirmed: true as const } }
         : deny ? { authorization: { ...pentest.authorization, confirmed: true as const } } : {}),
-      ...(destructive !== undefined || Number(a.max_requests_per_second) ? { rules: { ...pentest.rules, ...(destructive !== undefined ? { destructive } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
+      ...pentestOptions(a),
+      ...(a.model_provider && a.model ? { model: { provider: asProvider(String(a.model_provider)), name: String(a.model) } } : {}),
+      ...(a.fallback_provider === "none" ? { fallback: null } : a.fallback_provider && a.fallback_model ? { fallback: { provider: asProvider(String(a.fallback_provider)), name: String(a.fallback_model) } } : {}),
+      ...(destructive !== undefined || Number(a.max_requests_per_second) || Object.keys(ruleOptions(a)).length ? { rules: { ...pentest.rules, ...ruleOptions(a), ...(destructive !== undefined ? { destructive } : {}), ...(Number(a.max_requests_per_second) ? { maxRequestsPerSecond: Number(a.max_requests_per_second) } : {}) } } : {}),
       // An edit of time or spend replaces the whole budget, so the caps on tokens and turns the pentest already has are carried over.
       ...(Number(a.budget_minutes) || Number(a.budget_usd) ? { budget: { ...pentest.budget, minutes: Number(a.budget_minutes) || pentest.budget.minutes, usd: Number(a.budget_usd) || pentest.budget.usd } } : {}),
     };
@@ -775,6 +834,7 @@ function confirmedAuthorizer<T extends { authorization?: { authorizedBy?: string
 export async function performAction(actions: ChatActions, action: { tool: string; payload: Record<string, unknown> }, consent?: CardConsent): Promise<{ result: string; link?: string }> {
   const p = action.payload;
   if (needsConsent(action) && !consent) throw new Error(CONSENT_REQUIRED);
+  if (reachCardTools.has(action.tool)) return performReach(actions, action, consent);
   if (action.tool === "start_benchmark") {
     if (!actions.bench || !consent) throw new Error(CONSENT_REQUIRED);
     const request = benchStartSchema.omit({ consent: true }).parse(p.request);

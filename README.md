@@ -135,6 +135,21 @@ Switching the saved provider chooses its default model. A model supplied for an 
 
 A scan with useful results and unfinished work is marked **Partial**. Its findings remain available, and resume retries unfinished tasks. A partial scan does not mean the codebase is clean.
 
+## Use it from your own AI app (MCP)
+
+Claude Code, the Claude app or any other app that speaks [MCP](https://modelcontextprotocol.io/) can work OmniWarrant with the same tools as the Assistant: read projects, scans, findings, reports and pentest records, start audits with your own instructions, set up and start pentests, triage, export, and change settings.
+
+1. Switch it on: Settings, Tools, **Let a connected AI app in** (off by default).
+2. Copy the command shown there and run it once. For Claude Code it is `claude mcp add --scope user omniwarrant -- <bun> <omniwarrant> mcp`.
+3. Ask your app, for example: "Audit this folder with OmniWarrant, and look closely at the login code."
+
+What stays with you:
+
+- Anything that changes something, starts a scan or starts testing waits for your **Run** on a card in the dashboard. Starting or resuming a test also asks you to confirm you are authorized. The app cannot answer a card.
+- The app never types or reads a password, an API key or a token, cannot switch its own access on, and cannot add an MCP server, install an update or delete a chat.
+- What the app reads goes to its own AI provider, under that provider's terms. Each call is recorded (Settings, Privacy), and strict offline mode refuses it.
+
+
 ## Desktop app
 
 The dashboard can also run in a window of its own instead of a browser tab. The window is made with [Electron](https://www.electronjs.org/) and runs from a copy of the source; a standalone executable does not include it. It is written for Windows, macOS and Linux and has been tried on Windows only.

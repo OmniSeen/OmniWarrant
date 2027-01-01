@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { UntrustedReads, needsCard } from "../src/core/chat-approvals";
 import { LocalWorkspace } from "../src/core/workspace";
 import { OUTBOUND_FILE } from "../src/core/outbound";
 import type { listProviderModels } from "../src/providers/models";
@@ -269,7 +270,10 @@ const FILES = [...sources("src"), ...sources("web/src")].sort();
 const callers = (name: string) => FILES.filter(file => new RegExp(`\\b${name}\\(`).test(code(file)));
 
 test("only a button starts a test: the workspace is asked from one route, the engine from the workspace, the page from a click", () => {
-  expect(callers("testProvider")).toEqual(["src/core/workspace.ts", "src/server/index.ts"]);
+  // The one other caller is the Assistant's test_provider, which only a person's Run button on its card can set off.
+  expect(callers("testProvider")).toEqual(["src/core/chat-reach.ts", "src/core/workspace.ts", "src/server/index.ts"]);
+  expect(needsCard("test_provider", new UntrustedReads())).toBe(true);
+  expect(code("src/core/chat-reach.ts").match(/\.testProvider\(/g)).toHaveLength(1);
   expect(callers("testConnection")).toEqual(["src/core/workspace.ts", "src/providers/connection-test.ts"]);
   expect(callers("runProviderTest")).toEqual(["web/src/components/ProviderTest.tsx", "web/src/provider-test.ts"]);
   // The one call in a page is inside the button's click, not in an effect or at load.

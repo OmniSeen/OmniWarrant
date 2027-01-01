@@ -63,6 +63,7 @@ const RAW: Record<string, string> = {
   "src/harnesses/code-scanning/gates.ts": "Text only: a pattern that recognizes fetch calls in the source under review, to ask the reviewer who calls them; it makes no request.",
   "src/core/doctor-install.ts": "Names the updater's fetch option in a type only. The updater it builds never checks (it has no automatic check), so it makes no request; a test below pins that.",
   "src/cli/dashboard.ts": "Talks to this machine only: the dashboard's own health and shutdown routes on 127.0.0.1, three pentest routes that `omniwarrant pentest` lists, reads and stops with (pentestRoute asks no address but 127.0.0.1 and a port, and no other route), and a check of whether a port is open there.",
+  "src/cli/mcp.ts": "`omniwarrant mcp` talks to the dashboard of this machine only, on 127.0.0.1: what the connected app reads is recorded there (mcp-access), before it is handed over.",
   "src/server/index.ts": "The dashboard's own server, which listens on 127.0.0.1 only.",
   "src/server/security.ts": "Names a request header (sec-fetch-site); it makes no request.",
   "web/src/api.ts": "The dashboard's page talking to its own local API.",

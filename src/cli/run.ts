@@ -8,6 +8,7 @@ import { rank, severities } from "../harnesses/code-scanning/types";
 import { settingsPatchSchema } from "../shared/contracts";
 import { parseCli, scanOptions, helpFor, commandName, validateCli, parseState, parseDisclosure, statusChange, withFlagHint } from "./args";
 import { runReceiver } from "./receiver";
+import { runMcp } from "./mcp";
 import { printScans, printFindings, printScan, safe } from "./display";
 import { checkSarifTarget, leftOutNote, outputFormat, renderFindings, requireScans, sarifTarget, unfinishedScanNotes, writeSarif } from "./export";
 
@@ -50,6 +51,8 @@ export async function runCli(args: string[], injectedWorkspace?: LocalWorkspace,
   // The callback receiver keeps everything in memory: it too needs no data folder.
   if (command === "receiver") return runReceiver(values.port);
   const workspace = injectedWorkspace ?? new LocalWorkspace({home: values.home});
+  // An AI app starts this and speaks to it on standard input and output; the dashboard it talks to reads the data folder.
+  if (command === "mcp") return runMcp(workspace, z.coerce.number().int().min(1).max(65535).parse(values.port ?? (await workspace.getConfiguration()).port));
   // Before anything reads the data folder: bring it to this version, or refuse data from a newer one. Exempt are `update`
   // (installing the newer OmniWarrant is the way out), `docker`, and `dashboard status` and `stop`: none of them reads
   // the data, and a dashboard that a newer OmniWarrant started must still be possible to look at and to stop. `doctor` only

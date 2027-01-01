@@ -672,3 +672,15 @@
 .tools-server-form .button {
   justify-self: start;
 }
+
+/* The command that connects an AI app (AiAppsCard): shown whole, and wraps rather than scroll off a narrow window. */
+.ai-app-command {
+  display: block;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

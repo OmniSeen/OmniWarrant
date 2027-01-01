@@ -7,6 +7,7 @@ import { Input } from "../components/controls/Input";
 import { Switch } from "../components/controls/Switch";
 import { ErrorBanner, Spinner } from "../components/ui";
 import { t } from "../i18n";
+import { AiAppsCard } from "./AiAppsCard";
 import { CodeToolsCard } from "./CodeToolsCard";
 import { McpServers } from "./McpServers";
 import { ReceiversCard } from "./ReceiversCard";
@@ -41,7 +42,7 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
     catch (failure) { setError(errorMessage(failure)); }
     finally { setSaving(false); }
   }
-  const save = (patch: { vulnLookups?: boolean; webSearch?: boolean; staticAnalysis?: boolean; binaryAnalysis?: boolean }) => run(async () => {
+  const save = (patch: { vulnLookups?: boolean; webSearch?: boolean; staticAnalysis?: boolean; binaryAnalysis?: boolean; mcpAccess?: boolean }) => run(async () => {
     const result = await request<SettingsResponse>("/settings", { method: "PATCH", body: JSON.stringify(patch) });
     onChange(result.settings);
   });
@@ -91,6 +92,7 @@ export function ToolsTab({ settings, onChange }: { settings: SettingsView; onCha
       <CodeToolsCard settings={settings} saving={saving} onSave={save} />
       <ReceiversCard />
       <McpServers />
+      <AiAppsCard settings={settings} saving={saving} onSave={save} />
     </>
   );
 }

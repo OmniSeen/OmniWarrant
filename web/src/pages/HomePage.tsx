@@ -35,7 +35,7 @@ import "./home.css";
  */
 const ASSISTANT_STATUS_LINES: readonly string[] = [
   msg("Checked the overview"), msg("Listed projects"), msg("Listed scans"), msg("Opened scan of {project}"), msg("Listed findings"), msg("Listed pentests"),
-  msg("Opened pentest {name}"), msg("Opened a pentest run"), msg("Compared two recorded exchanges"), msg("Checked pentest setup"), msg("Checked settings"),
+  msg("Opened pentest {name}"), msg("Opened a pentest run"), msg("Compared two recorded exchanges"), msg("Checked pentest setup"), msg("Checked the status"), msg("Read a price"), msg("Read a report"), msg("Opened a run's records"), msg("Read the pentest memory"), msg("Checked settings"),
   msg("Listed models for {provider}"), msg("Searched {source} for “{query}”"), msg("the CWE catalogue"), msg("the OWASP testing guide"),
   msg("Stopped the scan of {project}"), msg("Resumed the scan of {project}"), msg("Re-checked providers"), msg("Checked provider quotas"), msg("Started Docker"),
   msg("Started preparing the pentest sandbox"), msg("Stopped a pentest run"), msg("Searched for “{query}”"), msg("Listed files"), msg("Listed files matching “{filter}”"),

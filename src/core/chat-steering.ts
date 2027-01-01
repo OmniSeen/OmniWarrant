@@ -4,9 +4,8 @@ import type { ChatActions, PreparedAction } from "./chat-tools";
 
 /**
  * The Assistant's one way to steer a run that is working: a short note for the tester of one assignment, on a Run / Cancel card
- * (the tool `add_pentest_note`). It is the Assistant's counterpart of the Message button on the run's Assignments tab, and it is
- * deliberately smaller than it: the Assistant can neither pause nor cancel an assignment, and it cannot give a note the weight of
- * an instruction.
+ * (the tool `add_pentest_note`), the counterpart of the Message button on the run's Assignments tab. Pausing, cancelling and resuming
+ * an assignment have their own cards (chat-reach.ts). A note cannot be given the weight of an instruction.
  *
  * What a note is, and is not. It is text the person approved on the card, read by the tester before its next command and treated by it
  * as guidance on what to look at, leave alone or try differently. It is never an authorization: the scope is fixed when the run starts

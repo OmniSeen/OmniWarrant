@@ -29,6 +29,8 @@ import type { SkillResponse, SkillsResponse } from "../shared/skills";
 import { settingsPatchSchema, startScanSchema, triagePatchSchema } from "../shared/contracts";
 import { bulkTriagePatchSchema, isPentestKey } from "../shared/triage";
 import { chatAskSchema } from "../shared/chat";
+import { externalCallSchema } from "../core/external-access";
+import { connectCommand } from "./connect";
 import { dashboardFile } from "./static";
 import { standalone } from "./embedded";
 import { localRequestError, mutationRequestError, securityHeaders } from "./security";
@@ -83,7 +85,9 @@ export type DashboardWorkspace = Pick<LocalWorkspace,
   & { testProvider?: LocalWorkspace["testProvider"] }
   & { quota?: LocalWorkspace["quota"] }
   // What the engine's circuit breaker said of each provider in the last run that used it (src/core/provider-health.ts).
-  & { providerHealth?: LocalWorkspace["providerHealth"] };
+  & { providerHealth?: LocalWorkspace["providerHealth"] }
+  // An AI app connected by MCP (src/core/external-access.ts).
+  & { externalTools?: LocalWorkspace["externalTools"]; externalCall?: LocalWorkspace["externalCall"] };
 
 export type DashboardPentests = Pick<LocalPentests,
   "list" | "get" | "create" | "update" | "remove" | "runs" | "getRun" | "startRun" | "cancelRun" |
@@ -407,6 +411,23 @@ export function startDashboard(options: DashboardOptions): Bun.Server<void> {
           if (method === "GET") return json({ finding: await workspace.getFinding(scanId, findingId) });
           if (method !== "PATCH") throw new HttpError(405, "Method not allowed.");
           return json({ finding: await workspace.updateFinding(scanId, findingId, triagePatchSchema.parse(await body(request))) });
+        }
+        // An AI app connected by MCP (src/core/external-access.ts). A signed-in browser reads how to connect one; the tools and their
+        // calls are for `omniwarrant mcp` alone, which holds this instance's token.
+        if (path === "/api/connect") {
+          if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+          const settings = await workspace.getSettings();
+          return json({ connect: connectCommand({ home: options.lifecycle?.home ?? settings.home, port: server.port!, savedPort: settings.port }) });
+        }
+        if (path === "/api/connect/tools" || path === "/api/connect/call") {
+          if (!access?.holdsToken(request)) throw new HttpError(403, "Only the MCP connection of this computer's owner can do this.");
+          if (!workspace.externalTools || !workspace.externalCall) throw new HttpError(404, "Not found.");
+          if (path === "/api/connect/tools") {
+            if (method !== "GET") throw new HttpError(405, "Method not allowed.");
+            return json({ tools: await workspace.externalTools() });
+          }
+          if (method !== "POST") throw new HttpError(405, "Method not allowed.");
+          return json({ reply: await workspace.externalCall(externalCallSchema.parse(await body(request)), request.signal) });
         }
         if (path === "/api/chats") {
           if (method === "GET") return json({ chats: await workspace.listChats() });

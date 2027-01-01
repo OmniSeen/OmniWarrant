@@ -56,6 +56,16 @@ function download(headers: Headers, type: string, name: string, extra: Record<st
   return answer;
 }
 
+/** A code scan's report as Markdown, with the name its file takes. Secrets that look like secrets are masked. */
+export async function scanReportFile(workspace: Pick<ExportWorkspace, "getScan" | "listScanFindings">, id: string, when: Date, version: string): Promise<{ name: string; text: string }> {
+  const scan = await workspace.getScan(id);
+  const findings = (await workspace.listScanFindings(id)).map(finding => prepareFinding(finding, { evidence: true, notes: false }));
+  return {
+    text: redactPatterns(scanReport(scan, findings, { generatedAt: when, version })),
+    name: `omniwarrant-scan-${fileSlug(scan.project, 40) || "project"}-${when.toISOString().slice(0, 10).replaceAll("-", "")}.md`,
+  };
+}
+
 /**
  * `POST /api/findings/export` makes the file the Export window asks for and sends it as a download (src/shared/findings-export.ts says what
  * can be asked, src/core/findings-export.ts makes the file). `GET /api/scans/<id>/report` is a code scan's report as Markdown.
@@ -83,12 +93,8 @@ export async function exportRoute(context: RouteContext): Promise<Response | und
     const scanReportRoute = path.match(/^\/api\/scans\/([a-zA-Z0-9-]+)\/report$/);
     if (scanReportRoute) {
       if (method !== "GET") return json({ error: "Method not allowed." }, 405);
-      const id = scanReportRoute[1]!;
-      const scan = await workspace.getScan(id);
-      const findings = (await workspace.listScanFindings(id)).map(finding => prepareFinding(finding, { evidence: true, notes: false }));
-      const when = now();
-      const text = redactPatterns(scanReport(scan, findings, { generatedAt: when, version: context.version }));
-      return new Response(text, { headers: download(headers, "text/markdown; charset=utf-8", `omniwarrant-scan-${fileSlug(scan.project, 40) || "project"}-${when.toISOString().slice(0, 10).replaceAll("-", "")}.md`) });
+      const made = await scanReportFile(workspace, scanReportRoute[1]!, now(), context.version);
+      return new Response(made.text, { headers: download(headers, "text/markdown; charset=utf-8", made.name) });
     }
   } catch (error) {
     if (error instanceof ExportError) return json({ error: error.message }, error.status);

@@ -67,6 +67,8 @@ export const settingsSchema = z.object({
   pentestMemory: z.boolean().optional(),
   /** Web search by the model provider's own search tool, for the Assistant and pentests (src/shared/web-search.ts). Unset means no. */
   webSearch: z.boolean().optional(),
+  /** Whether an AI app of the person's own (an MCP client) may work OmniWarrant (src/core/external-access.ts). Unset means no. */
+  mcpAccess: z.boolean().optional(),
   /**
    * Strict offline mode: OmniWarrant connects only to the model provider chosen above (and this machine) and refuses every other
    * host. Unset means off; it is a choice the person makes on the Privacy screen, never a default.
@@ -106,7 +108,7 @@ export interface SettingsView extends Settings {
   secrets?: SecretsView;
 }
 export const settingsPatchSchema = settingsSchema.partial().extend({reasoning: z.enum(reasoningEfforts).nullable().optional()}).strict();
-export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, practiceLiveCheck: true, vulnLookups: true, staticAnalysis: true, binaryAnalysis: true, pentestMemory: true, webSearch: true, strictOffline: true, contextSizes: true, skillsOff: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
+export const startScanSchema = settingsSchema.omit({port: true, models: true, customEndpoints: true, modelPrices: true, providerContext: true, pentestFallback: true, onboarding: true, pentestDefaults: true, updateCheck: true, practiceLiveCheck: true, vulnLookups: true, staticAnalysis: true, binaryAnalysis: true, pentestMemory: true, webSearch: true, mcpAccess: true, strictOffline: true, contextSizes: true, skillsOff: true}).partial().extend({path: z.string().trim().min(1).max(4096)}).strict();
 export type StartScanInput = z.infer<typeof startScanSchema>;
 export { bulkTriagePatchSchema, triagePatchSchema } from "./triage";
 export type { BulkTriagePatch, DisclosureState, TriagePatch, TriageStatus } from "./triage";
