@@ -7,6 +7,10 @@ import type { AgentClient, AgentOptions } from "../src/harnesses/code-scanning/o
 import { ContextOverflowError } from "../src/providers/context-overflow";
 import type { Chat, ChatAsk } from "../src/shared/chat";
 import { seedChat } from "./chat-seed";
+import { Docker } from "../src/harnesses/pentest/docker";
+
+/** No container engine in tests: asking the real one is slow or hangs on some machines. */
+const noDocker = () => new Docker(async () => ({ code: 0, stdout: "", stderr: "" }));
 
 /**
  * A provider that refuses a request as longer than the model's window: the Assistant asks again, once, with less of the
@@ -33,7 +37,7 @@ async function fixture(handler: Handler) {
       return options.schema.parse({ answer: await handler(options as AgentOptions<unknown>) });
     },
   };
-  const workspace = new LocalWorkspace({ home, pentests: { skipChecks: true }, clientFactory: () => client });
+  const workspace = new LocalWorkspace({ home, pentests: { skipChecks: true, docker: noDocker() }, clientFactory: () => client });
   workspaces.push(workspace);
   // The smallest window a person can enter: a budget of 19,200 characters, of which the second try takes a quarter.
   await workspace.updateSettings({ providerContext: { codex: { windowK: 32 } } });

@@ -10,6 +10,10 @@ import type { AgentClient, AgentOptions } from "../src/harnesses/code-scanning/o
 import type { Chat } from "../src/shared/chat";
 import type { Settings } from "../src/shared/contracts";
 import { startDashboard } from "../src/server";
+import { Docker } from "../src/harnesses/pentest/docker";
+
+/** No container engine in tests: asking the real one is slow or hangs on some machines. */
+const noDocker = () => new Docker(async () => ({ code: 0, stdout: "", stderr: "" }));
 
 /**
  * Home chat edge cases: project scope (and switching it mid-chat), switching
@@ -66,7 +70,7 @@ async function fixture(scripts: Call[][], runs: { settings: Settings; prompt: st
   }
   const base = provider(scripts, runs);
   // No provider is connected for pentests, whatever this machine is signed in to.
-  const workspace = new LocalWorkspace({ home, providerStatuses: async () => [], pentests: { skipChecks: true }, clientFactory: settings => {
+  const workspace = new LocalWorkspace({ home, providerStatuses: async () => [], pentests: { skipChecks: true, docker: noDocker() }, clientFactory: settings => {
     if (failing?.()) return { async run() { throw new Error("Provider HTTP 500. The provider request failed."); } };
     return base(settings);
   } });

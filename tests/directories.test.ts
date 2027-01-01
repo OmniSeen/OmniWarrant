@@ -6,6 +6,10 @@ import { DirectoryListingError, listDirectories } from "../src/server/directorie
 import { LocalWorkspace } from "../src/core/workspace";
 import { startDashboard } from "../src/server";
 import { canSymlink, makeLink, needsPosix, needsSymlink } from "./platform";
+import { Docker } from "../src/harnesses/pentest/docker";
+
+/** No container engine in tests: asking the real one is slow or hangs on some machines. */
+const noDocker = () => new Docker(async () => ({ code: 0, stdout: "", stderr: "" }));
 
 const roots: string[] = [];
 const servers: Bun.Server<void>[] = [];
@@ -95,7 +99,7 @@ needsPosix("reports permission failures clearly", async () => {
 
 test("folder listing HTTP endpoint requires local origin, JSON, and dashboard header", async () => {
   const root = await fixture();
-  const server = startDashboard({ workspace: new LocalWorkspace({ home: join(root, "home") }), port: 0 });
+  const server = startDashboard({ workspace: new LocalWorkspace({ home: join(root, "home"), pentests: { docker: noDocker() } }), port: 0 });
   servers.push(server);
   const url = `http://127.0.0.1:${server.port}/api/directories/list`;
   const headers = { "Content-Type": "application/json", "X-OmniWarrant-Client": "dashboard" };

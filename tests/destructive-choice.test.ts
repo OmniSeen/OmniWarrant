@@ -7,6 +7,10 @@ import { HOSTED_PRACTICE_TARGETS, LOCAL_PRACTICE_LABS } from "../src/shared/prac
 import { allowsDestructive, isPickedLocalLab, withSameChoice } from "../web/src/pages/pentests/destructive-choice";
 import { EMPTY_SETUP, engagementFrom, type Setup } from "../web/src/pages/pentests/NewPentest";
 import { withPracticeTarget } from "../web/src/pages/pentests/practice-use";
+import { Docker } from "../src/harnesses/pentest/docker";
+
+/** No container engine in tests: asking the real one is slow or hangs on some machines. */
+const noDocker = () => new Docker(async () => ({ code: 0, stdout: "", stderr: "" }));
 
 /**
  * "Allow destructive actions" (AGENTS.md, "Non-destructive default"): off, except in New pentest when the only target is a local
@@ -86,7 +90,7 @@ describe("a saved pentest", () => {
     const home = await mkdtemp(join(tmpdir(), "omniwarrant-destructive-"));
     homes.push(home);
     // Nothing is run here, so the model is never asked for.
-    const pentests = new LocalPentests({ home, model: async () => { throw new Error("No model in this test."); } });
+    const pentests = new LocalPentests({ home, docker: noDocker(), model: async () => { throw new Error("No model in this test."); } });
     const authorization = { authorizedBy: "Ana Martin", reference: "", confirmed: true as const };
     const created = await pentests.create({ name: "Lab", targetUrl: "http://localhost:3000", authorization, rules: { destructive: true } as never });
     expect(created.rules.destructive).toBe(true);

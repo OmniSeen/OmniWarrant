@@ -7,6 +7,10 @@ import { manageTools } from "../src/core/chat-manage";
 import { confirmedTools, type ChatActions } from "../src/core/chat-tools";
 import { LocalPentests } from "../src/harnesses/pentest/pentests";
 import { chatDecisionSchema } from "../src/shared/chat";
+import { Docker } from "../src/harnesses/pentest/docker";
+
+/** No container engine in tests: asking the real one is slow or hangs on some machines. */
+const noDocker = () => new Docker(async () => ({ code: 0, stdout: "", stderr: "" }));
 
 const homes: string[] = [];
 afterEach(async () => { await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true }))); });
@@ -14,7 +18,7 @@ afterEach(async () => { await Promise.all(homes.splice(0).map(home => rm(home, {
 async function setup() {
   const home = await mkdtemp(join(tmpdir(), "ow-manage-"));
   homes.push(home);
-  const pentests = new LocalPentests({ home, model: (async () => undefined) as never });
+  const pentests = new LocalPentests({ home, docker: noDocker(), model: (async () => undefined) as never });
   const pentest = await pentests.create({ name: "Lab", targetUrl: "http://127.0.0.1:3000", authorization: { confirmed: true, authorizedBy: "me" }, credentials: [{ label: "first", role: "user", username: "a@example.test", password: "old-secret-value" }] });
   return { home, pentests, pentest, actions: { pentests } as unknown as ChatActions };
 }
