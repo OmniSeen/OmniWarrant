@@ -3,7 +3,8 @@ import { msg } from "./i18n-mark";
 import { MAX_DENY_RULES, MAX_DENY_RULE_LENGTH, denyMatch, parseDenyList, type DenyRule } from "./deny";
 
 /**
- * Importing the output of a scan the owner already ran (nmap, httpx, ffuf, nuclei) as leads for a pentest.
+ * Importing the output of a scan the owner already ran (nmap, httpx, ffuf, nuclei), or a file that describes an API (OpenAPI, Postman,
+ * HAR), as leads for a pentest.
  *
  * The output is read by code on this machine, once, when the person imports it (src/harnesses/pentest/scan-import.ts). It is never put
  * in a model's context as it is, and nothing here starts a scanner: OmniWarrant runs no other scanning engine, it only reads what one
@@ -23,7 +24,7 @@ import { MAX_DENY_RULES, MAX_DENY_RULE_LENGTH, denyMatch, parseDenyList, type De
  * src/harnesses/pentest/engine/tests/lead_scope_cases.json. The proxy still refuses a request to such a host whatever a lead says.
  */
 
-export const SCAN_FORMATS = ["nmap-xml", "httpx-jsonl", "ffuf-json", "nuclei-jsonl"] as const;
+export const SCAN_FORMATS = ["nmap-xml", "httpx-jsonl", "ffuf-json", "nuclei-jsonl", "openapi", "postman-json", "har-json"] as const;
 export type ScanFormat = (typeof SCAN_FORMATS)[number];
 
 export const SCAN_FORMAT_LABELS: Record<ScanFormat, string> = {
@@ -31,10 +32,15 @@ export const SCAN_FORMAT_LABELS: Record<ScanFormat, string> = {
   "httpx-jsonl": msg("httpx (JSON lines, from -json)"),
   "ffuf-json": msg("ffuf (JSON, from -of json)"),
   "nuclei-jsonl": msg("nuclei (JSON lines, from -jsonl)"),
+  openapi: msg("OpenAPI or Swagger (JSON or YAML)"),
+  "postman-json": msg("Postman collection (JSON)"),
+  "har-json": msg("HAR (requests saved from a browser)"),
 };
 
 /** The file: a bigger one is refused, and a file that grows while it is read is read no further than this. */
 export const MAX_SCAN_FILE_BYTES = 256 * 1024 * 1024;
+/** A file that describes an API is read whole, so it has a lower limit. */
+export const MAX_API_FILE_BYTES = 32 * 1024 * 1024;
 /** The records of a file that are read (a record is a host, a line or a result). The rest are counted and left unread. */
 export const MAX_SCAN_RECORDS = 50_000;
 /** A line of a JSON lines file, or a result of an ffuf file, that is longer is skipped and counted. */
@@ -183,6 +189,8 @@ export type ScanImportRequest = z.input<typeof scanImportSchema>;
 /** Checking a file against a scope that is not saved yet (the new pentest assistant): nothing is stored. */
 export const scanImportCheckSchema = scanImportSchema.extend({
   scope: z.array(scopeEntry).min(1, msg("Add a target first: the scan is read against the scope.")).max(50),
+  /** The target's address, for a file of an API that gives only paths. */
+  base: z.string().max(MAX_LEAD_URL).optional(),
   deny: z.array(z.string().max(MAX_DENY_RULE_LENGTH)).max(MAX_DENY_RULES).default([]),
 }).strict();
 export type ScanImportCheckRequest = z.input<typeof scanImportCheckSchema>;
@@ -279,7 +287,9 @@ export function webAddress(raw: unknown): WebAddress | undefined {
   const https = url.protocol === "https:";
   const port = url.port ? Number(url.port) : https ? 443 : 80;
   const shown = host.includes(":") ? `[${host}]` : host;
-  const text = `${url.protocol}//${shown}${url.port ? `:${url.port}` : ""}${url.pathname}`;
+  // A part of an API's path that stands for a value ("/users/{id}") stays readable.
+  const path = url.pathname.replace(/%7B/gi, "{").replace(/%7D/gi, "}");
+  const text = `${url.protocol}//${shown}${url.port ? `:${url.port}` : ""}${path}`;
   return text.length > MAX_LEAD_URL ? undefined : { url: text, host, port, https };
 }
 
@@ -288,7 +298,8 @@ export function leadKey(lead: Pick<ImportedLead, "kind" | "source" | "host" | "p
   const where = lead.url ?? `${lead.host}:${lead.port}`;
   if (lead.kind === "service") return `service|${lead.source}|${lead.host}|${lead.protocol ?? "tcp"}|${lead.port}`;
   if (lead.kind === "match") return `match|${lead.source}|${lead.template ?? ""}|${where}|${lead.text?.matcher ?? ""}`;
-  return `url|${lead.source}|${where}`;
+  // One address of an API takes several methods, each its own place to test.
+  return `url|${lead.source}|${where}${lead.text?.method ? `|${lead.text.method}` : ""}`;
 }
 
 export const LEAD_KINDS: readonly LeadKind[] = ["url", "service", "match"];

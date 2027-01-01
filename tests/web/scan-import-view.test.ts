@@ -130,8 +130,8 @@ describe("the files of a new pentest", () => {
       .toBe("nuclei \u00b7 3 new leads \u00b7 2 already known \u00b7 2 hosts set aside \u00b7 4 not kept (the pentest holds the most it keeps)");
   });
 
-  test("the four tools are offered, and the file's own signs are the default", () => {
-    expect(FORMAT_CHOICES.map(choice => choice.value)).toEqual(["auto", "nmap-xml", "httpx-jsonl", "ffuf-json", "nuclei-jsonl"]);
+  test("the four tools and the three API files are offered, and the file's own signs are the default", () => {
+    expect(FORMAT_CHOICES.map(choice => choice.value)).toEqual(["auto", "nmap-xml", "httpx-jsonl", "ffuf-json", "nuclei-jsonl", "openapi", "postman-json", "har-json"]);
   });
 
   test("the hint says what is never done and what the model is given", () => {
