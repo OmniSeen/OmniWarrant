@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalWorkspace } from "../src/core/workspace";
 import type { Settings } from "../src/shared/contracts";
+import type { ProviderStatus } from "../src/shared/providers";
 
 const homes: string[] = [];
 const workspaces: LocalWorkspace[] = [];
+// Only the two keys the fixture saves are connected. The real check also asks the Claude Code and Codex programs of the computer,
+// which is slow enough on Windows to end these tests on their time limit.
+const connected = async (): Promise<ProviderStatus[]> => (["openai", "morph"] as const).map(id => ({ id, ready: true, detail: "" }));
 afterEach(async () => {
   await Promise.all(workspaces.splice(0).map(workspace => workspace.shutdown()));
   await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })));
@@ -19,8 +23,10 @@ async function fixture(settings: Record<string, unknown>, clients: Settings[] = 
   await chmod(home, 0o700);
   await writeFile(join(home, "credentials.json"), JSON.stringify({ openai: "fixture-key", morph: "fixture-key" }), { mode: 0o600 });
   await writeFile(join(home, "settings.json"), JSON.stringify({ provider: "openai", model: "gpt-6-sol", workers: 2, steps: 2, context: "", port: 6969, ...settings }));
-  const workspace = new LocalWorkspace({ home, listModels: async () => [], clientFactory: value => { clients.push(value); return { run: async () => { throw new Error("unused"); } }; } });
+  const workspace = new LocalWorkspace({ home, providerStatuses: connected, listModels: async () => [], clientFactory: value => { clients.push(value); return { run: async () => { throw new Error("unused"); } }; } });
   workspaces.push(workspace);
+  // A Morph pentest's price comes from Morph's public list, over the network: an empty one here, so the tests call nobody.
+  Object.assign(workspace, { morphPriceList: async () => [] });
   return workspace;
 }
 const pentestModel = (workspace: LocalWorkspace, choice?: { provider: string; name: string }) =>
